@@ -75,13 +75,13 @@ extern const HaloFont gl_r_pm_n190, gl_r_pm_ic44, gl_r_pm_ic30, gl_r_pm_n40, gl_
 #define PMR_FW 9.0f
 #define PMR_INS 9.5f
 #define PMR_RAD 54.5f
-#define PMR_ICON_Y 120.0f
-#define PMR_TIME_Y 226.0f
-#define PMR_TICK_Y 308.0f
+#define PMR_ICON_Y WATCH_Y(120.0f)  // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
+#define PMR_TIME_Y WATCH_Y(226.0f)
+#define PMR_TICK_Y WATCH_Y(308.0f)
 #define PMR_TICK_H 14.0f
 #define PMR_TICK_GAP 11.0f
-#define PMR_NAME_Y 338.0f
-#define PMR_BTN_Y 416.0f
+#define PMR_NAME_Y WATCH_Y(338.0f)
+#define PMR_BTN_Y WATCH_Y(416.0f)
 #define PMR_PILL_W 156.0f
 #define PMR_PILL_H 70.0f
 #define PMR_BR 34.0f
@@ -89,9 +89,9 @@ extern const HaloFont gl_r_pm_n190, gl_r_pm_ic44, gl_r_pm_ic30, gl_r_pm_n40, gl_
 #define PMR_GEAR_X (HALO_W - PMR_INS - PMR_RAD + 10.0f)
 #define PMR_GEAR_Y (PMR_INS + PMR_RAD - 10.0f)
 #define PMS_PAD 24.0f
-#define PMS_HY 50.0f
-#define PMS_TOP 82.0f
-#define PMS_RH 63.0f
+#define PMS_HY WATCH_Y(50.0f)
+#define PMS_TOP WATCH_Y(82.0f)
+#define PMS_RH WATCH_Y(63.0f)
 #define PMS_TWO 0
 #define PMS_BS 54.0f
 #define PMS_SP 62.0f

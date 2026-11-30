@@ -8,22 +8,22 @@
 #if defined(HALO_WATCH)  // the rectangular watch (variant 1A of web/mockups/watch206-media.html): the square's (below)
 // without the cover — the title and the artist centred at the top, the watch's wave button large in the middle between
 // tall previous / next, the time line under them, the volume and the heart at the bottom
-#define PR_NO_COVER 1
+#define PR_NO_COVER 1        // (its heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
 #define PR_COVER_X CX
-#define PR_COVER_Y 60.0f
+#define PR_COVER_Y WATCH_Y(60.0f)
 #define PR_COVER_S 0.0f
 #define PR_COVER_R 0.0f
 #define PR_NOTE_D 8
 #define PR_TEXT_X (CX - PL_TITLE_W / 2)
 #define PR_TEXT_MID 1
-#define PR_TITLE_Y 82.0f
-#define PR_ARTIST_Y 118.0f
+#define PR_TITLE_Y WATCH_Y(82.0f)
+#define PR_ARTIST_Y WATCH_Y(118.0f)
 #define PR_LINE_X 26.0f
 #define PR_LINE_W (HALO_W - 52.0f)
-#define PR_LINE_Y 372.0f
-#define PR_TIME_Y 398.0f
-#define PR_BTN_Y 250.0f
-#define PR_SMALL_Y 448.0f
+#define PR_LINE_Y WATCH_Y(372.0f)
+#define PR_TIME_Y WATCH_Y(398.0f)
+#define PR_BTN_Y WATCH_Y(250.0f)
+#define PR_SMALL_Y WATCH_Y(448.0f)
 #define PR_VOL_X (CX - 62.0f)
 #define PR_PREV_X 56.0f
 #define PR_BIG_X CX

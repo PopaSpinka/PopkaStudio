@@ -31,17 +31,17 @@
 // slider the whole width at the top, the six buttons 3 × 2 under it, the chip at the bottom
 #define SH_TRAVEL ((float)HALO_H)
 #define SH_PANEL_R 64.0f  // the panel's lower corners (the glass's)
-#define SH_BW 122.0f
-#define SH_BH 108.0f
+#define SH_BW WATCH_X(122.0f)  // (the sizes: WATCH_X, WATCH_Y — the 2.06's, in proportion on a smaller watch)
+#define SH_BH WATCH_Y(108.0f)
 #define SH_SL_X 14.0f     // the slider
-#define SH_SL_Y 58.0f
+#define SH_SL_Y WATCH_Y(58.0f)
 #define SH_SL_W (HALO_W - 28.0f)
-#define SH_SL_H 90.0f
+#define SH_SL_H WATCH_Y(90.0f)
 #define SH_GRID_X 14.0f   // the buttons: the first one's corner, the steps
-#define SH_GRID_Y 168.0f
-#define SH_GRID_DX 130.0f
-#define SH_GRID_DY 120.0f
-#define SH_CHIP_Y 448.0f
+#define SH_GRID_Y WATCH_Y(168.0f)
+#define SH_GRID_DX ((HALO_W - 2 * SH_GRID_X - SH_BW) / 2)
+#define SH_GRID_DY WATCH_Y(120.0f)
+#define SH_CHIP_Y WATCH_Y(448.0f)
 #else
 #define SH_TRAVEL 466.0f  // the finger's way = the disc's: the whole screen
 #define SH_BW 122.0f      // a button: Google's grid — 3 × 122 + 2 × 8, rows of 102

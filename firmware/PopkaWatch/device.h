@@ -896,16 +896,18 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
   const float px = 14, pw = W - 28;
   text(gl_title, "Power", mid_title, 26, RG_TITLE_Y, DV_TEXT, 0, &halo_black);
   const bool bolt = b.usb && b.charging;
-  HaloItem &sp = shape(HI_RRECT, px + pw / 2, 149, pw, 74, 37, dv_mix(0x26292D, sc, 0.14f), true);
-  text(gl_w_ic30, "\xEF\x83\xA7", mid_ic, px + 40, 149, sc, 1, &sp);
+  // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
+  HaloItem &sp =
+      shape(HI_RRECT, px + pw / 2, WATCH_Y(149), pw, WATCH_Y(74), WATCH_Y(37), dv_mix(0x26292D, sc, 0.14f), true);
+  text(gl_w_ic30, "\xEF\x83\xA7", mid_ic, px + 40, WATCH_Y(149), sc, 1, &sp);
   it[n - 1].alpha = bolt ? 1 : 0;
-  text(gl_t24, st, mid_st, px + (bolt ? 72 : 30), 149, sc, 0, &sp);
+  text(gl_t24, st, mid_st, px + (bolt ? 72 : 30), WATCH_Y(149), sc, 0, &sp);
   static const char *const NAME[4] = {"Battery", "USB", "System", "Power chip"};
   static const char *const ICON[4] = {"\xEF\x89\x80", "\xEF\x83\xA7", "\xEF\x8B\x9B", "\xEF\x8B\x89"};
   static const uint32_t COL[4] = {0x8FDCAE, 0xFFC979, 0x8AD6F0, 0xFFAB91};
   for (int j = 0; j < 4; j++) {
-    const float y = 198 + j * 74 + 33;
-    HaloItem &p = shape(HI_RRECT, px + pw / 2, y, pw, 66, 33, 0x26292D, true);
+    const float y = WATCH_Y(198 + j * 74 + 33);
+    HaloItem &p = shape(HI_RRECT, px + pw / 2, y, pw, WATCH_Y(66), WATCH_Y(33), 0x26292D, true);
     HaloItem &c = shape(HI_CIRCLE, px + 38, y, 0, 0, 22, COL[j], false);
     dv_text(it[n++], gl_w_ic30, ICON[j], mid_ic, px + 38, y, 0.8f, 0x1B1B1F, 1, 1, &c);
     text(gl_t20, NAME[j], mid_name, px + 72, y, 0xC9CACF, 0, &p);

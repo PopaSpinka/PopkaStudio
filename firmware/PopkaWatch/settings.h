@@ -479,8 +479,8 @@ static void battery_tick() {
 // lasts and what it cost; for how long at the bottom (spaced capitals). The percent counts up as the screen opens
 #define BW_X 26.0f
 #define BW_BODY_W (HALO_W - 2 * BW_X - 18)
-#define BW_BODY_Y 140.0f
-#define BW_BODY_H 150.0f
+#define BW_BODY_Y WATCH_Y(140.0f)  // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
+#define BW_BODY_H WATCH_Y(150.0f)
 #define BW_LINE 6.0f       // the outline's thickness
 #define BW_GAP 8.0f        // between the outline and the charge
 #define BW_OUTLINE 0xC9CACF
@@ -505,7 +505,7 @@ static void battery_layout(const HaloView &v) {
   };
   box(bw_out, BW_X, BW_BODY_Y, BW_BODY_W, BW_BODY_H, 34, BW_OUTLINE, true);
   box(bw_in, BW_X + BW_LINE, BW_BODY_Y + BW_LINE, BW_BODY_W - 2 * BW_LINE, BW_BODY_H - 2 * BW_LINE, 28, 0x000000, false);
-  box(bw_nub, BW_X + BW_BODY_W + 6, BW_BODY_Y + 48, 12, 54, 6, BW_OUTLINE, true);
+  box(bw_nub, BW_X + BW_BODY_W + 6, BW_BODY_Y + WATCH_Y(48), 12, WATCH_Y(54), 6, BW_OUTLINE, true);
   const float in = BW_LINE + BW_GAP, fw_max = BW_BODY_W - 2 * in, fw = fmaxf(44, fw_max * shown / 100);
   box(bw_fill, BW_X + in, BW_BODY_Y + in, fw, BW_BODY_H - 2 * in, 22, lvl, false, has && shown > 0.5f ? 1 : 0);
   // The percent inside: dark on the charge when it is wide enough, else light on the black
@@ -517,11 +517,11 @@ static void battery_layout(const HaloView &v) {
   pt.y = BW_BODY_Y + BW_BODY_H / 2 + (gl_n92.line / 2.0f - bt_mid_pct), pt.scale = 1, pt.alpha = 1, pt.spacing = 0;
   halo_view_commit(pt, v);
   const float dy = bt_line2[0] ? 0 : 16;
-  bt_text(bt_line1_t, gl_t24, bt_line1, bt_mid_t24, CX, 338 + dy, bt_c1, 1, v);
-  bt_text(bt_line2_t, gl_t20, bt_line2, bt_mid_t20, CX, 374, GL_DIM, 1, v, bt_line2[0] ? 1 : 0);
+  bt_text(bt_line1_t, gl_t24, bt_line1, bt_mid_t24, CX, WATCH_Y(338) + dy, bt_c1, 1, v);
+  bt_text(bt_line2_t, gl_t20, bt_line2, bt_mid_t20, CX, WATCH_Y(374), GL_DIM, 1, v, bt_line2[0] ? 1 : 0);
   HaloItem &bb = bw_bot;  // (spaced capitals: as bt_text, with letter spacing)
   bb.kind = HI_TEXT, bb.font = &gl_t20, bb.text = bt_bot, bb.align = 1, bb.color = GL_DIM, bb.on_black = true, bb.on = &halo_black;
-  bb.x = CX, bb.y = 452 + (gl_t20.line / 2.0f - bt_mid_caps), bb.scale = 1, bb.alpha = 1, bb.spacing = 2;
+  bb.x = CX, bb.y = WATCH_Y(452) + (gl_t20.line / 2.0f - bt_mid_caps), bb.scale = 1, bb.alpha = 1, bb.spacing = 2;
   halo_view_commit(bb, v);
 }
 

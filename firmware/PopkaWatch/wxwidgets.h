@@ -972,9 +972,14 @@ static void ww_base(uint8_t kind, int look, float &x, float &y) {
   // (watch206-widgets.html, the watch: one layout a widget — digits 5A, curve 6A, barometer 7B (the ruler), wear 8A,
   // buddy 9A, pixels 10A, week 11B (five rows), all under the clock but the pixels; the clock moves where the mockup
   // has it: the passport's moves)
-  static const float XY[7][2][2] = {{{205, 300}, {205, 300}}, {{205, 310}, {205, 310}}, {{205, 304}, {205, 304}},
-                                    {{205, 292}, {205, 292}}, {{195, 330}, {195, 330}}, {{205, 250}, {205, 250}},
-                                    {{205, 228}, {205, 228}}};
+  // (the 2.06's places — WATCH_X, WATCH_Y: in proportion on a smaller watch)
+  static const float XY[7][2][2] = {{{WATCH_X(205), WATCH_Y(300)}, {WATCH_X(205), WATCH_Y(300)}},
+                                    {{WATCH_X(205), WATCH_Y(310)}, {WATCH_X(205), WATCH_Y(310)}},
+                                    {{WATCH_X(205), WATCH_Y(304)}, {WATCH_X(205), WATCH_Y(304)}},
+                                    {{WATCH_X(205), WATCH_Y(292)}, {WATCH_X(205), WATCH_Y(292)}},
+                                    {{WATCH_X(195), WATCH_Y(330)}, {WATCH_X(195), WATCH_Y(330)}},
+                                    {{WATCH_X(205), WATCH_Y(250)}, {WATCH_X(205), WATCH_Y(250)}},
+                                    {{WATCH_X(205), WATCH_Y(228)}, {WATCH_X(205), WATCH_Y(228)}}};
 #elif defined(HALO_SQUARE)
   // (square-widgets.html, the square: one layout a widget — digits 1A, curve 2A, barometer 3B, wear 4A, buddy 5A,
   // pixels 6A, week 7A, all under the clock but the pixels; the clock moves where the mockup has it: the passport's moves)
@@ -1123,10 +1128,11 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
                                        {219, 40, 160, -194, 102, 54, 3, -15, -340, 3, 1.35f},
                                        {264, -108, -216, -212, -330, -138, 2, -70, -362, 3, 1.35f}};
 #else
-#ifdef HALO_WATCH  // (the watch's 6A: the 12 hours 330 px wide under the clock — watch206-widgets.html)
+#ifdef HALO_WATCH  // (the watch's 6A: the 12 hours 330 px wide under the clock — watch206-widgets.html; WATCH_X — in
+                   // proportion on a smaller watch)
       static const float GEO[3][11] = {{137, 44, 78, -70, 76, 58, 3, 0, 108, 2.25f, 1},
-                                       {165, 24, 54, -74, 66, 32, 3, 0, 110, 1.7f, 0.8f},
-                                       {165, 24, 54, -74, 66, 32, 3, 0, 110, 1.7f, 0.8f}};
+                                       {WATCH_X(165), 24, 54, -74, 66, 32, 3, 0, 110, 1.7f, 0.8f},
+                                       {WATCH_X(165), 24, 54, -74, 66, 32, 3, 0, 110, 1.7f, 0.8f}};
 #elif defined(HALO_SQUARE)  // (the square's 2A: the 12 hours 396 px wide under the clock — square-widgets.html)
       static const float GEO[3][11] = {{137, 44, 78, -70, 76, 58, 3, 0, 108, 2.25f, 1},
                                        {198, 22, 52, -76, 68, 30, 2, 0, 102, 1.7f, 0.8f},
@@ -1739,8 +1745,8 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       const bool whole = !look;
 #ifdef HALO_WATCH  // (the watch's 10A: 46 x 28 cells of 9 px, from under the degrees to the bottom; the time and the
                    // degrees over it in the middle, one under the other)
-      const int cols = 46, rows = 28;
-      const float TY = 176, WY = 28, TX = 0, DX = 0, DY = 88, PT = 10, PD = 6;
+      const int cols = 46 * HALO_W / 410, rows = 28 * HALO_H / 502;  // (as many as fit a smaller watch: WATCH_Y too)
+      const float TY = WATCH_Y(176), WY = WATCH_Y(28), TX = 0, DX = 0, DY = WATCH_Y(88), PT = 10, PD = 6;
 #elif defined(HALO_SQUARE)  // (the square's 6A: 54 x 30 cells of 9 px, from under the time to the bottom)
       const int cols = 54, rows = 30;
       const float TY = 112, WY = 45, TX = -116, DX = 132, DY = TY, PT = 8, PD = 7;

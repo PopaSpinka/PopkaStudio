@@ -161,19 +161,19 @@ static void ss_bar(HaloItem &it, float cx, float bottom, float w, float h, float
 // the percent of the goal at the right (the Footer), the bar to the goal under them, "of 10,000 today", then three pills
 // (the Chart): the distance, the energy, the most active hour. The week: the average a day, "a day this week", a bar a
 // day for the last seven with the goal dashed (the Chart), "3 of 7 days at goal" (the Footer). Texts — the layers' fonts
-#define SW_X 26.0f
-#define SW_NUM_Y 120.0f
-#define SW_PCT_Y 124.0f
-#define SW_BAR_Y 176.0f
-#define SW_CAP_Y 212.0f
-#define SW_CAP1_Y 172.0f
-#define SW_PILL_Y0 242.0f
-#define SW_PILL_H 62.0f
-#define SW_PILL_STEP 70.0f
-#define SW_CH_BOTTOM 390.0f
-#define SW_CH_H 160.0f
-#define SW_LAB_Y 414.0f
-#define SW_FOOT1_Y 448.0f
+#define SW_X 26.0f  // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
+#define SW_NUM_Y WATCH_Y(120.0f)
+#define SW_PCT_Y WATCH_Y(124.0f)
+#define SW_BAR_Y WATCH_Y(176.0f)
+#define SW_CAP_Y WATCH_Y(212.0f)
+#define SW_CAP1_Y WATCH_Y(172.0f)
+#define SW_PILL_Y0 WATCH_Y(242.0f)
+#define SW_PILL_H WATCH_Y(62.0f)
+#define SW_PILL_STEP WATCH_Y(70.0f)
+#define SW_CH_BOTTOM WATCH_Y(390.0f)
+#define SW_CH_H WATCH_Y(160.0f)
+#define SW_LAB_Y WATCH_Y(414.0f)
+#define SW_FOOT1_Y WATCH_Y(448.0f)
 static char sw_pill[3][2][20];
 static float sw_mid_t24, sw_mid_t20;
 

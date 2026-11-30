@@ -117,12 +117,12 @@ static float vol_layout(const HaloView &v) {
 // The square (variant 3B of web/mockups/square-media.html), as on the watch: "+" over the speaker, "−" under it, the
 // level as a bar along the left edge, filled from the bottom. The rectangular watch (variant 4A of watch206-media.html)
 // — the same, by its height
-#ifdef HALO_WATCH
-#define VQ_PLUS_Y 115.0f
-#define VQ_MINUS_Y 387.0f
+#ifdef HALO_WATCH  // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
+#define VQ_PLUS_Y WATCH_Y(115.0f)
+#define VQ_MINUS_Y WATCH_Y(387.0f)
 #define VQ_BAR_X 23.0f
-#define VQ_BAR_Y0 70.0f
-#define VQ_BAR_H 362.0f
+#define VQ_BAR_Y0 WATCH_Y(70.0f)
+#define VQ_BAR_H WATCH_Y(362.0f)
 #else
 #define VQ_PLUS_Y 108.0f
 #define VQ_MINUS_Y 372.0f

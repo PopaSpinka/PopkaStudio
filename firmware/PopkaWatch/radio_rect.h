@@ -32,53 +32,53 @@
 // (below: rt_poster_*); STATIONS opens this — the square's tuner by the watch's size: one row of band keys clear of the
 // glass's round corners, the station and its song, the tuning window, volume − / previous / Stop / next / volume +, the
 // volume's line. A station picked here (or a tap on the station's name) — back to the poster
-#define RT_PILLS 1
+#define RT_PILLS 1  // (its widths and heights: the 2.06's, in proportion on a smaller watch — WATCH_X, WATCH_Y)
 #define RT_KEY_X0 14.0f
 #define RT_KEY_P 74.0f
 #define RT_KEY_W 68.0f
 #define RT_KEY_H 46.0f
-#define RT_KEY_Y 52.0f
+#define RT_KEY_Y WATCH_Y(52.0f)
 #define RT_KEY_ROWS 1
 #define RT_KEY_PY 0.0f
 #define RT_KEY_COLS 1
 #define RT_KEY_WY 2.0f
-#define RT_KEYS_X1 396.0f
+#define RT_KEYS_X1 (HALO_W - 14.0f)
 #define RT_KEYS_PAD 4.0f
-#define RT_NAME_Y 132.0f
-#define RT_NAME_W 330.0f
-#define RT_SONG_Y 164.0f
-#define RT_SONG_W 362.0f
+#define RT_NAME_Y WATCH_Y(132.0f)
+#define RT_NAME_W WATCH_X(330.0f)
+#define RT_SONG_Y WATCH_Y(164.0f)
+#define RT_SONG_W (HALO_W - 48.0f)
 #define RT_TIME_X 26.0f
 #define RT_TIME_AL 0
-#define RT_HEART_X 382.0f
+#define RT_HEART_X (HALO_W - 28.0f)
 #define RT_HEART_R 22.0f
-#define RT_TOP_Y 98.0f
-#define RT_MID_Y0 80.0f
-#define RT_MID_Y1 180.0f
+#define RT_TOP_Y WATCH_Y(98.0f)
+#define RT_MID_Y0 WATCH_Y(80.0f)
+#define RT_MID_Y1 WATCH_Y(180.0f)
 #define RT_WIN_X0 14.0f
-#define RT_WIN_X1 396.0f
-#define RT_WIN_Y0 186.0f
-#define RT_WIN_Y1 344.0f
-#define RT_LOGO_Y 236.0f
+#define RT_WIN_X1 (HALO_W - 14.0f)
+#define RT_WIN_Y0 WATCH_Y(186.0f)
+#define RT_WIN_Y1 WATCH_Y(344.0f)
+#define RT_LOGO_Y WATCH_Y(236.0f)
 #define RT_STEP 130.0f
 #define RT_TICK 13.0f
-#define RT_TICK_Y 304.0f
-#define RT_LAB_Y 328.0f
+#define RT_TICK_Y WATCH_Y(304.0f)
+#define RT_LAB_Y WATCH_Y(328.0f)
 #define RT_FADE 54.0f
 #define RT_DANCE 16.0f
-#define RT_NEEDLE_Y0 270.0f
-#define RT_NEEDLE_Y1 318.0f
-#define RT_BTN_Y 402.0f
-#define RT_PREV_X 132.0f
-#define RT_PLAY_X 205.0f
-#define RT_NEXT_X 278.0f
+#define RT_NEEDLE_Y0 WATCH_Y(270.0f)
+#define RT_NEEDLE_Y1 WATCH_Y(318.0f)
+#define RT_BTN_Y WATCH_Y(402.0f)
+#define RT_PREV_X (CX - 73.0f)
+#define RT_PLAY_X CX
+#define RT_NEXT_X (CX + 73.0f)
 #define RT_SIDE_R 28.0f
 #define RT_PLAY_R 38.0f
 #define RT_VOLM_X 52.0f
-#define RT_VOLP_X 358.0f
+#define RT_VOLP_X (HALO_W - 52.0f)
 #define RT_VBTN_W 72.0f
 #define RT_VBTN_H 58.0f
-#define RT_VLINE_Y 458.0f
+#define RT_VLINE_Y WATCH_Y(458.0f)
 #define RT_KEY_IN 3.0f
 #define RT_LOGO_R0 17.0f
 #define RT_LOGO_R1 7.0f
@@ -87,19 +87,19 @@
 #define RT_VOLK_X 0.0f
 #define RT_TUNK_X 0.0f
 // The poster: the middles of its lines (the name: one line, or two)
-#define PT_TIME_Y 30.0f
-#define PT_NAME_Y 160.0f
-#define PT_NAME_W 340.0f
-#define PT_SONG_Y 248.0f
-#define PT_SONG_W 320.0f
-#define PT_IC_Y 298.0f
-#define PT_WORD_Y 326.0f
+#define PT_TIME_Y WATCH_Y(30.0f)
+#define PT_NAME_Y WATCH_Y(160.0f)
+#define PT_NAME_W (HALO_W - 70.0f)
+#define PT_SONG_Y WATCH_Y(248.0f)
+#define PT_SONG_W (HALO_W - 90.0f)
+#define PT_IC_Y WATCH_Y(298.0f)
+#define PT_WORD_Y WATCH_Y(326.0f)
 #define PT_WORD_DX 64.0f
-#define PT_BTN_Y 424.0f
+#define PT_BTN_Y WATCH_Y(424.0f)
 #define PT_BTN_W 220.0f
 #define PT_BTN_H 84.0f
-#define PT_RAY_Y0 80.0f     // the rays: the top one's middle, the bottom one's (the low bands at the bottom)
-#define PT_RAY_Y1 396.0f
+#define PT_RAY_Y0 WATCH_Y(80.0f)     // the rays: the top one's middle, the bottom one's (the low bands at the bottom)
+#define PT_RAY_Y1 WATCH_Y(396.0f)
 #define PT_RAY_X 6.0f       // they start this far in from the side
 #define PT_RAY_L0 10.0f     // their length: quiet, and how much more at the loudest
 #define PT_RAY_L1 44.0f

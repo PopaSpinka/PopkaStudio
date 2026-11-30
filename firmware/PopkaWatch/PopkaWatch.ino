@@ -36,6 +36,10 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #define W HALO_W
 #define CX (HALO_W / 2.0f)
 #define CY (HALO_H / 2.0f)
+// The rectangular watch's own layouts (HALO_WATCH, *_rect.h) were drawn for the 2.06, 410 × 502: a smaller watch (the
+// 1.8, 368 × 448) takes their widths and heights in proportion. On the 2.06 WATCH_X(x) is x itself, WATCH_Y(y) — y
+#define WATCH_X(x) ((x) * (HALO_W / 410.0f))
+#define WATCH_Y(y) ((y) * (HALO_H / 502.0f))
 
 #include "weather.h"  // the weather: the editor's cities (wxdata.h) and their weather
 #include "face.h"     // the watch face made of layers
