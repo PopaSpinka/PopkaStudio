@@ -36,7 +36,7 @@
 #define RT_KEY_X0 14.0f
 #define RT_KEY_P 74.0f
 #define RT_KEY_W 68.0f
-#define RT_KEY_H 46.0f
+#define RT_KEY_H WATCH_Y(46.0f)
 #define RT_KEY_Y WATCH_Y(52.0f)
 #define RT_KEY_ROWS 1
 #define RT_KEY_PY 0.0f
@@ -51,7 +51,7 @@
 #define RT_TIME_X 26.0f
 #define RT_TIME_AL 0
 #define RT_HEART_X (HALO_W - 28.0f)
-#define RT_HEART_R 22.0f
+#define RT_HEART_R WATCH_Y(22.0f)
 #define RT_TOP_Y WATCH_Y(98.0f)
 #define RT_MID_Y0 WATCH_Y(80.0f)
 #define RT_MID_Y1 WATCH_Y(180.0f)
@@ -60,8 +60,8 @@
 #define RT_WIN_Y0 WATCH_Y(186.0f)
 #define RT_WIN_Y1 WATCH_Y(344.0f)
 #define RT_LOGO_Y WATCH_Y(236.0f)
-#define RT_STEP 130.0f
-#define RT_TICK 13.0f
+#define RT_STEP WATCH_X(130.0f)
+#define RT_TICK WATCH_X(13.0f)
 #define RT_TICK_Y WATCH_Y(304.0f)
 #define RT_LAB_Y WATCH_Y(328.0f)
 #define RT_FADE 54.0f
@@ -69,14 +69,14 @@
 #define RT_NEEDLE_Y0 WATCH_Y(270.0f)
 #define RT_NEEDLE_Y1 WATCH_Y(318.0f)
 #define RT_BTN_Y WATCH_Y(402.0f)
-#define RT_PREV_X (CX - 73.0f)
+#define RT_PREV_X (CX - WATCH_X(73.0f))
 #define RT_PLAY_X CX
-#define RT_NEXT_X (CX + 73.0f)
-#define RT_SIDE_R 28.0f
-#define RT_PLAY_R 38.0f
-#define RT_VOLM_X 52.0f
-#define RT_VOLP_X (HALO_W - 52.0f)
-#define RT_VBTN_W 72.0f
+#define RT_NEXT_X (CX + WATCH_X(73.0f))
+#define RT_SIDE_R WATCH_X(28.0f)
+#define RT_PLAY_R WATCH_X(38.0f)
+#define RT_VOLM_X WATCH_X(52.0f)
+#define RT_VOLP_X (HALO_W - WATCH_X(52.0f))
+#define RT_VBTN_W WATCH_X(72.0f)
 #define RT_VBTN_H 58.0f
 #define RT_VLINE_Y WATCH_Y(458.0f)
 #define RT_KEY_IN 3.0f

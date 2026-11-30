@@ -93,7 +93,7 @@ extern const HaloFont gl_r_pm_n190, gl_r_pm_ic44, gl_r_pm_ic30, gl_r_pm_n40, gl_
 #define PMS_TOP WATCH_Y(82.0f)
 #define PMS_RH WATCH_Y(63.0f)
 #define PMS_TWO 0
-#define PMS_BS 54.0f
+#define PMS_BS WATCH_Y(54.0f)  // (as tall as its row on a shorter watch)
 #define PMS_SP 62.0f
 #elif defined(HALO_COMPACT) && HALO_W > HALO_H  // the WT32 held wide, 480 x 320
 #define PMR_FW 9.0f

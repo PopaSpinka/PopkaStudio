@@ -38,7 +38,7 @@ extern const HaloFont gl_r_n190, gl_r_t28, gl_r_ic36, gl_r_title;
 #define RR_SIDE_H 76.0f
 #define RR_BIG_R 48.0f
 #define RR_N (24 * HALO_W / 410)  // (the columns: as many as fit — 24 on the 2.06)
-#define RR_ROWS 7
+#define RR_ROWS (7 * HALO_H / 502)  // (the rows: as many as fit the card — 7 on the 2.06)
 #define RR_TIME_FONT gl_q_n64
 static const float RR_BX[3] = {72, CX, HALO_W - 72};
 extern const HaloFont gl_q_n64;  // (studio.py: WATCH_APP_FONTS)

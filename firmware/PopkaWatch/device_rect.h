@@ -101,7 +101,11 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
             break;
           default:
             snprintf(d.big, sizeof d.big, "\xE2\x88\x92%d", (int)lroundf(fminf(90, -dv_db)));
+#ifdef HALO_ONE_MIC
+            snprintf(l0, 32, "dB"), snprintf(l1, 32, "1 microphone");
+#else
             snprintf(l0, 32, "dB"), snprintf(l1, 32, "2 microphones");
+#endif
         }
         memcpy(d.lab_s[0], l0, 32), memcpy(d.lab_s[1], l1, 32);
       }
@@ -126,7 +130,7 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
       dz_tile(i, x, y);
       const float p = halo_clamp01(dz_press[i].s.x);
       HaloItem &b = shape(HI_RRECT, x + DZ_TILE_W / 2, y + DZ_TILE_H / 2, DZ_TILE_W, DZ_TILE_H, DZ_TILE_R - 12 * p, DZ_CARD, true);
-      HaloItem &c = shape(HI_CIRCLE, x + 38, y + WATCH_Y(38), 0, 0, 24, DZ_COL[i], false);
+      HaloItem &c = shape(HI_CIRCLE, x + 38, y + WATCH_Y(38), 0, 0, WATCH_Y(24), DZ_COL[i], false);
       text(gl_w_ic30, DZ_ICON[i], dz_mid_ic, 1, x + 38, y + WATCH_Y(38), 0x1B1B1F, &c);
       text(gl_w_n30, d.row[i], dz_mid_val, 0, x + 18, y + WATCH_Y(78), DV_TEXT, &b);
       text(gl_t20, DZ_NAME[i], dz_mid_name, 0, x + 18, y + WATCH_Y(104), DV_DIM, &b);

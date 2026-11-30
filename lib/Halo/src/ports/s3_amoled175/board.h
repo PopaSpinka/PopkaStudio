@@ -40,3 +40,6 @@
 #define HALO_SD_MISO 3
 #define HALO_SD_CS 17
 #endif
+#if defined(HALO_BOARD_AMOLED18)
+#define HALO_ONE_MIC 1  // the 1.8: one microphone (the ES8311's), not two — what About says
+#endif

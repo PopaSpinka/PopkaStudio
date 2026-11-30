@@ -1745,7 +1745,7 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       const bool whole = !look;
 #ifdef HALO_WATCH  // (the watch's 10A: 46 x 28 cells of 9 px, from under the degrees to the bottom; the time and the
                    // degrees over it in the middle, one under the other)
-      const int cols = 46 * HALO_W / 410, rows = 28 * HALO_H / 502;  // (as many as fit a smaller watch: WATCH_Y too)
+      const int cols = 46 * HALO_W / 410, rows = (28 * HALO_H + 251) / 502;  // (a smaller watch: as many as fill it)
       const float TY = WATCH_Y(176), WY = WATCH_Y(28), TX = 0, DX = 0, DY = WATCH_Y(88), PT = 10, PD = 6;
 #elif defined(HALO_SQUARE)  // (the square's 6A: 54 x 30 cells of 9 px, from under the time to the bottom)
       const int cols = 54, rows = 30;

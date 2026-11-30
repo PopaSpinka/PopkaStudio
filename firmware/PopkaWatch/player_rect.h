@@ -25,13 +25,13 @@
 #define PR_BTN_Y WATCH_Y(250.0f)
 #define PR_SMALL_Y WATCH_Y(448.0f)
 #define PR_VOL_X (CX - 62.0f)
-#define PR_PREV_X 56.0f
+#define PR_PREV_X WATCH_X(56.0f)  // (the row's widths: WATCH_X — on a narrower watch the big ring clears the side buttons)
 #define PR_BIG_X CX
-#define PR_NEXT_X (HALO_W - 56.0f)
+#define PR_NEXT_X (HALO_W - WATCH_X(56.0f))
 #define PR_LIKE_X (CX + 62.0f)
-#define PR_BIG_HIT 92.0f
-#define PR_BIG_K 1.16f
-#define PR_SIDE_W 76.0f
+#define PR_BIG_HIT WATCH_X(92.0f)
+#define PR_BIG_K WATCH_X(1.16f)
+#define PR_SIDE_W WATCH_X(76.0f)
 #define PR_SIDE_H 136.0f
 #define PR_SMALL_R 30.0f
 #define PR_ROW_HIT 70.0f
