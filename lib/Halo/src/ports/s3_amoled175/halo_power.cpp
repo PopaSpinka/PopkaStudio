@@ -37,6 +37,10 @@ static volatile uint32_t imu_edges;
 // starts with an edge after at least SETTLE_US of quiet; motion wakes only if a burst started after the sleep did
 #define SETTLE_US 1500000
 static volatile int64_t imu_last_us = -SETTLE_US, imu_burst_us = -SETTLE_US;
+#ifndef HALO_PIN_IMU_INT1  // the 1.8: INT1 goes to the I/O expander only, whose own INT is not wired — the sensor
+#define HALO_PIN_IMU_INT1 -1  // counts steps and gives data, but motion can't wake the board (imu_on stays false)
+#define HALO_IMU_NO_PIN 1
+#endif
 
 static void IRAM_ATTR imu_isr(void *) {
   const int64_t t = esp_timer_get_time();
@@ -150,7 +154,8 @@ bool halo_steps_begin() {
   });
   halo_command("steps", [](const char *) {
     LOG("steps: %lu (the chip's count %lu), INT1 edges %lu, INT1 now %d\n", (unsigned long)halo_steps(),
-        (unsigned long)steps_chip, (unsigned long)imu_edges, gpio_get_level((gpio_num_t)HALO_PIN_IMU_INT1));
+        (unsigned long)steps_chip, (unsigned long)imu_edges,
+        HALO_PIN_IMU_INT1 >= 0 ? gpio_get_level((gpio_num_t)HALO_PIN_IMU_INT1) : -1);
   });
   return done;
 }
@@ -169,6 +174,7 @@ bool halo_motion_begin(int mg) {
   if (!imu_wait(0x4D, 0xFF, 0x80)) return LOG("motion: QMI8658 reset failed\n"), false;
   imu_mg = constrain(mg, 1, 255);
   const bool done = imu_rest(100, 5);
+#ifndef HALO_IMU_NO_PIN
   if (!imu_on) {
     gpio_config_t io = {};
     io.pin_bit_mask = 1ull << HALO_PIN_IMU_INT1;
@@ -180,6 +186,10 @@ bool halo_motion_begin(int mg) {
     imu_on = true;
   }
   LOG("motion: wake-on-motion %d mg (QMI8658 " HALO_IMU_INT_NAME ", GPIO21)%s\n", mg, done ? "" : ", settings NOT confirmed");
+#else
+  LOG("motion: QMI8658 ok, %d mg, but its INT1 can't reach the ESP32: no wake-up by motion%s\n", mg,
+      done ? "" : ", settings NOT confirmed");
+#endif
   return done;
 }
 

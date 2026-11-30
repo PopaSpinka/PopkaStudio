@@ -39,6 +39,41 @@
 #define HALO_TOUCH_ADDR 0x38
 #define HALO_PANEL_X 22  // the panel's first column
 #define HALO_RTC_PCF85063 1
+#elif defined(HALO_BOARD_AMOLED18)
+// ESP32-S3-Touch-AMOLED-1.8, V2 (-DHALO_BOARD_AMOLED18): the CO5300 panel, a Hynitron CST820 touch (I2C 0x15), the
+// 1.75C's sound pins but one ES8311 for the speaker and the microphone (no ES7210), and a TCA9554 I/O expander (I2C
+// 0x20) with the panel's and the touch's resets, the panel's power and the interrupts of the motion sensor, the clock
+// chip and the power chip. The expander's own INT is not wired: none of those can wake the board (Waveshare's
+// schematic; its V2 examples and the esp32_s3_touch_amoled_1_8 BSP for the X offset and the touch)
+#define HALO_PIN_SD0 4
+#define HALO_PIN_SD1 5
+#define HALO_PIN_SD2 6
+#define HALO_PIN_SD3 7
+#define HALO_PIN_SCLK 11
+#define HALO_PIN_CS 12
+#define HALO_PIN_TE 13
+#define HALO_PIN_SDA 15
+#define HALO_PIN_SCL 14
+#define HALO_PIN_TP_INT 21
+#define HALO_PIN_BOOT 0
+#define HALO_PIN_BCLK 9
+#define HALO_PIN_LRCK 45
+#define HALO_PIN_DOUT 8
+#define HALO_PIN_DIN 10  // ← ES8311 ASDOUT (its ADC: the one microphone)
+#define HALO_PIN_PA 46
+#define HALO_PIN_MCLK 16
+#define HALO_IMU_WOM_PIN 0x80  // CAL1_H[7:6]: INT1 (to the expander's EXIO6 only), starting high
+#define HALO_IMU_INT_OUT 0x08  // CTRL1: INT1 output on
+#define HALO_IMU_INT_NAME "INT1"
+#define HALO_TOUCH_ADDR 0x15
+#define HALO_PANEL_X 16  // the panel's first column (the BSP's CO5300 X gap on the V2)
+#define HALO_RTC_PCF85063 1
+#define HALO_MIC_ES8311 1  // the microphone is the ES8311's ADC (halo_audio.cpp)
+#define HALO_XIO_ADDR 0x20  // TCA9554: its outputs (halo_touch.cpp hx_*)
+#define HALO_XIO_LCD_RST 0x01   // EXIO0: the panel's reset, low — in reset
+#define HALO_XIO_LCD_PWR 0x02   // EXIO1: DSI_PWR_EN, the panel's power
+#define HALO_XIO_TP_RST 0x04    // EXIO2: the touch's reset, low — in reset
+#define HALO_XIO_SD_CS 0x80     // EXIO7: the microSD's CS (D3): high
 #else
 #define HALO_PIN_SD0 4
 #define HALO_PIN_SD1 5
@@ -79,6 +114,13 @@
 #define HALO_RTC_PCF85063 1
 #endif
 #endif  // HALO_BOARD_AMOLED206
+
+#ifdef HALO_XIO_ADDR
+// ---------- The 1.8's I/O expander (halo_touch.cpp) ----------
+// The panel's and the touch's resets pulsed and the panel powered (before hd_begin talks to the panel: it starts the
+// I2C bus itself, ht_begin takes it over). false — the expander did not answer
+bool hx_reset();
+#endif
 
 // ---------- Дисплей (halo_display.cpp) ----------
 bool hd_begin(uint32_t hz, int buffers, uint8_t brightness);

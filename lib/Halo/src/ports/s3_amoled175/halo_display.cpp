@@ -25,7 +25,7 @@
 #include <hal/spi_ll.h>
 #include <soc/gdma_channel.h>
 
-#define X_OFFSET HALO_PANEL_X  // смещение столбцов панели (1.75 — 6, 2.06 — 22)
+#define X_OFFSET HALO_PANEL_X  // смещение столбцов панели (1.75 — 6, 2.06 — 22, 1.8 — 16)
 #define MAX_PX (HALO_ROWS * HALO_W)
 #define MAX_BUFS 4
 
@@ -390,11 +390,17 @@ bool hd_begin(uint32_t hz, int buffers, uint8_t brightness) {
   // Падение во сне оставляет выводы тача и датчика движения «будить по уровню» с включённым прерыванием — перезагрузка
   // это сохраняет, и первое же прерывание (здесь ставится их служба) зацикливалось: второе падение подряд и безопасный
   // режим с чёрным экраном (halo_power.cpp). Сначала — сбросить
+#ifdef HALO_PIN_IMU_INT1
   for (int p : {HALO_PIN_TP_INT, HALO_PIN_IMU_INT1, HALO_PIN_BOOT})
+#else  // (the 1.8: the motion sensor's INT1 goes to the I/O expander only)
+  for (int p : {HALO_PIN_TP_INT, HALO_PIN_BOOT})
+#endif
     gpio_wakeup_disable((gpio_num_t)p), gpio_intr_disable((gpio_num_t)p);
   gpio_set_direction((gpio_num_t)HALO_PIN_CS, GPIO_MODE_OUTPUT);
   gpio_set_level((gpio_num_t)HALO_PIN_CS, 1);
+#ifndef HALO_XIO_ADDR
   gpio_set_direction((gpio_num_t)HALO_PIN_RST, GPIO_MODE_OUTPUT);
+#endif
 
   spi_bus_config_t bus = {};
   bus.mosi_io_num = HALO_PIN_SD0;
@@ -416,11 +422,15 @@ bool hd_begin(uint32_t hz, int buffers, uint8_t brightness) {
 
   hc_stage(2);
   // Сброс и включение (последовательность — как у Waveshare)
+#ifdef HALO_XIO_ADDR  // the 1.8: the reset and the panel's power are on the I/O expander (I2C)
+  hx_reset();
+#else
   gpio_set_level((gpio_num_t)HALO_PIN_RST, 1);
   delay(10);
   gpio_set_level((gpio_num_t)HALO_PIN_RST, 0);
   delay(120);
   gpio_set_level((gpio_num_t)HALO_PIN_RST, 1);
+#endif
   delay(120);
   panel_cmd(0x11);  // Sleep Out
   delay(120);

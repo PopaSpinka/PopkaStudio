@@ -4,6 +4,9 @@
 // registers 0x02..0x06 — [fingers] [event << 6 | x >> 8] [x] [id << 4 | y >> 8] [y], event 0 down, 1 up, 2 contact; axes
 // as the panel's (no mirroring). Its INT is switched to "trigger" (0xA4 = 1): a pulse per report, as the CST9217's;
 // while a finger is down and no pulse came for 25 ms the registers are read anyway — a lift is never missed.
+// The 1.8 V2 (-DHALO_BOARD_AMOLED18) has a Hynitron CST820 (I2C 0x15, INT GPIO21, reset on the I/O expander): its
+// registers 0x02..0x06 are the same report, read the same way; its INT pulses while a finger is down and on a change
+// (0xFA = 0x60). Its resets and the panel's power are on a TCA9554 (I2C 0x20) — hx_reset, before the panel starts.
 //
 // Пока палец на экране, чип ~60 раз в секунду опускает линию INT (GPIO11) — новый отчёт. Прерывание запоминает
 // время и будит задачу чтения (ядро 0). Отчёт: записать 0xD0 0x00, прочитать 15 байт, подтвердить 0xD0 0x00 0xAB.
@@ -25,6 +28,10 @@
 
 #include <driver/gpio.h>
 #include <driver/i2c_master.h>
+
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18)
+#define HT_REG_REPORT 1  // a report in registers 0x02..0x06 (FT3168, CST820), not the CST9217's
+#endif
 
 static i2c_master_bus_handle_t bus;
 static i2c_master_dev_handle_t dev, pmu;
@@ -139,7 +146,7 @@ static void touch_task(void *) {
     pmu_poll();
     battery_poll();
     ht_bus_unlock();
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HT_REG_REPORT
     const bool pulse = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(hist_n ? 25 : 60));
     if (!pulse && !hist_n) continue;
     const uint32_t t = pulse ? irq_us : (uint32_t)esp_timer_get_time();
@@ -222,7 +229,10 @@ bool halo_i2c_read(HaloI2c d, uint8_t reg, uint8_t *buf, int n) {
   return ok;
 }
 
-bool ht_begin() {
+static bool bus_begin() {
+#ifdef HALO_XIO_ADDR
+  if (bus) return true;  // (the 1.8: hx_reset started it before the panel)
+#endif
   bus_mx = xSemaphoreCreateMutex();
   i2c_master_bus_config_t bc = {};
   bc.i2c_port = I2C_NUM_0;
@@ -231,18 +241,62 @@ bool ht_begin() {
   bc.clk_source = I2C_CLK_SRC_DEFAULT;
   bc.glitch_ignore_cnt = 7;
   bc.flags.enable_internal_pullup = 1;
-  if (i2c_new_master_bus(&bc, &bus) != ESP_OK) return false;
+  return i2c_new_master_bus(&bc, &bus) == ESP_OK;
+}
+
+#ifdef HALO_XIO_ADDR
+// The 1.8's TCA9554: register 1 — the outputs, 3 — which pins are inputs (1). EXIO0..2 and EXIO7 are driven; the
+// rest stay inputs: the clock chip's interrupt (3), SYS_OUT — PWR held (4), the power chip's (5), the motion
+// sensor's (6)
+static i2c_master_dev_handle_t xio;
+static bool xio_w(uint8_t r, uint8_t v) {
+  const uint8_t w[2] = {r, v};
+  return i2c_master_transmit(xio, w, 2, 20) == ESP_OK;
+}
+
+bool hx_reset() {
+  if (!bus_begin()) return false;
+  i2c_device_config_t dc = {};
+  dc.dev_addr_length = I2C_ADDR_BIT_LEN_7, dc.device_address = HALO_XIO_ADDR, dc.scl_speed_hz = 400000;
+  if (!xio &&
+      (i2c_master_probe(bus, HALO_XIO_ADDR, 50) != ESP_OK || i2c_master_bus_add_device(bus, &dc, &xio) != ESP_OK)) {
+    xio = nullptr;
+    return LOG("display: the I/O expander (TCA9554, 0x20) NOT FOUND\n"), false;
+  }
+  // As Waveshare's examples: the panel's power and both resets low for 20 ms, then high (the card's CS stays high)
+  const uint8_t outs = HALO_XIO_LCD_RST | HALO_XIO_LCD_PWR | HALO_XIO_TP_RST | HALO_XIO_SD_CS;
+  bool ok = xio_w(0x01, HALO_XIO_SD_CS) && xio_w(0x03, (uint8_t)~outs);
+  delay(20);
+  ok = ok && xio_w(0x01, outs);
+  if (!ok) LOG("display: the I/O expander did not take its outputs\n");
+  return ok;
+}
+#endif
+
+bool ht_begin() {
+  if (!bus_begin()) return false;
   i2c_device_config_t dc = {};
   dc.dev_addr_length = I2C_ADDR_BIT_LEN_7;
   dc.device_address = HALO_TOUCH_ADDR;
   dc.scl_speed_hz = 400000;
   if (i2c_master_bus_add_device(bus, &dc, &dev) != ESP_OK) return false;
 
+#ifndef HALO_BOARD_AMOLED18  // (the 1.8's reset: hx_reset, with the panel's — more than 50 ms ago by now)
   gpio_set_direction((gpio_num_t)HALO_PIN_TP_RST, GPIO_MODE_OUTPUT);  // сброс: низкий 10 мс
   gpio_set_level((gpio_num_t)HALO_PIN_TP_RST, 0);
   delay(10);
   gpio_set_level((gpio_num_t)HALO_PIN_TP_RST, 1);
-#ifdef HALO_BOARD_AMOLED206
+#endif
+#if defined(HALO_BOARD_AMOLED18)
+  const bool found = i2c_master_probe(bus, HALO_TOUCH_ADDR, 50) == ESP_OK;
+  uint8_t tp_id = 0, tp_mode = 0;
+  if (found) {
+    const uint8_t r_id = 0xA7, r_mode = 0xFA, w_mode[2] = {0xFA, 0x60};  // chip id; INT: while touched and on a change
+    i2c_master_transmit_receive(dev, &r_id, 1, &tp_id, 1, 20);
+    i2c_master_transmit(dev, w_mode, 2, 20);
+    i2c_master_transmit_receive(dev, &r_mode, 1, &tp_mode, 1, 20);
+  }
+#elif defined(HALO_BOARD_AMOLED206)
   delay(200);  // (FocalTech: ~200 ms after the reset before it answers)
   const bool found = i2c_master_probe(bus, HALO_TOUCH_ADDR, 50) == ESP_OK;
   uint8_t tp_id = 0, tp_mode = 0;
@@ -304,6 +358,9 @@ bool ht_begin() {
       if (off >> i & 1) strlcat(b, b[0] ? ", " : "", sizeof b), strlcat(b, OFF[i], sizeof b);
     LOG("power: on by %s (0x%02X), last off by %s (0x%02X)\n", a[0] ? a : "?", on, b[0] ? b : "nothing", off);
   }
+#elif defined(HALO_BOARD_AMOLED18)
+  LOG("touch: CST820 %s (id 0x%02X, INT mode 0x%02X), PWR button (AXP2101) %s\n", found ? "ok" : "NOT FOUND", tp_id,
+      tp_mode, pmu ? "ok" : "NOT FOUND");
 #else
   LOG("touch: CST9217 %s, PWR button (AXP2101) %s\n", found ? "ok" : "NOT FOUND", pmu ? "ok" : "NOT FOUND");
 #endif

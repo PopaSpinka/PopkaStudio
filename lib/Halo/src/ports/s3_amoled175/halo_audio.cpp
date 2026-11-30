@@ -16,6 +16,8 @@
 // за это время доигрывает из буфера. Микрофон: та же задача на каждом круге забирает из DMA приёма всё, что пришло
 // (не ждёт), в кольцо в PSRAM, halo_mic_read — из кольца. DMA приёма — тоже 6 × 256 отсчётов (моно, 3 КБ): задача
 // может опоздать на ~80 мс при 16 000 Гц, дальше пропадает самое старое.
+// The 1.8 (HALO_MIC_ES8311) has no ES7210: its one microphone is the ES8311's own ADC (MIC1P/N), on GPIO10 as well —
+// the same sample in both slots of a frame, so the pairs below are averaged as they are on the 1.75C.
 #include <sdkconfig.h>
 #if CONFIG_IDF_TARGET_ESP32S3 && !defined(HALO_BOARD_WT32SC01P) && !defined(HALO_BOARD_LCD4B)  // this board's port: other boards build their own
 #include "halo_s3.h"
@@ -54,6 +56,7 @@ static uint8_t es_r(uint8_t r) {
   return v;
 }
 
+#ifndef HALO_MIC_ES8311  // (the ES7210's)
 static void adc_w(uint8_t r, uint8_t v) {
   const uint8_t b[2] = {r, v};
   i2c_master_transmit(adc, b, 2, 20);
@@ -64,6 +67,7 @@ static uint8_t adc_r(uint8_t r) {
   i2c_master_transmit_receive(adc, &r, 1, &v, 1, 20);
   return v;
 }
+#endif
 
 static uint8_t vol_reg(int v) {  // 0..100 → регистр 0x32 (как es8311_voice_volume_set: 0 — тишина, 100 — +32 дБ)
   return v <= 0 ? 0 : (uint8_t)(v * 256 / 100 - 1);
@@ -222,6 +226,17 @@ int halo_audio_get_volume() {
 // 16 000 Гц): ведомый; делители для MCLK = 256·fs (adc_div 1, удвоитель, DLL в обход, OSR 32, LRCK = MCLK / 256 —
 // одни и те же в таблице драйвера для 16, 44,1 и 48 кГц); 16 бит I2S, АЦП 1–2 → SDOUT1; микрофоны 1–4 (на плате
 // два: MIC1 и MIC2 — левый и правый канал)
+#ifdef HALO_MIC_ES8311
+// The ES8311's ADC, as esp_codec_dev's es8311 driver starts it: the analog microphone (MIC1P/N) with the PGA at 30 dB,
+// the ADC's ramp, its digital gain (24 dB), its volume 0 dB. Its power (0x0D, 0x0E) is already on (audio_start)
+static void mic_codec_on() {
+  es_w(0x14, 0x1A), es_w(0x15, 0x40), es_w(0x16, 0x24), es_w(0x17, 0xBF);
+}
+
+static void mic_codec_off() {
+  es_w(0x17, 0x00);  // the ADC's volume to nothing (the speaker shares the chip: it stays on)
+}
+#else
 static void mic_codec_on() {
   adc_w(0x00, 0xFF), adc_w(0x00, 0x41);                      // сброс
   adc_w(0x01, 0x1F);                                          // такты выключены, пока настраиваем
@@ -239,11 +254,14 @@ static void mic_codec_off() {  // как es7210_stop
   for (int i = 0; i < 4; i++) adc_w(0x47 + i, 0xFF);
   adc_w(0x4B, 0xFF), adc_w(0x4C, 0xFF), adc_w(0x01, 0x7F), adc_w(0x06, 0x07);
 }
+#endif
 
 int halo_mic_begin(int sample_rate) {
   if (mic_want) return rate;
+#ifndef HALO_MIC_ES8311
   if (!adc) adc = ht_i2c_device(0x40);
   if (!adc) return LOG("mic: ES7210 NOT FOUND\n"), 0;
+#endif
   if (!ring) ring = (int16_t *)heap_caps_malloc(MIC_RING * 2, MALLOC_CAP_SPIRAM);
   if (!ring) return LOG("mic: no PSRAM for the ring\n"), 0;
   if (!tx && !audio_start(nullptr, sample_rate, true)) return 0;
@@ -254,7 +272,11 @@ int halo_mic_begin(int sample_rate) {
   mic_level = mic_level1 = mic_level2 = -90;
   mic_want = true;  // приём включит задача звука на следующем круге (≤ 10–16 мс)
   halo_stay_awake(true);  // в настоящем сне I2S стоит
+#ifdef HALO_MIC_ES8311
+  LOG("mic: ES8311 ok, %d Hz\n", rate);
+#else
   LOG("mic: ES7210 ok, %d Hz, gain %d dB\n", rate, MIC_GAIN * 3);
+#endif
   return rate;
 }
 
