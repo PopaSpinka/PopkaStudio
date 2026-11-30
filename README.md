@@ -8,7 +8,8 @@
 ![PopkaStudio](docs/screenshots/editor.png)
 
 PopkaStudio is a visual editor for screen interfaces on ESP32 boards — a round 1.75″ watch, a 7″ ESP32-P4 display,
-a square 4″ panel, a rectangular 2.06″ watch and, from the community, the 3.5″ WT32-SC01 Plus. You put together a watch face, apps and screens from ready parts, link them like frames in Figma, and
+a square 4″ panel, a rectangular 2.06″ watch and, from the community, the 3.5″ WT32-SC01 Plus and the GUITION
+square 4″ panel. You put together a watch face, apps and screens from ready parts, link them like frames in Figma, and
 press **Load** — the board gets firmware built from exactly what you made, running smoothly at 60 frames per second.
 
 The preview is not a mock-up: it is **the board's own code**, compiled to WebAssembly. What you see in the editor is
@@ -101,6 +102,12 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   battery, waking up by touch, Bluetooth from a phone and Live haven't been tried on the board yet, the vibration motor
   isn't used yet, and the glass's round corners are a guess — something at the very edge may hide a little under them.
   No Video.
+- [GUITION ESP32-4848S040](https://www.guition.com/esp32-display-module/4-inch-esp32s3-display-module) (**community
+  board**): a square 4″ screen, 480 × 480, touch, ESP32-S3, 16 MB of flash and 8 MB of PSRAM — a wall panel. Every
+  screen is laid out for the square, as on the 4B, and it runs the same way (~56 fps, the panel's own porches). There
+  is no battery, no speaker, no microphones and no motion sensor here, so Music, Recorder and the radio's sound stay
+  out; Always On and the weather widgets are all there. **Its USB is a CH340 bridge, not the chip's own** — the board
+  appears as `/dev/cu.wchusbserial…` on a Mac and a COM port on Windows.
 
 Choose the board when you create a project; each project is for one board.
 

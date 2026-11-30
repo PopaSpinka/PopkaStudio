@@ -2144,19 +2144,25 @@ def variants(board):
 
 
 def usb_ports():
-    """The boards on USB: the ESP32-S3's own USB has Espressif's vendor id (Mac: /dev/cu.usbmodem…, Linux: /dev/ttyACM…);
-    its serial number is the chip's MAC — each board's own (BoardWatch remembers boards by it)."""
+    """The boards on USB: an ESP32-S3's own USB has Espressif's vendor id (Mac: /dev/cu.usbmodem…, Linux: /dev/ttyACM…);
+    its serial number is the chip's MAC — each board's own (BoardWatch remembers boards by it). A board whose USB is a
+    bridge chip instead (the GUITION 4″ panel's CH340: /dev/cu.wchusbserial…, 1A86:7523) is found by the ids its passport
+    names, and has no serial number to remember it by."""
     ports = []
     try:
         from serial.tools import list_ports
+        ids = {u.upper() for b in BOARDS for u in b.get("usb", [])}  # (each passport's "usb": 303A:1001, 1A86:7523…)
         ports = sorted(({"port": p.device, "name": os.path.basename(p.device), "usb": f"{p.vid:04X}:{p.pid:04X}",
                          "mac": p.serial_number or ""} for p in list_ports.comports()
-                        if p.vid == 0x303A and not p.device.startswith("/dev/tty.")), key=lambda q: q["port"])
+                        if p.vid and (p.vid == 0x303A or f"{p.vid:04X}:{p.pid:04X}" in ids)
+                        and not p.device.startswith("/dev/tty.")),
+                       key=lambda q: q["port"])
     except Exception:  # noqa: BLE001 — no pyserial or no USB info: the usual names
         pass
     if not ports:
         ports = [{"port": p, "name": os.path.basename(p), "usb": "", "mac": ""}
-                 for p in sorted(glob.glob("/dev/cu.usbmodem*") + glob.glob("/dev/ttyACM*"))]
+                 for p in sorted(glob.glob("/dev/cu.usbmodem*") + glob.glob("/dev/ttyACM*") + glob.glob("/dev/cu.wchusbserial*")
+                                 + glob.glob("/dev/cu.usbserial*"))]
     return ports
 
 
