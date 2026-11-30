@@ -43,8 +43,9 @@
 // ESP32-S3-Touch-AMOLED-1.8, V2 (-DHALO_BOARD_AMOLED18): the CO5300 panel, a Hynitron CST820 touch (I2C 0x15), the
 // 1.75C's sound pins but one ES8311 for the speaker and the microphone (no ES7210), and a TCA9554 I/O expander (I2C
 // 0x20) with the panel's and the touch's resets, the panel's power and the interrupts of the motion sensor, the clock
-// chip and the power chip. The expander's own INT is not wired: none of those can wake the board (Waveshare's
-// schematic; its V2 examples and the esp32_s3_touch_amoled_1_8 BSP for the X offset and the touch)
+// chip and the power chip. The expander's own INT is not wired: none of those reach the ESP32 — the motion sensor's
+// wake-on-motion flag is polled over I2C instead (HALO_IMU_POLLED) (Waveshare's schematic; its V2 examples and the
+// esp32_s3_touch_amoled_1_8 BSP for the X offset and the touch)
 #define HALO_PIN_SD0 4
 #define HALO_PIN_SD1 5
 #define HALO_PIN_SD2 6
@@ -65,6 +66,7 @@
 #define HALO_IMU_WOM_PIN 0x80  // CAL1_H[7:6]: INT1 (to the expander's EXIO6 only), starting high
 #define HALO_IMU_INT_OUT 0x08  // CTRL1: INT1 output on
 #define HALO_IMU_INT_NAME "INT1"
+#define HALO_IMU_POLLED 1      // no INT1 pin: its wake-on-motion flag read over I2C (halo_power.cpp hp_motion_poll)
 #define HALO_TOUCH_ADDR 0x15
 #define HALO_PANEL_X 16  // the panel's first column (the BSP's CO5300 X gap on the V2)
 #define HALO_RTC_PCF85063 1
@@ -151,6 +153,9 @@ void ht_kick();  // прочитать отчёт тача сейчас (его 
 // ---------- Сон и кнопки (halo_power.cpp, halo_frame.cpp) ----------
 void hp_frame_end();  // движок, когда кадр уже на экране: уснуть, если просили; «притворяясь» — ждать пробуждения
 void hf_swallow_boot();   // нажатие BOOT, которое разбудило: не нажатие (halo_frame.cpp)
+#ifdef HALO_IMU_POLLED
+void hp_motion_poll();    // the 1.8: has the motion sensor seen motion since the last look (its flag, over I2C)
+#endif
 
 #ifdef HALO_RTC_PCF85063
 // ---------- Clock chip PCF85063 of the 1.75 and the 2.06 (halo_rtc175g.cpp) ----------

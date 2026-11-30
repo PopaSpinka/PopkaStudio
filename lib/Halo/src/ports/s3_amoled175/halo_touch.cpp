@@ -147,6 +147,10 @@ static void touch_task(void *) {
     pmu_poll();
     battery_poll();
     ht_bus_unlock();
+#ifdef HALO_IMU_POLLED
+    static uint32_t motion_at;  // the motion sensor's flag, every 100 ms (halo_power.cpp)
+    if (millis() - motion_at >= 100) motion_at = millis(), hp_motion_poll();
+#endif
 #ifdef HT_REG_REPORT
     const bool pulse = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(hist_n ? 25 : 60));
     if (!pulse && !hist_n) continue;
