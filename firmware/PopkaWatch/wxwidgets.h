@@ -1128,11 +1128,11 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
                                        {219, 40, 160, -194, 102, 54, 3, -15, -340, 3, 1.35f},
                                        {264, -108, -216, -212, -330, -138, 2, -70, -362, 3, 1.35f}};
 #else
-#ifdef HALO_WATCH  // (the watch's 6A: the 12 hours 330 px wide under the clock — watch206-widgets.html; WATCH_X — in
-                   // proportion on a smaller watch)
+#ifdef HALO_WATCH  // (the watch's 6A: the 12 hours 330 px wide under the clock — watch206-widgets.html; on a smaller
+                   // watch 40 px from its sides as well)
       static const float GEO[3][11] = {{137, 44, 78, -70, 76, 58, 3, 0, 108, 2.25f, 1},
-                                       {WATCH_X(165), 24, 54, -74, 66, 32, 3, 0, 110, 1.7f, 0.8f},
-                                       {WATCH_X(165), 24, 54, -74, 66, 32, 3, 0, 110, 1.7f, 0.8f}};
+                                       {CX - 40, 24, 54, -74, 66, 32, 3, 0, 110, 1.7f, 0.8f},
+                                       {CX - 40, 24, 54, -74, 66, 32, 3, 0, 110, 1.7f, 0.8f}};
 #elif defined(HALO_SQUARE)  // (the square's 2A: the 12 hours 396 px wide under the clock — square-widgets.html)
       static const float GEO[3][11] = {{137, 44, 78, -70, 76, 58, 3, 0, 108, 2.25f, 1},
                                        {198, 22, 52, -76, 68, 30, 2, 0, 102, 1.7f, 0.8f},
@@ -1282,7 +1282,12 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       ww_circle(c, n++, X0, y0, 10 * q, 0x000000, a, v, false);
       ww_circle(c, n++, X0, y0, 7 * q, L.color, a, v, false);
       wx_deg(c.txt[18], 40, (int16_t)lroundf(T[0]));
-      ww_text(c, n++, L.font, c.mid, c.txt[18], X0 - fs * 0.78f, y0, 2, L.color, a, 0, v, c.ob);
+#ifdef HALO_WATCH  // (the watch: the degrees now kept on the screen — "13°" went past its left edge by a few px)
+      const float tx = fmaxf(X0 - fs * 0.78f, (L.font ? halo_text_width(*L.font, c.txt[18]) : 0) + 2);
+#else
+      const float tx = X0 - fs * 0.78f;
+#endif
+      ww_text(c, n++, L.font, c.mid, c.txt[18], tx, y0, 2, L.color, a, 0, v, c.ob);
 #ifdef HALO_P4_TALL
       ww_deg_word(c, n, L, w, ax + G[7], ay + G[8], a, v);
 #else

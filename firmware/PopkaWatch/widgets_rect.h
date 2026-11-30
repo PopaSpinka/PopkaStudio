@@ -25,7 +25,7 @@
 #define WR_FC_STEP ((HALO_W - 2 * WR_FC_X0) / 4)
 #define WR_FC_BOX_X (WR_FC_X0 - 10)
 #define WR_FC_BOX_Y (HALO_H * 0.66f)
-#define WR_FC_BOX_W (WR_WIDE ? 380 : 264)
+#define WR_FC_BOX_W ((int)(HALO_W - 2 * WR_FC_BOX_X))  // (to the last hour's dot: 264 / 380 on the WT32, as it was)
 #define WR_FC_BOX_H 60
 #define WR_FC_TOP 14.0f
 #define WR_FC_BOTTOM 46.0f

@@ -236,7 +236,7 @@ export const FOUR_SIDES = ROUND ? [
   ['curve', { name: 'Curved steps', what: 'steps', angle: 90, radius: 200, size: 20, color: CORAL }],
 ] : [  // (variant Q1: straight at the top and the bottom, turned along the sides; the city where the watch has the steps)
   ['clock', { own: true, size: FS.clock, ...(FS.dy && { dy: FS.dy }) }],
-  ['curve', { own: true, name: 'Weekday line', what: 'weekday', size: FS.text, spacing: FS.gap, color: '#C9CACF' }],
+  ['curve', { own: true, name: 'Weekday line', what: 'weekday', angle: 0, size: FS.text, spacing: FS.gap, color: '#C9CACF' }],
   ['curve', { own: true, name: 'Date line', what: 'daymonth', angle: 180, size: FS.text, spacing: FS.gap, color: '#C9CACF' }],
   ['curve', { own: true, name: 'Weather line', what: 'weather', angle: -100, size: FS.text, spacing: FS.gap, color: BLUE }],
   ['curve', { own: true, name: 'City line', what: 'city', angle: 100, size: FS.text, spacing: FS.gap, color: CORAL }],
