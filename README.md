@@ -101,6 +101,12 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   battery, waking up by touch, Bluetooth from a phone and Live haven't been tried on the board yet, the vibration motor
   isn't used yet, and the glass's round corners are a guess — something at the very edge may hide a little under them.
   No Video.
+- [Waveshare ESP32-S3-Touch-AMOLED-1.8](https://www.waveshare.com/esp32-s3-touch-amoled-1.8.htm) (**community
+  board** by [khromov](https://github.com/khromov)): the V2 board — a CO5300 panel and a CST820 touch (the original
+  SH8601 / FT3168 one isn't supported). A rectangular 1.8″ AMOLED, 368 × 448, touch, the 2.06's chips (a motion sensor,
+  a clock chip, a speaker) and one microphone. It shows the 2.06's watch screens at its own size. **Early support:** a
+  real battery, charging and sleep haven't been tried yet; motion can't wake it (the motion sensor's interrupt reaches
+  only its I/O expander), and the microSD slot isn't used yet. No Video.
 
 Choose the board when you create a project; each project is for one board.
 
