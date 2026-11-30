@@ -82,7 +82,7 @@ def bring_old_data():
             os.rmdir(src)
 
 
-VERSION = "2.8"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "2.9"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -2144,19 +2144,25 @@ def variants(board):
 
 
 def usb_ports():
-    """The boards on USB: the ESP32-S3's own USB has Espressif's vendor id (Mac: /dev/cu.usbmodem…, Linux: /dev/ttyACM…);
-    its serial number is the chip's MAC — each board's own (BoardWatch remembers boards by it)."""
+    """The boards on USB: an ESP32-S3's own USB has Espressif's vendor id (Mac: /dev/cu.usbmodem…, Linux: /dev/ttyACM…);
+    its serial number is the chip's MAC — each board's own (BoardWatch remembers boards by it). A board whose USB is a
+    bridge chip instead (the GUITION 4″ panel's CH340: /dev/cu.wchusbserial…, 1A86:7523) is found by the ids its passport
+    names, and has no serial number to remember it by."""
     ports = []
     try:
         from serial.tools import list_ports
+        ids = {u.upper() for b in BOARDS for u in b.get("usb", [])}  # (each passport's "usb": 303A:1001, 1A86:7523…)
         ports = sorted(({"port": p.device, "name": os.path.basename(p.device), "usb": f"{p.vid:04X}:{p.pid:04X}",
                          "mac": p.serial_number or ""} for p in list_ports.comports()
-                        if p.vid == 0x303A and not p.device.startswith("/dev/tty.")), key=lambda q: q["port"])
+                        if p.vid and (p.vid == 0x303A or f"{p.vid:04X}:{p.pid:04X}" in ids)
+                        and not p.device.startswith("/dev/tty.")),
+                       key=lambda q: q["port"])
     except Exception:  # noqa: BLE001 — no pyserial or no USB info: the usual names
         pass
     if not ports:
         ports = [{"port": p, "name": os.path.basename(p), "usb": "", "mac": ""}
-                 for p in sorted(glob.glob("/dev/cu.usbmodem*") + glob.glob("/dev/ttyACM*"))]
+                 for p in sorted(glob.glob("/dev/cu.usbmodem*") + glob.glob("/dev/ttyACM*") + glob.glob("/dev/cu.wchusbserial*")
+                                 + glob.glob("/dev/cu.usbserial*"))]
     return ports
 
 
@@ -2577,6 +2583,15 @@ def arduino_cli():
 
 
 def chip_fqbn(port, board):
+    """chip_fqbn_of with what the core offers on this system: UploadSpeed=460800 is in the ESP32-S3's menu on macOS and
+    Linux only (boards.txt: 460800.linux/.macosx) - on Windows arduino-cli refuses the fqbn; 512000 is Windows' own."""
+    fqbn, tail = chip_fqbn_of(port, board)
+    if WINDOWS:
+        fqbn = fqbn.replace("UploadSpeed=460800", "UploadSpeed=512000")
+    return fqbn, tail
+
+
+def chip_fqbn_of(port, board):
     """The board's fqbn and its build folder's ending. A chip whose libraries depend on its revision (the passport's chip_v3:
     what changes in the fqbn from revision 3 on) is asked first: the board restarts, a few seconds; no answer — the passport's."""
     p = passport(board)

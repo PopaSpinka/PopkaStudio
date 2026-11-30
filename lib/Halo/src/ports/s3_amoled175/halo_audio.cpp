@@ -19,7 +19,7 @@
 // The 1.8 (HALO_MIC_ES8311) has no ES7210: its one microphone is the ES8311's own ADC (MIC1P/N), on GPIO10 as well —
 // the same sample in both slots of a frame, so the pairs below are averaged as they are on the 1.75C.
 #include <sdkconfig.h>
-#if CONFIG_IDF_TARGET_ESP32S3 && !defined(HALO_BOARD_WT32SC01P) && !defined(HALO_BOARD_LCD4B)  // this board's port: other boards build their own
+#if CONFIG_IDF_TARGET_ESP32S3 && !defined(HALO_BOARD_WT32SC01P) && !defined(HALO_BOARD_LCD4B) && !defined(HALO_BOARD_GUITION4848)  // this board's port: other boards build their own
 #include "halo_s3.h"
 
 #include <driver/gpio.h>

@@ -7,6 +7,8 @@
 
 #if defined(HALO_BOARD_WT32SC01P)  // WT32-SC01 Plus: an ESP32-S3 too, so the chip alone does not tell
 #include "ports/s3_wt32sc01p/board.h"
+#elif defined(HALO_BOARD_GUITION4848)  // GUITION ESP32-4848S040: a 4″ 480 × 480 ST7701 panel, an ESP32-S3 as well
+#include "ports/s3_guition4848/board.h"
 #elif defined(HALO_BOARD_LCD4B)  // Waveshare ESP32-S3-Touch-LCD-4B: an ESP32-S3 as well
 #include "ports/s3_lcd4b/board.h"
 #elif defined(HALO_BOARD_AMOLED175G)  // Waveshare ESP32-S3-Touch-AMOLED-1.75 / -G: the round 1.75C's port, its own pins

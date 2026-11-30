@@ -8,7 +8,8 @@
 ![PopkaStudio](docs/screenshots/editor.png)
 
 PopkaStudio is a visual editor for screen interfaces on ESP32 boards — a round 1.75″ watch, a 7″ ESP32-P4 display,
-a square 4″ panel, a rectangular 2.06″ watch and, from the community, the 3.5″ WT32-SC01 Plus. You put together a watch face, apps and screens from ready parts, link them like frames in Figma, and
+a square 4″ panel, a rectangular 2.06″ watch and, from the community, the 3.5″ WT32-SC01 Plus and the GUITION
+square 4″ panel. You put together a watch face, apps and screens from ready parts, link them like frames in Figma, and
 press **Load** — the board gets firmware built from exactly what you made, running smoothly at 60 frames per second.
 
 The preview is not a mock-up: it is **the board's own code**, compiled to WebAssembly. What you see in the editor is
@@ -101,6 +102,14 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   battery, waking up by touch, Bluetooth from a phone and Live haven't been tried on the board yet, the vibration motor
   isn't used yet, and the glass's round corners are a guess — something at the very edge may hide a little under them.
   No Video.
+- [GUITION ESP32-4848S040](https://www.guition.com/esp32-display-module/4-inch-esp32s3-display-module) (new in 2.9,
+  **community board** by [megane999](https://github.com/megane999)): a square 4″ screen, 480 × 480, touch, ESP32-S3, 16 MB of
+  flash and 8 MB of PSRAM — a wall panel. Every screen is laid out for the square, as on the 4B, and it runs the same
+  way (~56 fps — what this panel's timing gives). There is no battery, no speaker, no microphones and no motion sensor
+  here, so the studio doesn't offer Music, Recorder, Radio or the battery's screens; the weather widgets, the games,
+  Pomodoro and the Agent are all there. Not tried on the board yet: Bluetooth, Always On over a long time and Live.
+  **Its USB is a CH340 bridge, not the chip's own** — the board appears as `/dev/cu.usbserial-…` on a Mac
+  (`/dev/cu.wchusbserial…` with WCH's own driver) and as a COM port on Windows.
 - [Waveshare ESP32-S3-Touch-AMOLED-1.8](https://www.waveshare.com/esp32-s3-touch-amoled-1.8.htm) (**community
   board** by [khromov](https://github.com/khromov)): the V2 board — a CO5300 panel and a CST820 touch (the original
   SH8601 / FT3168 one isn't supported). A rectangular 1.8″ AMOLED, 368 × 448, touch, the 2.06's chips (a motion sensor,
@@ -120,7 +129,7 @@ don't have that board ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ![The 4″ square board in PopkaStudio](docs/screenshots/lcd4b.png)
 
-![The six boards in PopkaStudio's start window, the 2.06 watch picked](docs/screenshots/amoled206.png)
+![The seven boards in PopkaStudio's start window, the GUITION panel picked](docs/screenshots/guition.png)
 
 ## Install — macOS and Linux
 
@@ -288,6 +297,9 @@ The WT32-SC01 Plus board — its Halo port, its passport and the screens laid ou
 **[dimonmontana](https://github.com/dimonmontana)**, the first community board. The gallery that comes in from the
 side started from his pull request too. Thank you!
 
+The GUITION ESP32-4848S040 board — its Halo port and its passport — is by **[megane999](https://github.com/megane999)**,
+who tried it on the board. Thank you!
+
 The Music player's tracks from the microSD card on the AMOLED-1.75 are by **[YKatrechko](https://github.com/YKatrechko)**,
 whose pull request also tried the screen, touch, sound, Recorder and Bluetooth on a 1.75 without the “C”. The
 **Pomodoro** app is theirs too — its timer, its round screen and its settings. Thank you!
@@ -321,6 +333,7 @@ Third-party parts:
 | US ZIP code lookup | [Zippopotam.us](https://zippopotam.us) | free API |
 | ES8311 codec register sequence (`lib/Halo/src/halo_audio.cpp`) | based on Espressif's es8311 driver | Apache 2.0 |
 | Board pins and display start-up sequence | based on Waveshare's examples ([AMOLED-1.75C](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75C), [AMOLED-1.75](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75), [LCD-4B](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-4B) and its [board support package](https://github.com/waveshareteam/Waveshare-ESP32-components)) | Apache 2.0 |
+| GUITION ESP32-4848S040 pins and display start-up table (`lib/Halo/src/ports/s3_guition4848`) | based on [Arduino_GFX](https://github.com/moononournation/Arduino_GFX)'s ST7701 type-9 table and its ESP32-4848S040 example | BSD |
 | [ArduinoJson](https://arduinojson.org) (`lib/ArduinoJson`) | Benoît Blanchon | MIT |
 | [Emscripten](https://emscripten.org) runtime (`studio/web/build`) | Emscripten authors | MIT |
 | [Electron](https://www.electronjs.org) (the optional Mac app) | OpenJS Foundation | MIT |
