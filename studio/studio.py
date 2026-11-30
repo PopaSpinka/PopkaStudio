@@ -567,7 +567,7 @@ RADIO_MAX_STATIONS, RADIO_MAX_FOLDERS = 16, 16
 TEXT_LEN = 40  # (engine/studio_api.h has room for 40 bytes)
 # The letters each kind needs (halo.conf of HaloWatch)
 CHARS = {"date": 'digits "ABCDEFGHIJKLMNOPQRSTUVWXYZ, "', "clock": 'digits ":-"', "weather": 'digits "°-"',
-         "arc": 'digits ":"', "city": "latin", "wxtemp": 'digits "°-"', "wxhilo": 'digits "-"', "hourly": 'digits "APM:"', "feels": 'digits "Feelsik °-"',
+         "arc": 'digits ":-"', "city": "latin", "wxtemp": 'digits "°-"', "wxhilo": 'digits "-"', "hourly": 'digits "APM:"', "feels": 'digits "Feelsik °-"',
          "steps": 'digits ","', "stnum": 'digits ","', "stcap": 'digits latin punct', "stfoot": 'digits latin punct',
          "curve": 'digits latin punct', "weekarc": '"MTWFS"', "infoline": 'digits latin punct',
          "forecast": 'digits "APM°-"', "dateframe": 'digits latin'}
