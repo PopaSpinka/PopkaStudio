@@ -21,8 +21,14 @@
 #undef DP
 #undef W
 #undef H
+#ifdef HALO_SD_MMC  // (the 1.8: SD_MMC, one data line — the card's CS is on its I/O expander)
+#include <SD_MMC.h>
+#define MS_FS SD_MMC
+#else
 #include <SPI.h>
 #include <SD.h>
+#define MS_FS SD
+#endif
 #include <freertos/idf_additions.h>
 #include "mp3dec.h"
 #pragma pop_macro("H")
@@ -46,7 +52,9 @@ struct MsFile {
 static MsFile *ms_files;  // MS_MAX (PSRAM)
 static bool mu_sd;        // the player's tracks are the card's
 static int mu_flash_n;    // the flash's tracks (the music command: studio.py writes them when there are none)
+#ifndef HALO_SD_MMC
 static SPIClass *ms_spi;
+#endif
 static bool ms_card;
 static uint64_t ms_card_mb;
 
@@ -221,12 +229,17 @@ static bool ms_wav_probe(File &f, MsFile &m, MuTrack &t) {
 
 // The card: mounted, its tracks listed into mu_tracks (by name) — true: it has some
 static bool ms_scan() {
+#ifdef HALO_SD_MMC
+  SD_MMC.setPins(HALO_SD_CLK, HALO_SD_CMD, HALO_SD_D0);
+  if (!SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, 2)) return LOG("sd: no card\n"), false;
+#else
   ms_spi = new SPIClass(HSPI);  // SPI3: SPI2 is the display's
   ms_spi->begin(HALO_SD_SCK, HALO_SD_MISO, HALO_SD_MOSI, HALO_SD_CS);
   if (!SD.begin(HALO_SD_CS, *ms_spi, MS_SPI_HZ, "/sd", 2)) return LOG("sd: no card\n"), false;
-  ms_card = true, ms_card_mb = SD.cardSize() >> 20;
-  const char *dir = SD.exists("/music") ? "/music" : "/";
-  File d = SD.open(dir);
+#endif
+  ms_card = true, ms_card_mb = MS_FS.cardSize() >> 20;
+  const char *dir = MS_FS.exists("/music") ? "/music" : "/";
+  File d = MS_FS.open(dir);
   if (!d || !d.isDirectory()) return LOG("sd: %s is not a folder\n", dir), false;
   ms_files = (MsFile *)heap_caps_calloc(MS_MAX, sizeof(MsFile), MALLOC_CAP_SPIRAM);
   uint8_t *buf = (uint8_t *)heap_caps_malloc(16384, MALLOC_CAP_SPIRAM);
@@ -245,7 +258,7 @@ static bool ms_scan() {
   qsort(names, n, MS_PATH, [](const void *a, const void *b) { return strcasecmp((const char *)a, (const char *)b); });
   int k = 0;
   for (int i = 0; i < n; i++) {
-    File f = SD.open(names[i]);
+    File f = MS_FS.open(names[i]);
     if (!f) continue;
     MsFile &m = ms_files[k];
     MuTrack t = {};  // (into mu_tracks only if it plays: until then the flash's tracks stay)
@@ -311,7 +324,7 @@ static void ms_dec_loop(void *) {
       if (f) f.close();
       const int t = ms_want;
       m = t >= 0 && t < mu_n ? &ms_files[t] : nullptr;
-      if (m && (f = SD.open(m->path)) && f.seek(m->at)) left_in_file = m->end - m->at;
+      if (m && (f = MS_FS.open(m->path)) && f.seek(m->at)) left_in_file = m->end - m->at;
       else m = nullptr, LOG("sd: can't open track %d\n", t);
       in = inb, left = 0, ms_rpos = 0, ms_prev = 0, ms_src[0] = 0, ms_eof = !m;
       ms_drop = true;

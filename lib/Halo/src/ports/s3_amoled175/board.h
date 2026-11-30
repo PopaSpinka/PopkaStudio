@@ -42,4 +42,9 @@
 #endif
 #if defined(HALO_BOARD_AMOLED18)
 #define HALO_ONE_MIC 1  // the 1.8: one microphone (the ES8311's), not two — what About says
+#define HALO_SD_MMC 1   // its microSD: SD_MMC, one data line — its CS (the card's D3) is on the I/O expander, held high
+#define HALO_SD_CLK 2
+#define HALO_SD_CMD 1
+#define HALO_SD_D0 3
+#define HALO_SD_CS -1   // (no CS pin: the card is there all the same — music.h, player.h)
 #endif

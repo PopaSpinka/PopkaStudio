@@ -106,8 +106,8 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   SH8601 / FT3168 one isn't supported). A rectangular 1.8″ AMOLED, 368 × 448, touch, the 2.06's chips (a motion sensor,
   a clock chip, a speaker) and one microphone. It shows the 2.06's watch screens at its own size; the motion sensor's
   interrupt reaches only its I/O expander, so raising it is noticed by reading the sensor over I2C, as HaloWatch does.
-  **Early support:** a real battery, charging and sleep haven't been tried yet, and the microSD slot isn't used yet.
-  No Video.
+  Its Music player also plays MP3 and WAV files from the microSD card's `/music` folder (FAT32). **Early support:** a
+  real battery, charging and sleep haven't been tried yet. No Video.
 
 Choose the board when you create a project; each project is for one board.
 
