@@ -288,6 +288,12 @@ static bool fits_ahead(const HaloSpans *fd, float start, float blank, float row_
       const int x0 = max(fd[b].x0[i] & ~1, (int)chord_x0[b]), x1 = min(fd[b].x1[i] | 1, (int)chord_x1[b]);
       if (x0 <= x1) xs0[m] = x0, xs1[m] = x1, m++, tw += x1 - x0 + 1;
     }
+#ifdef HALO_WINDOW_X0  // (one window from the row's first column to the last span's end: board.h)
+    if (m) {
+      for (int k = 1; k < m; k++) xs1[0] = max(xs1[0], xs1[k]);
+      xs0[0] = chord_x0[b], m = 1, tw = xs1[0] - xs0[0] + 1;
+    }
+#endif
     const int rows = min(HALO_ROWS, HALO_H - b * HALO_ROWS);
     for (int i = 0; i < m; i++) {
       const int w = xs1[i] - xs0[i] + 1;
@@ -383,6 +389,12 @@ static void frame_task(void *) {
         const int x0 = max(fd[b].x0[sp] & ~1, (int)chord_x0[b]), x1 = min(fd[b].x1[sp] | 1, (int)chord_x1[b]);
         if (x0 <= x1) xs0[m] = x0, xs1[m] = x1, m++;
       }
+#ifdef HALO_WINDOW_X0
+      if (m) {
+        for (int k = 1; k < m; k++) xs1[0] = max(xs1[0], xs1[k]);
+        xs0[0] = chord_x0[b], m = 1;
+      }
+#endif
       if (!m) continue;
       if (!bands && rec_cur) {
         const uint32_t v[3] = {te, t0, frame_clock};

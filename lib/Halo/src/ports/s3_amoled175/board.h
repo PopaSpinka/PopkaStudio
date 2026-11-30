@@ -47,4 +47,9 @@
 #define HALO_SD_CMD 1
 #define HALO_SD_D0 3
 #define HALO_SD_CS -1   // (no CS pin: the card is there all the same — music.h, player.h)
+// Its panel misdraws the first column of a window that starts inside a row — black and coloured pixels down the left
+// end of whatever was redrawn (an About chart's, every update); the picture sent is right (a copy of it on the board
+// matched the frame). From the row's first column it shows nowhere (in the 16 hidden columns before the screen, it
+// seems): every redraw's window starts there (halo_frame.cpp), one per band, to the end of what changed
+#define HALO_WINDOW_X0 1
 #endif
