@@ -133,7 +133,7 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
       HaloItem &c = shape(HI_CIRCLE, x + 38, y + WATCH_Y(38), 0, 0, WATCH_Y(24), DZ_COL[i], false);
       text(gl_w_ic30, DZ_ICON[i], dz_mid_ic, 1, x + 38, y + WATCH_Y(38), 0x1B1B1F, &c);
       text(gl_w_n30, d.row[i], dz_mid_val, 0, x + 18, y + WATCH_Y(78), DV_TEXT, &b);
-      text(gl_t20, DZ_NAME[i], dz_mid_name, 0, x + 18, y + WATCH_Y(104), DV_DIM, &b);
+      text(gl_t20, DZ_NAME[i], dz_mid_name, 0, x + 18, y + DZ_TILE_H - 14, DV_DIM, &b);  // (as far from its bottom)
     }
     return dv_commit(d, n, v, nullptr);
   }

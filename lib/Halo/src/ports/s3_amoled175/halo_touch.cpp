@@ -6,7 +6,8 @@
 // while a finger is down and no pulse came for 25 ms the registers are read anyway — a lift is never missed.
 // The 1.8 V2 (-DHALO_BOARD_AMOLED18) has a Hynitron CST820 (I2C 0x15, INT GPIO21, reset on the I/O expander): its
 // registers 0x02..0x06 are the same report, read the same way; its INT pulses while a finger is down and on a change
-// (0xFA = 0x60). Its resets and the panel's power are on a TCA9554 (I2C 0x20) — hx_reset, before the panel starts.
+// (0xFA, IrqCtl: 0x70 — its own, and it keeps no other: a write reads back and is undone in ~50 ms, on the board). Its
+// resets and the panel's power are on a TCA9554 (I2C 0x20) — hx_reset, before the panel starts.
 //
 // Пока палец на экране, чип ~60 раз в секунду опускает линию INT (GPIO11) — новый отчёт. Прерывание запоминает
 // время и будит задачу чтения (ядро 0). Отчёт: записать 0xD0 0x00, прочитать 15 байт, подтвердить 0xD0 0x00 0xAB.
@@ -291,9 +292,8 @@ bool ht_begin() {
   const bool found = i2c_master_probe(bus, HALO_TOUCH_ADDR, 50) == ESP_OK;
   uint8_t tp_id = 0, tp_mode = 0;
   if (found) {
-    const uint8_t r_id = 0xA7, r_mode = 0xFA, w_mode[2] = {0xFA, 0x60};  // chip id; INT: while touched and on a change
+    const uint8_t r_id = 0xA7, r_mode = 0xFA;  // chip id; INT mode (its own: while touched, on a change, a gesture)
     i2c_master_transmit_receive(dev, &r_id, 1, &tp_id, 1, 20);
-    i2c_master_transmit(dev, w_mode, 2, 20);
     i2c_master_transmit_receive(dev, &r_mode, 1, &tp_mode, 1, 20);
   }
 #elif defined(HALO_BOARD_AMOLED206)
