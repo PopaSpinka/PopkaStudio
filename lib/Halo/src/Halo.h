@@ -599,8 +599,16 @@ enum : uint8_t {
   HALO_HOME_BOTH = 3,  // оба; у списка — только от самого края (сверху 90 px, снизу 70), остальное — прокрутка
 };
 // Позвать ещё раз — сменить главный (пустой экран {} — главного нет, как без halo_nav_begin): прежний и открытые на
-// нём прячутся, виден циферблат (так делает редактор PopkaStudio, когда галерею меняют или убирают)
+// нём прячутся, виден циферблат (так делает редактор PopkaStudio, когда галерею меняют или убирают). Clears every
+// directional main and registers this one as the Up gallery (XOR with halo_nav_side still applies).
 void halo_nav_begin(const HaloScreen &home);
+// Register a gallery/main for one home swipe direction without clearing the others. side: 0 — up, 1 — left, −1 — right.
+// Empty layout clears that direction. Two (or three) directions may be filled at once — true dual swipe from the face
+// (Up→A and Right→B, both first-class sheets). Only one sheet is open at a time; from the face each gesture opens its
+// own destination. Prefer this over begin+side when more than one gallery is wired.
+void halo_nav_main(int side, const HaloScreen &home);
+// Called when a directional main is activated (before its enter), so firmware can bind nav_scr[0] to that gallery.
+void halo_nav_main_hook(void (*fn)(int side));
 // Циферблат под всем: запуск — с него; переходы между ним и главным — Fade за пальцем. Свайп вверх по циферблату —
 // к главному; с главного и с открытого на нём экрана — его жест (HaloScreen::home: вниз от верхнего края, начат выше
 // zone px, или вверх от нижнего, начат ниже H − 70, или оба). Пришли на циферблат — открытый
@@ -609,10 +617,11 @@ void halo_nav_begin(const HaloScreen &home);
 // циферблат — один, свайп вверх по нему никуда не ведёт, экраны поверх него (halo_nav_face_open) — как обычно
 void halo_nav_face(const HaloScreen &face, float zone = 90);
 bool halo_nav_on_face();  // виден циферблат (и не едет)
-// Sideways home↔main (default 0 — up, as HaloWatch). 1 — main by a swipe to the left anywhere on the face, back by a
-// swipe to the right from the left edge (back_zone); −1 — main by a swipe to the right, back by a swipe to the left from
-// the right edge. On the main itself and on a screen right over the face when sideways; the vertical edge gesture (down
-// from the top) stays too. The transitions run along x. One mode at a time (not concurrent directions)
+// Sideways home↔main when a single main was registered with halo_nav_begin (default 0 — up, as HaloWatch). 1 — main by
+// a swipe to the left anywhere on the face, back by a swipe to the right from the left edge (back_zone); −1 — main by a
+// swipe to the right, back by a swipe to the left from the right edge. Ignored once two or more directions are filled
+// via halo_nav_main (each direction keeps its own open/back edge). On a screen right over the face when sideways; the
+// vertical edge gesture (down from the top) stays too. The transitions run along x.
 void halo_nav_side(int side);
 void halo_nav_to_face(bool face);  // на циферблат / на главный экран (как команды face, face off; с главного или открытого на нём)
 // Экран прямо поверх циферблата (нажали на его элемент — плашку погоды): переход fx из элемента с центром (x, y) и

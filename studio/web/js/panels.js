@@ -9,7 +9,8 @@ import {
   pagesOf, pageName, weatherPaged,
   LISTED, listed, moveInList, newLayer, FACE_SCREEN, FUNCTIONS, fnOf, setFn, ZONES, timeOf, setTime, citiesOf, unitsOf,
   setWeather, WX_MAX, moveCity, isGallery, galleryFor, SECTIONS, sectionParts, sectionPart, addSection, addAbout, DEVS, SECTION_PATH, titleOf, subGallery, keepHead, gamesGallery, newList, stepsSet, STEP_FAMILY,
-  savedFaces, saveFace, removeFace, faceLayers, SWIPES, swipeOf, setSwipe, swipeWords,
+  savedFaces, saveFace, removeFace, faceLayers, SWIPES, swipeOf, setSwipe, setMainSwipe, swipeMains, swipeWaysFilled,
+  swipeWords, mainScreens, isMainScreen,
   roomFor, relayClock, relaySizes, WXW, wxLooksOf, FACE_PRESETS, FOUR_SIDES, CURVES, INFOS, PIXEL_ART, SHADE_LOOKS, CLOCK_LOOKS, clockLook,
   RADIO_PARTS, isRadio, allowedOn, RADIO_LINKED, radioTarget, AGENT_LOOKS, AGENT_MOODS,
 } from './state.js';
@@ -793,17 +794,20 @@ export function addScreen(stage, linkFrom, kind = 'empty', opts = {}) {
   if ((kind === 'face' || kind === 'foursides') && !home().layers.length) return fillHome(kind);
   const s = kind === 'list' ? newList(layerById(linkFrom)) : newScreen(kind, opts);
   if (!linkFrom && kind === 'weather') linkFrom = home().layers.find((l) => l.type === 'weather' && !l.tap)?.id;
-  const main = kind === 'gallery' && !mainScreen();
+  // First unbound gallery prefers Left (dual MVP); second empty slot gets Right; Up only if both sides filled
+  const m0 = swipeMains();
+  const bindWay = kind === 'gallery' && !linkFrom
+    ? (!m0.side ? 'side' : !m0.right ? 'right' : !m0.up ? 'up' : null) : null;
   change((p) => {
     p.screens.push(s);
     const from = linkFrom && layerById(linkFrom);
     if (from) from.tap = { to: s.id, fx: TAPS.has(from.type) ? 'a16' : 'fade' };
-    if (main) p.main = s.id;
   }, { structure: true });
+  if (bindWay) setMainSwipe(bindWay, s.id);
   if (kind === 'weather') saved.note = `${s.name}: HaloWatch's Weather screen` + (linkFrom ? ` · ${layerById(linkFrom).name} on ${home().name} opens it` : '');
   if (kind === 'face') saved.note = `${s.name}: HaloWatch's watch face on a screen of its own (the home is ${home().name})`;
   if (kind === 'foursides') saved.note = `${s.name}: the clock and four curved lines (the home is ${home().name})`;
-  if (kind === 'gallery') saved.note = `${s.name}: the title, the top clock, a card and More` + (main ? ` · ${swipeWords()} on ${home().name} opens it` : '');
+  if (kind === 'gallery') saved.note = `${s.name}: the title, the top clock, a card and More` + (bindWay ? ` · ${({ side: 'a swipe left', right: 'a swipe right', up: 'a swipe up' })[bindWay]} on ${home().name} opens it` : '');
   if (kind === 'list') saved.note = `${s.name}: the title, the top clock, a card and More · ${layerById(linkFrom).name} opens it`;
   select(linkFrom && kind === 'empty' ? { type: 'link', id: linkFrom } : { type: 'screen', id: s.id });
   state.screen = s.id;
@@ -842,6 +846,9 @@ export function removeScreen(id) {
       for (const l of q.layers) if (l.tap && gone.has(l.tap.to)) l.tap = null;
     }
     if (gone.has(p.main)) p.main = null;
+    if (p.swipes) {
+      for (const w of ['up', 'side', 'right']) if (gone.has(p.swipes[w])) p.swipes[w] = null;
+    }
   }, { structure: true });
   if (gone.has(state.screen)) state.screen = home().id, emit('screen');
   if (gone.size > 1) saved.note = `${s.name} and ${gone.size - 1} under it: deleted · Undo brings them back`;
@@ -1692,39 +1699,49 @@ function linkProps(stage, l) {
   ];
 }
 
-// The gallery: a swipe up on the face opens it
+// A home-swipe gallery: remove clears that direction (dual Left+Right keeps the other)
 function mainProps(stage, m) {
+  const hit = mainScreens().find((q) => q.screen === m);
+  const way = hit?.way || swipeOf();
+  const label = ({ up: 'Swipe up', side: 'Swipe left', right: 'Swipe right', dual: 'Home swipes' })[way] || 'Home swipe';
   return [
-    head(ICON.gallery, `${home().name} → ${m.name}`, swipeLabel(),
-      { title: 'Remove', fn: () => { change((p) => { p.main = null; }, { structure: true }); select(null); } }),
-    h('div', { class: 'group' }, mainChoice(stage), swipeWays(stage)),
+    head(ICON.gallery, `${home().name} → ${m.name}`, label,
+      { title: 'Remove', fn: () => { setMainSwipe(way === 'dual' ? 'side' : way, null); select(null); } }),
+    h('div', { class: 'group' }, swipeMainsEditor(stage)),
   ];
 }
 
-const swipeLabel = () => ({ up: 'Swipe up', side: 'Swipe left', right: 'Swipe right' }[swipeOf()]);
-// Which screen a swipe on the face opens (direction — the project's one XOR swipe mode)
+const swipeLabel = (way) => ({ up: 'Swipe up', side: 'Swipe left', right: 'Swipe right' }[way || swipeOf()]);
+// Concurrent home swipes: Left + Right are the dual MVP (both can be set); Up is optional
+function swipeMainsEditor(stage) {
+  const m = swipeMains();
+  const opts = [['', 'Nothing'], ...screens().slice(1).map((s) => [s.id, s.name])];
+  return h('div', { class: 'swipe-mains' },
+    h('p', { class: 'swipe-hint dim' }, 'Left and Right can both open a gallery from home.'),
+    ...SWIPES.map(([way, label]) => choice(label, m[way] || '', opts, (v) => {
+      setMainSwipe(way, v || null);
+      renderProps(stage, true);
+    })),
+    swipeWays(stage));
+}
+// Legacy helper: one destination under the old single picker (still used where only one main is shown)
 function mainChoice(stage) {
-  const m = mainScreen();
-  return choice(swipeLabel(), m ? m.id : '', [['', 'Nothing'], ...screens().slice(1).map((s) => [s.id, s.name])], (v) => {
-    change((p) => {
-      p.main = v || null;
-      for (const l of p.screens[0].layers) if (l.tap && l.tap.to === v) l.tap = null;  // the gallery is not opened by a tap
-    }, { structure: true });
-    renderProps(stage, true);
-  });
+  return swipeMainsEditor(stage);
 }
 
-// The project's swipes (web/mockups/swipe-direction.html, variant D): three XOR tiles, each a picture in this board's
-// own shape — the home with the gallery coming in from the bottom, the right, or the left; the arrow the finger's way.
-// Up: as HaloWatch; Left: back to the right from the left edge; Right: back to the left from the right edge
+// Direction pictures (still useful as a glanceable map). Highlight every filled way — not XOR.
 let waysN = 0;
 function swipeWays(stage) {
-  const way = swipeOf();
-  return h('div', { class: 'swipe-ways', role: 'radiogroup', 'aria-label': 'Swipe' }, ...SWIPES.map(([v, label]) => {
-    const b = h('button', { class: 'sway' + (v === way ? ' on' : ''), role: 'radio', 'aria-checked': String(v === way),
+  const on = new Set(swipeWaysFilled());
+  return h('div', { class: 'swipe-ways', role: 'group', 'aria-label': 'Swipe directions' }, ...SWIPES.map(([v, label]) => {
+    const b = h('button', { class: 'sway' + (on.has(v) ? ' on' : ''), type: 'button', title: `Edit ${label}`,
       html: swipePicture(v) });
     b.append(h('b', {}, label));
-    b.addEventListener('click', () => { if (v !== swipeOf()) setSwipe(v), renderProps(stage, true); });
+    b.addEventListener('click', () => {
+      // Focus: if empty, copy nothing — user picks in the dropdown above; if filled, clear toggles off
+      if (on.has(v) && on.size === 1) return;  // keep at least browsing via dropdowns
+      renderProps(stage, true);
+    });
     return b;
   }));
 }
@@ -1823,9 +1840,9 @@ function fnProps(id) {
   return parts;
 }
 
-// A screen: its name (typed in its head), the home — what a swipe up opens
+// A screen: its name (typed in its head), the home — Left/Right (and optional Up) galleries
 function screenProps(stage, s) {
-  const face = s === home(), main = s === mainScreen();
+  const face = s === home(), main = isMainScreen(s);
   const name = h('input', { class: 'props-title', type: 'text', value: s.name, spellcheck: 'false', 'aria-label': 'Name' });
   name.addEventListener('input', () => { const v = name.value.trim(); if (v) change(() => { s.name = v; }, { key: s.id + 'name' }); });
   name.addEventListener('change', () => emit('structure'));
@@ -1833,7 +1850,7 @@ function screenProps(stage, s) {
   return [
     head(face ? ICON.home : main ? ICON.gallery : ICON.screen, name, face ? 'Home' : main ? 'Gallery' : 'Screen',
       face ? null : { title: 'Delete the screen', fn: () => removeScreen(s.id) }),
-    face ? h('div', { class: 'group' }, mainChoice(stage), mainScreen() ? swipeWays(stage) : null) : null,
+    face ? h('div', { class: 'group' }, swipeMainsEditor(stage)) : null,
     !face && !main && !isGallery(s) && !s.layers.some((l) => KINDS[l.type]?.group === 'section')
       ? h('div', { class: 'group' }, h('button', { class: 'primary', onclick: () => makeHome(stage, s) }, BOARD.home ? 'Make it the home screen' : 'Make it the watch face')) : null,
     weatherPaged(s) ? citiesGroup(stage, s) : null,

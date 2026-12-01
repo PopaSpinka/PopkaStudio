@@ -1073,6 +1073,8 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
 /* The project's swipes (panels.js swipeWays; web/mockups/swipe-direction.html, variant D): three XOR tiles under the
    gallery's choice — each a picture in the board's own shape: the home, the gallery coming in from the bottom, the
    right, or the left, the finger's arrow; the picked one — blue, as the start window's ways */
+.swipe-mains { display: grid; gap: 8px; }
+.swipe-hint { margin: 0 0 4px; font-size: 12px; line-height: 1.35; }
 .swipe-ways { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 2px; }
 .sway { display: grid; grid-template-rows: 62px auto; justify-items: center; align-items: center; gap: 4px; padding: 8px 6px 7px;
   border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--dim); cursor: pointer; }

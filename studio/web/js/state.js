@@ -11,7 +11,8 @@
 //   The gallery's parts (HaloWatch's title, cards, More button, scroll indicator) — HaloWatch's fonts and places (they
 //   don't move: the list places them), text, subtitle (a card's line under its title), icon (a key of ICONS), color,
 //   color2; a card's or the button's tap — {to, fx: "a16"}: the Android 16 transition (none — a screen with its title).
-// main — the screen a swipe up on the face opens (HaloWatch's gallery), or null.
+// main — legacy primary gallery id (kept in sync). swipes — {up, side, right} screen ids for concurrent home
+// directions (MVP: Left+Right both active). swipe — legacy XOR when only one direction is set.
 // functions — the watch's Functions (firmware/PopkaWatch/power.h): {aod: {on, idle (s), bright (the panel in Always On,
 // of 255), tap, raise, btn (what wakes it), home (out of it on the watch face)}, boot: {on, act}, pwr: {on, act}}; act —
 // 'off' (the screen off) or 'lock' (Always On, locked).
@@ -291,22 +292,67 @@ export const ZONES = [
   ['Moscow', 'Europe/Moscow'], ['Dubai', 'Asia/Dubai'], ['Tokyo', 'Asia/Tokyo'], ['Sydney', 'Australia/Sydney'], ['UTC', 'UTC'],
 ];
 export const TIME = { zone: 'New York', h24: false };
-// The project's swipes (project.swipe; idea and first code — dimonmontana, PR #4), on every board: one XOR mode —
-// 'up' (none — as before) — the gallery by a swipe up on the home screen, back down from the top edge; 'side' — by a
-// swipe to the left anywhere on it, back to the right from the left edge (as every screen's back); 'right' — by a swipe
-// to the right, back to the left from the right edge. A screen opened by a tap on the home screen closes that way too
-// when sideways (lib/Halo's halo_nav_side). The firmware gets it from layers.h (MAIN_SIDE 1 / −1): a Load, not Live
-export const SWIPES = [['up', 'Up'], ['side', 'Left'], ['right', 'Right']];
+// Home→gallery directions. Dual MVP: Left + Right can both have destinations at once (project.swipes). Up is optional.
+// Legacy project.swipe XOR still loads when swipes is absent.
+export const SWIPES = [['side', 'Left'], ['right', 'Right'], ['up', 'Up']];
+export const swipeMains = () => {
+  const p = state.project || {};
+  const sw = p.swipes;
+  if (sw && typeof sw === 'object') {
+    return { up: sw.up || null, side: sw.side || null, right: sw.right || null };
+  }
+  const m = p.main || null;
+  const v = p.swipe === 'side' || p.swipe === 'right' ? p.swipe : 'up';
+  return { up: v === 'up' ? m : null, side: v === 'side' ? m : null, right: v === 'right' ? m : null };
+};
+export const swipeWaysFilled = () => SWIPES.filter(([w]) => !!swipeMains()[w]).map(([w]) => w);
 export const swipeOf = () => {
+  const filled = swipeWaysFilled();
+  if (filled.length === 1) return filled[0];
+  if (filled.length > 1) return 'dual';
   const v = state.project?.swipe;
   return v === 'side' || v === 'right' ? v : 'up';
 };
-export const swipeSide = () => ({ up: 0, side: 1, right: -1 }[swipeOf()]);
-export const swipeWords = () => ({
-  up: 'a swipe up', side: 'a swipe to the left', right: 'a swipe to the right',
-}[swipeOf()]);
+export const swipeSide = () => {
+  const filled = swipeWaysFilled();
+  if (filled.length !== 1) return 0;  // dual / none — Live uses studio_mains, not a single side
+  return { up: 0, side: 1, right: -1 }[filled[0]];
+};
+export const swipeWords = () => {
+  const filled = swipeWaysFilled();
+  if (filled.length > 1) {
+    const names = { up: 'up', side: 'left', right: 'right' };
+    return filled.map((w) => `a swipe ${names[w]}`).join(' and ');
+  }
+  const w = filled[0] || swipeOf();
+  return ({ up: 'a swipe up', side: 'a swipe to the left', right: 'a swipe to the right', dual: 'swipes left and right' })[w];
+};
 export function setSwipe(v) {
-  change((p) => { p.swipe = v === 'side' || v === 'right' ? v : 'up'; }, { structure: true });
+  // Legacy XOR: move the single primary main onto one direction
+  change((p) => {
+    const id = p.main || swipeMains().side || swipeMains().right || swipeMains().up || null;
+    const way = v === 'side' || v === 'right' || v === 'up' ? v : 'up';
+    p.swipes = { up: way === 'up' ? id : null, side: way === 'side' ? id : null, right: way === 'right' ? id : null };
+    p.main = id;
+    p.swipe = way === 'up' ? 'up' : way;
+  }, { structure: true });
+}
+export function setMainSwipe(way, screenId) {
+  if (!['up', 'side', 'right'].includes(way)) return;
+  change((p) => {
+    const cur = { ...swipeMains(), [way]: screenId || null };
+    // A screen can only be one home swipe destination
+    if (screenId) {
+      for (const w of ['up', 'side', 'right']) if (w !== way && cur[w] === screenId) cur[w] = null;
+    }
+    p.swipes = cur;
+    const filled = ['side', 'right', 'up'].filter((w) => cur[w]);
+    p.main = filled.length ? cur[filled[0]] : null;
+    p.swipe = filled.length === 1 ? filled[0] : filled.length > 1 ? 'dual' : 'up';
+    if (screenId) {
+      for (const l of p.screens[0].layers) if (l.tap && l.tap.to === screenId) l.tap = null;
+    }
+  }, { structure: true });
 }
 export const timeOf = () => ({ ...TIME, ...(state.project.time || {}) });
 export function setTime(values) {
@@ -437,11 +483,26 @@ export const layerById = (id) => {
   return null;
 };
 export const selected = () => (state.sel && state.sel.type === 'layer' ? layerById(state.sel.id) : null);
-// The gallery: the screen a swipe up on the face opens (null — none)
+// Primary gallery (Left, else Right, else Up / legacy main) — null if none
 export const mainScreen = () => {
+  const m = swipeMains();
+  for (const w of ['side', 'right', 'up']) {
+    const s = screenById(m[w]);
+    if (s && s !== home()) return s;
+  }
   const s = screenById(state.project.main);
   return s && s !== home() ? s : null;
 };
+export const mainScreens = () => {
+  const out = [], seen = new Set();
+  const m = swipeMains();
+  for (const w of ['side', 'right', 'up']) {
+    const s = screenById(m[w]);
+    if (s && s !== home() && !seen.has(s.id)) seen.add(s.id), out.push({ way: w, screen: s });
+  }
+  return out;
+};
+export const isMainScreen = (s) => !!s && mainScreens().some((q) => q.screen === s);
 
 // A layer that can open a screen: on the watch face (any of its layers: halo_nav_face_open) or a card or the button
 // of the gallery on any screen (halo_nav_open)
@@ -449,7 +510,8 @@ export const canLink = (l, s = screenOf(l.id)) => s === home() ? !KINDS[l.type].
 // Which screens it can open: not the face, not the gallery, not its own
 export const targetsFor = (l) => {
   const s = screenOf(l.id);
-  return screens().filter((q) => q !== home() && q !== mainScreen() && q !== s);
+  const mains = new Set(mainScreens().map((q) => q.screen));
+  return screens().filter((q) => q !== home() && !mains.has(q) && q !== s);
 };
 // Links: visible layers that open a screen — {layer, from, to, fx}; fx 'a16' — from the gallery's card or button
 export function links() {
@@ -470,15 +532,19 @@ export function wayTo(t) {
   if (t === home()) return [];
   const all = links(), face = all.find((k) => k.from === home() && k.to === t);
   if (face) return [{ from: home(), layer: face.layer }];
-  const m = mainScreen();
-  if (!m) return null;
-  let paths = [[m, [{ main: true }]]];
+  const mains = mainScreens();
+  if (!mains.length) return null;
+  const mainSet = new Set(mains.map((q) => q.screen));
+  for (const { way, screen: m } of mains) {
+    if (m === t) return [{ main: true, swipe: way }];
+  }
+  let paths = mains.map(({ way, screen: m }) => [m, [{ main: true, swipe: way }]]);
   for (let depth = 0; depth <= 4 && paths.length; depth++) {
     const next = [];
     for (const [s, steps] of paths) {
       if (s === t) return steps;
       for (const k of all) {
-        if (k.from !== s || steps.some((q) => q.to === k.to) || k.to === m) continue;
+        if (k.from !== s || steps.some((q) => q.to === k.to) || mainSet.has(k.to)) continue;
         next.push([k.to, [...steps, { from: s, layer: k.layer, to: k.to }]]);
       }
     }
@@ -488,7 +554,7 @@ export function wayTo(t) {
 }
 
 // Screens one can get to: what a link opens, and the gallery
-export const linkedScreens = () => [...new Set([...links().map((k) => k.to), ...(mainScreen() ? [mainScreen()] : [])])];
+export const linkedScreens = () => [...new Set([...links().map((k) => k.to), ...mainScreens().map((q) => q.screen)])];
 
 // A screen's list: its shown titles and cards, top to bottom (the order of its layers: gallery.h)
 export const listed = (s) => s.layers.filter((l) => LISTED.has(l.type) && !l.hidden);
@@ -668,9 +734,11 @@ function splitSteps(p) {
 
 // ---------- The gallery: what goes into a list goes into a gallery ----------
 // A gallery: a screen with a list (titles, cards) or the button at its bottom edge, or the one a swipe up opens
-export const isGallery = (s) => !!s && (s.id === state.project.main || s.layers.some((l) => LISTED.has(l.type) || l.type === 'edge'));
-// The gallery for what is added: the screen being edited if it is one, else the swipe up's, else any (null — none)
-export const galleryFor = (s) => (isGallery(s) ? s : isGallery(mainScreen()) ? mainScreen() : screens().find(isGallery) || null);
+export const isGallery = (s) => !!s && (isMainScreen(s) || s.id === state.project.main ||
+  s.layers.some((l) => LISTED.has(l.type) || l.type === 'edge'));
+// The gallery for what is added: the screen being edited if it is one, else a home-swipe gallery, else any
+export const galleryFor = (s) => (isGallery(s) ? s : mainScreens().map((q) => q.screen).find(isGallery) ||
+  screens().find(isGallery) || null);
 // ---------- Watch faces saved from the project (Watch faces → Add): their layers as they were (project.faces) ----------
 export const savedFaces = () => state.project.faces || [];
 export function saveFace(name) {

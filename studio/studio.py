@@ -114,8 +114,9 @@ assets_lock = threading.Lock()  # gen_icons keeps its scale in a module global; 
 # firmware/PopkaWatch/gallery.h) have HaloWatch's fonts and places (they don't move: the list places them) and their
 # text: text (the title; a card's, the button's), subtitle (the line under a card's title), icon (a card's: a key of
 # ICONS); a card or the button may have a link: tap = {"to": screen id, "fx": "a16"} — the Android 16 transition, back
-# — a swipe from the left edge (none — a screen with its title). The project's "main" — the screen the home swipe opens
-# (HaloWatch's gallery); "swipe" — one XOR of "up" | "side" (left) | "right" (MAIN_SIDE 1 / −1).
+# — a swipe from the left edge (none — a screen with its title). The project's "main" — legacy single gallery id;
+# "swipe" — legacy XOR of "up" | "side" (left) | "right". Prefer "swipes": {up, side, right} screen ids for concurrent
+# directions (MVP: Left+Right both active from home via MAIN_SCREEN_SIDE / MAIN_SCREEN_RIGHT).
 KINDS = {"date": 0, "clock": 1, "weather": 2,                                             # FL_* in face.h
          "arc": 3, "city": 4, "wxicon": 5, "wxtemp": 6, "wxhilo": 7, "hourly": 8, "dots": 9,
          "title": 10, "card": 11, "edge": 12, "scroll": 13, "steps": 14, "stars": 15, "feels": 17,
@@ -1358,17 +1359,49 @@ def board_music(port, log, board):
 
 
 def main_index(project, screens):
-    """Which screen a swipe up on the face opens (the gallery): its index, -1 — none."""
+    """Primary gallery screen index for legacy MAIN_SCREEN / nav_scr init: prefer Left, then Right, then Up, else
+    project.main. -1 — none."""
     ids = [scr["id"] for scr in screens]
+    sw = main_swipes(project, screens)
+    for key in ("side", "right", "up"):
+        if sw[key] >= 0:
+            return sw[key]
     main = project.get("main")
     return ids.index(main) if main in ids[1:] else -1
 
 
 def main_side(project):
-    """The project's one XOR swipe mode for the gallery (halo_nav_side / MAIN_SIDE): "side" → 1 (left; back from the
-    left edge), "right" → −1 (right; back from the right edge), no "swipe" or "up" → 0 (up, as before)."""
+    """Legacy XOR swipe mode when project.swipes is absent: "side" → 1, "right" → −1, else 0 (up)."""
+    if isinstance(project.get("swipes"), dict):
+        return 0  # directional mains are emitted as MAIN_SCREEN_*; no single MAIN_SIDE
     s = project.get("swipe")
     return 1 if s == "side" else -1 if s == "right" else 0
+
+
+def main_swipes(project, screens):
+    """Per-direction gallery indices: up / side (left) / right. Dual MVP fills side+right concurrently. Missing or
+    invalid ids → -1. Legacy main+swipe XOR maps into exactly one of the three."""
+    ids = [scr["id"] for scr in screens]
+
+    def idx(sid):
+        return ids.index(sid) if sid in ids[1:] else -1
+
+    sw = project.get("swipes")
+    if isinstance(sw, dict):
+        return {"up": idx(sw.get("up")), "side": idx(sw.get("side")), "right": idx(sw.get("right"))}
+    main = project.get("main")
+    mi = ids.index(main) if main in ids[1:] else -1
+    out = {"up": -1, "side": -1, "right": -1}
+    if mi < 0:
+        return out
+    side = main_side(project)
+    if side == 1:
+        out["side"] = mi
+    elif side == -1:
+        out["right"] = mi
+    else:
+        out["up"] = mi
+    return out
 
 
 def c_string(text):
@@ -1615,10 +1648,9 @@ def live_key(layer, home, rect=False):
 def live_shape(project, screens):
     """What only a Load brings for the whole watch: the screens and their order, the gallery, the Functions, the clock,
     the cities — 8 hex digits (LIVE_SHAPE)."""
-    s = main_side(project)
-    side = [s] if s else []  # (only when sideways: 1 left / −1 right; a project without it keeps the number it had)
-    return live_hash([[scr["id"] for scr in screens], main_index(project, screens), clean_functions(project),
-                      clean_time(project), clean_weather(project)] + side, 8)
+    sw = main_swipes(project, screens)
+    return live_hash([[scr["id"] for scr in screens], sw["up"], sw["side"], sw["right"], clean_functions(project),
+                      clean_time(project), clean_weather(project)], 8)
 
 
 # ---------- The board sketch from a project ----------
@@ -1639,6 +1671,7 @@ def write_sketch(project, folder, meta=None):
         scr["layers"] = [layer for layer in scr["layers"] if not layer["hidden"] and layer["type"] not in lacks]
     index = {scr["id"]: i for i, scr in enumerate(screens)}
     main = main_index(project, screens)
+    swipes = main_swipes(project, screens)
     os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
     if os.path.abspath(folder) != os.path.abspath(FIRMWARE):
         for name in ("PopkaWatch.ino", "face.h", "weather.h", "wxscreen.h", "gallery.h", "wxscreen_rect.h", "gallery_rect.h", "player_rect.h", "recorder_rect.h", "settings_rect.h", "device_rect.h", "game_dots_rect.h", "power.h", "steps.h", "stars.h",
@@ -1708,9 +1741,18 @@ def write_sketch(project, folder, meta=None):
          "// moved from HaloWatch's place (dx, dy), the size k, colors, letter spacing, font, icons, a tap opens",
          "// screen (-1 — no link) with the transition, the radius of the clock along the top edge; the gallery's text.",
          "#pragma once", "", f"#define SCREEN_N {len(screens)}",
-         f"#define MAIN_SCREEN {main} // the gallery: a swipe up on the face (-1 — none)"]
+         f"#define MAIN_SCREEN {main} // primary gallery index for nav_scr (-1 — none)"]
+    # Directional mains (Halo halo_nav_main): Left+Right concurrent is the dual-swipe MVP; Up optional
+    if swipes["up"] >= 0:
+        h.append(f"#define MAIN_SCREEN_UP {swipes['up']} // gallery by a swipe up on the face")
+    if swipes["side"] >= 0:
+        h.append(f"#define MAIN_SCREEN_SIDE {swipes['side']} // gallery by a swipe left; back from the left edge")
+    if swipes["right"] >= 0:
+        h.append(f"#define MAIN_SCREEN_RIGHT {swipes['right']} // gallery by a swipe right; back from the right edge")
+    filled = sum(1 for k in ("up", "side", "right") if swipes[k] >= 0)
     side = main_side(project)
-    if side:  # (only then: a project without it builds the same sketch; 1 left, −1 right)
+    # Legacy XOR MAIN_SIDE only when a single sideways destination came from project.swipe (not dual swipes)
+    if filled <= 1 and side and not isinstance(project.get("swipes"), dict):
         way = "left, back from the left edge" if side > 0 else "right, back from the right edge"
         h.append(f"#define MAIN_SIDE {side} // the swipes sideways: the gallery to the {way}")
     fn = clean_functions(project)

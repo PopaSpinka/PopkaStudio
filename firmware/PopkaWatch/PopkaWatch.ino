@@ -77,10 +77,7 @@ void setup() {
   layers_alloc();  // (layers.h: this board's PSRAM is in the heap only now)
 #endif
   face_build();
-  gallery_begin();      // the gallery (if the project has one) — lib/Halo's main screen: a swipe up on the face
-#ifdef MAIN_SIDE
-  halo_nav_side(MAIN_SIDE);  // (layers.h: 1 — gallery to the left; −1 — to the right; back from that edge)
-#endif
+  gallery_begin();      // galleries (if any): dual Left+Right via halo_nav_main, or one XOR begin+MAIN_SIDE
   halo_nav_face(FACE);  // the home: the board starts on it
   HaloConfig cfg;
   cfg.name = "PopkaWatch";

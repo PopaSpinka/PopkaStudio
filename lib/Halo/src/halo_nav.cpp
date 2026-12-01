@@ -98,14 +98,18 @@ static bool nav_moving; // в прошлом кадре шёл переход (h
 // Циферблат под всем
 static HaloScreen face;
 static bool has_face, sheet_drag;
-static bool has_main;  // был halo_nav_begin: с циферблата есть куда уйти свайпом вверх (без него циферблат — один)
+static bool has_main;  // был halo_nav_begin / halo_nav_main: с циферблата есть куда уйти свайпом (без него циферблат — один)
 static bool sheet_in;  // переход к главному (уходит циферблат); false — к циферблату
 static bool main_seen;  // главный был виден с тех пор, как пришли на циферблат (по приходе — закрыть и в начало)
-// The way to the main screen (halo_nav_side): 0 — a swipe up anywhere on the face, back down from the top edge (as
-// HaloWatch); 1 — a swipe to the left anywhere on the face, back to the right from the left edge; −1 — a swipe to the
-// right, back to the left from the right edge. One XOR mode. The rest of the main stays its own (weather pages, radio).
-// Screens opened on the main keep their left-edge back. sheet_ax — transition along x; sheet_dir is nav_side then
-// (1 leftwards to main, −1 rightwards)
+// Directional mains: slot 0 = up, 1 = left, 2 = right. halo_nav_begin clears and fills up; halo_nav_main adds/replaces
+// one slot so Up+Right (or more) can be concurrent from the face. nav_side is the XOR relocator for a single begin()
+// main (0 / 1 / −1). When two+ slots are filled, gestures use each slot's own open/back edge and nav_side is ignored.
+// sheet_ax — transition along x; sheet_dir is +1 toward main along that axis (−1 for the right-swipe main).
+enum { SLOT_UP = 0, SLOT_LEFT = 1, SLOT_RIGHT = 2, SLOT_N = 3 };
+static HaloScreen main_slot[SLOT_N];
+static bool has_slot[SLOT_N];
+static int active_slot = -1;
+static void (*main_hook)(int side);
 static int nav_side;
 static bool sheet_ax;
 static float sheet_dir = 1;  // 1 — к главному вверх (к циферблату — вниз), −1 — к циферблату вверх (жест снизу)
@@ -159,14 +163,26 @@ void halo_view_commit(HaloItem &it, const HaloView &v) {
   halo_item_commit(it);
 }
 
-void halo_nav_begin(const HaloScreen &h) {
-  if (has_main) {  // главный меняют: прежний и открытые на нём — спрятать, на циферблат
-    for (int d = depth; d >= 0; d--)
-      if (scr[d].layout) scr[d].layout({0, 0, 1, 0});
-    depth = 0, view = V_HOME, back_drag = sheet_drag = main_seen = false;
-    if (has_face) halo_spring_set(sheet, 0), halo_spring_set(sheet_pull, 0);
-  }
-  scr[0] = h, has_main = h.layout != nullptr;
+static int side_to_slot(int side) { return side == 1 ? SLOT_LEFT : side == -1 ? SLOT_RIGHT : SLOT_UP; }
+static int slot_to_side(int slot) { return slot == SLOT_LEFT ? 1 : slot == SLOT_RIGHT ? -1 : 0; }
+static int slot_count() {
+  int n = 0;
+  for (int i = 0; i < SLOT_N; i++) if (has_slot[i]) n++;
+  return n;
+}
+static bool dual_mains() { return slot_count() >= 2; }
+// Side used for the open sheet's axis/back edge: directional slots keep their own; a single begin()+halo_nav_side main
+// still follows nav_side (the UP slot with an XOR open axis).
+static int open_side() {
+  if (active_slot >= 0 && (dual_mains() || active_slot != SLOT_UP || !has_slot[SLOT_UP]))
+    return slot_to_side(active_slot);
+  return nav_side;
+}
+static int first_slot() {
+  for (int i = 0; i < SLOT_N; i++) if (has_slot[i]) return i;
+  return -1;
+}
+static void nav_springs_init() {
   K_IN_SLIDE = halo_spring(halo_stiff(300), 0.8f);
   K_IN_SCALE = halo_spring(halo_stiff(500), 1);
   K_IN_FADE = halo_spring(halo_stiff(1500), 1);
@@ -180,6 +196,63 @@ void halo_nav_begin(const HaloScreen &h) {
 #endif
   cover.kind = COVER_KIND, cover.color = 0, cover.alpha = 0;
   halo_command("back", [](const char *) { cmd_back = true; });
+}
+static void hide_stack() {
+  for (int d = depth; d >= 0; d--)
+    if (scr[d].layout) scr[d].layout({0, 0, 1, 0});
+  depth = 0, view = V_HOME, back_drag = sheet_drag = main_seen = false;
+  if (has_face) halo_spring_set(sheet, 0), halo_spring_set(sheet_pull, 0);
+}
+// Bind scr[0] to a directional main (on the face, before a sheet gesture opens it)
+static void activate_slot(int slot) {
+  if (slot < 0 || slot >= SLOT_N || !has_slot[slot]) return;
+  if (slot == active_slot) {
+    scr[0] = main_slot[slot];
+    return;
+  }
+  if (has_main && scr[0].layout) scr[0].layout({0, 0, 1, 0});
+  for (; depth > 0; depth--)
+    if (scr[depth].layout) scr[depth].layout({0, 0, 1, 0});
+  depth = 0, view = V_HOME, back_drag = false;
+  active_slot = slot;
+  scr[0] = main_slot[slot];
+  if (main_hook) main_hook(slot_to_side(slot));
+  if (scr[0].enter) scr[0].enter();
+}
+
+void halo_nav_begin(const HaloScreen &h) {
+  if (has_main) hide_stack();
+  for (int i = 0; i < SLOT_N; i++) has_slot[i] = false, main_slot[i] = {};
+  active_slot = -1;
+  scr[0] = h, has_main = h.layout != nullptr;
+  if (has_main) {
+    main_slot[SLOT_UP] = h, has_slot[SLOT_UP] = true, active_slot = SLOT_UP;
+  }
+  nav_springs_init();
+}
+
+void halo_nav_main(int side, const HaloScreen &h) {
+  const int slot = side_to_slot(side);
+  const bool had = has_main;
+  if (has_slot[slot] && active_slot == slot && sheet.x > 0) hide_stack();
+  main_slot[slot] = h;
+  has_slot[slot] = h.layout != nullptr;
+  if (!has_slot[slot] && active_slot == slot) {
+    active_slot = first_slot();
+    if (active_slot >= 0) scr[0] = main_slot[active_slot];
+    else scr[0] = {}, has_main = false;
+  }
+  has_main = slot_count() > 0;
+  if (has_slot[slot] && active_slot < 0) {
+    active_slot = slot;
+    scr[0] = h;
+    if (main_hook) main_hook(slot_to_side(slot));
+  }
+  if (!had && has_main) nav_springs_init();
+}
+
+void halo_nav_main_hook(void (*fn)(int side)) {
+  main_hook = fn;
 }
 
 // Открытый экран уже на месте для глаза: пружина сдвига ещё ~0,2 с доигрывает перелёт в 3–4 px (у круга — до 467 мс от
@@ -271,6 +344,7 @@ void halo_nav_face(const HaloScreen &f, float zone) {
 }
 
 void halo_nav_side(int side) {
+  // XOR relocator for a single begin() main. Dual halo_nav_main registrations ignore this.
   nav_side = side == 1 || side == -1 ? side : 0;
 }
 
@@ -488,14 +562,30 @@ static bool sheet_update(float dt) {
   }
   const bool up = sheet.target > 0.5f;
   const bool here = view == V_HOME || view == V_TOP;  // не посреди перехода Android 16 между ними
-  // Вверх по циферблату (откуда угодно); с главного или открытого на нём экрана — его жест. Sideways (halo_nav_side):
-  // left (1) or right (−1) anywhere on the face; back from the main itself — from that mode's edge (a screen opened on
-  // the main has the usual left-edge back: top_frame)
+  const bool dual = dual_mains();
+  const int side_now = open_side();
+  // Face: each filled slot is a free open gesture (Left / Right / optional Up). MVP priority — concurrent Left+Right.
+  // Main: back by that slot's edge (or home_gesture vertically). XOR begin+halo_nav_side still uses the UP slot with
+  // nav_side as the sole open axis.
   if (f.drag_start && here && !sheet_drag) {
     float dir = 0;
     bool ax = false;
-    if (!f.horiz) {
+    int want = -1;
+    if (!up && (dual || !has_slot[SLOT_UP])) {
+      // True dual (e.g. Left+Right) or a lone sideways main registered with halo_nav_main
+      if (!f.horiz && has_slot[SLOT_UP] && f.y < f.y0) want = SLOT_UP, dir = 1, ax = false;
+      else if (f.horiz && has_slot[SLOT_LEFT] && f.x < f.x0) want = SLOT_LEFT, dir = 1, ax = true;
+      else if (f.horiz && has_slot[SLOT_RIGHT] && f.x > f.x0) want = SLOT_RIGHT, dir = -1, ax = true;
+    } else if (up && (dual || (active_slot >= 0 && active_slot != SLOT_UP))) {
+      if (!f.horiz) dir = home_gesture(f);
+      else if (side_now) {
+        ax = view == V_HOME && (side_now > 0 ? (f.x > f.x0 && f.x0 < back_zone)
+                                            : (f.x < f.x0 && f.x0 > HALO_W - back_zone));
+        dir = ax ? (float)side_now : 0;
+      }
+    } else if (!f.horiz) {
       dir = up ? home_gesture(f) : !nav_side && f.y < f.y0 ? 1 : 0;
+      if (!up && dir != 0) want = SLOT_UP;
     } else if (nav_side) {
       if (up) {
         ax = view == V_HOME && (nav_side > 0 ? (f.x > f.x0 && f.x0 < back_zone)
@@ -504,8 +594,10 @@ static bool sheet_update(float dt) {
         ax = nav_side > 0 ? f.x < f.x0 : f.x > f.x0;
       }
       dir = ax ? (float)nav_side : 0;
+      if (!up && dir != 0) want = SLOT_UP;
     }
     if (dir != 0 && halo_finger_claim(&sheet_owner)) {
+      if (want >= 0 && sheet.x == sheet.target && sheet.x < 0.5f) activate_slot(want);
       // Подхватили на ходу движением в ту же сторону — переход идёт дальше (вперёд или назад) без скачка. В другую
       // (ушли с погоды вверх и сразу свайп вверх к галерее) — прошлый доигрывается сразу, новый — с места
       if (sheet.x != sheet.target && (dir != sheet_dir || ax != sheet_ax)) {
@@ -523,8 +615,13 @@ static bool sheet_update(float dt) {
     if (here && !sheet_drag) {
       if (sheet.x == sheet.target) {  // с места; в пути — тот же переход вперёд или назад
         sheet_in = cmd_face == 1;
-        sheet_ax = nav_side != 0;  // (sideways — by a command too)
-        sheet_dir = sheet_ax ? (float)nav_side
+        if (cmd_face == 1 && sheet.x < 0.5f) {
+          int slot = active_slot >= 0 ? active_slot : first_slot();
+          if (slot >= 0) activate_slot(slot);
+        }
+        const int side = open_side();
+        sheet_ax = side != 0;  // (sideways — by a command too)
+        sheet_dir = sheet_ax ? (float)side
             : (!sheet_ax && cmd_face == 0 && view == V_TOP && scr[depth].home == HALO_HOME_UP ? -1 : 1);
       }
       sheet.target = cmd_face;

@@ -399,14 +399,25 @@ EMSCRIPTEN_KEEPALIVE void studio_tap(int s, int i) {
 // The gallery: screen s is opened by a swipe up on the face (-1 — none). Changed — the board goes to the face
 EMSCRIPTEN_KEEPALIVE void studio_main(int s) {
   if (s <= 0 || s >= face_scr_n) s = -1;
-  if (s == nav_scr[0]) return;
-  halo_nav_begin(HaloScreen{});  // the old one hidden, the face on screen
+  if (s == nav_scr[0] && main_scr_side < 0 && main_scr_right < 0 && main_scr_up == s) return;
+  halo_nav_begin(HaloScreen{});  // clear directional mains
+  main_scr_up = s, main_scr_side = -1, main_scr_right = -1;
   nav_scr[0] = s;
-  gallery_begin();
+  if (s > 0) gallery_begin();
 }
 
-// The project's swipes: 0 — up (the gallery by a swipe up on the face), 1 — left (back — to the right from the left
-// edge), −1 — right (back — to the left from the right edge). One XOR mode
+// Dual / directional galleries: up, left (side), right screen indices (−1 — none). Concurrent Left+Right supported.
+EMSCRIPTEN_KEEPALIVE void studio_mains(int up, int side, int right) {
+  auto ok = [](int s) { return s > 0 && s < face_scr_n ? s : -1; };
+  up = ok(up), side = ok(side), right = ok(right);
+  if (up == main_scr_up && side == main_scr_side && right == main_scr_right) return;
+  halo_nav_begin(HaloScreen{});
+  main_scr_up = up, main_scr_side = side, main_scr_right = right;
+  nav_scr[0] = side > 0 ? side : right > 0 ? right : up;
+  if (up > 0 || side > 0 || right > 0) gallery_begin();
+}
+
+// The project's swipes: 0 — up, 1 — left, −1 — right. XOR only when a single main is set via studio_main
 EMSCRIPTEN_KEEPALIVE void studio_side(int side) {
   halo_nav_side(side == 1 || side == -1 ? side : 0);
 }

@@ -10,7 +10,7 @@
 // on a layer with a link, HaloWatch's transition, back with a swipe up from the bottom edge; the gallery (a swipe up on
 // the face), its cards, the Android 16 transition, back with a swipe from the left edge.
 import { BOARD, TW, TH, ROUND, WATCH, lacks } from './screen.js';
-import { state, KIND_INDEX, FX, KINDS, ICONS, TAPS, RADIO_LINKED, fnOf, timeOf, zoneShift, citiesOf, weatherOf, CLOCK_LOOKS, clockLook, WXLOOKS, swipeSide, AGENT_MOODS } from './state.js';
+import { state, KIND_INDEX, FX, KINDS, ICONS, TAPS, RADIO_LINKED, fnOf, timeOf, zoneShift, citiesOf, weatherOf, CLOCK_LOOKS, clockLook, WXLOOKS, swipeSide, swipeMains, AGENT_MOODS } from './state.js';
 
 const PERIOD = 1000 / 60;
 // Pictures put on the page since it opened (all copies): the overlay draws again only after one (a layer's box may have
@@ -263,7 +263,10 @@ export class Engine {
     if (!this.M) return;
     if (!this.shown) return void (this.stale = true);  // (off: when it is seen again)
     const index = new Map(screens.map((s, i) => [s.id, i]));
-    const main = index.get(state.project?.main) ?? -1;  // the gallery
+    const mains = swipeMains();
+    const mainUp = index.get(mains.up) ?? -1, mainSide = index.get(mains.side) ?? -1, mainRight = index.get(mains.right) ?? -1;
+    const main = mainSide >= 0 ? mainSide : mainRight >= 0 ? mainRight : mainUp >= 0 ? mainUp : (index.get(state.project?.main) ?? -1);
+    const mainSet = new Set([mainUp, mainSide, mainRight, main].filter((i) => i > 0));
     const all = screens.map((s, si) => ({ n: s.name, l: s.layers.map((l) => {
       const mine = this.pin < 0 || this.pin === si;
       const was = this.applied.get(l.id) || { font: -1, icons: -1, font2: -1, font3: -1, font4: -1 };
@@ -292,7 +295,7 @@ export class Engine {
       // Links (as studio.py writes them): from the face's layers and the gallery's cards and button; not to the face,
       // the gallery or the layer's own screen
       let to = (si === 0 && !KINDS[l.type].fixed) || TAPS.has(l.type) || RADIO_LINKED.has(l.type) || l.type === 'display' ? (l.tap ? index.get(l.tap.to) ?? -1 : -1) : -1;
-      if (to === 0 || to === main || to === si) to = -1;
+      if (to === 0 || mainSet.has(to) || to === si) to = -1;
       return {
         kind: KIND_INDEX[l.type], dx: Math.fround(l.dx), dy: Math.fround(l.dy), k: Math.fround(l.scale ?? 1),
         c: parseInt((l.color || '#000000').slice(1), 16), c2: parseInt((l.color2 || '#000000').slice(1), 16), sp: l.spacing ?? 0,
@@ -310,9 +313,15 @@ export class Engine {
       this.M._studio_set(p);
       this.M._free(p);
     }
-    const side = swipeSide();  // the project's swipes: 0 up, 1 left, −1 right (lib/Halo's halo_nav_side)
-    if (side !== this.side) this.side = side, this.M._studio_side(side);
-    if (main !== this.main) this.main = main, this.M._studio_main(main);  // after the screens: it must be one of them
+    const side = swipeSide();  // XOR single: 0 up, 1 left, −1 right; dual uses studio_mains
+    if (side !== this.side) this.side = side, this.M._studio_side?.(side);
+    const triple = `${mainUp},${mainSide},${mainRight}`;
+    if (triple !== this.mains && this.M._studio_mains) {
+      this.mains = triple;
+      this.M._studio_mains(mainUp, mainSide, mainRight);
+    } else if (main !== this.main) {
+      this.main = main, this.M._studio_main(main);  // legacy WASM without studio_mains
+    }
     // The weather (every copy): the cities — its pages — and their numbers from studio.py ("--" until they come)
     const wx = JSON.stringify({ c: citiesOf().map((c, k) => ({ n: c.name, ...weatherOf(k) })) });
     if (wx !== this.wx) {

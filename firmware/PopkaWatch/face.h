@@ -1104,9 +1104,64 @@ static HaloScreen level(int d, uint8_t home) {
   return s;
 }
 
-// The gallery — lib/Halo's main screen (none — the face is alone: a swipe up on it leads nowhere)
+// Directional galleries (layers.h): Left+Right concurrent from home is the dual-swipe MVP; Up is optional.
+#ifndef MAIN_SCREEN_UP
+#define MAIN_SCREEN_UP -1
+#endif
+#ifndef MAIN_SCREEN_SIDE
+#define MAIN_SCREEN_SIDE -1
+#endif
+#ifndef MAIN_SCREEN_RIGHT
+#define MAIN_SCREEN_RIGHT -1
+#endif
+static int main_scr_up = MAIN_SCREEN_UP, main_scr_side = MAIN_SCREEN_SIDE, main_scr_right = MAIN_SCREEN_RIGHT;
+static void gallery_main_hook(int side) {
+  const int s = side == 1 ? main_scr_side : side == -1 ? main_scr_right : main_scr_up;
+  if (s > 0 && s < face_scr_n) nav_scr[0] = s;
+}
+// The gallery — lib/Halo's main screen(s). Dual: halo_nav_main per filled direction. XOR legacy: begin + MAIN_SIDE.
+// Live (studio_mains) may set main_scr_* before calling; only seed from layers.h when they are still empty.
 static void gallery_begin() {
-  if (nav_scr[0] > 0 && nav_scr[0] < face_scr_n) halo_nav_begin(level(0, 0));  // to the face — down from the top edge
+  if (main_scr_up < 0 && main_scr_side < 0 && main_scr_right < 0) {
+    main_scr_up = MAIN_SCREEN_UP, main_scr_side = MAIN_SCREEN_SIDE, main_scr_right = MAIN_SCREEN_RIGHT;
+  }
+  // Prefer explicit directional defines; fall back to legacy MAIN_SCREEN (+ MAIN_SIDE) when none are set
+  if (main_scr_up < 0 && main_scr_side < 0 && main_scr_right < 0 && MAIN_SCREEN > 0) {
+#ifdef MAIN_SIDE
+    if (MAIN_SIDE == 1) main_scr_side = MAIN_SCREEN;
+    else if (MAIN_SIDE == -1) main_scr_right = MAIN_SCREEN;
+    else main_scr_up = MAIN_SCREEN;
+#else
+    main_scr_up = MAIN_SCREEN;
+#endif
+  }
+  const int n = (main_scr_up > 0) + (main_scr_side > 0) + (main_scr_right > 0);
+  if (n <= 0) return;
+  const HaloScreen base = level(0, 0);  // callbacks read nav_scr[0]; hook rebinds it per direction
+  if (n >= 2) {
+    halo_nav_main_hook(gallery_main_hook);
+    if (main_scr_up > 0 && main_scr_up < face_scr_n) nav_scr[0] = main_scr_up, halo_nav_main(0, base);
+    if (main_scr_side > 0 && main_scr_side < face_scr_n) nav_scr[0] = main_scr_side, halo_nav_main(1, base);
+    if (main_scr_right > 0 && main_scr_right < face_scr_n) nav_scr[0] = main_scr_right, halo_nav_main(-1, base);
+    gallery_main_hook(main_scr_side > 0 ? 1 : main_scr_right > 0 ? -1 : 0);
+    return;
+  }
+  // Single destination: prefer halo_nav_main for a lone Left/Right so open/back edges match; Up keeps begin()+side
+  if (main_scr_side > 0 && main_scr_side < face_scr_n) {
+    nav_scr[0] = main_scr_side;
+    halo_nav_main_hook(gallery_main_hook);
+    halo_nav_main(1, base);
+  } else if (main_scr_right > 0 && main_scr_right < face_scr_n) {
+    nav_scr[0] = main_scr_right;
+    halo_nav_main_hook(gallery_main_hook);
+    halo_nav_main(-1, base);
+  } else if (main_scr_up > 0 && main_scr_up < face_scr_n) {
+    nav_scr[0] = main_scr_up;
+    halo_nav_begin(base);
+#ifdef MAIN_SIDE
+    halo_nav_side(MAIN_SIDE);
+#endif
+  }
 }
 
 // A tap on a card or on the button (gal_update, the frame before): open its screen over the one it is on — as HaloWatch

@@ -23,7 +23,7 @@
 // the anchor to the screen's center lines and to HaloWatch's place.
 import {
   state, screens, screenById, layerById, screenOf, selected, select, change, beginGesture, emit, newLayer, links,
-  activeScreen, mainScreen, KINDS, KIND_INDEX, LISTED, listed, moveInList, listIndex, wayTo, home,
+  activeScreen, mainScreen, mainScreens, KINDS, KIND_INDEX, LISTED, listed, moveInList, listIndex, wayTo, home,
   roomFor, PAGES, PAGE_STEP, paged, span, citiesOf, isGallery, pagesOf, pageName, on, listPlace, allowedOn,
 } from './state.js';
 import { Engine, engines, paints } from './engine.js';
@@ -640,10 +640,16 @@ export class Stage {
       }
       arcs.push(this.arc('link', k.layer.id, start, ring(tc, start.p)));
     }
-    const m = mainScreen(), f = screens()[0];
-    if (m) {  // the face and the gallery: a swipe up, a swipe down from the top edge back (or the project's swipes sideways)
-      const fc = [f.x + CX, f.y + CY], mc = [m.x + CX, m.y + CY];
-      arcs.push(this.arc('main', m.id, ring(fc, mc), ring(mc, fc)));
+    const f = screens()[0], fc = [f.x + CX, f.y + CY];
+    for (const { way, screen: m } of mainScreens()) {  // one arc per home-swipe gallery (Left+Right dual)
+      const mc = [m.x + CX, m.y + CY];
+      const out = way === 'side' ? { p: [f.x + CX - 8, f.y + CY], d: [-1, 0] }
+        : way === 'right' ? { p: [f.x + CX + 8, f.y + CY], d: [1, 0] }
+        : ring(fc, mc);
+      const back = way === 'side' ? { p: [m.x + 8, m.y + CY], d: [1, 0] }
+        : way === 'right' ? { p: [m.x + TW - 8, m.y + CY], d: [-1, 0] }
+        : ring(mc, fc);
+      arcs.push(this.arc('main', m.id, out, back));
     }
     return arcs;
   }
@@ -808,11 +814,15 @@ export class Stage {
     const L = this.live, way = wayTo(s);
     if (L.openScreen() !== -1) L.command('back'), L.command('face'), L.skip(1500);
     for (const step of way || []) {
-      if (step.main) L.command('face off');
-      else L.tap(screens().indexOf(step.from), step.from.layers.indexOf(step.layer));
+      if (step.main) {
+        const w = step.swipe || 'up';
+        if (w === 'side') L.command('swipe left');
+        else if (w === 'right') L.command('swipe right');
+        else L.command(w === 'up' ? 'swipe up' : 'face off');
+      } else L.tap(screens().indexOf(step.from), step.from.layers.indexOf(step.layer));
       L.skip(1500);
     }
-    if (way && paged(s)) for (let k = 0; k < Math.min(state.page, pagesOf(s) - 1); k++) L.command('swipe left'), L.skip(900);  // its page
+    if (way && paged(s)) for (let k = 0; k < Math.min(state.page, pagesOf(s) - 1); k++) L.command('swipe left'), L.skip(900);
     this.tryFrom = (way ? s : home()).id;
     return !!way;
   }

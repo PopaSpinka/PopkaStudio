@@ -152,7 +152,10 @@ document.addEventListener('keydown', (e) => {
     return e.preventDefault(), change(() => { l.tap = null; }, { structure: true }), select(null);
   }
   if ((e.key === 'Backspace' || e.key === 'Delete') && state.sel?.type === 'main') {
-    return e.preventDefault(), change((p) => { p.main = null; }, { structure: true }), select(null);
+    return e.preventDefault(), change((p) => {
+      p.main = null;
+      if (p.swipes) p.swipes = { up: null, side: null, right: null };
+    }, { structure: true }), select(null);
   }
   if (e.code === 'Digit1' && e.shiftKey) return stage.fit();
   // Edit, no layer picked: ← → — as the arrows over the screen: its pages (a screen with pages), then back and forward
