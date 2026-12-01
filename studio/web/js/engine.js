@@ -310,7 +310,7 @@ export class Engine {
       this.M._studio_set(p);
       this.M._free(p);
     }
-    const side = swipeSide();  // the project's swipes: up, or sideways (lib/Halo's halo_nav_side)
+    const side = swipeSide();  // the project's swipes: 0 up, 1 left, −1 right (lib/Halo's halo_nav_side)
     if (side !== this.side) this.side = side, this.M._studio_side(side);
     if (main !== this.main) this.main = main, this.M._studio_main(main);  // after the screens: it must be one of them
     // The weather (every copy): the cities — its pages — and their numbers from studio.py ("--" until they come)

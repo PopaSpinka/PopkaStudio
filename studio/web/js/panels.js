@@ -1701,8 +1701,8 @@ function mainProps(stage, m) {
   ];
 }
 
-const swipeLabel = () => (swipeOf() === 'side' ? 'Swipe left' : 'Swipe up');
-// Which screen a swipe up on the face opens (to the left — with the project's swipes sideways)
+const swipeLabel = () => ({ up: 'Swipe up', side: 'Swipe left', right: 'Swipe right' }[swipeOf()]);
+// Which screen a swipe on the face opens (direction — the project's one XOR swipe mode)
 function mainChoice(stage) {
   const m = mainScreen();
   return choice(swipeLabel(), m ? m.id : '', [['', 'Nothing'], ...screens().slice(1).map((s) => [s.id, s.name])], (v) => {
@@ -1714,38 +1714,44 @@ function mainChoice(stage) {
   });
 }
 
-// The project's swipes (web/mockups/swipe-direction.html, variant D): two tiles, each a picture in this board's own
-// shape (round, wide, tall or square) — the home screen with the gallery coming in from the bottom or from the right,
-// the arrow the finger's way. Up: as HaloWatch, back down from the top edge; Left: back to the right from the left edge
+// The project's swipes (web/mockups/swipe-direction.html, variant D): three XOR tiles, each a picture in this board's
+// own shape — the home with the gallery coming in from the bottom, the right, or the left; the arrow the finger's way.
+// Up: as HaloWatch; Left: back to the right from the left edge; Right: back to the left from the right edge
 let waysN = 0;
 function swipeWays(stage) {
   const way = swipeOf();
   return h('div', { class: 'swipe-ways', role: 'radiogroup', 'aria-label': 'Swipe' }, ...SWIPES.map(([v, label]) => {
     const b = h('button', { class: 'sway' + (v === way ? ' on' : ''), role: 'radio', 'aria-checked': String(v === way),
-      html: swipePicture(v === 'side') });
+      html: swipePicture(v) });
     b.append(h('b', {}, label));
     b.addEventListener('click', () => { if (v !== swipeOf()) setSwipe(v), renderProps(stage, true); });
     return b;
   }));
 }
-function swipePicture(side) {
+function swipePicture(way) {
   const k = Math.min(86 / TW, 56 / TH), w = TW * k, h = TH * k, u = Math.min(w, h), id = `way${++waysN}`;
   const f = (n) => Math.round(n * 10) / 10;
   const shape = (x, y, more) => (ROUND ? `<circle cx="${f(x + w / 2)}" cy="${f(y + h / 2)}" r="${f(w / 2)}" ${more}/>`
     : `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" rx="${f(u * 0.12)}" ${more}/>`);
   const bar = (x, y, bw, bh, cls) => `<rect class="${cls}" x="${f(x)}" y="${f(y)}" width="${f(bw)}" height="${f(bh)}" rx="${f(bh / 2)}"/>`;
-  // The gallery: the same screen 60 % of the way in, its cards along its top (up) or down its left side (left)
-  const gx = side ? w * 0.62 : 0, gy = side ? 0 : h * 0.62;
-  const cards = side
+  // The gallery: 60 % of the way in — from the bottom (up), the right (left swipe), or the left (right swipe)
+  const side = way !== 'up', right = way === 'right';
+  const gx = way === 'side' ? w * 0.62 : right ? -w * 0.62 : 0, gy = side ? 0 : h * 0.62;
+  const cards = way === 'side'
     ? bar(gx + w * 0.08, h * 0.3, w * 0.5, u * 0.13, 'c') + bar(gx + w * 0.08, h * 0.52, w * 0.4, u * 0.13, 'c2')
-    : bar(w * 0.2, gy + h * 0.08, w * 0.6, u * 0.13, 'c') + bar(w * 0.26, gy + h * 0.25, w * 0.48, u * 0.13, 'c2');
+    : right
+      ? bar(gx + w * 0.42, h * 0.3, w * 0.5, u * 0.13, 'c') + bar(gx + w * 0.52, h * 0.52, w * 0.4, u * 0.13, 'c2')
+      : bar(w * 0.2, gy + h * 0.08, w * 0.6, u * 0.13, 'c') + bar(w * 0.26, gy + h * 0.25, w * 0.48, u * 0.13, 'c2');
   // The home: its clock (and the date over it) in the part that stays
-  const hx = side ? w * 0.29 : w / 2, hy = side ? h * 0.5 : h * 0.29, cw = Math.min(side ? w * 0.36 : w * 0.56, u * 0.66);
+  const hx = way === 'side' ? w * 0.29 : right ? w * 0.71 : w / 2, hy = side ? h * 0.5 : h * 0.29;
+  const cw = Math.min(side ? w * 0.36 : w * 0.56, u * 0.66);
   const home = bar(hx - cw / 2, hy - u * 0.04, cw, u * 0.15, 'k') + bar(hx - cw * 0.3, hy - u * 0.15, cw * 0.6, u * 0.06, 'k2');
-  // The finger: from inside the gallery towards the home
-  const arrow = side
+  // The finger: open gesture — leftward, rightward, or upward into the gallery
+  const arrow = way === 'side'
     ? `M${f(w * 0.92)} ${f(h / 2)}H${f(w * 0.6)}m${f(u * 0.1)} ${f(-u * 0.1)}-${f(u * 0.1)} ${f(u * 0.1)} ${f(u * 0.1)} ${f(u * 0.1)}`
-    : `M${f(w / 2)} ${f(h * 0.92)}V${f(h * 0.6)}m${f(-u * 0.1)} ${f(u * 0.1)} ${f(u * 0.1)}-${f(u * 0.1)} ${f(u * 0.1)} ${f(u * 0.1)}`;
+    : right
+      ? `M${f(w * 0.08)} ${f(h / 2)}H${f(w * 0.4)}m${f(-u * 0.1)} ${f(-u * 0.1)} ${f(u * 0.1)} ${f(u * 0.1)} ${f(-u * 0.1)} ${f(u * 0.1)}`
+      : `M${f(w / 2)} ${f(h * 0.92)}V${f(h * 0.6)}m${f(-u * 0.1)} ${f(u * 0.1)} ${f(u * 0.1)}-${f(u * 0.1)} ${f(u * 0.1)} ${f(u * 0.1)}`;
   return `<svg viewBox="-1.5 -1.5 ${f(w + 3)} ${f(h + 3)}" width="${f(w + 3)}" height="${f(h + 3)}" aria-hidden="true">
     <defs><clipPath id="${id}">${shape(0, 0, '')}</clipPath></defs>
     ${shape(0, 0, 'class="scr"')}

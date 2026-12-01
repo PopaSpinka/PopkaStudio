@@ -1070,10 +1070,10 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
 .start-ways .way:hover { background: var(--panel-2); }
 .start-ways .way.picked { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
-/* The project's swipes (panels.js swipeWays; web/mockups/swipe-direction.html, variant D): two tiles under the gallery's
-   choice — each a picture in the board's own shape: the home, the gallery coming in from the bottom or the right, the
-   finger's arrow; the picked one — blue, as the start window's ways */
-.swipe-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; }
+/* The project's swipes (panels.js swipeWays; web/mockups/swipe-direction.html, variant D): three XOR tiles under the
+   gallery's choice — each a picture in the board's own shape: the home, the gallery coming in from the bottom, the
+   right, or the left, the finger's arrow; the picked one — blue, as the start window's ways */
+.swipe-ways { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 2px; }
 .sway { display: grid; grid-template-rows: 62px auto; justify-items: center; align-items: center; gap: 4px; padding: 8px 6px 7px;
   border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--dim); cursor: pointer; }
 .sway:hover { background: var(--panel-2); }

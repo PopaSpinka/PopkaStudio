@@ -291,16 +291,22 @@ export const ZONES = [
   ['Moscow', 'Europe/Moscow'], ['Dubai', 'Asia/Dubai'], ['Tokyo', 'Asia/Tokyo'], ['Sydney', 'Australia/Sydney'], ['UTC', 'UTC'],
 ];
 export const TIME = { zone: 'New York', h24: false };
-// The project's swipes (project.swipe; idea and first code — dimonmontana, PR #4), on every board: 'up' (none — as before)
-// — the gallery by a swipe up on the home screen, back down from the top edge; 'side' — by a swipe to the left anywhere
-// on it, back to the right from the left edge (as every screen's back), and a screen opened by a tap on the home screen
-// closes that way too (lib/Halo's halo_nav_side). The firmware gets it from layers.h (MAIN_SIDE): a Load, not Live
-export const SWIPES = [['up', 'Up'], ['side', 'Left']];
-export const swipeOf = () => (state.project?.swipe === 'side' ? 'side' : 'up');
-export const swipeSide = () => (swipeOf() === 'side' ? 1 : 0);
-export const swipeWords = () => (swipeOf() === 'side' ? 'a swipe to the left' : 'a swipe up');
+// The project's swipes (project.swipe; idea and first code — dimonmontana, PR #4), on every board: one XOR mode —
+// 'up' (none — as before) — the gallery by a swipe up on the home screen, back down from the top edge; 'side' — by a
+// swipe to the left anywhere on it, back to the right from the left edge (as every screen's back); 'right' — by a swipe
+// to the right, back to the left from the right edge. A screen opened by a tap on the home screen closes that way too
+// when sideways (lib/Halo's halo_nav_side). The firmware gets it from layers.h (MAIN_SIDE 1 / −1): a Load, not Live
+export const SWIPES = [['up', 'Up'], ['side', 'Left'], ['right', 'Right']];
+export const swipeOf = () => {
+  const v = state.project?.swipe;
+  return v === 'side' || v === 'right' ? v : 'up';
+};
+export const swipeSide = () => ({ up: 0, side: 1, right: -1 }[swipeOf()]);
+export const swipeWords = () => ({
+  up: 'a swipe up', side: 'a swipe to the left', right: 'a swipe to the right',
+}[swipeOf()]);
 export function setSwipe(v) {
-  change((p) => { p.swipe = v === 'side' ? 'side' : 'up'; }, { structure: true });
+  change((p) => { p.swipe = v === 'side' || v === 'right' ? v : 'up'; }, { structure: true });
 }
 export const timeOf = () => ({ ...TIME, ...(state.project.time || {}) });
 export function setTime(values) {

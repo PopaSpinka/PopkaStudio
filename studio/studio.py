@@ -114,8 +114,8 @@ assets_lock = threading.Lock()  # gen_icons keeps its scale in a module global; 
 # firmware/PopkaWatch/gallery.h) have HaloWatch's fonts and places (they don't move: the list places them) and their
 # text: text (the title; a card's, the button's), subtitle (the line under a card's title), icon (a card's: a key of
 # ICONS); a card or the button may have a link: tap = {"to": screen id, "fx": "a16"} — the Android 16 transition, back
-# — a swipe from the left edge (none — a screen with its title). The project's "main" — the screen a swipe up on the
-# face opens (HaloWatch's gallery), back — a swipe down from its top edge.
+# — a swipe from the left edge (none — a screen with its title). The project's "main" — the screen the home swipe opens
+# (HaloWatch's gallery); "swipe" — one XOR of "up" | "side" (left) | "right" (MAIN_SIDE 1 / −1).
 KINDS = {"date": 0, "clock": 1, "weather": 2,                                             # FL_* in face.h
          "arc": 3, "city": 4, "wxicon": 5, "wxtemp": 6, "wxhilo": 7, "hourly": 8, "dots": 9,
          "title": 10, "card": 11, "edge": 12, "scroll": 13, "steps": 14, "stars": 15, "feels": 17,
@@ -1365,9 +1365,10 @@ def main_index(project, screens):
 
 
 def main_side(project):
-    """The project's swipes sideways ("swipe": "side"): the gallery by a swipe to the left on the home screen, back — to
-    the right from the left edge (halo_nav_side). No "swipe" or "up" — up, as before."""
-    return project.get("swipe") == "side"
+    """The project's one XOR swipe mode for the gallery (halo_nav_side / MAIN_SIDE): "side" → 1 (left; back from the
+    left edge), "right" → −1 (right; back from the right edge), no "swipe" or "up" → 0 (up, as before)."""
+    s = project.get("swipe")
+    return 1 if s == "side" else -1 if s == "right" else 0
 
 
 def c_string(text):
@@ -1614,7 +1615,8 @@ def live_key(layer, home, rect=False):
 def live_shape(project, screens):
     """What only a Load brings for the whole watch: the screens and their order, the gallery, the Functions, the clock,
     the cities — 8 hex digits (LIVE_SHAPE)."""
-    side = [1] if main_side(project) else []  # (only when sideways: a project without it keeps the number it had)
+    s = main_side(project)
+    side = [s] if s else []  # (only when sideways: 1 left / −1 right; a project without it keeps the number it had)
     return live_hash([[scr["id"] for scr in screens], main_index(project, screens), clean_functions(project),
                       clean_time(project), clean_weather(project)] + side, 8)
 
@@ -1707,8 +1709,10 @@ def write_sketch(project, folder, meta=None):
          "// screen (-1 — no link) with the transition, the radius of the clock along the top edge; the gallery's text.",
          "#pragma once", "", f"#define SCREEN_N {len(screens)}",
          f"#define MAIN_SCREEN {main} // the gallery: a swipe up on the face (-1 — none)"]
-    if main_side(project):  # (only then: a project without it builds the same sketch)
-        h.append("#define MAIN_SIDE 1 // the swipes sideways: the gallery to the left, back from the left edge")
+    side = main_side(project)
+    if side:  # (only then: a project without it builds the same sketch; 1 left, −1 right)
+        way = "left, back from the left edge" if side > 0 else "right, back from the right edge"
+        h.append(f"#define MAIN_SIDE {side} // the swipes sideways: the gallery to the {way}")
     fn = clean_functions(project)
     radio = any(layer["type"] == "radio" or layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS) for layer in all_layers)
     wifi = fn["wifi"]["on"] or radio  # (the Radio brings Wi-Fi along — and Bluetooth goes: both don't fit)

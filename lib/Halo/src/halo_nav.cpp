@@ -101,11 +101,13 @@ static bool has_face, sheet_drag;
 static bool has_main;  // был halo_nav_begin: с циферблата есть куда уйти свайпом вверх (без него циферблат — один)
 static bool sheet_in;  // переход к главному (уходит циферблат); false — к циферблату
 static bool main_seen;  // главный был виден с тех пор, как пришли на циферблат (по приходе — закрыть и в начало)
-// The way to the main screen (halo_nav_side): false — a swipe up anywhere on the face, back down from the top edge (as
-// HaloWatch); true — a swipe to the left anywhere on the face, back to the right from the left edge, as every screen's
-// back (the rest of the main screen stays its own: the weather's pages, the radio's window). The screens opened on the
-// main keep their back. sheet_ax — the transition in hand runs along x (sheet_dir is 1 then: to the main — leftwards)
-static bool nav_side, sheet_ax;
+// The way to the main screen (halo_nav_side): 0 — a swipe up anywhere on the face, back down from the top edge (as
+// HaloWatch); 1 — a swipe to the left anywhere on the face, back to the right from the left edge; −1 — a swipe to the
+// right, back to the left from the right edge. One XOR mode. The rest of the main stays its own (weather pages, radio).
+// Screens opened on the main keep their left-edge back. sheet_ax — transition along x; sheet_dir is nav_side then
+// (1 leftwards to main, −1 rightwards)
+static int nav_side;
+static bool sheet_ax;
 static float sheet_dir = 1;  // 1 — к главному вверх (к циферблату — вниз), −1 — к циферблату вверх (жест снизу)
 static HaloSpring sheet = {1, 0, 1};  // 0 — циферблат, 1 — главный
 static HaloSpring sheet_pull;  // жест на циферблат снизу: насколько тянут, px (точки страниц)
@@ -124,7 +126,7 @@ static HaloView v_face;
 const char *const HALO_FX_NAME[HALO_FX_COUNT] = {"Zoom", "Fade", "Slide"};
 static HaloScreen over;
 static bool over_on, over_drag, over_closing;
-static bool over_ax;  // closed sideways (halo_nav_side): to the right from the left edge, the screen goes along x
+static bool over_ax;  // closed sideways (halo_nav_side): along x from that mode's edge (left→right, right→left)
 static uint8_t over_fx;
 static float over_x, over_y, over_s;  // откуда открыли: центр элемента и его размер относительно экрана
 static HaloSpring over_q, over_pull;  // 0 — циферблат, 1 — экран; насколько тянут снизу, px
@@ -268,8 +270,8 @@ void halo_nav_face(const HaloScreen &f, float zone) {
   halo_command("back", [](const char *) { cmd_back = true; });  // и без главного: закрыть экран поверх циферблата
 }
 
-void halo_nav_side(bool side) {
-  nav_side = side;
+void halo_nav_side(int side) {
+  nav_side = side == 1 || side == -1 ? side : 0;
 }
 
 void halo_nav_to_face(bool f) {
@@ -320,29 +322,32 @@ static bool over_update(float dt) {
   if (open && f.drag_start && !f.horiz && f.y < f.y0 && f.y0 > HALO_H - OVER_ZONE && !over_drag &&
       halo_finger_claim(&over_owner))
     over_drag = over_closing = true, over_ax = false, over_y0 = f.y;
-  // Sideways (halo_nav_side): back is also a swipe to the right from the left edge, as every screen's (the rest of the
-  // screen is its own: the weather's pages start past it). over_y0 is then the finger's x
-  if (nav_side && open && f.drag_start && f.horiz && f.x > f.x0 && f.x0 < back_zone && !over_drag &&
+  // Sideways (halo_nav_side): back is also along x from that mode's edge (left mode — to the right from the left edge;
+  // right mode — to the left from the right edge). over_y0 is then the finger's x
+  if (nav_side && open && f.drag_start && f.horiz && !over_drag &&
+      ((nav_side > 0 && f.x > f.x0 && f.x0 < back_zone) ||
+       (nav_side < 0 && f.x < f.x0 && f.x0 > HALO_W - back_zone)) &&
       halo_finger_claim(&over_owner))
     over_drag = over_closing = over_ax = true, over_y0 = f.x;
   if (cmd_back) {
     cmd_back = false;
-    if (!over_drag) over_closing = true, over_ax = nav_side, over_q.target = 0;
+    if (!over_drag) over_closing = true, over_ax = nav_side != 0, over_q.target = 0;
   }
   if (over_drag) {
     if (f.down && f.owner == &over_owner) {  // переход — за пальцем
-      if (over_ax) {  // (to the right; nothing is pulled from the bottom — the page dots stay)
-        const float d = fmaxf(0, f.x - over_y0);
+      if (over_ax) {  // (along x; nothing is pulled from the bottom — the page dots stay)
+        const float d = fmaxf(0, nav_side < 0 ? over_y0 - f.x : f.x - over_y0);
         over_pull = {0, 0, 0};
-        over_q.x = 1 - halo_clamp01(d / OVER_TRAVEL), over_q.v = -f.vx / OVER_TRAVEL;
+        over_q.x = 1 - halo_clamp01(d / OVER_TRAVEL), over_q.v = (nav_side < 0 ? f.vx : -f.vx) / OVER_TRAVEL;
       } else {
         const float d = fmaxf(0, over_y0 - f.y);
         over_pull.x = d, over_pull.v = -f.vy, over_pull.target = 0;
         over_q.x = 1 - halo_clamp01(d / OVER_TRAVEL), over_q.v = f.vy / OVER_TRAVEL;
       }
-    } else {  // отпустили: дальше трети пути или бросок вверх (вбок — вправо) быстрее 700 px/с — закрыть, иначе обратно
+    } else {  // отпустили: дальше трети пути или бросок вверх (вбок — towards closing) быстрее 700 px/с — закрыть
       over_drag = false;
-      over_q.target = over_q.x < 0.67f || (over_ax ? f.vx > 700 : f.vy < -700) ? 0 : 1;
+      const bool fling = over_ax ? (nav_side < 0 ? f.vx < -700 : f.vx > 700) : f.vy < -700;
+      over_q.target = over_q.x < 0.67f || fling ? 0 : 1;
     }
   }
   if (!over_drag) {
@@ -407,9 +412,12 @@ static void over_views(HaloView &vf, HaloView &vo) {
       break;
     }
   }
-  // Closed sideways: the same path turned along x — the screen goes to the right with the finger, the face comes from
-  // the left (Zoom goes back into its element as it is)
-  if (over_ax && over_closing && over_fx != HALO_FX_ZOOM) vo.x = -vo.y, vo.y = 0, vf.x = -vf.y, vf.y = 0;
+  // Closed sideways: the same path turned along x — left mode: screen to the right; right mode: screen to the left
+  // (Zoom goes back into its element as it is)
+  if (over_ax && over_closing && over_fx != HALO_FX_ZOOM) {
+    const float sx = nav_side < 0 ? 1.f : -1.f;
+    vo.x = sx * vo.y, vo.y = 0, vf.x = sx * vf.y, vf.y = 0;
+  }
   // Последние доли процента масштаба не видны, а рисовать с масштабом в разы дороже: у 1 — ровно 1
   if (fabsf(vo.s - 1) < 0.006f) vo.s = 1;
   if (fabsf(vf.s - 1) < 0.006f) vf.s = 1;
@@ -481,16 +489,21 @@ static bool sheet_update(float dt) {
   const bool up = sheet.target > 0.5f;
   const bool here = view == V_HOME || view == V_TOP;  // не посреди перехода Android 16 между ними
   // Вверх по циферблату (откуда угодно); с главного или открытого на нём экрана — его жест. Sideways (halo_nav_side):
-  // to the left anywhere on the face; back from the main itself — also to the right from the left edge (a screen opened
-  // on the main has that gesture as its own back: top_frame)
+  // left (1) or right (−1) anywhere on the face; back from the main itself — from that mode's edge (a screen opened on
+  // the main has the usual left-edge back: top_frame)
   if (f.drag_start && here && !sheet_drag) {
     float dir = 0;
     bool ax = false;
     if (!f.horiz) {
       dir = up ? home_gesture(f) : !nav_side && f.y < f.y0 ? 1 : 0;
     } else if (nav_side) {
-      ax = up ? view == V_HOME && f.x > f.x0 && f.x0 < back_zone : f.x < f.x0;
-      dir = ax ? 1 : 0;
+      if (up) {
+        ax = view == V_HOME && (nav_side > 0 ? (f.x > f.x0 && f.x0 < back_zone)
+                                            : (f.x < f.x0 && f.x0 > HALO_W - back_zone));
+      } else {
+        ax = nav_side > 0 ? f.x < f.x0 : f.x > f.x0;
+      }
+      dir = ax ? (float)nav_side : 0;
     }
     if (dir != 0 && halo_finger_claim(&sheet_owner)) {
       // Подхватили на ходу движением в ту же сторону — переход идёт дальше (вперёд или назад) без скачка. В другую
@@ -510,8 +523,9 @@ static bool sheet_update(float dt) {
     if (here && !sheet_drag) {
       if (sheet.x == sheet.target) {  // с места; в пути — тот же переход вперёд или назад
         sheet_in = cmd_face == 1;
-        sheet_ax = nav_side;  // (sideways — by a command too)
-        sheet_dir = !sheet_ax && cmd_face == 0 && view == V_TOP && scr[depth].home == HALO_HOME_UP ? -1 : 1;
+        sheet_ax = nav_side != 0;  // (sideways — by a command too)
+        sheet_dir = sheet_ax ? (float)nav_side
+            : (!sheet_ax && cmd_face == 0 && view == V_TOP && scr[depth].home == HALO_HOME_UP ? -1 : 1);
       }
       sheet.target = cmd_face;
     }

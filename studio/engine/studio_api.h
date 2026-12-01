@@ -405,10 +405,10 @@ EMSCRIPTEN_KEEPALIVE void studio_main(int s) {
   gallery_begin();
 }
 
-// The project's swipes: 0 — up (the gallery by a swipe up on the face), 1 — sideways (to the left; back — to the right
-// from the left edge)
+// The project's swipes: 0 — up (the gallery by a swipe up on the face), 1 — left (back — to the right from the left
+// edge), −1 — right (back — to the left from the right edge). One XOR mode
 EMSCRIPTEN_KEEPALIVE void studio_side(int side) {
-  halo_nav_side(side != 0);
+  halo_nav_side(side == 1 || side == -1 ? side : 0);
 }
 
 // A pinned screen's list scrolled so that layer i is in view (the editor selected it): a title or a card — in the
