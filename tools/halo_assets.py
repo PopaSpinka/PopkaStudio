@@ -194,10 +194,10 @@ def font_cmap(path):
         return None
 
 
-def _warn_else_without_cmap(name, alt):
+def _require_else_cmap(name, alt):
     """+else needs fontTools' cmap: without it Pillow bakes .notdef squares for brands-only glyphs (bluetooth-b)."""
-    if alt:
-        print(f"  {name}: +else={alt} but fontTools is missing — install fonttools or brands-only glyphs become squares")
+    sys.exit(f"{name}: +else={alt} needs fontTools (cmap). Run install.ps1 / install.sh, or: "
+             f"uv pip install --python .venv fonttools")
 
 
 def cap_height(font):
@@ -231,8 +231,10 @@ def do_font(out, name, path, size, chars, preview, axes="", fx="", alt=""):
     spare = fallback_font(alt, font) if alt else None
     has = font_cmap(path) if alt else None
     if alt and has is None:
-        _warn_else_without_cmap(name, alt)
+        _require_else_cmap(name, alt)
     spare_has = font_cmap(fallback_font.path) if alt else None
+    if alt and spare_has is None:
+        _require_else_cmap(name, alt)
     ascent, descent = font.getmetrics()
     line = ascent + descent
     codes = sorted(set(ord(c) for c in chars))
@@ -242,7 +244,7 @@ def do_font(out, name, path, size, chars, preview, axes="", fx="", alt=""):
         ch = chr(cp)
         f = font
         if ch != " " and (not font.getmask(ch).getbbox() or (has is not None and cp not in has)):
-            if spare is not None and spare.getmask(ch).getbbox() and (spare_has is None or cp in spare_has):
+            if spare is not None and cp in spare_has and spare.getmask(ch).getbbox():
                 f = spare  # (a letter the main font has not got: from the spare one, on the same baseline)
             else:
                 missing.append(ch)
@@ -275,6 +277,9 @@ def do_font(out, name, path, size, chars, preview, axes="", fx="", alt=""):
     out.h.append(f"extern const HaloFont {name};  // {os.path.basename(path)} {size} px, {len(glyphs)} букв, "
                  f"строка {line}, базовая линия {ascent}")
     if missing:
+        detail = " ".join(f"U+{ord(c):04X}" for c in missing)
+        if alt:
+            sys.exit(f"{name}: +else={alt} still missing {detail} (not in main or spare font)")
         print(f"  {name}: letters not in the font: {''.join(missing)}")
     # Превью: строка всех букв
     W = sum(a.shape[1] + 4 for a in sheet) + 4

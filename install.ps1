@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/PopaSpinka/PopkaStudio/main/install.ps1 | iex"
 #   or, in a copy you cloned:  powershell -ExecutionPolicy Bypass -File .\install.ps1     (run it again any time to update)
 #
-# It installs: uv (Python and its libraries numpy, Pillow, pyserial), arduino-cli and the ESP32 core 3.3.11 (to build
+# It installs: uv (Python and its libraries numpy, Pillow, fonttools, pyserial), arduino-cli and the ESP32 core 3.3.11 (to build
 # and upload the firmware), the fonts, the command popkastudio (bin\popkastudio.cmd) and a Start menu shortcut.
 # Needs git (winget install --id Git.Git -e). The board's USB (ESP32-S3/P4 native USB) needs no driver on Windows 10+.
 #
@@ -113,7 +113,7 @@ if (Test-Path $Py) {
   }
 }
 if (-not (Test-Path $Py)) { Run uv venv --quiet --python 3.12 --allow-existing .venv }
-Run uv pip install --quiet --python $Py numpy pillow pyserial
+Run uv pip install --quiet --python $Py numpy pillow fonttools pyserial
 
 # ---------- 3. arduino-cli and the ESP32 core (Load: build and upload the firmware) ----------
 Mark cli
