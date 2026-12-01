@@ -313,14 +313,21 @@ export class Engine {
       this.M._studio_set(p);
       this.M._free(p);
     }
-    const side = swipeSide();  // XOR single: 0 up, 1 left, −1 right; dual uses studio_mains
-    if (side !== this.side) this.side = side, this.M._studio_side?.(side);
+    // Dual Left+Right (and optional Up): studio_mains registers every filled direction. XOR fallback: studio_main +
+    // studio_side when this WASM build has no _studio_mains yet.
+    const side = swipeSide();
     const triple = `${mainUp},${mainSide},${mainRight}`;
-    if (triple !== this.mains && this.M._studio_mains) {
-      this.mains = triple;
-      this.M._studio_mains(mainUp, mainSide, mainRight);
-    } else if (main !== this.main) {
-      this.main = main, this.M._studio_main(main);  // legacy WASM without studio_mains
+    const dualish = [mainUp, mainSide, mainRight].filter((i) => i > 0).length >= 2;
+    if (this.M._studio_mains) {
+      if (triple !== this.mains) {
+        this.mains = triple;
+        this.main = main;
+        this.M._studio_mains(mainUp, mainSide, mainRight);
+      }
+      if (side !== this.side) this.side = side, this.M._studio_side(dualish ? 0 : side);
+    } else {
+      if (side !== this.side) this.side = side, this.M._studio_side(side);
+      if (main !== this.main) this.main = main, this.M._studio_main(main);
     }
     // The weather (every copy): the cities — its pages — and their numbers from studio.py ("--" until they come)
     const wx = JSON.stringify({ c: citiesOf().map((c, k) => ({ n: c.name, ...weatherOf(k) })) });

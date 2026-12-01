@@ -13,6 +13,14 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# Git Bash on Windows: em++/clang want native paths in #include lines (pwd is /c/… which fails to open)
+if command -v cygpath >/dev/null 2>&1; then
+  winpath() { cygpath -m "$1"; }
+elif pwd -W >/dev/null 2>&1; then
+  winpath() { local p="$1"; local w; w="$(cd "$(dirname "$p")" && pwd -W)/$(basename "$p")"; echo "${w//\\//}"; }
+else
+  winpath() { echo "$1"; }
+fi
 ENGINE="$ROOT/studio/engine"
 SKETCH="$ROOT/firmware/PopkaWatch"
 # Which board: none — the round one (web/build, as it always was); else — as its passport says (studio.py)
@@ -35,7 +43,7 @@ mkdir -p "$OUT" "$TMP/out"
 WRAP="$TMP/PopkaWatch.sketch.cpp"
 # The sketch's time() is the computer's clock moved by the zone picked in the editor (studio_clock): localtime here is
 # always the computer's zone, so the page shows the board's wall clock
-printf '#include <Arduino.h>\n#include <sys/time.h>\nstatic int st_time_shift;\nstatic inline time_t web_time(time_t *p) { time_t t = (time)(nullptr) + st_time_shift; if (p) *p = t; return t; }\n#define time(p) web_time(p)\n#include "%s"\n#include "%s"\n' "$SKETCH/PopkaWatch.ino" "$ENGINE/studio_api.h" > "$WRAP"
+printf '#include <Arduino.h>\n#include <sys/time.h>\nstatic int st_time_shift;\nstatic inline time_t web_time(time_t *p) { time_t t = (time)(nullptr) + st_time_shift; if (p) *p = t; return t; }\n#define time(p) web_time(p)\n#include "%s"\n#include "%s"\n' "$(winpath "$SKETCH/PopkaWatch.ino")" "$(winpath "$ENGINE/studio_api.h")" > "$WRAP"
 SRCS=("$ENGINE/halo_web.cpp" "$HALO/halo_draw.cpp" "$HALO/halo_ui.cpp" "$HALO/halo_list.cpp" "$HALO/halo_nav.cpp"
       "$HALO/halo_roll.cpp" "$SKETCH/src/halo_assets.cpp" "$WRAP")
 if [ "$FONTS" != round ]; then  # a rectangle's own fonts (gallery_rect.h), beside the template's; a small one's — at its sizes
@@ -55,7 +63,7 @@ FLAGS=(-O3 -ffast-math -std=gnu++17 -I"$ENGINE/shim" -I"$HALO" -I"$ROOT/lib/Ardu
        -Wno-unused-variable -Wno-deprecated-declarations)
 EXPORTS='["_main","_web_frame","_web_touch","_web_command","_web_rgba","_web_dirty","_web_clock_ms","_studio_font","_studio_icons",'
 EXPORTS+='"_studio_set","_studio_pin","_studio_boxes","_studio_radii","_studio_places","_studio_bases","_studio_open","_studio_stub",'
-EXPORTS+='"_studio_main","_studio_side","_studio_scroll","_studio_tap","_studio_fn","_studio_clock","_studio_page","_studio_pages","_studio_city","_studio_weather","_web_finger_y","_web_nav_pull","_malloc","_free"]'
+EXPORTS+='"_studio_main","_studio_mains","_studio_side","_studio_scroll","_studio_tap","_studio_fn","_studio_clock","_studio_page","_studio_pages","_studio_city","_studio_weather","_web_finger_y","_web_nav_pull","_malloc","_free"]'
 
 echo "building PopkaWatch for the browser…"
 em++ "${FLAGS[@]}" ${EXTRA[@]+"${EXTRA[@]}"} "${SRCS[@]}" \
