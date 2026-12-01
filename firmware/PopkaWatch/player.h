@@ -1,5 +1,9 @@
 // player.h — the "Music" screen: WearKit's player (lib/AmoledWear/wear_player.cpp — Horologist PlayerScreen, every
-// number in docs/research/notes/player.md) ported to Halo one to one, playing real music (music.h).
+// number in docs/research/notes/player.md) ported to Halo one to one.
+//
+// Phone media (xWatch): when BLE HID is linked (bt.h, bt_is_connected), play/pause / prev / next / vol ± are Consumer
+// Control keys to the phone — not A2DP, no Now Playing metadata back. Local flash tracks (music.h) remain when there
+// is no HID link. Unpaired UI stays honest (pair / reconnect hints; no fake track titles for the phone).
 //
 //   * the big button — a "wave" of 10 lobes while playing, slowly turning (36° in 3 s), a circle on pause; around it
 //     a ring — how much of the track has gone (gaps of 4° at its ends, round caps); pressing any of the three buttons
@@ -61,6 +65,7 @@ static void pr_build();
 
 static int pl_cur, pl_prev;
 static bool pl_playing, pl_active, pl_liked;
+static bool pl_hid_was;  // last-frame HID link (enter/leave local ↔ phone)
 static float pl_len[MU_MAX], pl_tw[MU_MAX], pl_aw[MU_MAX], pl_elapsed;
 static Press pl_grp[3], pl_center, pl_small[2];
 static int pl_armed = -1, pl_last = 1, pl_small_armed = -1;
@@ -70,6 +75,9 @@ static HaloSpringK K_GROUP_PRESS, K_M3X_FAST;  // (the volume screen and its spr
 static HaloEase EASE_PL_EMPH, EASE_PL_SKIP_IN, EASE_PL_STD, EASE_PL_SHARP;
 static float pl_mid_t, pl_mid_a, pl_mid_i;
 static HaloView pl_v;  // this frame's view of the screen (layout → draw)
+
+// HID Consumer Control to the phone (bt.h). Needs an active link — bonded-but-idle is not enough to send.
+static bool pl_hid_live() { return bt_is_connected(); }
 
 // ---------- The wave button: a wave of 10 lobes, a circle or a pill (straight from wear_player.cpp) ----------
 static float sh_c10 = 1, sh_s10;  // cos, sin 10φ — once a frame
@@ -429,8 +437,15 @@ static void cv_mask(HaloMask &m, const uint8_t *cv) {  // coverage → a 4-bit m
   m = {PL_IC, PL_IC, 0, 0, 0, bits, ext};
 }
 
-// ---------- Sound and tracks ----------
+// ---------- Sound and tracks (or phone HID when linked) ----------
 static void pl_set_playing(bool on) {
+  if (pl_hid_live()) {
+    if (on != pl_playing) bt_media(BT_HID_PLAY_PAUSE);
+    pl_playing = on;
+    mu_play = false;  // phone speaker — not the watch codec
+    pl_pp.target = on ? 0 : 1;
+    return;
+  }
   if (!mu_n) return;
   if (on) {
 #if HAS_RADIO
@@ -444,6 +459,10 @@ static void pl_set_playing(bool on) {
 }
 
 static void pl_change_track(int dir) {
+  if (pl_hid_live()) {
+    bt_media(dir > 0 ? BT_HID_NEXT : BT_HID_PREV);
+    return;
+  }
   if (!mu_n) return;
   pl_prev = pl_cur;
   pl_cur = (pl_cur + dir + mu_n) % mu_n;
@@ -493,8 +512,17 @@ static void player_build() {
 }
 
 static void player_tick(float dt) {
-  if (mu_ended) mu_ended = false, pl_change_track(1);  // the track ran out — the next one
-  pl_elapsed = mu_cur == pl_cur ? mu_pos / (float)mu_rate : 0;
+  const bool hid = pl_hid_live();
+  vol_use_hid = hid;
+  if (hid != pl_hid_was) {
+    // Enter/leave phone control: stop local audio; UI play state resets (we don't know the phone).
+    if (mu_play) mu_play = false;
+    pl_playing = false, pl_pp.target = 1;
+    pl_hid_was = hid;
+  }
+  if (!hid && mu_ended) mu_ended = false, pl_change_track(1);  // local track ran out — next
+  else if (mu_ended) mu_ended = false;
+  pl_elapsed = (!hid && mu_cur == pl_cur) ? mu_pos / (float)mu_rate : 0;
   const HaloFinger &f = halo_finger;
   const bool vs = vol_screen_up(), held = f.down && pl_active && !vs;
   for (int i = 0; i < 3; i++) press_update(pl_grp[i], held && pl_armed == i, dt, &K_GROUP_PRESS);
@@ -653,7 +681,7 @@ static void player_layout(const HaloView &v) {
   // Texts: drawn in player_draw (the marquee is clipped) — their area is redrawn when they change
   uint32_t ht = 2166136261u;
   for (float q : {(float)pl_cur, (float)pl_prev, pl_change_t < 0.45f ? pl_change_t : 9.0f, pl_marquee_x, pa * v.a,
-                  v.x, v.y, s})
+                  v.x, v.y, s, (float)pl_hid_live(), (float)bt_is_bonded(), (float)bt_is_on()})
     ht = pl_mix(ht, q);
   const float tx0 = halo_view_x(v, CX - 200), tx1 = halo_view_x(v, CX + 200);
   pl_damage(pl_dmg_text, pa * v.a > 0.004f ? ht | 1 : 1, tx0, halo_view_y(v, PL_TITLE_Y - 30), tx1,
@@ -678,15 +706,28 @@ static void pl_fade_col(int x, float k, int y0, int y1) {  // the marquee's soft
 #ifdef HALO_ROUND
 static void pl_texts(float alpha) {
   const HaloView &v = pl_v;
-  if (!mu_n) {
-    halo_text(gl_title, "No music", halo_view_x(v, CX), halo_view_y(v, PL_TITLE_Y) - pl_mid_t * v.s,
+  if (pl_hid_live()) {
+    halo_text(gl_title, "Phone media", halo_view_x(v, CX), halo_view_y(v, PL_TITLE_Y) - pl_mid_t * v.s,
               halo_dim(PL_ON_SURFACE, (int)(alpha * 256)), 1, 1, v.s, 0, 0);
+    halo_text(gl_t24, "Bluetooth HID", halo_view_x(v, CX), halo_view_y(v, PL_ARTIST_Y) - pl_mid_a * v.s,
+              halo_dim(GL_DIM, (int)(alpha * 256)), 1, 1, v.s, 0, 0);
+    return;
+  }
+  if (!mu_n) {
+    const char *title = "No music", *sub =
 #ifdef HALO_SD_CS
-#define PL_NO_MUSIC "MP3 / WAV in /music on microSD"
+        "MP3 / WAV in /music on microSD";
 #else
-#define PL_NO_MUSIC "tools/halo_music.py --flash"
+        "tools/halo_music.py --flash";
 #endif
-    halo_text(gl_t24, PL_NO_MUSIC, halo_view_x(v, CX), halo_view_y(v, PL_ARTIST_Y) - pl_mid_a * v.s,
+#if FN_BT
+    if (bt_is_bonded()) title = "Phone media", sub = "Reconnect Bluetooth";
+    else if (bt_is_on()) title = "Phone media", sub = "Pair in phone Settings";
+    else title = "Phone media", sub = "Turn Bluetooth on to pair";
+#endif
+    halo_text(gl_title, title, halo_view_x(v, CX), halo_view_y(v, PL_TITLE_Y) - pl_mid_t * v.s,
+              halo_dim(PL_ON_SURFACE, (int)(alpha * 256)), 1, 1, v.s, 0, 0);
+    halo_text(gl_t24, sub, halo_view_x(v, CX), halo_view_y(v, PL_ARTIST_Y) - pl_mid_a * v.s,
               halo_dim(GL_DIM, (int)(alpha * 256)), 1, 1, v.s, 0, 0);
     return;
   }

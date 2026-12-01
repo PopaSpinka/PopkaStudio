@@ -3,6 +3,8 @@
 // bottom, the speaker in the middle; a tap elsewhere or 3 s idle — closed; it grows from 0.92 while the screen under it
 // fades through. The level at the left edge (LevelIndicator: r 223, 142.8°…217.2° from 3 o'clock) shows with it and
 // for 2.5 s after a change. 0..10, 6 at start (not saved).
+// When Music has a live BLE HID link (vol_use_hid from player_tick), +/- send phone Consumer Control vol keys instead
+// of the watch codec (bt.h). Recorder and unpaired Music keep the speaker path.
 // The owner screen: vol_enter() when it opens, vol_update(dt) first in its update (true — the volume screen took the
 // finger), f = vol_layout(v) — how much of its own screen is seen, vol_draw() last; vol_open() — its volume button.
 // vol_tick(dt) — once a frame (settings_tick). Included from settings.h before player.h and recorder.h.
@@ -24,6 +26,7 @@ static HaloEase EASE_VOL_SHARP;
 static Press vol_btn[2];
 static int vol_armed = -1;
 static bool vol_active, vol_built;
+static bool vol_use_hid;  // Music phone-HID mode: +/- → bt_media vol (set each frame from player_tick)
 static HaloItem vol_arc[2], vol_b[2], vol_b_ic[2], vol_ic;
 
 // Volume 0..10 → the codec: 0 — silence, 1..10 — −40 … +6 dB in even steps for the ear (the codec's register is
@@ -38,6 +41,15 @@ static void vol_set(int v) {
   halo_audio_volume(vol_codec(vol_level));
   vol_from = vol_lvl, vol_t = 0;
   vol_show.target = 1, vol_hide_in = 2.5f;
+}
+// Music HID: phone volume keys; otherwise the watch speaker. Arc still nudges for press feedback.
+static void vol_nudge(int dir) {
+  if (vol_use_hid) {
+    bt_media(dir < 0 ? BT_HID_VOL_DOWN : BT_HID_VOL_UP);
+    vol_show.target = 1, vol_hide_in = 2.5f;
+    return;
+  }
+  vol_set(vol_level + dir);
 }
 static void vol_build() {
   if (vol_built) return;
@@ -77,7 +89,7 @@ static bool vol_update(float dt) {
   if (f.pressed) vol_armed = fabsf(f.x0 - CX) < 66 && fabsf(f.y0 - 118) < 54 ? 0 : fabsf(f.x0 - CX) < 66 && fabsf(f.y0 - 348) < 54 ? 1 : -1;
   if (f.dragging) vol_armed = -1;
   if (f.tap) {
-    if (vol_armed >= 0) vol_set(vol_level + (vol_armed ? -1 : 1)), vol_idle_in = 3;
+    if (vol_armed >= 0) vol_nudge(vol_armed ? -1 : 1), vol_idle_in = 3;
     else vol_close();
   }
   if ((vol_idle_in -= dt) < 0) vol_close();
@@ -137,7 +149,7 @@ static bool vol_update(float dt) {
   if (f.pressed) vol_armed = fabsf(f.x0 - CX) < 70 && fabsf(f.y0 - VQ_PLUS_Y) < 58 ? 0 : fabsf(f.x0 - CX) < 70 && fabsf(f.y0 - VQ_MINUS_Y) < 58 ? 1 : -1;
   if (f.dragging) vol_armed = -1;
   if (f.tap) {
-    if (vol_armed >= 0) vol_set(vol_level + (vol_armed ? -1 : 1)), vol_idle_in = 3;
+    if (vol_armed >= 0) vol_nudge(vol_armed ? -1 : 1), vol_idle_in = 3;
     else vol_close();
   }
   if ((vol_idle_in -= dt) < 0) vol_close();
@@ -188,7 +200,7 @@ static bool vol_update(float dt) {
   if (f.pressed) vol_armed = fabsf(f.y0 - CY) < 80 && fabsf(f.x0 - (CX + VOL_BTN_DX)) < VOL_BTN_W / 2 + 10 ? 0 : fabsf(f.y0 - CY) < 80 && fabsf(f.x0 - (CX - VOL_BTN_DX)) < VOL_BTN_W / 2 + 10 ? 1 : -1;
   if (f.dragging) vol_armed = -1;
   if (f.tap) {
-    if (vol_armed >= 0) vol_set(vol_level + (vol_armed ? -1 : 1)), vol_idle_in = 3;
+    if (vol_armed >= 0) vol_nudge(vol_armed ? -1 : 1), vol_idle_in = 3;
     else vol_close();
   }
   if ((vol_idle_in -= dt) < 0) vol_close();

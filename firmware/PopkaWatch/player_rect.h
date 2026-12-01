@@ -195,7 +195,8 @@ static void player_update(float dt) {
     else if (row && fabsf(f.x0 - PR_NEXT_X) < 50) pl_armed = 2;
     else if (small && fabsf(f.x0 - PR_VOL_X) < 44) pl_small_armed = 0;
     else if (small && fabsf(f.x0 - PR_LIKE_X) < 44) pl_small_armed = 1;
-    pr_line = mu_n && fabsf(f.y0 - PR_LINE_Y) < 26 && f.x0 > PR_LINE_X - 14 && f.x0 < PR_LINE_X + PR_LINE_W + 14;
+    pr_line = !pl_hid_live() && mu_n && fabsf(f.y0 - PR_LINE_Y) < 26 && f.x0 > PR_LINE_X - 14 &&
+              f.x0 < PR_LINE_X + PR_LINE_W + 14;
   }
   if (pr_line && f.down && (!f.dragging || f.horiz) && halo_finger_claim(&pr_line)) pr_seek = halo_clamp01((f.x - PR_LINE_X) / PR_LINE_W);
   if (f.dragging) pl_armed = pl_small_armed = -1;
@@ -207,7 +208,7 @@ static void player_update(float dt) {
   if (f.tap && pl_small_armed == 1) pl_liked = !pl_liked;
   if (pl_armed >= 0) pl_last = pl_armed;
   if (!f.down) {
-    if (pr_seek >= 0 && mu_n) {  // the finger left the line: play from there
+    if (pr_seek >= 0 && mu_n && !pl_hid_live()) {  // local seek only (no Now Playing timeline over HID)
       if (mu_cur != pl_cur) music_start_audio(), mu_cmd = pl_cur;
       mu_seek = (int32_t)(pr_seek * mu_tracks[pl_cur].samples);
     }
@@ -328,9 +329,11 @@ static void player_layout(const HaloView &v) {
                 i ? pl_mix_rgb(PL_ON_SURFACE, PL_LIKE, lm) : PL_ON_SURFACE, pa, bounce == 1 ? &b : nullptr);
     halo_view_commit(pl_sm_ic[i], v);
   }
-  // The title and the artist
+  // The title and the artist (incl. HID / pair honesty)
   uint32_t ht = 2166136261u;
-  for (float q : {(float)pl_cur, (float)pl_prev, pl_change_t < 0.45f ? pl_change_t : 9.0f, pl_marquee_x, ka, v.x, v.y, v.s}) ht = pl_mix(ht, q);
+  for (float q : {(float)pl_cur, (float)pl_prev, pl_change_t < 0.45f ? pl_change_t : 9.0f, pl_marquee_x, ka, v.x, v.y, v.s,
+                  (float)pl_hid_live(), (float)bt_is_bonded(), (float)bt_is_on()})
+    ht = pl_mix(ht, q);
   pl_damage(pl_dmg_text, ka > 0.004f ? ht | 1 : 1, halo_view_x(v, PR_TEXT_X - 6), halo_view_y(v, PR_TITLE_Y - 42),
             halo_view_x(v, PR_TEXT_X + PL_TITLE_W + 6), halo_view_y(v, PR_ARTIST_Y + 26));
   if (pl_marquee_x > 0 || pl_change_t < 0.45f || pl_playing) halo_subpixel = true;
@@ -376,11 +379,26 @@ static void HALO_HOT pr_cover_draw() {
 static void pr_texts(float alpha) {
   const HaloView &v = pl_v;
   const float xa = halo_view_x(v, PR_TEXT_X), xb = halo_view_x(v, PR_TEXT_X + PL_TITLE_W);
-  if (!mu_n) {
+  if (pl_hid_live() || !mu_n) {
+    const char *title = "No music", *sub = nullptr;
+    if (pl_hid_live()) title = "Phone media", sub = "Bluetooth HID";
+#if FN_BT
+    else if (bt_is_bonded()) title = "Phone media", sub = "Reconnect Bluetooth";
+    else if (bt_is_on()) title = "Phone media", sub = "Pair in phone Settings";
+    else title = "Phone media", sub = "Turn Bluetooth on to pair";
+#endif
 #if PR_TEXT_MID
-    halo_text(gl_r_t56, "No music", halo_view_x(v, CX), halo_view_y(v, PR_TITLE_Y) - pl_mid_t * v.s, halo_dim(PL_ON_SURFACE, (int)(alpha * 256)), 1, 1, v.s, 0, 0);
+    halo_text(PL_F_TITLE, title, halo_view_x(v, CX), halo_view_y(v, PR_TITLE_Y) - pl_mid_t * v.s,
+              halo_dim(PL_ON_SURFACE, (int)(alpha * 256)), 1, 1, v.s, 0, 0);
+    if (sub)
+      halo_text(PL_F_ARTIST, sub, halo_view_x(v, CX), halo_view_y(v, PR_ARTIST_Y) - pl_mid_a * v.s,
+                halo_dim(GL_DIM, (int)(alpha * 256)), 1, 1, v.s, 0, 0);
 #else
-    halo_text(gl_r_t56, "No music", xa, halo_view_y(v, PR_TITLE_Y) - pl_mid_t * v.s, halo_dim(PL_ON_SURFACE, (int)(alpha * 256)), 1, 0, v.s, 0, 0);
+    halo_text(PL_F_TITLE, title, xa, halo_view_y(v, PR_TITLE_Y) - pl_mid_t * v.s, halo_dim(PL_ON_SURFACE, (int)(alpha * 256)),
+              1, 0, v.s, 0, 0);
+    if (sub)
+      halo_text(PL_F_ARTIST, sub, xa, halo_view_y(v, PR_ARTIST_Y) - pl_mid_a * v.s, halo_dim(GL_DIM, (int)(alpha * 256)), 1,
+                0, v.s, 0, 0);
 #endif
     return;
   }
