@@ -361,14 +361,13 @@ static void shade_layer_build() {  // (face_build: once)
   sh_bright_load();
   vol_build();  // (the speaker's volume: Mute and the volume screen)
   halo_command("shade", [](const char *a) {  // shade open | close; alone — the other way; shade bt on | off (the page)
-#ifdef __EMSCRIPTEN__
+    // Always parse "bt …" first — otherwise "shade bt on" falls through to toggle-open and blocks Try swipes
     if (!strncmp(a, "bt", 2) && (a[2] == 0 || a[2] == ' ')) {
       a += 2;
       while (*a == ' ') a++;
       bt_set(!strncmp(a, "on", 2));
       return;
     }
-#endif
     if (!strncmp(a, "look", 4)) return;  // (one look on the round board)
     sh_cmd = !strncmp(a, "open", 4) ? 1 : !strncmp(a, "close", 5) ? 0 : 2;
   });

@@ -215,7 +215,8 @@
         "dots",
         "wxscreen",
         "display",
-        "pomodoro", "agent",
+        "pomodoro",
+        "agent",
         "about",
         "device",
         "snkdots",
@@ -274,7 +275,9 @@
     "dots",
     "wxscreen",
     "display",
-    "pomodoro", "agent",
+    "bluetooth",
+    "pomodoro",
+    "agent",
     "about",
     "device",
     "snkdots",
@@ -300,7 +303,8 @@
   ],
   "functions": [
     "aod",
-    "wifi"
+    "wifi",
+    "bt"
   ],
   "without": [
     "raise",

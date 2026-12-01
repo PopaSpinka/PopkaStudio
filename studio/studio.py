@@ -612,14 +612,103 @@ def new_layer(kind, n=0):
     return layer
 
 
+def _gallery_parts(board):
+    """Title + scroll/edge + top clock for a new gallery (state.js GALLERY_SCREEN without the starter card)."""
+    round_board = not is_rect(board)
+    parts = ["title", "edge", "arc"] if round_board else ["title", "scroll", "arc"]
+    out = []
+    for i, kind in enumerate(parts, 1):
+        layer = new_layer(kind, i)
+        if kind == "title":
+            layer["text"] = "Gallery"
+        out.append(layer)
+    return out
+
+
+def _bluetooth_section(gallery, screens, board):
+    """App → Bluetooth: gallery card + settings screen (bt_ui.h). Shade opens the same screen when present."""
+    rect = is_rect(board)
+    bt = new_layer("bluetooth", 1)
+    layers = [bt, new_layer("arc", 1)] if rect else [bt]
+    x, y = map_spot(gallery, screens)
+    scr = {"id": "bluetooth1", "name": "Bluetooth", "x": x, "y": y, "layers": layers}
+    card = new_layer("card", 1)
+    card.update(name="Bluetooth", text="Bluetooth", subtitle="on, pair, media keys", icon="bluetooth",
+                color="#A8C7FA", tap={"to": scr["id"], "fx": "a16"})
+    return card, scr
+
+
 def default_project(board="amoled175", way=None):
-    """A new project (6 Nov 2026, the user's word): an empty watch face — a black screen, nothing on it — and the
-    Functions off (FUNCTIONS): its first Load is the base Live needs; what the watch shows is added like Lego."""
+    """A new project: home with shade, a gallery (swipe left) with App → Bluetooth, Functions with BT on (Wi‑Fi off).
+    Shade's Bluetooth tile opens the settings screen; Try can reach home / gallery / shade / BT settings."""
+    p = passport(board)
+    home_name = p.get("home", "Watch face")
+    shade = new_layer("shade", 1)
+    looks = p.get("shades") or (["wear"] if not is_rect(board) else ["full"])
+    shade["look"] = looks[0]
+    gallery = {"id": "gallery1", "name": "Gallery", "x": 726, "y": 0, "layers": _gallery_parts(board)}
+    card, bt_scr = _bluetooth_section(gallery, [gallery], board)
+    gallery["layers"].insert(1, card)  # after title
+    face = {"id": "face", "name": home_name, "x": 0, "y": 0, "layers": [shade], "face": "blankface"}
     project = {"format": "popkastudio/2", "board": board,
-               "screens": [{"id": "face", "name": passport(board).get("home", "Watch face"), "x": 0, "y": 0, "layers": [],
-                            "face": "blankface"}]}
+               "screens": [face, gallery, bt_scr],
+               "main": "gallery1",
+               "swipes": {"up": None, "side": "gallery1", "right": None},
+               "functions": json.loads(json.dumps(FUNCTIONS))}
     way = orientation_of({"board": board, "orientation": way})
     return {**project, "orientation": way} if way else project
+
+
+def ensure_bluetooth_ui(project):
+    """If the home has shade but no Bluetooth settings screen, add App → Bluetooth (gallery card + screen) and keep
+    Functions → Bluetooth on (Wi‑Fi off) so shade opens settings instead of only toggling."""
+    screens = project.get("screens")
+    if not isinstance(screens, list) or not screens:
+        return project
+    face = screens[0] if isinstance(screens[0], dict) else None
+    if not face or not isinstance(face.get("layers"), list):
+        return project
+    all_layers = [l for s in screens if isinstance(s, dict) for l in (s.get("layers") or []) if isinstance(l, dict)]
+    if not any(l.get("type") == "shade" for l in face["layers"]):
+        return project
+    if any(l.get("type") == "bluetooth" for l in all_layers):
+        return project
+    board = project.get("board") or "amoled175"
+    # Prefer an existing gallery (project.main / swipes / title Gallery); else make one and swipe-left to it
+    gal = None
+    for key in (project.get("main"), (project.get("swipes") or {}).get("side"),
+                (project.get("swipes") or {}).get("up"), (project.get("swipes") or {}).get("right")):
+        if isinstance(key, str):
+            gal = next((s for s in screens if isinstance(s, dict) and s.get("id") == key), None)
+            if gal:
+                break
+    if gal is None:
+        gal = next((s for s in screens if isinstance(s, dict) and isinstance(s.get("layers"), list)
+                    and any(isinstance(l, dict) and l.get("type") == "title" and l.get("text") == "Gallery"
+                            for l in s["layers"])), None)
+    if gal is None:
+        gal = {"id": "gallery1", "name": "Gallery", "x": 726, "y": 0, "layers": _gallery_parts(board)}
+        screens.append(gal)
+        project["main"] = gal["id"]
+        sw = project.get("swipes") if isinstance(project.get("swipes"), dict) else {}
+        project["swipes"] = {**{"up": None, "side": None, "right": None}, **sw, "side": gal["id"]}
+    card, bt_scr = _bluetooth_section(gal, screens, board)
+    # Insert card after the title (or at end of listed cards)
+    layers = gal.setdefault("layers", [])
+    at = next((i + 1 for i, l in enumerate(layers) if isinstance(l, dict) and l.get("type") == "title"), len(layers))
+    layers.insert(at, card)
+    screens.append(bt_scr)
+    fn = project.setdefault("functions", {})
+    if not isinstance(fn, dict):
+        project["functions"] = json.loads(json.dumps(FUNCTIONS))
+        fn = project["functions"]
+    bt = fn.setdefault("bt", {})
+    if isinstance(bt, dict):
+        bt["on"] = True
+    wifi = fn.setdefault("wifi", {})
+    if isinstance(wifi, dict):
+        wifi["on"] = False
+    return project
 
 
 def halowatch_project():
@@ -649,35 +738,35 @@ def migrate(project):
         layers = project.pop("face", {}).get("layers", [])
         project["screens"] = [{"id": "face", "name": "Watch face", "x": 0, "y": 0, "layers": layers}]
         project["format"] = "popkastudio/2"
-    if is_rect(project.get("board")):  # (a rectangle's Radio is one screen of one layer: radio_rect.h)
-        return project
-    for scr in project.get("screens", []):  # (a Radio screen of one layer, before 13 Nov 2026: its parts over it)
-        layers = scr.get("layers") if isinstance(scr, dict) else None
-        if not isinstance(layers, list) or not any(isinstance(l, dict) and l.get("type") == "radio" for l in layers) \
-                or any(isinstance(l, dict) and l.get("type") in RADIO_PARTS for l in layers):
-            continue
-        at = next(i for i, l in enumerate(layers) if isinstance(l, dict) and l.get("type") == "radio") + 1
-        for k, (kind, look) in enumerate(RADIO_SCREEN):
-            layer = new_layer(kind)
-            layer.update(look, id=f"{kind}r{k}{scr.get('id', '')}", tap=None)
-            layers.insert(at + k, layer)
-    screens = [scr for scr in project.get("screens", []) if isinstance(scr, dict) and isinstance(scr.get("layers"), list)]
-    for scr in screens:  # (a Radio screen without its other screens, before 13 Nov 2026: they are made and linked)
-        btns = [l for l in scr["layers"] if isinstance(l, dict) and l.get("type") == "rbtn"]
-        if not any(isinstance(l, dict) and l.get("type") == "radio" for l in scr["layers"]) or \
-                any(isinstance(l, dict) and l.get("type") == "rbrowse" for q in screens for l in q["layers"]):
-            continue
-        made, frm = {}, scr
-        for kind, name in RADIO_SCREENS:  # (each on the map where nothing is: as the page's freeSpot — a 466 px screen, 260 apart)
-            layer = new_layer(kind)
-            layer.update(id=f"{kind}l{scr.get('id', '')}", tap=None)
-            x, y = map_spot(frm, project["screens"])
-            made[kind] = {"id": f"{kind}{scr.get('id', '')}", "name": name, "x": x, "y": y, "layers": [layer]}
-            project["screens"].append(made[kind])
-            frm = made[kind] if kind == "rbrowse" else frm
-        made["rbrowse"]["layers"][0]["tap"] = {"to": made["rfolder"]["id"], "fx": "a16"}
-        for b in btns:
-            b["tap"] = {"to": made["rvolume" if b.get("what") == "volume" else "rbrowse"]["id"], "fx": "a16"}
+    if not is_rect(project.get("board")):  # (a rectangle's Radio is one screen of one layer: radio_rect.h)
+        for scr in project.get("screens", []):  # (a Radio screen of one layer, before 13 Nov 2026: its parts over it)
+            layers = scr.get("layers") if isinstance(scr, dict) else None
+            if not isinstance(layers, list) or not any(isinstance(l, dict) and l.get("type") == "radio" for l in layers) \
+                    or any(isinstance(l, dict) and l.get("type") in RADIO_PARTS for l in layers):
+                continue
+            at = next(i for i, l in enumerate(layers) if isinstance(l, dict) and l.get("type") == "radio") + 1
+            for k, (kind, look) in enumerate(RADIO_SCREEN):
+                layer = new_layer(kind)
+                layer.update(look, id=f"{kind}r{k}{scr.get('id', '')}", tap=None)
+                layers.insert(at + k, layer)
+        screens = [scr for scr in project.get("screens", []) if isinstance(scr, dict) and isinstance(scr.get("layers"), list)]
+        for scr in screens:  # (a Radio screen without its other screens, before 13 Nov 2026: they are made and linked)
+            btns = [l for l in scr["layers"] if isinstance(l, dict) and l.get("type") == "rbtn"]
+            if not any(isinstance(l, dict) and l.get("type") == "radio" for l in scr["layers"]) or \
+                    any(isinstance(l, dict) and l.get("type") == "rbrowse" for q in screens for l in q["layers"]):
+                continue
+            made, frm = {}, scr
+            for kind, name in RADIO_SCREENS:  # (each on the map where nothing is: as the page's freeSpot — a 466 px screen, 260 apart)
+                layer = new_layer(kind)
+                layer.update(id=f"{kind}l{scr.get('id', '')}", tap=None)
+                x, y = map_spot(frm, project["screens"])
+                made[kind] = {"id": f"{kind}{scr.get('id', '')}", "name": name, "x": x, "y": y, "layers": [layer]}
+                project["screens"].append(made[kind])
+                frm = made[kind] if kind == "rbrowse" else frm
+            made["rbrowse"]["layers"][0]["tap"] = {"to": made["rfolder"]["id"], "fx": "a16"}
+            for b in btns:
+                b["tap"] = {"to": made["rvolume" if b.get("what") == "volume" else "rbrowse"]["id"], "fx": "a16"}
+    ensure_bluetooth_ui(project)  # shade → BT settings needs App → Bluetooth in the project
     return project
 
 

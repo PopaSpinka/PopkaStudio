@@ -8,7 +8,12 @@
   "screen": "480 × 480",
   "spec": "4″ · 480 × 480",
   "about": "A square 4″ panel that fits a wall box.",
-  "has": ["Battery", "Speaker", "Microphones", "Motion sensor"],
+  "has": [
+    "Battery",
+    "Speaker",
+    "Microphones",
+    "Motion sensor"
+  ],
   "drawn": "rect",
   "usb": [
     "303A:1001",
@@ -47,6 +52,7 @@
     "dots",
     "wxscreen",
     "display",
+    "bluetooth",
     "about",
     "device",
     "battery",
@@ -54,7 +60,8 @@
     "batring",
     "music",
     "recorder",
-    "pomodoro", "agent",
+    "pomodoro",
+    "agent",
     "radio",
     "snkdots",
     "snkspace",
