@@ -1030,6 +1030,7 @@ def board_open(port):
     import serial  # pyserial (tools/boardio.py has it too)
     s = serial.Serial()
     s.port, s.baudrate, s.timeout = port, 115200, 0.2
+    s.write_timeout = 1.0  # Windows USB-CDC: write can block forever if the board isn't reading — would pin COM exclusive
     s.dtr, s.rts = True, False  # so opening the port doesn't reset the board (tools/monitor.py)
     s.exclusive = True  # (a second studio, or anything that locks it too, gets "busy" — not half of the board's answers)
     s.open()
@@ -2328,6 +2329,8 @@ class BoardWatch:
                     return self.heard(port, "busy")
             self.quiet.pop(port, None)
             self.heard(port, said or "other")
+        except Exception:  # noqa: BLE001 — write timeout / USB-CDC stall: release the port, retry later
+            return self.heard(port, "busy")
         finally:
             ser.close()
 
