@@ -61,8 +61,8 @@ enum : uint8_t { SI_BT, SI_AOD, SI_MUTE, SI_LOCK, SI_OFF, SI_MUSIC, SI_REC, SI_V
                  SI_N, SL_BRIGHT = 100, SL_VOL };
 static const char *const SI_LABEL[SI_N] = {"Bluetooth", "Always On", "Mute", "Lock", "Screen off", "Music", "Recorder", "Video",
                                            "Display", "Settings", ""};
-// Font Awesome (gl_sh_ic26): bluetooth, clock, volume-xmark, lock, power-off, music, microphone, film, sun, gear, play
-static const char *const SI_ICON[SI_N] = {"\xEF\x8A\x93", "\xEF\x80\x97", "\xEF\x9A\xA9", "\xEF\x80\xA3", "\xEF\x80\x91",
+// Font Awesome Brands bluetooth-b (0xF294 via +else brands), then solid: clock, volume-xmark, lock, power-off, …
+static const char *const SI_ICON[SI_N] = {"\xEF\x8A\x94", "\xEF\x80\x97", "\xEF\x9A\xA9", "\xEF\x80\xA3", "\xEF\x80\x91",
                                           "\xEF\x80\x81", "\xEF\x84\xB0", "\xEF\x80\x88", "\xEF\x86\x85", "\xEF\x80\x93",
                                           "\xEF\x81\x8B"};
 static const char SH_IC_VOL[] = "\xEF\x80\xA8", SH_IC_SUN[] = "\xEF\x86\x85", SH_IC_PAUSE[] = "\xEF\x81\x8C",

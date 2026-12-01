@@ -5,7 +5,7 @@
 #pragma once
 
 #define SCREEN_N 1
-#define MAIN_SCREEN -1 // the gallery: a swipe up on the face (-1 — none)
+#define MAIN_SCREEN -1 // primary gallery index for nav_scr (-1 — none)
 // The Functions (power.h): Always On when idle, after idle s, the panel in it (of 255); BOOT and PWR: 0 — nothing,
 // 1 — the screen off, 2 — lock (Always On, the touch off; a long press of that button unlocks), 3 — Always On
 #define FN_AOD 0
@@ -50,7 +50,7 @@
 #define FN_PARROT 0
 static const HaloImage *const icons0[4] = {&icons0_partly, &icons0_sun, &icons0_cloud, &icons0_rain};
 // Live (live.h): what this firmware has, for the editor's Live to check its project against
-#define LIVE_SHAPE "1bb0c6f4"
+#define LIVE_SHAPE "fe6e18b9"
 #define LIVE_MAP "face=date1:0:6145,clock1:1:858e,weather1:2:0fd8"
 
 // Watch face — the home

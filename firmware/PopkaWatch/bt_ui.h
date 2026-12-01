@@ -17,9 +17,10 @@ enum : uint8_t {
 
 static Press bls_press[BLS_HIT_N];
 static int bls_armed = -1;
-static float bls_mid_title, bls_mid_t20, bls_mid_t24;
-static HaloItem bls_title, bls_status, bls_pwr_bg, bls_pwr_lab, bls_pwr_val;
+static float bls_mid_title, bls_mid_t20, bls_mid_t24, bls_mid_ic;
+static HaloItem bls_icon, bls_title, bls_status, bls_pwr_bg, bls_pwr_lab, bls_pwr_val;
 static HaloItem bls_disc, bls_bond, bls_media_lab;
+static const char BLS_IC_BT[] = "\xEF\x8A\x94";  // FA Brands bluetooth-b (baked via +else brands)
 static HaloItem bls_media_bg[5], bls_media_tx[5];
 static const char *const BLS_MEDIA_L[5] = {"Play", "Prev", "Next", "Vol−", "Vol+"};
 static const uint16_t BLS_MEDIA_U[5] = {BT_HID_PLAY_PAUSE, BT_HID_PREV, BT_HID_NEXT, BT_HID_VOL_DOWN, BT_HID_VOL_UP};
@@ -27,13 +28,13 @@ static const uint16_t BLS_MEDIA_U[5] = {BT_HID_PLAY_PAUSE, BT_HID_PREV, BT_HID_N
 static const char *bls_status_text() {
   if (!bt_is_on()) return "Off";
   if (bt_is_connected()) return "Connected";
-  return "Discoverable";
+  return "xWatch";
 }
 
 static const char *bls_disc_text() {
   if (!bt_is_on()) return "Off — not advertising";
-  if (bt_is_connected()) return "Discoverable: linked now";
-  return "Discoverable as PopkaWatch";
+  if (bt_is_connected()) return "xWatch: linked now";
+  return "Discoverable as xWatch";
 }
 
 static const char *bls_bond_text() {
@@ -44,8 +45,9 @@ static const char *bls_bond_text() {
 
 static void bluetooth_build() {
   bls_mid_title = halo_text_mid(gl_title, "Bluetooth");
-  bls_mid_t20 = halo_text_mid(gl_t20, "Discoverable");
+  bls_mid_t20 = halo_text_mid(gl_t20, "xWatch");
   bls_mid_t24 = halo_text_mid(gl_t24, "On");
+  bls_mid_ic = halo_text_mid(gl_ic24, BLS_IC_BT);
 }
 
 static void bluetooth_enter() {
@@ -60,8 +62,8 @@ static bool bls_hit(float x0, float y0, float x1, float y1, float x, float y) {
 static void bluetooth_update(float dt) {
   HaloFinger &f = halo_finger;
   const float cx = CX, top = HALO_H * 0.18f;
-  const float row_y = top + RK(96), row_h = RK(64), row_w = fminf(HALO_W - RK(48), RK(380));
-  const float media_y = top + RK(250), mw = fminf(HALO_W - RK(40), RK(400)), mh = RK(52), gap = RK(8);
+  const float row_y = top + RK(120), row_h = RK(64), row_w = fminf(HALO_W - RK(48), RK(380));
+  const float media_y = top + RK(270), mw = fminf(HALO_W - RK(40), RK(400)), mh = RK(52), gap = RK(8);
   const float cell = (mw - 4 * gap) / 5;
 
   if (f.pressed && !f.owner) {
@@ -89,19 +91,23 @@ static void bluetooth_update(float dt) {
 
 static void bluetooth_layout(const HaloView &v) {
   const float cx = CX, top = HALO_H * 0.18f;
-  const float row_y = top + RK(96), row_h = RK(64), row_w = fminf(HALO_W - RK(48), RK(380));
-  const float media_y = top + RK(250), mw = fminf(HALO_W - RK(40), RK(400)), mh = RK(52), gap = RK(8);
+  const float row_y = top + RK(120), row_h = RK(64), row_w = fminf(HALO_W - RK(48), RK(380));
+  const float media_y = top + RK(270), mw = fminf(HALO_W - RK(40), RK(400)), mh = RK(52), gap = RK(8);
   const float cell = (mw - 4 * gap) / 5;
   const bool on = bt_is_on();
 
-  gl_text_mid(bls_title, gl_title, "Bluetooth", bls_mid_title, cx, top, 1, BLS_TEXT, 1, &halo_black);
+  gl_text_mid(bls_icon, gl_ic24, BLS_IC_BT, bls_mid_ic, cx, top - RK(8), 1, BLS_ACC, 1, &halo_black);
+  bls_icon.on_black = true;
+  halo_view_commit(bls_icon, v);
+  gl_text_mid(bls_title, gl_title, "Bluetooth", bls_mid_title, cx, top + RK(28), 1, BLS_TEXT, 1, &halo_black);
   bls_title.on_black = true;
   halo_view_commit(bls_title, v);
 
-  gl_text_mid(bls_status, gl_t24, bls_status_text(), bls_mid_t24, cx, top + RK(40), 1, BLS_ACC, 1, &halo_black);
+  gl_text_mid(bls_status, gl_t24, bls_status_text(), bls_mid_t24, cx, top + RK(68), 1, BLS_ACC, 1, &halo_black);
   bls_status.on_black = true;
   halo_view_commit(bls_status, v);
 
+  // Power row / hints / media stay below the title block (icon + title + status)
   const float pk = bls_press[BLS_PWR].s.x;
   bls_pwr_bg.kind = HI_RRECT, bls_pwr_bg.x = cx, bls_pwr_bg.y = row_y, bls_pwr_bg.w = row_w, bls_pwr_bg.h = row_h;
   bls_pwr_bg.r = row_h / 2 + (RK(18) - row_h / 2) * pk;
@@ -116,10 +122,10 @@ static void bluetooth_layout(const HaloView &v) {
                &bls_pwr_bg);
   halo_view_commit(bls_pwr_val, v);
 
-  gl_text_mid(bls_disc, gl_t20, bls_disc_text(), bls_mid_t20, cx, top + RK(160), 1, BLS_DIM, 1, &halo_black);
+  gl_text_mid(bls_disc, gl_t20, bls_disc_text(), bls_mid_t20, cx, top + RK(180), 1, BLS_DIM, 1, &halo_black);
   bls_disc.on_black = true;
   halo_view_commit(bls_disc, v);
-  gl_text_mid(bls_bond, gl_t20, bls_bond_text(), bls_mid_t20, cx, top + RK(188), 1, BLS_DIM, 1, &halo_black);
+  gl_text_mid(bls_bond, gl_t20, bls_bond_text(), bls_mid_t20, cx, top + RK(208), 1, BLS_DIM, 1, &halo_black);
   bls_bond.on_black = true;
   halo_view_commit(bls_bond, v);
 
@@ -142,7 +148,7 @@ static void bluetooth_layout(const HaloView &v) {
 }
 
 static void bluetooth_draw() {
-  halo_item_draw(bls_title), halo_item_draw(bls_status);
+  halo_item_draw(bls_icon), halo_item_draw(bls_title), halo_item_draw(bls_status);
   halo_item_draw(bls_pwr_bg), halo_item_draw(bls_pwr_lab), halo_item_draw(bls_pwr_val);
   halo_item_draw(bls_disc), halo_item_draw(bls_bond);
 #if FN_BT

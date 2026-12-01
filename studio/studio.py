@@ -393,14 +393,19 @@ ICONS = {"chevron": 0xF054, "bell": 0xF0F3, "music": 0xF001, "sun": 0xF185, "gea
          "gamepad": 0xF11B, "camera": 0xF030, "coffee": 0xF0F4, "run": 0xF70C, "snow": 0xF2DC, "drop": 0xF043,
          "cloud": 0xF0C2, "fire": 0xF06D, "star": 0xF005, "bulb": 0xF0EB, "car": 0xF1B9, "plane": 0xF072,
          "stopwatch": 0xF2F2, "image": 0xF03E, "chat": 0xF086, "wrench": 0xF0AD, "lock": 0xF023, "menu": 0xF0C9,
-         "tv": 0xF26C, "mic": 0xF130, "chip": 0xF2DB, "memory": 0xF538, "thermo": 0xF2C9, "bluetooth": 0xF293}
+         "tv": 0xF26C, "mic": 0xF130, "chip": 0xF2DB, "memory": 0xF538, "thermo": 0xF2C9,
+         "bluetooth": 0xF294}  # FA Brands bluetooth-b (solid has no BT → .notdef square)
+# Icon fonts: solid first, brands as spare so bluetooth-b (and any other brands-only) bake in
+FA_BRANDS_ELSE = "+else=fa-brands-400.ttf"
+def _fa_icon_codes(*extra):
+    return " ".join(f"0x{c:04x}" for c in list(ICONS.values()) + list(extra)) + f"  {FA_BRANDS_ELSE}"
 # HaloWatch's fonts of the gallery (its halo.conf: t_title, t24, t20, ic24) — in every PopkaWatch, as gl_*
 GALLERY_FONTS = [
     "font  gl_title  GoogleSansFlex.ttf  34  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # the gallery: titles, stubs",
     "font  gl_t24    GoogleSansFlex.ttf  24  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # cards' titles, the button",
     "font  gl_t20    GoogleSansFlex.ttf  20  latin punct  @wght=620,wdth=104,ROND=100   # the line under a card's title",
-    "font  gl_ic24   fa-solid-900.ttf    24  " + " ".join(f"0x{c:04x}" for c in ICONS.values())
-    + " 0xf067 0xf068   # cards' icons; the player's + and −",
+    "font  gl_ic24   fa-solid-900.ttf    24  " + _fa_icon_codes(0xF067, 0xF068)
+    + "   # cards' icons; the player's + and −; BT from brands",
 ]
 # Display's and Battery's own (HaloWatch's ic32, n48, ic18): only in a firmware with them (and in the template — the
 # page's engine draws every project)
@@ -420,7 +425,7 @@ SETTINGS_FONTS = {
 RECT_FONTS = [
     "font  gl_r_title  GoogleSansFlex.ttf  36  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # the gallery's title",
     "font  gl_r_t28    GoogleSansFlex.ttf  28  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # cards' titles",
-    "font  gl_r_ic28   fa-solid-900.ttf    28  " + " ".join(f"0x{c:04x}" for c in ICONS.values()) + "   # cards' icons",
+    "font  gl_r_ic28   fa-solid-900.ttf    28  " + _fa_icon_codes() + "   # cards' icons; BT from brands",
     "font  gl_r_n64    GoogleSansFlex.ttf  64  digits \"°-\"  @wght=660,ROND=100   # the live card's temperature",
     "font  gl_r_t32    GoogleSansFlex.ttf  32  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # the player's artist, Settings' rows, a game's card",
 ]
@@ -453,8 +458,8 @@ RECT_APP_FONTS = {
               "font  gl_sh_t20    GoogleSansFlex.ttf  20  digits latin punct \"é°·\" @wght=620,wdth=104,ROND=100   # Shade: a pod's label",
               "font  gl_sh_t18    GoogleSansFlex.ttf  18  digits latin punct \"é°·\" @wght=620,wdth=104,ROND=100   # Shade: the lines under",
               "font  gl_sh_t16    GoogleSansFlex.ttf  16  digits latin punct \"é°·\" @wght=620,wdth=104,ROND=100   # Shade: a pod's line",
-              "font  gl_sh_ic26   fa-solid-900.ttf    26  0xf293 0xf017 0xf6a9 0xf023 0xf011 0xf001 0xf130 0xf008 0xf185 0xf013 "
-              "0xf04b 0xf04c 0xf028 0xf6c4 0xf0c2 0xf73d   # Shade: the icons",
+              "font  gl_sh_ic26   fa-solid-900.ttf    26  0xf294 0xf017 0xf6a9 0xf023 0xf011 0xf001 0xf130 0xf008 0xf185 0xf013 "
+              f"0xf04b 0xf04c 0xf028 0xf6c4 0xf0c2 0xf73d  {FA_BRANDS_ELSE}   # Shade: icons; BT from brands",
               "font  gl_sh_ic44   fa-solid-900.ttf    44  0xf001 0xf6c4 0xf185 0xf0c2 0xf73d   # Shade: the note, the sky"],
     "display": ["font  gl_r_n72    GoogleSansFlex.ttf  72  digits \"%\" @wght=660,ROND=100   # Settings: the percent",
                 "font  gl_r_t44    GoogleSansFlex.ttf  44  \"Brightnes\" @wght=620,wdth=104,ROND=100   # Settings: its label"],
@@ -491,7 +496,7 @@ def is_compact(board):
 # the launcher's icons (2D), its weather tile's sky and temperature; About's icons with the battery (6C); Power's
 # tiles' numbers (square-battery.html 2B); the Recorder's timer (square-media.html 2B)
 SQUARE_FONTS = [
-    "font  gl_q_ic30   fa-solid-900.ttf    30  " + " ".join(f"0x{c:04x}" for c in ICONS.values()) + "   # the gallery's tiles: icons",
+    "font  gl_q_ic30   fa-solid-900.ttf    30  " + _fa_icon_codes() + "   # the gallery's tiles: icons; BT from brands",
     "font  gl_q_ic48   fa-solid-900.ttf    48  0xf6c4 0xf185 0xf0c2 0xf73d   # the gallery's weather tile: the sky",
     "font  gl_q_n28    GoogleSansFlex.ttf  28  digits \"°-\"  @wght=660,ROND=100   # the gallery's weather tile: the temperature"]
 SQUARE_APP_FONTS = {
@@ -512,7 +517,7 @@ def is_square(board):
 # they need beyond the small rectangle's: a pill's title, its icon (with the live weather's sky), the hourly pill's degrees
 WATCH_FONTS = [
     "font  gl_w_t28    GoogleSansFlex.ttf  28  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # a pill's title",
-    "font  gl_w_ic30   fa-solid-900.ttf    30  " + " ".join(f"0x{c:04x}" for c in ICONS.values()) + " 0xf6c4 0xf73d   # a pill's icon, the sky",
+    "font  gl_w_ic30   fa-solid-900.ttf    30  " + _fa_icon_codes(0xF6C4, 0xF73D) + "   # a pill's icon, the sky; BT from brands",
     "font  gl_w_n26    GoogleSansFlex.ttf  26  digits \"°-\"  @wght=660,ROND=100   # Weather: the hourly pill's degrees",
     "font  gl_w_n30    GoogleSansFlex.ttf  30  digits \" .%°V—−-KBdg\"  @wght=660,ROND=100   # About's tiles, Power's pills: the values"]
 
@@ -533,8 +538,9 @@ def is_watch(board):
 ROUND_APP_FONTS = {
     # The quick settings panel (Wear OS 6): Font Awesome's bluetooth, volume-xmark, clock, power-off, lock, volume-high,
     # minus, plus at the buttons' size; the chip's battery-full and bluetooth; the battery's percent
-    "shade": ["font  gl_shr_ic30  fa-solid-900.ttf    30  0xf293 0xf6a9 0xf017 0xf011 0xf023 0xf028 0xf068 0xf067   # Shade: the buttons' icons",
-              "font  gl_shr_ic20  fa-solid-900.ttf    20  0xf240 0xf293   # Shade: the chip's icons",
+    "shade": ["font  gl_shr_ic30  fa-solid-900.ttf    30  0xf294 0xf6a9 0xf017 0xf011 0xf023 0xf028 0xf068 0xf067  "
+              f"{FA_BRANDS_ELSE}   # Shade: the buttons' icons; BT from brands",
+              f"font  gl_shr_ic20  fa-solid-900.ttf    20  0xf240 0xf294  {FA_BRANDS_ELSE}   # Shade: the chip's icons; BT from brands",
               "font  gl_shr_n18   GoogleSansFlex.ttf  18  digits \"%\" @wght=660,ROND=100   # Shade: the battery's percent"],
 }
 RADIO_LETTERS = 'latin cyrillic punct "àáâãäåæçèéêëìíîïñòóôõöøùúûüýÿÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝßœŒšŠžŽłŁńśźżąęćőűĞğİıŞşŢţ’‘€£¥©®™"'

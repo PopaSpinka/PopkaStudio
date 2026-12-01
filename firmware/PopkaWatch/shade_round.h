@@ -60,12 +60,12 @@
 #define SH_SEGS 8         // the slider's segments (Display's steps)
 // What a button is (also a hit's "what"); "−", "+" and the slider itself
 enum : uint8_t { SI_BT, SI_MUTE, SI_AOD, SI_OFF, SI_LOCK, SI_VOL, SI_N, SI_BMINUS = 50, SI_BPLUS, SL_BRIGHT = 100 };
-// Font Awesome (gl_shr_ic30): bluetooth, volume-xmark, clock, power-off, lock, volume-high; minus, plus. The chip
-// (gl_shr_ic20): battery-full, bluetooth
-static const char *const SI_ICON[SI_N] = {"\xEF\x8A\x93", "\xEF\x9A\xA9", "\xEF\x80\x97", "\xEF\x80\x91", "\xEF\x80\xA3",
+// Font Awesome Brands bluetooth-b (0xF294 via +else brands), then solid: volume-xmark, clock, power-off, lock, volume-high;
+// minus, plus. The chip (gl_shr_ic20): battery-full, bluetooth-b
+static const char *const SI_ICON[SI_N] = {"\xEF\x8A\x94", "\xEF\x9A\xA9", "\xEF\x80\x97", "\xEF\x80\x91", "\xEF\x80\xA3",
                                           "\xEF\x80\xA8"};
 static const char SH_IC_MINUS[] = "\xEF\x81\xA8", SH_IC_PLUS[] = "\xEF\x81\xA7", SH_IC_BAT[] = "\xEF\x89\x80",
-                  SH_IC_BT[] = "\xEF\x8A\x93";
+                  SH_IC_BT[] = "\xEF\x8A\x94";
 extern const HaloFont gl_shr_ic30, gl_shr_ic20, gl_shr_n18;
 
 #define SH_VOL 1  // the speaker's volume (volume.h: settings.h brings it in with the panel)

@@ -37,7 +37,7 @@ const screens = [
     n: 'Gallery',
     l: [
       layer(10, { t: 'Gallery' }),
-      layer(11, { t: 'Bluetooth', u: 'on, pair, media keys', tap: 2 }),
+      layer(11, { t: 'Bluetooth', u: 'on, pair, media keys', i: String.fromCodePoint(0xF294), tap: 2 }),
       layer(13),
       layer(3),
     ],

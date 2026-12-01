@@ -1830,7 +1830,7 @@ function fnProps(id) {
   if (id === 'bt') {
     parts.push(h('div', { class: 'group' },
       h('p', { class: 'dim' },
-        'Shade shows Bluetooth (not Wi‑Fi). Add App → Bluetooth for a settings screen (status, on/off, discoverable, paired, HID media) — shade and the gallery card open the same place. On = BLE as PopkaWatch: HID media keys (iOS Settings pairing) + GATT Sync via companion/nRF Connect. No A2DP; iPhone will not push clock/GPS/weather alone.')));
+        'Shade shows Bluetooth (not Wi‑Fi). Add App → Bluetooth for a settings screen (status, on/off, discoverable, paired, HID media) — shade and the gallery card open the same place. On = BLE as xWatch: HID media keys (iOS Settings pairing) + GATT Sync via companion/nRF Connect. No A2DP; iPhone will not push clock/GPS/weather alone.')));
   }
   if (id === 'aod') {
     parts.push(h('div', { class: 'group' + (f.on ? '' : ' dim-off') },

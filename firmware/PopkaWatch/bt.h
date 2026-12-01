@@ -1,7 +1,7 @@
 // bt.h — Bluetooth Low Energy for PopkaWatch (Functions → Bluetooth).
 //
 // What this module does with FN_BT (honest, ESP32-S3 NimBLE + iPhone):
-//   • Advertise as PopkaWatch (appearance watch) + HID Consumer Control + Sync GATT.
+//   • Advertise as xWatch (appearance watch) + HID Consumer Control + Sync GATT.
 //   • Pair / bond (Just Works) so iOS Settings → Bluetooth can list it as an input device (HID path).
 //   • GATT Sync (companion / nRF Connect / LightBlue): push Time, Location, Weather onto the watch.
 //   • HID media keys → phone (play/pause, next, prev, vol ±). Not A2DP — no audio sink / Now Playing.
@@ -283,7 +283,7 @@ static void bt_apply_adv() {
 
 static void bt_stack_init() {
   const unsigned before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024;
-  if (!BLEDevice::init("PopkaWatch")) {
+  if (!BLEDevice::init("xWatch")) {
     LOG("bt: init failed\n");
     return;
   }
@@ -349,7 +349,7 @@ static void bt_stack_init() {
 
   bt_ready = true;
   if (bt_want) BLEDevice::startAdvertising();
-  LOG("bt: on, PopkaWatch HID+Sync, free internal %u -> %u KB (largest %u KB)\n", before,
+  LOG("bt: on, xWatch HID+Sync, free internal %u -> %u KB (largest %u KB)\n", before,
       (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
       (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
 }
@@ -412,7 +412,7 @@ static void bt_toggle() { bt_set(!bt_want); }
 static const char *bt_shade_sub() {
   if (!bt_want) return "Off";
   if (bt_conn) return "Connected";
-  return "Discoverable";
+  return "xWatch";
 }
 
 // Radio housekeeping from loop(): HID key release + battery level from the real fuel gauge when present.
@@ -472,7 +472,7 @@ static bool bt_is_bonded() { return false; }
 static bool bt_hid_ready() { return false; }
 static void bt_set(bool on) { bt_want = on; }
 static void bt_toggle() { bt_want = !bt_want; }
-static const char *bt_shade_sub() { return bt_want ? "Discoverable" : "Off"; }
+static const char *bt_shade_sub() { return bt_want ? "xWatch" : "Off"; }
 static bool bt_consume_time(uint64_t *) { return false; }
 static bool bt_consume_wx(BtSyncWx *) { return false; }
 static void bt_media(uint16_t) {}

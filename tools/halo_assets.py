@@ -99,6 +99,8 @@ KNOWN_FONTS = {
     "Montserrat-Medium.ttf": "https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-Medium.ttf",
     "Montserrat-SemiBold.ttf": "https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-SemiBold.ttf",
     "fa-solid-900.ttf": "https://raw.githubusercontent.com/FortAwesome/Font-Awesome/6.x/webfonts/fa-solid-900.ttf",
+    # Brands: bluetooth / bluetooth-b (FA Solid has neither — missing → .notdef square)
+    "fa-brands-400.ttf": "https://raw.githubusercontent.com/FortAwesome/Font-Awesome/6.x/webfonts/fa-brands-400.ttf",
     # PopkaStudio's clocks (Layers → Clock: Serif, Terminal), Google Fonts, OFL
     "InstrumentSerif-Regular.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/instrumentserif/InstrumentSerif-Regular.ttf",
     "InstrumentSerif-Italic.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/instrumentserif/InstrumentSerif-Italic.ttf",
@@ -192,6 +194,12 @@ def font_cmap(path):
         return None
 
 
+def _warn_else_without_cmap(name, alt):
+    """+else needs fontTools' cmap: without it Pillow bakes .notdef squares for brands-only glyphs (bluetooth-b)."""
+    if alt:
+        print(f"  {name}: +else={alt} but fontTools is missing — install fonttools or brands-only glyphs become squares")
+
+
 def cap_height(font):
     return -font.getbbox("H", anchor="ls")[1]
 
@@ -222,6 +230,8 @@ def do_font(out, name, path, size, chars, preview, axes="", fx="", alt=""):
     set_axes(font, size, axes)
     spare = fallback_font(alt, font) if alt else None
     has = font_cmap(path) if alt else None
+    if alt and has is None:
+        _warn_else_without_cmap(name, alt)
     spare_has = font_cmap(fallback_font.path) if alt else None
     ascent, descent = font.getmetrics()
     line = ascent + descent
