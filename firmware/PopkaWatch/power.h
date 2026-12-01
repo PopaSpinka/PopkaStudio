@@ -297,7 +297,7 @@ static void shade_power(int what) {
   } else if (what == SI_OFF) {
     pw_fade(false);
   } else if (what == SI_BT) {
-    bt_toggle();  // (FN_BT off / no stack: no-op; with BT — advertising on/off)
+    bt_toggle();  // (FN_BT off / no stack: no-op; with BT — radio advertise / HID+Sync on/off)
   }
 }
 #endif

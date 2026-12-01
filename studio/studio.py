@@ -234,15 +234,14 @@ MAX_SCREENS, MAX_LAYERS = 24, 32  # what the page's engine has room for (engine/
 # Waking up (power.h: FN_WAKE_*): a touch (tap), picking it up (raise), a button (btn) — at least one is on; home —
 # out of Always On on the watch face (power.h: FN_AOD_HOME), else where it was
 # A new project starts with Always On / buttons / Wi-Fi off; Bluetooth on by default so shade quick-settings has a live
-# discoverable path (XOR with Wi-Fi in internal memory). Wi-Fi still for NTP/weather when needed. Always On's burn-in
-# shift is on with Always On.
+# HID+GATT Sync path (XOR with Wi-Fi in internal memory). Wi-Fi still for NTP/Open-Meteo when needed. Always On's
+# burn-in shift is on with Always On.
 FUNCTIONS = {"aod": {"on": False, "idle": 15, "bright": 24, "tap": True, "raise": True, "btn": True, "home": False,
                      "shift": True},
              "boot": {"on": False, "act": "off"},
              "pwr": {"on": False, "act": "lock"}, "wifi": {"on": False}, "bt": {"on": True}}
-# Bluetooth (bt.h) default on for shade; Wi-Fi off unless wanted. The time (the
-# page: state.js ZONES, TIME): the zone (POSIX TZ for the board) and 12 or 24 hours; without Wi-Fi the board gets the
-# computer's time over USB after Flash (the command time)
+# Bluetooth (bt.h) default on for shade: HID media + GATT Sync time/loc/weather; Wi-Fi off unless wanted. The time
+# (state.js ZONES, TIME): POSIX TZ + 12/24 h; without Wi-Fi — USB `time` after Flash and/or BLE Sync Time char
 ZONES = {"New York": "EST5EDT,M3.2.0,M11.1.0", "Chicago": "CST6CDT,M3.2.0,M11.1.0", "Denver": "MST7MDT,M3.2.0,M11.1.0",
          "Los Angeles": "PST8PDT,M3.2.0,M11.1.0", "London": "GMT0BST,M3.5.0/1,M10.5.0",
          "Berlin": "CET-1CEST,M3.5.0,M10.5.0/3", "Kyiv": "EET-2EEST,M3.5.0/3,M10.5.0/4", "Moscow": "MSK-3",

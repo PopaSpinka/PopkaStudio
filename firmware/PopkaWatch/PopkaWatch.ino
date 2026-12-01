@@ -14,9 +14,8 @@
 // folder holds the default — HaloWatch's face as it is, so ./tools/flash.sh firmware/PopkaWatch shows it.
 // The same code runs in the editor's browser page (studio/engine): what the page shows is what the board shows.
 // Commands: demo, wx N, tick [N], day (face.h); aod, idle, sleep, wake (power.h); time N; live (live.h); hello (hello.h);
-// ntp, wifi, wifi scan
-// (with Wi-Fi: HaloClock.h); Halo's own — face / face off, back,
-// boot / boot long, pwr / pwr long, steps (power.h, steps.h), shot, trace, sys, log ...
+// ntp, wifi, wifi scan (with Wi-Fi: HaloClock.h); bt status|on|off|media … (bt.h, with FN_BT);
+// Halo's own — face / face off, back, boot / boot long, pwr / pwr long, steps (power.h, steps.h), shot, trace, sys, log ...
 #pragma GCC optimize("O3", "fast-math")
 #include <Halo.h>
 #include "config.h"  // the editor's Functions that decide what is built at all: Wi-Fi, Bluetooth; the zone, 12/24 h
@@ -50,6 +49,31 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #include "live.h"     // Live: the layers' looks from the editor over USB, at once (no Load)
 #include "hello.h"    // hello: who this board is — its model, the firmware, the project (the editor asks)
 
+// BLE Sync → clock / city / weather (bt.h queues on the NimBLE task; apply here on the frame task)
+static void bt_sync_poll() {
+#if FN_BT && !defined(__EMSCRIPTEN__)
+  uint64_t t = 0;
+  if (bt_consume_time(&t) && t >= 1735689600ull) {
+    const timeval tv = {(time_t)t, 0};
+    settimeofday(&tv, nullptr);
+    LOG("time: set over BLE\n");
+  }
+  BtSyncWx w;
+  if (bt_consume_wx(&w) && w.flags) {
+    WxCity &c = wx_city[0];
+    if (w.flags & 1) strlcpy(c.name, w.name, sizeof(c.name));
+    if (w.flags & 2) c.lat = w.lat, c.lon = w.lon;
+    if (w.flags & 4) {
+      c.now = w.now, c.feels = w.feels, c.hi = w.hi, c.lo = w.lo, c.kind = w.kind;
+      c.t0 = 0;  // companion snapshot — no hourly ladder until Wi‑Fi/fetch or a richer write
+    }
+    wx_demo = -1;
+    face_weather_show(true);
+    LOG("bt: sync applied flags=0x%02x %s\n", w.flags, c.name);
+  }
+#endif
+}
+
 static void update(float dt) {
   halo_finger_update();  // the finger — once a frame, first
   live_tick();           // the editor's Live: the layers it sent since the last frame (it wakes the screen)
@@ -57,6 +81,7 @@ static void update(float dt) {
   steps_tick();          // today's steps (the motion chip counts them)
   settings_tick(dt);     // Display: the brightness glides to the slider's value (power.h sends it); Battery: its words
   wx_poll();             // new weather from the Wi-Fi task — to the pills and pages (it rolls)
+  bt_sync_poll();        // time / location / weather pushed over BLE GATT Sync
   face_tick(dt);         // the time, the date and the layers' animations, on every screen
   power_view();          // the whole interface's view on the way to Always On (after face_tick: its minute is fresh)
   gallery_tick();        // a card tapped in the last frame: open its screen (face.h)

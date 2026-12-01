@@ -17,7 +17,7 @@
 //
 // What works — as on the rectangle (shade_rect.h): Brightness — Display's (settings.h: its 8 steps, saved; without
 // Display the panel keeps its own under the same flash key); Volume and Mute — the speaker's (volume.h, brought in with
-// the panel); Bluetooth — the project's (bt.h: tap toggles discoverable BLE; without FN_BT — off); Always On
+// the panel); Bluetooth — the project's (bt.h: tap toggles BLE advertise/HID/Sync; without FN_BT — off); Always On
 // — on/off now (not saved); Lock and Screen off — the Buttons' actions (power.h); the battery — the power chip's (read
 // from loop() every 5 s).
 //

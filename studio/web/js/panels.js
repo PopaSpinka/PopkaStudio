@@ -1829,7 +1829,7 @@ function fnProps(id) {
   if (id === 'bt') {
     parts.push(h('div', { class: 'group' },
       h('p', { class: 'dim' },
-        'Shade shows Bluetooth (not Wi‑Fi). On = BLE discoverable as PopkaWatch. No A2DP/AVRCP, no phone time/location/weather sync yet — those still need Wi‑Fi or USB time.')));
+        'Shade shows Bluetooth (not Wi‑Fi). On = BLE as PopkaWatch: HID media keys (iOS Settings pairing) + GATT Sync for time/location/weather via a companion or nRF Connect. No A2DP audio sink; iPhone will not push clock/GPS/weather by itself.')));
   }
   if (id === 'aod') {
     parts.push(h('div', { class: 'group' + (f.on ? '' : ' dim-off') },

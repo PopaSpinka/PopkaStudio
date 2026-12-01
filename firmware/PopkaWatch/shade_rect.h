@@ -21,8 +21,8 @@
 //
 // What works — the same on the board as in the editor: Brightness — Display's (settings.h: its steps, saved; without
 // Display the panel keeps its own, under the same flash key); Volume and Mute — the speaker's (volume.h, brought in with
-// the panel); Bluetooth — the project's (bt.h): with FN_BT a tap toggles discoverable BLE advertising (PopkaWatch); without
-// it — Off. No A2DP/AVRCP/media sync here. Always On — on/off now (not saved: the editor's setting comes back with a
+// the panel); Bluetooth — the project's (bt.h): with FN_BT a tap toggles BLE (advertise + HID media + GATT Sync); without
+// it — Off. No A2DP audio sink. Always On — on/off now (not saved: the editor's setting comes back with a
 // restart); Lock and Screen off — the Buttons' actions (power.h); the app shortcuts and Music's player — only for the
 // apps this project has (they open their screen over the face, as the weather pill does).
 //
@@ -280,7 +280,7 @@ static bool sh_state(uint8_t what) {  // a tile on
 }
 static const char *sh_sub(uint8_t what) {  // the line under a tile's label
   switch (what) {
-    case SI_BT: return bt_is_on() ? "Discoverable" : "Off";
+    case SI_BT: return bt_shade_sub();
     case SI_AOD: return shade_aod_is_on() ? "On" : "Off";
     case SI_MUTE: return sh_state(SI_MUTE) ? "Muted" : "Sound on";
     case SI_MUSIC: case SI_REC: case SI_VIDEO: case SI_DISPLAY: return "Open";
