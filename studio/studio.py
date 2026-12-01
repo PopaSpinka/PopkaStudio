@@ -2917,8 +2917,14 @@ def flash_steps(project, port, meta=None):
                 too_big = too_big or "Sketch too big" in line  # (the small boards' 3 MB for the program)
                 job_log(line)
             if proc.wait():
-                raise RuntimeError("Too much for this board's memory: take out some clock styles, weather widgets or apps"
-                                   if too_big else f"arduino-cli {cmd[1]} failed (the log above)")
+                if too_big:
+                    raise RuntimeError("Too much for this board's memory: take out some clock styles, weather widgets or apps")
+                log_tail = "\n".join(job["log"][-40:])
+                if "port is busy" in log_tail or "PermissionError" in log_tail or "Could not open COM" in log_tail:
+                    raise RuntimeError(
+                        f"arduino-cli {cmd[1]} failed: the USB port is busy — close Live/Serial Monitor "
+                        f"or another PopkaStudio, unplug/replug the board, then Load again")
+                raise RuntimeError(f"arduino-cli {cmd[1]} failed (the log above)")
         if any(layer["type"] == "music" for scr in clean_screens(project) for layer in scr["layers"] if not layer["hidden"]):
             job_set(step="Music", progress=97)
             try:
