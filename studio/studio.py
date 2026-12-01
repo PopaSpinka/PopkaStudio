@@ -233,15 +233,14 @@ MAX_SCREENS, MAX_LAYERS = 24, 32  # what the page's engine has room for (engine/
 # "aod" (Always On at once; the button again — back) or "lock" (Always On, locked; a long press of that button unlocks)
 # Waking up (power.h: FN_WAKE_*): a touch (tap), picking it up (raise), a button (btn) — at least one is on; home —
 # out of Always On on the watch face (power.h: FN_AOD_HOME), else where it was
-# A new project starts with Always On, the buttons and Wi-Fi off — each is switched on when wanted (Wi-Fi: picked for a
-# clock's time or with the weather — the editor's Wi-Fi window; without it the time comes from the computer) (6 Nov 2026, the user's
-# word: the first firmware is a base, the rest is added like Lego); Always On's burn-in shift (a few pixels every
-# minute) is on with it
+# A new project starts with Always On / buttons / Wi-Fi off; Bluetooth on by default so shade quick-settings has a live
+# discoverable path (XOR with Wi-Fi in internal memory). Wi-Fi still for NTP/weather when needed. Always On's burn-in
+# shift is on with Always On.
 FUNCTIONS = {"aod": {"on": False, "idle": 15, "bright": 24, "tap": True, "raise": True, "btn": True, "home": False,
                      "shift": True},
              "boot": {"on": False, "act": "off"},
-             "pwr": {"on": False, "act": "lock"}, "wifi": {"on": False}, "bt": {"on": False}}
-# Wi-Fi (HaloClock: the time from the internet) and Bluetooth (bt.h) — off: not in the firmware at all. The time (the
+             "pwr": {"on": False, "act": "lock"}, "wifi": {"on": False}, "bt": {"on": True}}
+# Bluetooth (bt.h) default on for shade; Wi-Fi off unless wanted. The time (the
 # page: state.js ZONES, TIME): the zone (POSIX TZ for the board) and 12 or 24 hours; without Wi-Fi the board gets the
 # computer's time over USB after Flash (the command time)
 ZONES = {"New York": "EST5EDT,M3.2.0,M11.1.0", "Chicago": "CST6CDT,M3.2.0,M11.1.0", "Denver": "MST7MDT,M3.2.0,M11.1.0",
@@ -445,7 +444,7 @@ RECT_APP_FONTS = {
                  "font  gl_r_pm_ic30  fa-solid-900.ttf    30  0xf051 0xf0e2 0xf013 0xf00d 0xf068 0xf067   # Pomodoro: the buttons",
                  "font  gl_r_pm_n40   GoogleSansFlex.ttf  40  digits @wght=660,ROND=100   # Pomodoro: the settings' values",
                  "font  gl_r_pm_t18   GoogleSansFlex.ttf  18  latin punct @wght=620,wdth=104,ROND=100   # Pomodoro: the small words"],
-    # The quick settings panel (shade_rect.h): the clock, the weather, the tiles' labels; Font Awesome's wifi, clock,
+    # The quick settings panel (shade_rect.h): the clock, the weather, the tiles' labels; Font Awesome's bluetooth, clock,
     # volume-xmark, lock, power-off, music, microphone, film, sun, gear, play, pause, volume-high, the sky (4)
     "shade": ["font  gl_sh_n64    GoogleSansFlex.ttf  64  digits \":\" @wght=660,ROND=100   # Shade: the big clock",
               "font  gl_sh_n40    GoogleSansFlex.ttf  40  digits \"°-\" @wght=660,ROND=100   # Shade: the temperature",
@@ -454,7 +453,7 @@ RECT_APP_FONTS = {
               "font  gl_sh_t20    GoogleSansFlex.ttf  20  digits latin punct \"é°·\" @wght=620,wdth=104,ROND=100   # Shade: a pod's label",
               "font  gl_sh_t18    GoogleSansFlex.ttf  18  digits latin punct \"é°·\" @wght=620,wdth=104,ROND=100   # Shade: the lines under",
               "font  gl_sh_t16    GoogleSansFlex.ttf  16  digits latin punct \"é°·\" @wght=620,wdth=104,ROND=100   # Shade: a pod's line",
-              "font  gl_sh_ic26   fa-solid-900.ttf    26  0xf1eb 0xf017 0xf6a9 0xf023 0xf011 0xf001 0xf130 0xf008 0xf185 0xf013 "
+              "font  gl_sh_ic26   fa-solid-900.ttf    26  0xf293 0xf017 0xf6a9 0xf023 0xf011 0xf001 0xf130 0xf008 0xf185 0xf013 "
               "0xf04b 0xf04c 0xf028 0xf6c4 0xf0c2 0xf73d   # Shade: the icons",
               "font  gl_sh_ic44   fa-solid-900.ttf    44  0xf001 0xf6c4 0xf185 0xf0c2 0xf73d   # Shade: the note, the sky"],
     "display": ["font  gl_r_n72    GoogleSansFlex.ttf  72  digits \"%\" @wght=660,ROND=100   # Settings: the percent",
@@ -532,10 +531,10 @@ def is_watch(board):
 
 # The round board's apps of its own (shade_round.h): only in a firmware with them; the page's engine — always (build.sh)
 ROUND_APP_FONTS = {
-    # The quick settings panel (Wear OS 6): Font Awesome's wifi, volume-xmark, clock, power-off, lock, volume-high, minus,
-    # plus at the buttons' size; the chip's battery-full and wifi; the battery's percent
-    "shade": ["font  gl_shr_ic30  fa-solid-900.ttf    30  0xf1eb 0xf6a9 0xf017 0xf011 0xf023 0xf028 0xf068 0xf067   # Shade: the buttons' icons",
-              "font  gl_shr_ic20  fa-solid-900.ttf    20  0xf240 0xf1eb   # Shade: the chip's icons",
+    # The quick settings panel (Wear OS 6): Font Awesome's bluetooth, volume-xmark, clock, power-off, lock, volume-high,
+    # minus, plus at the buttons' size; the chip's battery-full and bluetooth; the battery's percent
+    "shade": ["font  gl_shr_ic30  fa-solid-900.ttf    30  0xf293 0xf6a9 0xf017 0xf011 0xf023 0xf028 0xf068 0xf067   # Shade: the buttons' icons",
+              "font  gl_shr_ic20  fa-solid-900.ttf    20  0xf240 0xf293   # Shade: the chip's icons",
               "font  gl_shr_n18   GoogleSansFlex.ttf  18  digits \"%\" @wght=660,ROND=100   # Shade: the battery's percent"],
 }
 RADIO_LETTERS = 'latin cyrillic punct "àáâãäåæçèéêëìíîïñòóôõöøùúûüýÿÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝßœŒšŠžŽłŁńśźżąęćőűĞğİıŞşŢţ’‘€£¥©®™"'

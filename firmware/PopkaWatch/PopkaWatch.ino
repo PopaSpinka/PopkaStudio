@@ -41,12 +41,12 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #define WATCH_X(x) ((x) * (HALO_W / 410.0f))
 #define WATCH_Y(y) ((y) * (HALO_H / 502.0f))
 
+#include "bt.h"       // Bluetooth — before face: the shade tile calls bt_is_on / bt_toggle
 #include "weather.h"  // the weather: the editor's cities (wxdata.h) and their weather
 #include "face.h"     // the watch face made of layers
 #include "wxfetch.h"  // fresh weather from Open-Meteo over Wi-Fi (only with Wi-Fi)
 #include "power.h"    // the Functions: Always On, the BOOT and PWR buttons
 #include "steps.h"    // today's steps (only with a Steps layer)
-#include "bt.h"       // Bluetooth (only when it is on)
 #include "live.h"     // Live: the layers' looks from the editor over USB, at once (no Load)
 #include "hello.h"    // hello: who this board is — its model, the firmware, the project (the editor asks)
 

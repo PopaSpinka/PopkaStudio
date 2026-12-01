@@ -8,8 +8,8 @@
 // the rest by time (260 ms open, 220 ms back, scaled by what is left) along Material's standard curve. Up — closes.
 //
 // On it, as on Wear OS 6: Wear's brightness slider at the top hugging the round edge (a pill: "−", eight segments, "+";
-// a drag along the segments, a tap on "−"/"+"), two rows of three big pill buttons — Wi-Fi, Mute, Always On / Screen
-// off, Lock, Volume — and a small status chip at the bottom (the battery's percent, Wi-Fi). A button on is filled with
+// a drag along the segments, a tap on "−"/"+"), two rows of three big pill buttons — Bluetooth, Mute, Always On / Screen
+// off, Lock, Volume — and a small status chip at the bottom (the battery's percent, Bluetooth). A button on is filled with
 // the accent and its shape glides from a pill to a rounded square. Volume opens HaloWatch's volume screen (volume.h, the
 // player's own: "+" at the top, "−" at the bottom, the level along the left edge; a tap elsewhere or 3 s idle — back).
 // The colours: the layer's color is the accent (Wear's theme); the buttons' container — the accent deep in black, as in
@@ -17,13 +17,13 @@
 //
 // What works — as on the rectangle (shade_rect.h): Brightness — Display's (settings.h: its 8 steps, saved; without
 // Display the panel keeps its own under the same flash key); Volume and Mute — the speaker's (volume.h, brought in with
-// the panel); Wi-Fi — the project's (a tap: the time and the weather now; without Wi-Fi in the firmware — off); Always On
+// the panel); Bluetooth — the project's (bt.h: tap toggles discoverable BLE; without FN_BT — off); Always On
 // — on/off now (not saved); Lock and Screen off — the Buttons' actions (power.h); the battery — the power chip's (read
 // from loop() every 5 s).
 //
 // The editor: a shade layer on any screen but the home is drawn open and still (the tile pictures); the command shade
-// open|close shows it on the home (the map, while the layer is selected), shade alone — open or close; shade wifi on
-// NAME | off — the project's Wi-Fi (the page sends it).
+// open|close shows it on the home (the map, while the layer is selected), shade alone — open or close; shade bt on | off
+// — the project's Bluetooth (the page sends it).
 // Included from face.h on the round board in a firmware with the layer (FN_SHADE), and in that board's page.
 
 #ifdef HALO_WATCH
@@ -59,24 +59,18 @@
 #define SH_MAX 40         // items in the pool
 #define SH_SEGS 8         // the slider's segments (Display's steps)
 // What a button is (also a hit's "what"); "−", "+" and the slider itself
-enum : uint8_t { SI_WIFI, SI_MUTE, SI_AOD, SI_OFF, SI_LOCK, SI_VOL, SI_N, SI_BMINUS = 50, SI_BPLUS, SL_BRIGHT = 100 };
-// Font Awesome (gl_shr_ic30): wifi, volume-xmark, clock, power-off, lock, volume-high; minus, plus. The chip
-// (gl_shr_ic20): battery-full, wifi
-static const char *const SI_ICON[SI_N] = {"\xEF\x87\xAB", "\xEF\x9A\xA9", "\xEF\x80\x97", "\xEF\x80\x91", "\xEF\x80\xA3",
+enum : uint8_t { SI_BT, SI_MUTE, SI_AOD, SI_OFF, SI_LOCK, SI_VOL, SI_N, SI_BMINUS = 50, SI_BPLUS, SL_BRIGHT = 100 };
+// Font Awesome (gl_shr_ic30): bluetooth, volume-xmark, clock, power-off, lock, volume-high; minus, plus. The chip
+// (gl_shr_ic20): battery-full, bluetooth
+static const char *const SI_ICON[SI_N] = {"\xEF\x8A\x93", "\xEF\x9A\xA9", "\xEF\x80\x97", "\xEF\x80\x91", "\xEF\x80\xA3",
                                           "\xEF\x80\xA8"};
 static const char SH_IC_MINUS[] = "\xEF\x81\xA8", SH_IC_PLUS[] = "\xEF\x81\xA7", SH_IC_BAT[] = "\xEF\x89\x80",
-                  SH_IC_WIFI[] = "\xEF\x87\xAB";
+                  SH_IC_BT[] = "\xEF\x8A\x93";
 extern const HaloFont gl_shr_ic30, gl_shr_ic20, gl_shr_n18;
 
 #define SH_VOL 1  // the speaker's volume (volume.h: settings.h brings it in with the panel)
-// Wi-Fi: on the board — the firmware's own (FN_WIFI); in the editor's page — the project's, sent by the page
-#ifdef __EMSCRIPTEN__
-static bool sh_wifi;
-#else
-static const bool sh_wifi = FN_WIFI;
-#endif
-
-// power.h's: Always On on/off, the Lock and Screen off actions, Wi-Fi's "now" (defined there)
+// Bluetooth: on the board — bt.h; in the editor's page — shade bt on|off from Functions → Bluetooth
+// power.h's: Always On on/off, the Lock and Screen off actions, Bluetooth toggle (defined there)
 static bool shade_aod_is_on();
 static void shade_power(int what);
 
@@ -211,7 +205,7 @@ static bool sh_muted() {
 }
 static bool sh_state(uint8_t what) {  // a button on
   switch (what) {
-    case SI_WIFI: return sh_wifi;
+    case SI_BT: return bt_is_on();
     case SI_AOD: return shade_aod_is_on();
     case SI_MUTE: return sh_muted();
   }
@@ -239,20 +233,20 @@ static void sh_slider_put(uint32_t acc, uint32_t box, uint32_t ink, bool live) {
   sh_hit(sx + sw, y, x + w, y + h, SI_BPLUS, live);
   sh_hit(sx - 4, y - 8, sx + sw + 4, y + h + 8, SL_BRIGHT, live);
 }
-// The status chip: the battery's percent and Wi-Fi
+// The status chip: the battery's percent and Bluetooth
 static void sh_chip(uint32_t box, uint32_t ink) {
-  const bool bat = sh_bat >= 0;
+  const bool bat = sh_bat >= 0, bt = bt_is_on();
   if (bat) snprintf(sh_pct, sizeof(sh_pct), "%d%%", (int)sh_bat);
   const float cy = SH_CHIP_Y, bw = bat ? halo_text_width(gl_shr_ic20, SH_IC_BAT) : 0, tw = bat ? halo_text_width(gl_shr_n18, sh_pct) : 0;
-  const float ww = sh_wifi ? halo_text_width(gl_shr_ic20, SH_IC_WIFI) : 0;
-  const float all = (bat ? bw + 7 + tw : 0) + (bat && sh_wifi ? 10 : 0) + ww;
+  const float ww = bt ? halo_text_width(gl_shr_ic20, SH_IC_BT) : 0;
+  const float all = (bat ? bw + 7 + tw : 0) + (bat && bt ? 10 : 0) + ww;
   sh_rrect(CX - 75, cy - 23, 150, 46, 23, box, all > 0 ? 1 : 0);
   float x = CX - all / 2;
   if (bat) {
     sh_text(gl_shr_ic20, sh_mid_chip[0], SH_IC_BAT, x, cy, ink, 0), x += bw + 7;
     sh_text(gl_shr_n18, sh_mid_n18, sh_pct, x, cy, ink, 0), x += tw + 10;
   }
-  if (sh_wifi) sh_text(gl_shr_ic20, sh_mid_chip[1], SH_IC_WIFI, x, cy, ink, 0);
+  if (bt) sh_text(gl_shr_ic20, sh_mid_chip[1], SH_IC_BT, x, cy, ink, 0);
 }
 
 // ---------- The layer ----------
@@ -314,7 +308,7 @@ static void shade_layout(int s, const FaceScreen &S, int i, const HaloView &v) {
       sh_ta = vol_layout(vv), sh_vol_live = sh_vol_was = true;
     }
     sh_slider_put(acc, box, ink, live);
-    static const uint8_t GRID[6] = {SI_WIFI, SI_MUTE, SI_AOD, SI_OFF, SI_LOCK, SI_VOL};
+    static const uint8_t GRID[6] = {SI_BT, SI_MUTE, SI_AOD, SI_OFF, SI_LOCK, SI_VOL};
     for (int k = 0; k < 6; k++)
       sh_button(GRID[k], SH_GRID_X + (k % 3) * SH_GRID_DX, SH_GRID_Y + (k / 3) * SH_GRID_DY, acc, on, box, ink, live);
     sh_chip(box, ink);
@@ -361,17 +355,17 @@ static void shade_layer_build() {  // (face_build: once)
   K_SH_MORPH = halo_spring(0.3f, 0.8f);    // (the shape: a little past and back, as Wear OS 6's morph)
   for (int i = 0; i < SI_N; i++) sh_mid_ic[i] = halo_text_mid(gl_shr_ic30, SI_ICON[i]);
   sh_mid_ic[SI_N] = halo_text_mid(gl_shr_ic30, SH_IC_MINUS), sh_mid_ic[SI_N + 1] = halo_text_mid(gl_shr_ic30, SH_IC_PLUS);
-  sh_mid_chip[0] = halo_text_mid(gl_shr_ic20, SH_IC_BAT), sh_mid_chip[1] = halo_text_mid(gl_shr_ic20, SH_IC_WIFI);
+  sh_mid_chip[0] = halo_text_mid(gl_shr_ic20, SH_IC_BAT), sh_mid_chip[1] = halo_text_mid(gl_shr_ic20, SH_IC_BT);
   sh_mid_n18 = halo_text_mid(gl_shr_n18, "0");
   for (int i = 0; i < SI_N; i++) halo_spring_set(sh_on[i], sh_state(i) ? 1 : 0);
   sh_bright_load();
   vol_build();  // (the speaker's volume: Mute and the volume screen)
-  halo_command("shade", [](const char *a) {  // shade open | close; alone — the other way; shade wifi on NAME | off (the page)
+  halo_command("shade", [](const char *a) {  // shade open | close; alone — the other way; shade bt on | off (the page)
 #ifdef __EMSCRIPTEN__
-    if (!strncmp(a, "wifi", 4)) {
-      a += 4;
+    if (!strncmp(a, "bt", 2) && (a[2] == 0 || a[2] == ' ')) {
+      a += 2;
       while (*a == ' ') a++;
-      sh_wifi = !strncmp(a, "on", 2);
+      bt_set(!strncmp(a, "on", 2));
       return;
     }
 #endif
@@ -412,7 +406,7 @@ static void shade_anim(float dt) {
 static void sh_act(uint8_t what) {
   switch (what) {
     case SI_AOD: shade_power(what); break;
-    case SI_WIFI: if (sh_wifi) shade_power(what); break;  // (no Wi-Fi in the firmware: the button is off, nothing to do)
+    case SI_BT: shade_power(what); break;  // (FN_BT off: bt_toggle is a no-op; button stays Off)
     case SI_LOCK: case SI_OFF:
       sh_px = 0, sh_tw_to = -1;
       shade_power(what);

@@ -283,7 +283,7 @@ static void power_build() {  // after halo_begin: the motion sensor is on its I2
 }
 
 #if HAS_SHADE
-// The quick settings panel (shade_rect.h): Always On now, the Buttons' Lock and Screen off, Wi-Fi's "sync now"
+// The quick settings panel (shade_rect.h / shade_round.h): Always On now, Lock / Screen off, Bluetooth discoverable
 static bool shade_aod_is_on() {
   return pw_aod_on;
 }
@@ -296,10 +296,8 @@ static void shade_power(int what) {
     if (pw_mode != PW_AOD) pw_aod_way = true, pw_fade(true);
   } else if (what == SI_OFF) {
     pw_fade(false);
-  } else if (what == SI_WIFI) {
-#if FN_WIFI && !defined(__EMSCRIPTEN__)
-    if (hclk_handle) xTaskNotifyGive(hclk_handle);  // (as the command ntp: the time and the weather now)
-#endif
+  } else if (what == SI_BT) {
+    bt_toggle();  // (FN_BT off / no stack: no-op; with BT — advertising on/off)
   }
 }
 #endif

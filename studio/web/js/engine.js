@@ -60,17 +60,6 @@ const P3 = { curve: (l) => l.angle, weekarc: (l) => l.angle ?? 0, forecast: (l) 
   agent: (l) => (l.mood === 'all' ? 12 : Math.max(0, (AGENT_MOODS[l.look] || []).findIndex(([m]) => m === l.mood))) };  // (agent.h: its mood, 12 — all in turn)
 for (const k of Object.keys(WXLOOKS)) P3[k] = (l) => Math.max(0, WXLOOKS[k].findIndex(([v]) => v === l.look));  // (wxwidgets.h: the layout)
 
-// The network the board's Wi-Fi joins (studio.py: the one picked in the Wi-Fi window) — for the quick settings panel's
-// Wi-Fi tile; asked once, and again when Wi-Fi is switched on
-let wifiNet = '', wifiAsked = false;
-function askWifiNet() {
-  wifiAsked = true;
-  fetch('/api/wifi').then((r) => r.json()).then((j) => {
-    wifiNet = String(j.current || '').replace(/[^ -~]/g, '').slice(0, 32);
-    for (const e of engines) e.wf = null;  // (sent again with the next sync)
-  }).catch(() => {});
-}
-
 // The engine's code, compiled once for all copies
 let factory = null, wasmModule = null;
 async function loadCode() {
@@ -337,12 +326,10 @@ export class Engine {
       this.M._studio_weather(p);
       this.M._free(p);
     }
-    // The quick settings panel's Wi-Fi (shade_rect.h, shade_round.h): this project's Wi-Fi and its network, as its board shows it
-    const wifiOn = !!fnOf('wifi').on;
-    if (wifiOn && !wifiAsked) askWifiNet();
-    if (!wifiOn) wifiAsked = false;  // (switched on again: the network asked anew)
-    const wf = wifiOn ? `on ${wifiNet}` : 'off';
-    if (wf !== this.wf) this.wf = wf, this.command('shade wifi ' + wf);
+    // The quick settings panel's Bluetooth (shade_rect.h, shade_round.h): this project's BT, as its board shows it
+    const btOn = !!fnOf('bt').on;
+    const bt = btOn ? 'on' : 'off';
+    if (bt !== this.btShade) this.btShade = bt, this.command('shade bt ' + bt);
     // The time (every copy: the clocks on the map too): 12 or 24 hours, the picked zone's wall clock
     const tm = timeOf(), clk = [tm.h24 ? 1 : 0, zoneShift(tm.zone)];
     if (clk.join() !== this.clk) this.clk = clk.join(), this.M._studio_clock(...clk);

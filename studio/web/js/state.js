@@ -282,7 +282,7 @@ export const FUNCTIONS = {
   boot: { name: 'BOOT button', on: false, act: 'off' },
   pwr: { name: 'PWR button', on: false, act: 'lock' },
   wifi: { name: 'Wi-Fi', on: false },      // the time from the internet; the network — kept by studio.py, not here (wifi.js)
-  bt: { name: 'Bluetooth', on: false },    // the watch shows itself over Bluetooth (bt.h)
+  bt: { name: 'Bluetooth', on: true },     // shade quick-settings path; BLE advertise (bt.h) — XOR with Wi-Fi
 };
 // The time (studio.py: ZONES, TIME): the zone the board keeps (iana — for the page's copies of the board) and 12 or
 // 24 hours. From Wi-Fi (the Wi-Fi function on) or from the computer (over USB after Flash)

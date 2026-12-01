@@ -21,10 +21,10 @@
 //
 // What works — the same on the board as in the editor: Brightness — Display's (settings.h: its steps, saved; without
 // Display the panel keeps its own, under the same flash key); Volume and Mute — the speaker's (volume.h, brought in with
-// the panel); Wi-Fi — the project's: with Wi-Fi in the firmware its network, a tap — sync the time and the weather now,
-// without it — Off; Always On — on/off now (not saved: the editor's setting comes back with a restart); Lock and Screen
-// off — the Buttons' actions (power.h); the app shortcuts and Music's player — only for the apps this project has (they
-// open their screen over the face, as the weather pill does).
+// the panel); Bluetooth — the project's (bt.h): with FN_BT a tap toggles discoverable BLE advertising (PopkaWatch); without
+// it — Off. No A2DP/AVRCP/media sync here. Always On — on/off now (not saved: the editor's setting comes back with a
+// restart); Lock and Screen off — the Buttons' actions (power.h); the app shortcuts and Music's player — only for the
+// apps this project has (they open their screen over the face, as the weather pill does).
 //
 // No blur (the user's word, 10 Nov 2026): under the panel a dark veil (one translucent plate — the board's SIMD veil),
 // the face dims under it.
@@ -56,12 +56,12 @@ static const float SH_TRAVEL[4] = {HALO_H, 600, 300, 280};
 static const float SH_TRAVEL[4] = {600, 380, 300, 280};  // the finger's way, px: the whole way open (Strip: the gallery's)
 #endif
 // What a tile or a button is (also the hit's "what"); sliders — SL_*
-enum : uint8_t { SI_WIFI, SI_AOD, SI_MUTE, SI_LOCK, SI_OFF, SI_MUSIC, SI_REC, SI_VIDEO, SI_DISPLAY, SI_GEAR, SI_PLAY,
+enum : uint8_t { SI_BT, SI_AOD, SI_MUTE, SI_LOCK, SI_OFF, SI_MUSIC, SI_REC, SI_VIDEO, SI_DISPLAY, SI_GEAR, SI_PLAY,
                  SI_N, SL_BRIGHT = 100, SL_VOL };
-static const char *const SI_LABEL[SI_N] = {"Wi-Fi", "Always On", "Mute", "Lock", "Screen off", "Music", "Recorder", "Video",
+static const char *const SI_LABEL[SI_N] = {"Bluetooth", "Always On", "Mute", "Lock", "Screen off", "Music", "Recorder", "Video",
                                            "Display", "Settings", ""};
-// Font Awesome (gl_sh_ic26): wifi, clock, volume-xmark, lock, power-off, music, microphone, film, sun, gear, play
-static const char *const SI_ICON[SI_N] = {"\xEF\x87\xAB", "\xEF\x80\x97", "\xEF\x9A\xA9", "\xEF\x80\xA3", "\xEF\x80\x91",
+// Font Awesome (gl_sh_ic26): bluetooth, clock, volume-xmark, lock, power-off, music, microphone, film, sun, gear, play
+static const char *const SI_ICON[SI_N] = {"\xEF\x8A\x93", "\xEF\x80\x97", "\xEF\x9A\xA9", "\xEF\x80\xA3", "\xEF\x80\x91",
                                           "\xEF\x80\x81", "\xEF\x84\xB0", "\xEF\x80\x88", "\xEF\x86\x85", "\xEF\x80\x93",
                                           "\xEF\x81\x8B"};
 static const char SH_IC_VOL[] = "\xEF\x80\xA8", SH_IC_SUN[] = "\xEF\x86\x85", SH_IC_PAUSE[] = "\xEF\x81\x8C",
@@ -75,17 +75,9 @@ static const char *const SH_MO[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", 
 extern const HaloFont gl_sh_n64, gl_sh_n40, gl_sh_n32, gl_sh_t22, gl_sh_t20, gl_sh_t18, gl_sh_t16, gl_sh_ic26, gl_sh_ic44;
 
 #define SH_VOL 1  // the speaker's volume (volume.h: settings.h brings it in with the panel, as with Music or the Recorder)
-// Wi-Fi: on the board — the firmware's own (FN_WIFI) and its network; in the editor's page — the project's, sent by the
-// page (the command shade wifi on NAME | off), so the page shows the tile as this project's board will
-#ifdef __EMSCRIPTEN__
-static bool sh_wifi;
-static char sh_ssid[33];
-#else
-static const bool sh_wifi = FN_WIFI;
-static char sh_ssid[33];
-#endif
-
-// power.h's: Always On on/off, the Lock and Screen off actions, Wi-Fi's "now" (defined there)
+// Bluetooth: on the board — bt.h's live discoverable state (FN_BT); in the editor's page — the project's, sent by the
+// page (the command shade bt on | off), so the page shows the tile as this project's board will
+// power.h's: Always On on/off, the Lock and Screen off actions, Bluetooth toggle (defined there)
 static bool shade_aod_is_on();
 static void shade_power(int what);
 
@@ -278,7 +270,7 @@ static float sh_value(uint8_t id) {
 }
 static bool sh_state(uint8_t what) {  // a tile on
   switch (what) {
-    case SI_WIFI: return sh_wifi;
+    case SI_BT: return bt_is_on();
     case SI_AOD: return shade_aod_is_on();
 #if SH_VOL
     case SI_MUTE: return vol_level == 0;
@@ -288,11 +280,7 @@ static bool sh_state(uint8_t what) {  // a tile on
 }
 static const char *sh_sub(uint8_t what) {  // the line under a tile's label
   switch (what) {
-    case SI_WIFI:
-#if FN_WIFI && !defined(__EMSCRIPTEN__)
-      if (!*sh_ssid) strlcpy(sh_ssid, *hclk_ssid ? hclk_ssid : "On", sizeof(sh_ssid));
-#endif
-      return sh_wifi ? (*sh_ssid ? sh_ssid : "On") : "Off";
+    case SI_BT: return bt_is_on() ? "Discoverable" : "Off";
     case SI_AOD: return shade_aod_is_on() ? "On" : "Off";
     case SI_MUTE: return sh_state(SI_MUTE) ? "Muted" : "Sound on";
     case SI_MUSIC: case SI_REC: case SI_VIDEO: case SI_DISPLAY: return "Open";
@@ -334,7 +322,7 @@ static int sh_app_screen(uint8_t what) {
 // editor's tile pictures: no apps there)
 static int sh_switches(uint8_t *out, bool all) {
   int n = 0;
-  out[n++] = SI_WIFI, out[n++] = SI_AOD, out[n++] = SI_MUTE;
+  out[n++] = SI_BT, out[n++] = SI_AOD, out[n++] = SI_MUTE;
   (void)all;
   out[n++] = SI_LOCK, out[n++] = SI_OFF;
   return n;
@@ -380,11 +368,11 @@ static float sh_music_prog() {
   return halo_clamp01((float)mu_pos / mu_tracks[pl_cur].samples);
 }
 #endif
-static void sh_status(float right, float cy) {  // the weather and Wi-Fi at the top right
+static void sh_status(float right, float cy) {  // the weather and Bluetooth at the top right
   const WxDay d = wx_day(0);
   wx_deg(sh_temp, sizeof(sh_temp), d.now);
   float x = right;
-  if (sh_wifi) sh_icon(SI_ICON[SI_WIFI], x - RK(15), cy, SH_TEXT), x -= RK(30 + 22);
+  if (bt_is_on()) sh_icon(SI_ICON[SI_BT], x - RK(15), cy, SH_TEXT), x -= RK(30 + 22);
   sh_text(gl_sh_n32, sh_mid_n32, sh_temp, x, cy, SH_TEXT, 2);
   x -= halo_text_width(gl_sh_n32, sh_temp) + RK(10);
   sh_icon(SH_WX_IC[d.kind & 3], x - RK(16), cy, (d.kind & 3) == 1 ? 0xFFC94D : 0xE8E8EC);
@@ -402,7 +390,7 @@ static void sh_full(float p, uint32_t acc, uint32_t on_acc, uint32_t trk, bool l
     sh_status(HALO_W - M - (gear ? 50 : 0), 36);
     if (gear) sh_tile(SI_GEAR, 3, HALO_W - M - 40, 16, 40, 40, acc, on_acc, live);
     sh_slider_put(SL_BRIGHT, M, 96, HALO_W - 2 * M, 44, sh_value(SL_BRIGHT), SH_IC_SUN, acc, on_acc, trk, live);
-    static const uint8_t SW[4] = {SI_WIFI, SI_AOD, SI_LOCK, SI_OFF};
+    static const uint8_t SW[4] = {SI_BT, SI_AOD, SI_LOCK, SI_OFF};
     for (int i = 0; i < 4; i++) sh_tile(SW[i], 1, M + (i % 2) * (w2 + 10), 156 + (i / 2) * 66, w2, 58, acc, on_acc, live);
     sh_rrect(CX - 18, HALO_H - 10, 36, 4, 2, 0x5D6067);
     sh_card[0] = 0, sh_card[1] = 0, sh_card[2] = HALO_W, sh_card[3] = HALO_H;
@@ -556,7 +544,7 @@ static void sh_corner(float p, uint32_t acc, uint32_t on_acc, uint32_t trk, bool
     if (gear) sh_tile(SI_GEAR, 3, 494, 38, 66, 66, acc, on_acc, live);
     uint8_t it[10];
     int n = 0;
-    it[n++] = SI_WIFI, it[n++] = SI_AOD, it[n++] = SI_MUTE;
+    it[n++] = SI_BT, it[n++] = SI_AOD, it[n++] = SI_MUTE;
     n += sh_apps(it + n, all);
     for (int i = 0; i < min(n, 4); i++) sh_tile(it[i], 1, 160 + (i & 1) * 206, 124 + (i >> 1) * 86, 194, 76, acc, on_acc, live);
     sh_slider_put(SL_VOL, 160, 306, 400, 66, sh_value(SL_VOL), SH_IC_VOL, acc, on_acc, trk, live);
@@ -589,7 +577,7 @@ static void sh_corner(float p, uint32_t acc, uint32_t on_acc, uint32_t trk, bool
   if (gear) sh_tile(SI_GEAR, 3, 950, 32, 48, 48, acc, on_acc, live);
   uint8_t it[10];
   int n = 0;
-  it[n++] = SI_WIFI, it[n++] = SI_AOD, it[n++] = SI_MUTE;
+  it[n++] = SI_BT, it[n++] = SI_AOD, it[n++] = SI_MUTE;
   n += sh_apps(it + n, all);
   for (int i = 0; i < min(n, 4); i++) sh_tile(it[i], 1, 614 + (i & 1) * 192, 100 + (i >> 1) * 84, 180, 72, acc, on_acc, live);
   sh_slider_put(SL_VOL, 614, 280, 372, 52, sh_value(SL_VOL), SH_IC_VOL, acc, on_acc, trk, live);
@@ -621,7 +609,7 @@ static void sh_strip(float p, uint32_t acc, uint32_t on_acc, uint32_t trk, bool 
     sh_rrect(0, -24, HALO_W, 196, 24, 0x181C20);  // (to y 172: SH_STRIP_H)
     sh_slider_put(SL_BRIGHT, 20, 18, 212, 50, sh_value(SL_BRIGHT), SH_IC_SUN, acc, on_acc, trk, live);
     sh_slider_put(SL_VOL, 248, 18, 212, 50, sh_value(SL_VOL), SH_IC_VOL, acc, on_acc, trk, live);
-    static const uint8_t IT[5] = {SI_WIFI, SI_AOD, SI_LOCK, SI_MUTE, SI_OFF};
+    static const uint8_t IT[5] = {SI_BT, SI_AOD, SI_LOCK, SI_MUTE, SI_OFF};
     for (int i = 0; i < 5; i++) sh_tile(IT[i], 3, 20 + i * 90.5f, 84, 78, 62, acc, on_acc, live);
     sh_rrect(219, 160, 42, 4, 2, 0x5D6067);
     sh_card[0] = 0, sh_card[1] = 0, sh_card[2] = HALO_W, sh_card[3] = 172;
@@ -634,7 +622,7 @@ static void sh_strip(float p, uint32_t acc, uint32_t on_acc, uint32_t trk, bool 
     sh_rrect(0, -28, HALO_W, 252, 28, 0x181C20);  // (to y 224: SH_STRIP_H)
     sh_slider_put(SL_BRIGHT, 28, 34, 264, 66, sh_value(SL_BRIGHT), SH_IC_SUN, acc, on_acc, trk, live);
     sh_slider_put(SL_VOL, 308, 34, 264, 66, sh_value(SL_VOL), SH_IC_VOL, acc, on_acc, trk, live);
-    static const uint8_t IT[5] = {SI_WIFI, SI_AOD, SI_LOCK, SI_MUTE, SI_OFF};
+    static const uint8_t IT[5] = {SI_BT, SI_AOD, SI_LOCK, SI_MUTE, SI_OFF};
     for (int i = 0; i < 5; i++) sh_tile(IT[i], 3, 28 + i * 119.5f, 122, 66, 66, acc, on_acc, live);
     sh_rrect(274, 208, 52, 5, 2.5f, 0x5D6067);
     sh_card[0] = 0, sh_card[1] = 0, sh_card[2] = HALO_W, sh_card[3] = 224;
@@ -648,7 +636,7 @@ static void sh_strip(float p, uint32_t acc, uint32_t on_acc, uint32_t trk, bool 
   if (vol) sh_slider_put(SL_VOL, 324, 36, 280, 64, sh_value(SL_VOL), SH_IC_VOL, acc, on_acc, trk, live);
   uint8_t it[6];
   int n = 0;
-  it[n++] = SI_WIFI, it[n++] = SI_AOD, it[n++] = SI_LOCK;
+  it[n++] = SI_BT, it[n++] = SI_AOD, it[n++] = SI_LOCK;
   if (vol) it[n++] = SI_MUTE;
   it[n++] = SI_OFF;
   for (int i = 0; i < n; i++) sh_tile(it[i], 3, 632 + i * 74, 36, 64, 64, acc, on_acc, live);
@@ -795,15 +783,12 @@ static void shade_layer_build() {  // (face_build: once)
   for (int i = 0; i < SI_N; i++) halo_spring_set(sh_on[i], sh_state(i) ? 1 : 0);
   sh_bright_load();
   vol_build();  // (the speaker's volume: the slider and Mute)
-  halo_command("shade", [](const char *a) {  // shade open | close; alone — the other way; shade wifi on NAME | off (the page)
+  halo_command("shade", [](const char *a) {  // shade open | close; alone — the other way; shade bt on | off (the page)
 #ifdef __EMSCRIPTEN__
-    if (!strncmp(a, "wifi", 4)) {
-      a += 4;
+    if (!strncmp(a, "bt", 2) && (a[2] == 0 || a[2] == ' ')) {
+      a += 2;
       while (*a == ' ') a++;
-      sh_wifi = !strncmp(a, "on", 2);
-      a += sh_wifi ? 2 : 0;
-      while (*a == ' ') a++;
-      strlcpy(sh_ssid, sh_wifi ? a : "", sizeof(sh_ssid));
+      bt_set(!strncmp(a, "on", 2));
       return;
     }
 #endif
@@ -862,7 +847,7 @@ static void shade_anim(float dt) {
 static void sh_act(uint8_t what, const ShHit &h) {
   switch (what) {
     case SI_AOD: shade_power(what); break;
-    case SI_WIFI: if (sh_wifi) shade_power(what); break;  // (no Wi-Fi in the firmware: the tile says Off, nothing to do)
+    case SI_BT: shade_power(what); break;  // (FN_BT off: bt_toggle is a no-op; tile stays Off)
     case SI_LOCK: case SI_OFF:
       sh_px = 0, sh_tw_to = -1;
       shade_power(what);

@@ -1826,6 +1826,11 @@ function fnProps(id) {
   const f = fnOf(id), set = (v) => { setFn(id, v, { structure: true }); };
   const parts = [head(ICON[id], f.name, 'Function', toggle(f.on, (on) => set({ on }), f.name))];
   if (id === 'wifi' && f.on) parts.push(wifiBox());
+  if (id === 'bt') {
+    parts.push(h('div', { class: 'group' },
+      h('p', { class: 'dim' },
+        'Shade shows Bluetooth (not Wi‑Fi). On = BLE discoverable as PopkaWatch. No A2DP/AVRCP, no phone time/location/weather sync yet — those still need Wi‑Fi or USB time.')));
+  }
   if (id === 'aod') {
     parts.push(h('div', { class: 'group' + (f.on ? '' : ' dim-off') },
       segmented('After', f.idle, AFTER, (v) => set({ idle: v })),
