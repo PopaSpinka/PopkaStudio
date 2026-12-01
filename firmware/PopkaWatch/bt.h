@@ -29,6 +29,15 @@ struct BtSyncWx {
   uint8_t flags;  // bit0 name, bit1 lat/lon, bit2 weather numbers+kind
 };
 
+// HID Consumer Control usages (Usage Page 0x0C) — UI + USB commands share these.
+enum : uint16_t {
+  BT_HID_PLAY_PAUSE = 0x00CD,
+  BT_HID_NEXT = 0x00B5,
+  BT_HID_PREV = 0x00B6,
+  BT_HID_VOL_UP = 0x00E9,
+  BT_HID_VOL_DOWN = 0x00EA,
+};
+
 #if FN_BT && !defined(__EMSCRIPTEN__)
 #include <BLEDevice.h>
 #include <BLEServer.h>
@@ -47,15 +56,6 @@ static const char *BT_SYNC_LOC = "6b770003-b5a3-f393-e0a9-e50e24dcca9e";
 static const char *BT_SYNC_WX = "6b770004-b5a3-f393-e0a9-e50e24dcca9e";  // weather blob (was temp-only)
 static const char *BT_SYNC_AUTH = "6b770005-b5a3-f393-e0a9-e50e24dcca9e";  // opaque session stub
 static const char *BT_SYNC_STATUS = "6b770006-b5a3-f393-e0a9-e50e24dcca9e";
-
-// HID Consumer Control usages (Usage Page 0x0C)
-enum : uint16_t {
-  BT_HID_PLAY_PAUSE = 0x00CD,
-  BT_HID_NEXT = 0x00B5,
-  BT_HID_PREV = 0x00B6,
-  BT_HID_VOL_UP = 0x00E9,
-  BT_HID_VOL_DOWN = 0x00EA,
-};
 
 // Report map: one 16-bit array field = consumer usage code (press), then 0 (release).
 static const uint8_t BT_HID_MAP[] = {
@@ -393,6 +393,8 @@ static void bt_begin() {
 
 static bool bt_is_on() { return bt_want; }
 static bool bt_is_connected() { return bt_conn; }
+static bool bt_is_bonded() { return bt_bonded; }
+static bool bt_hid_ready() { return bt_ready && bt_hid; }  // HID stack present (media keys usable after pair)
 
 static void bt_set(bool on) {
   bt_want = on;
@@ -466,6 +468,8 @@ static void bt_begin() { bt_want = false; }
 static void bt_tick() {}
 static bool bt_is_on() { return bt_want; }
 static bool bt_is_connected() { return false; }
+static bool bt_is_bonded() { return false; }
+static bool bt_hid_ready() { return false; }
 static void bt_set(bool on) { bt_want = on; }
 static void bt_toggle() { bt_want = !bt_want; }
 static const char *bt_shade_sub() { return bt_want ? "Discoverable" : "Off"; }
@@ -477,6 +481,8 @@ static inline void bt_begin() {}
 static inline void bt_tick() {}
 static inline bool bt_is_on() { return false; }
 static inline bool bt_is_connected() { return false; }
+static inline bool bt_is_bonded() { return false; }
+static inline bool bt_hid_ready() { return false; }
 static inline void bt_set(bool) {}
 static inline void bt_toggle() {}
 static inline const char *bt_shade_sub() { return "Off"; }

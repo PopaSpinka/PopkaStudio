@@ -39,6 +39,7 @@ export const KINDS = {
   // HaloWatch's Settings sections: each fills its screen, behind a gallery card (SECTIONS; App → Display / Battery)
   display: { group: 'section', fixed: true, round: true, name: 'Display', sub: 'HaloWatch\'s Display: the brightness slider' },
   battery: { group: 'section', fixed: true, round: true, name: 'Battery', sub: 'The level along the edge and how long it lasts' },
+  bluetooth: { group: 'section', fixed: true, round: true, name: 'Bluetooth', sub: 'Status, on/off, discoverable, paired hint, HID media keys' },
   music: { group: 'section', fixed: true, round: true, name: 'Music', sub: 'HaloWatch\'s Music: the player, real music from the flash' },
   recorder: { group: 'section', fixed: true, round: true, name: 'Recorder', sub: 'Record with the microphones, play it back, forget it' },
   // Pomodoro (pomodoro.h), every board's: the watch's starting settings — its own Settings change them on the watch
@@ -153,7 +154,7 @@ export const clockLook = (l) => CLOCK_LOOKS.find(([k]) => k === l.look) || CLOCK
 export const DEVS = [['cpu', 'Processor'], ['mem', 'Memory'], ['bat', 'Battery'], ['temp', 'Temperature'], ['snd', 'Sound'], ['mot', 'Motion']];
 export const KIND_INDEX = { date: 0, clock: 1, weather: 2, arc: 3, city: 4, wxicon: 5, wxtemp: 6, wxhilo: 7, hourly: 8, dots: 9, title: 10, card: 11, edge: 12, scroll: 13, steps: 14, stars: 15, feels: 17, display: 18, battery: 19, stnum: 20, stcap: 21, stfoot: 22, stchart: 23, curve: 24, stepring: 25, weekarc: 26, infoline: 27, forecast: 28, dateframe: 29, dotclock: 30, music: 31, recorder: 32, snkdots: 33, snkspace: 34, snkiso: 35, batring: 36, parrot: 37, devcard: 38, device: 39, charge: 40, video: 41, shade: 42, sclock: 43, radio: 44,
   rtime: 45, rname: 46, rsong: 47, rbtn: 48, rline: 49, rrays: 50, rplay: 51, rbrowse: 52, rfolder: 53, rvolume: 54,
-  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63 };
+  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, bluetooth: 64 };
 export const WXW = ['wxdigits', 'wxcurve', 'wxbaro', 'wxwear', 'wxbuddy', 'wxpixel', 'wxweek'];  // the weather widgets
 // Their layouts on the 7-inch board (studio.py WXLOOKS — the same names, in the same order: wxwidgets.h p3;
 // web/mockups/weather-widgets-rect.html 1A; 2A, 2B; 3A, 3B; 4A, 4B; 5A, 5B; 6A, 6B; 7A, 7B). A third element true — a
@@ -256,7 +257,7 @@ export const ICONS = {
   volume: 0xF028, contrast: 0xF042, gamepad: 0xF11B, camera: 0xF030, coffee: 0xF0F4, run: 0xF70C, snow: 0xF2DC,
   drop: 0xF043, cloud: 0xF0C2, fire: 0xF06D, star: 0xF005, bulb: 0xF0EB, car: 0xF1B9, plane: 0xF072, stopwatch: 0xF2F2,
   image: 0xF03E, chat: 0xF086, wrench: 0xF0AD, lock: 0xF023, menu: 0xF0C9, tv: 0xF26C, mic: 0xF130,
-  chip: 0xF2DB, memory: 0xF538, thermo: 0xF2C9,
+  chip: 0xF2DB, memory: 0xF538, thermo: 0xF2C9, bluetooth: 0xF293,
 };
 // The Android 16 transition (lib/Halo: halo_nav_open) — a card's link
 export const A16 = { name: 'Push', sub: 'as on HaloWatch: the screen comes in from the right growing from 0.8, the gallery shrinks to 0.85, moves left and dims' };
@@ -772,6 +773,8 @@ export const SECTIONS = {
   // (Display's card is Brightness, in Gallery › General › Display; Battery's — in Gallery › General: SECTION_PATH)
   display: { text: 'Brightness', subtitle: 'screen level', icon: 'tv', color: '#A8C7FA', tile: 'Display' },
   battery: { text: 'Battery', subtitle: 'level and time left', icon: 'bolt', color: '#A4F9B5' },
+  bluetooth: { text: 'Bluetooth', subtitle: 'on, pair, media keys', icon: 'bluetooth', color: '#A8C7FA',
+    sub: 'Bluetooth settings: status, on/off, discoverable, paired hint, HID media — shade opens the same screen' },
   music: { text: 'Music', subtitle: 'piano classics', icon: 'music', color: '#F6B5EA' },
   recorder: { text: 'Recorder', subtitle: 'record and play back', icon: 'mic', color: '#F28B82' },
   pomodoro: { text: 'Pomodoro', subtitle: 'focus timer', icon: 'stopwatch', color: '#FF6B4A' },
@@ -835,7 +838,7 @@ export function radioTarget(s, what) {
 // What a section's screen is made of: the Steps and Weather screens — their parts; the others — the one layer
 // (a part may be [type, look]); About's — the look of its gallery, for its tile
 const RECT_PARTS = { display: ['display', 'arc'], music: ['music', 'arc'], recorder: ['recorder', 'arc'], radio: ['radio'],
-  battery: ['battery', 'arc'], charge: ['charge', 'arc'],  // (only the square has a battery: square-battery.html 1B, 2B)
+  battery: ['battery', 'arc'], bluetooth: ['bluetooth', 'arc'], charge: ['charge', 'arc'],  // (only the square has a battery: square-battery.html 1B, 2B)
   about: [['device', { what: 'cpu', color: '#8AD6F0' }], 'arc'] };
 export const sectionParts = (kind) => (!ROUND && RECT_PARTS[kind]) || ({ stepscreen: STEPS_SCREEN, wxscreen: WEATHER_SCREEN, charge: POWER_SCREEN, radio: RADIO_SCREEN,
   about: [['title', { text: 'About' }], ...ABOUT_CARDS.slice(0, 3).map((c) => ['devcard', { ...c }]), 'arc'] }[kind] || [kind]);
@@ -844,7 +847,7 @@ export const sectionPart = partOf;
 // Settings as on a phone: Battery and Display go into General — the gallery behind the card "General" (all settings);
 // Display one deeper: General › Display › Brightness (its slider's screen). The looks — as the user made them by hand
 // (5 Nov 2026: Project 1)
-export const SECTION_PATH = ROUND ? { battery: ['General'], display: ['General', 'Display'], charge: ['General'], about: ['General'] } : {};
+export const SECTION_PATH = ROUND ? { battery: ['General'], display: ['General', 'Display'], bluetooth: ['General'], charge: ['General'], about: ['General'] } : {};
 const SUB_GALLERIES = {
   General: { text: 'General', subtitle: 'all settings', icon: 'gear', color: '#A8C7FA' },
   Display: { text: 'Display', subtitle: 'brightness', icon: 'tv', color: '#A4A7F9' },

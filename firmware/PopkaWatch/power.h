@@ -283,7 +283,8 @@ static void power_build() {  // after halo_begin: the motion sensor is on its I2
 }
 
 #if HAS_SHADE
-// The quick settings panel (shade_rect.h / shade_round.h): Always On now, Lock / Screen off, Bluetooth discoverable
+// The quick settings panel (shade_rect.h / shade_round.h): Always On now, Lock / Screen off; Bluetooth toggle fallback
+// when the project has no FL_BLUETOOTH settings screen (shade opens that screen when present).
 static bool shade_aod_is_on() {
   return pw_aod_on;
 }
@@ -297,7 +298,7 @@ static void shade_power(int what) {
   } else if (what == SI_OFF) {
     pw_fade(false);
   } else if (what == SI_BT) {
-    bt_toggle();  // (FN_BT off / no stack: no-op; with BT — radio advertise / HID+Sync on/off)
+    bt_toggle();  // fallback only — preferred path opens Bluetooth settings from shade
   }
 }
 #endif

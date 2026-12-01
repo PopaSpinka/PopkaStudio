@@ -17,9 +17,9 @@
 //
 // What works — as on the rectangle (shade_rect.h): Brightness — Display's (settings.h: its 8 steps, saved; without
 // Display the panel keeps its own under the same flash key); Volume and Mute — the speaker's (volume.h, brought in with
-// the panel); Bluetooth — the project's (bt.h: tap toggles BLE advertise/HID/Sync; without FN_BT — off); Always On
-// — on/off now (not saved); Lock and Screen off — the Buttons' actions (power.h); the battery — the power chip's (read
-// from loop() every 5 s).
+// the panel); Bluetooth — opens Bluetooth settings (FL_BLUETOOTH) when present, else toggles BLE (bt.h; without FN_BT
+// — off); Always On — on/off now (not saved); Lock and Screen off — the Buttons' actions (power.h); the battery — the
+// power chip's (read from loop() every 5 s).
 //
 // The editor: a shade layer on any screen but the home is drawn open and still (the tile pictures); the command shade
 // open|close shows it on the home (the map, while the layer is selected), shade alone — open or close; shade bt on | off
@@ -403,10 +403,28 @@ static void shade_anim(float dt) {
   sh_bright_tick(dt);
 }
 
+// The Bluetooth settings screen (FL_BLUETOOTH on a gallery card's screen), -1 — none
+static int sh_bt_screen() {
+  for (int s = 1; s < face_scr_n; s++)
+    for (int i = 0; i < face_scr[s].n; i++)
+      if (face_scr[s].layers[i].kind == FL_BLUETOOTH && !face_scr[s].layers[i].hidden) return s;
+  return -1;
+}
+
 static void sh_act(uint8_t what) {
   switch (what) {
     case SI_AOD: shade_power(what); break;
-    case SI_BT: shade_power(what); break;  // (FN_BT off: bt_toggle is a no-op; button stays Off)
+    case SI_BT: {
+      const int s = sh_bt_screen();
+      if (s >= 0) {
+        face_over = s;
+        halo_nav_face_open(OVER, HALO_FX_FADE, HALO_W / 2.0f, HALO_H / 2.0f, SH_BW, SH_BH);
+        sh_px = 0, sh_tw_to = -1;
+      } else {
+        shade_power(what);  // no settings screen — toggle advertise
+      }
+      break;
+    }
     case SI_LOCK: case SI_OFF:
       sh_px = 0, sh_tw_to = -1;
       shade_power(what);

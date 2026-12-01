@@ -21,8 +21,9 @@
 //
 // What works — the same on the board as in the editor: Brightness — Display's (settings.h: its steps, saved; without
 // Display the panel keeps its own, under the same flash key); Volume and Mute — the speaker's (volume.h, brought in with
-// the panel); Bluetooth — the project's (bt.h): with FN_BT a tap toggles BLE (advertise + HID media + GATT Sync); without
-// it — Off. No A2DP audio sink. Always On — on/off now (not saved: the editor's setting comes back with a
+// the panel); Bluetooth — opens the Bluetooth settings screen when the project has one (FL_BLUETOOTH: status, on/off,
+// discoverable/bonded, HID media); without that screen a tap still toggles BLE advertise (bt.h). Without FN_BT — Off.
+// No A2DP audio sink. Always On — on/off now (not saved: the editor's setting comes back with a
 // restart); Lock and Screen off — the Buttons' actions (power.h); the app shortcuts and Music's player — only for the
 // apps this project has (they open their screen over the face, as the weather pill does).
 //
@@ -312,7 +313,11 @@ static void sh_tile(uint8_t what, int kind, float x, float y, float w, float h, 
 
 // The screen an app's tile opens (its section's layer on it), -1 — none
 static int sh_app_screen(uint8_t what) {
-  const uint8_t kind = what == SI_MUSIC ? FL_MUSIC : what == SI_REC ? FL_RECORDER : what == SI_VIDEO ? FL_VIDEO : FL_DISPLAY;
+  const uint8_t kind = what == SI_MUSIC     ? FL_MUSIC
+                       : what == SI_REC     ? FL_RECORDER
+                       : what == SI_VIDEO   ? FL_VIDEO
+                       : what == SI_BT      ? FL_BLUETOOTH
+                                           : FL_DISPLAY;
   for (int s = 1; s < face_scr_n; s++)
     for (int i = 0; i < face_scr[s].n; i++)
       if (face_scr[s].layers[i].kind == kind && !face_scr[s].layers[i].hidden) return s;
@@ -847,7 +852,17 @@ static void shade_anim(float dt) {
 static void sh_act(uint8_t what, const ShHit &h) {
   switch (what) {
     case SI_AOD: shade_power(what); break;
-    case SI_BT: shade_power(what); break;  // (FN_BT off: bt_toggle is a no-op; tile stays Off)
+    case SI_BT: {
+      const int s = sh_app_screen(SI_BT);  // settings screen when App → Bluetooth is in the project
+      if (s >= 0) {
+        face_over = s;
+        halo_nav_face_open(OVER, HALO_FX_FADE, (h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2, h.x1 - h.x0, h.y1 - h.y0);
+        sh_close_in = 0.5f;
+      } else {
+        shade_power(what);  // no settings screen yet — keep the old on/off toggle
+      }
+      break;
+    }
     case SI_LOCK: case SI_OFF:
       sh_px = 0, sh_tw_to = -1;
       shade_power(what);

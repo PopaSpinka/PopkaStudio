@@ -102,7 +102,8 @@ enum : uint8_t {
   // line, a barometer, what to wear, a buddy, pixel weather, the next five days
   FL_WXDIGITS, FL_WXCURVE, FL_WXBARO, FL_WXWEAR, FL_WXBUDDY, FL_WXPIXEL, FL_WXWEEK,
   FL_POMODORO,  // Pomodoro: focus intervals and breaks, a screen of its own (settings.h, pomodoro.h)
-  FL_AGENT      // the voice agent's moods: a dot face or a dot orb, round on every board (agent.h)
+  FL_AGENT,     // the voice agent's moods: a dot face or a dot orb, round on every board (agent.h)
+  FL_BLUETOOTH  // Bluetooth settings: status, on/off, discoverable/bonded, HID media (settings.h, bt_ui.h)
 };
 static inline bool fl_wxw(uint8_t k) {  // a weather widget (wxwidgets.h)
   return k >= FL_WXDIGITS && k <= FL_WXWEEK;
@@ -481,7 +482,8 @@ static void face_demo() {
 // now, in place, without rolling
 // HaloWatch's sections and the games: one of a kind, a screen of its own (settings.h, games.h)
 static inline bool fl_section(uint8_t k) {
-  return k == FL_DISPLAY || k == FL_BATTERY || k == FL_MUSIC || k == FL_RECORDER || (k >= FL_SNKDOTS && k <= FL_SNKISO)
+  return k == FL_DISPLAY || k == FL_BATTERY || k == FL_MUSIC || k == FL_RECORDER || k == FL_BLUETOOTH
+         || (k >= FL_SNKDOTS && k <= FL_SNKISO)
 #ifndef HALO_ROUND
          || k == FL_VIDEO || k == FL_RADIO  // (a rectangle's: the Radio is one screen of one layer, radio_rect.h)
 #else

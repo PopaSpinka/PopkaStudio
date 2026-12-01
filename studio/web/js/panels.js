@@ -129,6 +129,7 @@ const ICON = {
   // The quick settings panel: a sheet pulled down from the top edge, a slider and switches on it
   shade: '<svg viewBox="0 0 16 16"><path d="M1.8 2.2h12.4v7.2a2 2 0 0 1-2 2H3.8a2 2 0 0 1-2-2z"/><path d="M4.2 5.2h4.6M10.8 5.2h1M6.6 13.8h2.8"/></svg>',
   battery: '<svg viewBox="0 0 16 16"><rect x="1.5" y="5" width="11.5" height="6" rx="1.6"/><path d="M14.5 7v2M3.6 7.2v1.6M5.6 7.2v1.6"/></svg>',
+  bluetooth: '<svg viewBox="0 0 16 16"><path d="M8 2.2v11.6M8 2.2l4.2 3.2L8 8.2M8 8.2l4.2 2.8L8 13.8M8 8.2 3.8 5.4M8 8.2l-4.2 2.8"/></svg>',
   // About: a chip; its screen — a chart; Power — a plug's bolt in a ring
   devcard: '<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.6"/><path d="M6.2 1.8v2.2M9.8 1.8v2.2M6.2 12v2.2M9.8 12v2.2M1.8 6.2h2.2M1.8 9.8h2.2M12 6.2h2.2M12 9.8h2.2"/></svg>',
   device: '<svg viewBox="0 0 16 16"><path d="M2 12.5l3.2-4 2.6 2.2 3.4-5.2 2.8 3.2"/><path d="M2 14.2h12"/></svg>',
@@ -165,7 +166,7 @@ const signal = (rssi) => {
 const FOLDERS = [
   { id: 'faces', name: 'Faces', icon: 'watch', title: 'Whole watch faces: a click makes it the watch face in place of the one before' },
   { id: 'face', name: 'Layers', icon: 'stack', title: 'Layers for a watch face: clocks, dates, weather, steps, battery, backgrounds' },  // (Widgets until 6 Nov 2026)
-  { id: 'app', name: 'App', icon: 'widgets', title: 'Apps: Gallery, Display, Battery, Power, About, Music, Recorder, Weather, Steps, games — each its own screen' },
+  { id: 'app', name: 'App', icon: 'widgets', title: 'Apps: Gallery, Display, Battery, Bluetooth, Power, About, Music, Recorder, Weather, Steps, games — each its own screen' },
 ];
 if (BOARD.faces_name) FOLDERS[0].name = BOARD.faces_name;
 const FACE_SUB = 'HaloWatch\'s watch face: the date, the clock and the weather pill — becomes the watch face in place of the one before';
@@ -206,7 +207,7 @@ const SHELVES = {
     { name: 'Radio', icon: 'radio', items: ['rtime', 'rname', 'rsong', 'rbtn', 'rline', 'rrays', 'rplay'] },
   ],
   app: [
-    { name: 'Gallery', icon: 'gallery', items: ['gscreen', 'display', 'battery', 'charge', 'about'] },
+    { name: 'Gallery', icon: 'gallery', items: ['gscreen', 'display', 'battery', 'bluetooth', 'charge', 'about'] },
     { name: 'Shade', icon: 'shade', items: ROUND ? ['shWear'] : ['shFull', 'shDual', 'shCorner', 'shStrip'] },  // (the home's quick settings: SHADES)
     { name: 'Media', icon: 'music', items: ['music', 'recorder', 'radio', 'video'] },
     { name: 'Info', icon: 'info', items: ['wxscreen', 'stepscreen'] },
@@ -1829,7 +1830,7 @@ function fnProps(id) {
   if (id === 'bt') {
     parts.push(h('div', { class: 'group' },
       h('p', { class: 'dim' },
-        'Shade shows Bluetooth (not Wi‑Fi). On = BLE as PopkaWatch: HID media keys (iOS Settings pairing) + GATT Sync for time/location/weather via a companion or nRF Connect. No A2DP audio sink; iPhone will not push clock/GPS/weather by itself.')));
+        'Shade shows Bluetooth (not Wi‑Fi). Add App → Bluetooth for a settings screen (status, on/off, discoverable, paired, HID media) — shade and the gallery card open the same place. On = BLE as PopkaWatch: HID media keys (iOS Settings pairing) + GATT Sync via companion/nRF Connect. No A2DP; iPhone will not push clock/GPS/weather alone.')));
   }
   if (id === 'aod') {
     parts.push(h('div', { class: 'group' + (f.on ? '' : ' dim-off') },

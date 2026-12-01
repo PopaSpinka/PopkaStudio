@@ -56,6 +56,12 @@
 #else
 #define HAS_VIDEO 0
 #endif
+// Bluetooth settings screen (bt_ui.h): gallery card + shade entry; only with its layer
+#if defined(__EMSCRIPTEN__) || (defined(FN_BLUETOOTH) && FN_BLUETOOTH)
+#define HAS_BLUETOOTH 1
+#else
+#define HAS_BLUETOOTH 0
+#endif
 
 #define ST_CARD_HI 0x2E3034  // HaloWatch's CARD_HI (surfaceContainerHigh)
 // About and Power (device.h, included after this): what runs every frame, from loop(), at start; About wants the
@@ -748,6 +754,9 @@ static void rd_other_sound();  // (radio.h: the Music or the Recorder starts —
 #if HAS_VIDEO
 #include "video.h"  // the Video app: tiles of the card's clips and a player
 #endif
+#if HAS_BLUETOOTH
+#include "bt_ui.h"  // Bluetooth settings: status, on/off, discoverable/bonded, HID media
+#endif
 
 // ---------- Both: the layers in face.h's screens, flash, the frame ----------
 static bool st_has(const FaceScreen &S, uint8_t kind) {
@@ -811,6 +820,9 @@ static void settings_build() {  // the fonts' middles (face_build)
 #endif
 #if HAS_BATTERY
   battery_build();
+#endif
+#if HAS_BLUETOOTH
+  bluetooth_build();
 #endif
 }
 
@@ -929,6 +941,9 @@ static void settings_enter(const FaceScreen &S) {
 #if HAS_VIDEO
   if (st_has(S, FL_VIDEO)) video_enter();
 #endif
+#if HAS_BLUETOOTH
+  if (st_has(S, FL_BLUETOOTH)) bluetooth_enter();
+#endif
 }
 static void settings_update(const FaceScreen &S, float dt) {
 #if HAS_DISPLAY
@@ -953,6 +968,9 @@ static void settings_update(const FaceScreen &S, float dt) {
 #endif
 #if HAS_VIDEO
   if (st_has(S, FL_VIDEO)) video_update(dt);
+#endif
+#if HAS_BLUETOOTH
+  if (st_has(S, FL_BLUETOOTH)) bluetooth_update(dt);
 #endif
 }
 static void settings_layout(FaceRun &R, uint8_t kind, const HaloView &v) {
@@ -981,6 +999,9 @@ static void settings_layout(FaceRun &R, uint8_t kind, const HaloView &v) {
 #endif
 #if HAS_VIDEO
   if (kind == FL_VIDEO) video_layout(v);
+#endif
+#if HAS_BLUETOOTH
+  if (kind == FL_BLUETOOTH) bluetooth_layout(v);
 #endif
 #if HAS_GAMES
   if (fl_game(kind)) games_layout(kind, v);
@@ -1018,6 +1039,9 @@ static void settings_draw(uint8_t kind) {
 #endif
 #if HAS_VIDEO
   if (kind == FL_VIDEO) video_draw();
+#endif
+#if HAS_BLUETOOTH
+  if (kind == FL_BLUETOOTH) bluetooth_draw();
 #endif
 #if HAS_GAMES
   if (fl_game(kind)) games_draw(kind);

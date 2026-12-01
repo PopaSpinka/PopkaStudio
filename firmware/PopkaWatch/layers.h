@@ -23,6 +23,7 @@
 // HaloWatch's Settings sections (settings.h): only with their layer
 #define FN_DISPLAY 0
 #define FN_BATTERY 0
+#define FN_BLUETOOTH 0
 #define FN_MUSIC 0
 #define FN_RECORDER 0
 #define FN_POMODORO 0
