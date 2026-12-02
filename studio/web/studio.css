@@ -139,6 +139,7 @@ button.danger { color: var(--bad); }
 .check-row { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 8px; font-size: 12px; }
 .check-row span:first-child { color: var(--dim); }
 .check-row span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.check-error span:last-child { white-space: normal; color: var(--err, #e5484d); }
 .check-rows .save-fw { justify-self: start; margin: 4px 0 0 -8px; padding: 4px 8px; color: #8fb6ff; }
 .ask-btns { display: flex; justify-content: flex-end; gap: 6px; }
 .grp .ask-pop button.ghost { padding: 5px 12px; color: var(--dim); }
