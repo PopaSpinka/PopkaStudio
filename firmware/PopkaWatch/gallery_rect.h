@@ -33,6 +33,7 @@ static void games_mini_draw(uint8_t kind);
 #define RG_TEXT_X 94.0f       // its title's and line's left end
 #define RG_NAME_BASE 44.0f    // their baselines from its top
 #define RG_SUB_BASE 72.0f
+#define RG_GAME_PILLS 1      // (the games as pills with a round window — the watch held wide has them too)
 #define RG_GAME_COLS 1       // the games (variant 2B of web/mockups/watch206-screens.html): pills too, the game alive
 #define RG_GAME_GAP 10.0f    // in a round window at the left
 #define RG_GAME_W (HALO_W - 2 * RG_PAD)
@@ -45,10 +46,52 @@ static void games_mini_draw(uint8_t kind);
 #define RG_SC_X (W - 9.0f)    // the scroll indicator: clear of the glass's round corners
 #define RG_SC_TOP 128.0f
 #define RG_SC_END 96.0f
+#define RG_CARD_ITEMS 8      // a card's items: its parts in any of the looks (gallery_wide.h)
+extern const HaloFont gl_w_t28, gl_w_ic30;  // (studio.py: WATCH_FONTS)
+#elif defined(HALO_WATCH_WIDE)  // the watch held wide, 502 × 410 (2C of web/mockups/watch206-wide.html): the square's
+                               // launcher — three tiles in a row, round-cornered as the glass; the live weather's tile:
+                               // its sky beside the temperature, the city under them
+#define RG_LAUNCHER 1
+#define RG_PAD 38.0f
+#define RG_GAP_X 12.0f
+#define RG_TOP 78.0f
+#define RG_TILE_H 138.0f
+#define RG_ITEM_H RG_TILE_H
+#define RG_BIG_H RG_TILE_H
+#define RG_STACK_GAP 12.0f
+#define RG_ROW_GAP 12.0f
+#define RG_END 24.0f
+#define RG_RADIUS 34.0f
+#define RG_RADIUS_DOWN 24.0f
+#define RG_TITLE_X 36.0f
+#define RG_TITLE_Y 42.0f
+#define RG_FONT_TITLE gl_r_title
+#define RG_ICON_R 30.0f
+#define RG_ICON_Y 56.0f
+#define RG_NAME_Y 110.0f
+#define RG_SKY_Y 54.0f
+#define RG_DEG_Y 54.0f
+#define RG_GAME_PILLS 1      // the games (2B of web/mockups/watch206-wide2.html): the watch's pills, one a row, the game
+#define RG_GAME_COLS 1       // alive in a round window at the left
+#define RG_GAME_X 22.0f
+#define RG_GAME_GAP 12.0f
+#define RG_GAME_W (HALO_W - 2 * RG_GAME_X)
+#define RG_GAME_H 96.0f
+#define RG_GAME_STEP (RG_GAME_W + RG_GAME_GAP)
+#define RG_WIN 80.0f         // the window: its width, its left from the pill's
+#define RG_WIN_X 8.0f
+#define RG_SCENE_H RG_WIN
+#define RG_FONT_SUB gl_t20
+#define RG_SC_X (W - 12.0f)    // the scroll indicator: clear of the glass's round corners
+#define RG_SC_TOP 92.0f
+#define RG_SC_END 92.0f
+#define RG_CARD_ITEMS 8      // a card's items: its parts in any of the looks (gallery_wide.h)
+extern const HaloFont gl_c_t14, gl_q_ic30, gl_q_ic48, gl_q_n28;  // (studio.py: SQUARE_FONTS — a watch held wide too)
 extern const HaloFont gl_w_t28, gl_w_ic30;  // (studio.py: WATCH_FONTS)
 #elif defined(HALO_SQUARE)  // the square, 480 × 480 (variant 2D of web/mockups/square-screens.html): a launcher — three
                           // tiles in a row, a big icon in its circle over the name, no second line; the live weather is
                           // the first tile (its sky and temperature). The games keep the small rectangle's three cards
+#define RG_LAUNCHER 1
 #define RG_PAD 16.0f
 #define RG_GAP_X 11.5f      // between the tiles
 #define RG_TOP 52.0f
@@ -176,9 +219,9 @@ static void rg_layer_build(const FaceScreen &S, int i) {
   if (!rg_live(L)) return;
   R.txt = (char *)calloc(48, 1);
   halo_roll_init(R.roll, gl_w_t28, "0123456789", 0, 0);
-#elif defined(HALO_SQUARE)  // (a tile: the icon's middle, the name's; the live one — the sky's, its temperature by its middle)
+#elif defined(RG_LAUNCHER)  // (a tile: the icon's middle, the name's; the live one — the sky's, its temperature by its middle)
   R.top = rg_live(L) ? halo_text_mid(gl_q_ic48, "\uf185") : halo_text_mid(gl_q_ic30, "\uf0f3");
-  R.mid = halo_text_mid(gl_r_t28, gl_str(L.text));
+  R.mid = halo_text_mid(gl_r_t28, rg_live(L) ? "New York" : gl_str(L.text));
   if (!rg_live(L)) return;
   R.txt = (char *)calloc(48, 1);
   halo_roll_init(R.roll, gl_q_n28, "0123456789", 1, 0);
@@ -191,8 +234,29 @@ static void rg_layer_build(const FaceScreen &S, int i) {
   halo_roll_set(R.roll, fc_temp, false);
 }
 
-#if defined(HALO_WATCH)
+#ifdef HALO_GAL_LOOKS
+#include "gallery_wide.h"  // the gallery's looks of the rectangular watch: Bento, Drum, Letters, Clock
+#endif
+// A gallery's run: in PSRAM where there is one (it is ~3 KB; internal RAM is the radio's and Wi-Fi's)
+static GalRun *gal_new() {
+  void *p = nullptr;
+#if !defined(__EMSCRIPTEN__) && defined(HALO_GAL_LOOKS)
+  p = heap_caps_calloc(1, sizeof(GalRun), MALLOC_CAP_SPIRAM);
+#endif
+  if (!p) p = calloc(1, sizeof(GalRun));
+  return new (p) GalRun();
+}
+static void gal_free(GalRun *g) {
+  if (!g) return;
+  g->~GalRun();
+  free(g);
+}
+
+#ifdef RG_GAME_PILLS
 static uint32_t rg_tick;  // frames of a gallery on top (gal_update)
+#endif
+#ifndef RG_GAME_X
+#define RG_GAME_X RG_PAD  // the games' first column's left
 #endif
 // (the cards are not items of the list here: the page is one item)
 static int gal_item_of(const GalRun &, int) {
@@ -211,7 +275,7 @@ static int rg_game_of(const FaceLayer &L) {
 // Card number c in the flow
 static void rg_place(int c, bool big, bool games, RgCell &o) {
   if (games) {  // tall cards, the game alive in them, three in a row (a small tall screen: two; the 7″ held tall: one)
-    o.x = RG_PAD + (c % RG_GAME_COLS) * RG_GAME_STEP, o.y = RG_TOP + (c / RG_GAME_COLS) * (RG_GAME_H + RG_ROW_GAP), o.w = RG_GAME_W, o.h = RG_GAME_H;
+    o.x = RG_GAME_X + (c % RG_GAME_COLS) * RG_GAME_STEP, o.y = RG_TOP + (c / RG_GAME_COLS) * (RG_GAME_H + RG_ROW_GAP), o.w = RG_GAME_W, o.h = RG_GAME_H;
     return;
   }
 #if defined(HALO_WATCH)
@@ -220,7 +284,7 @@ static void rg_place(int c, bool big, bool games, RgCell &o) {
     o.x = RG_PAD, o.y = RG_TOP + c * (RG_ITEM_H + RG_STACK_GAP), o.w = W - 2 * RG_PAD, o.h = RG_ITEM_H;
     return;
   }
-#elif defined(HALO_SQUARE)
+#elif defined(RG_LAUNCHER)
   {  // three tiles in a row, the live one as the first of them
     const float wn = (W - 2 * RG_PAD - 2 * RG_GAP_X) / 3;
     (void)big;
@@ -287,28 +351,72 @@ static void gal_rebuild(FaceScreen &S) {
     n++;
   }
   if (!parts) {
-    delete S.gal;
+    gal_free(S.gal);
     S.gal = nullptr;
     return;
   }
-  const float page = bottom + RG_END;
+  float page = bottom + RG_END;
+#ifdef HALO_GAL_LOOKS
+  // The look: in the first card's p3 (studio.py writes the screen's into every card: 0 Bento, 1 Drum, 2 Letters,
+  // 3 Clock, 4 — the way's own: held wide Bento, held tall the pills); a gallery of games keeps its pills
+  const int code = n ? (int)(S.layers[cell[0].layer].p3 + 0.5f) : 0;
+#ifdef HALO_WATCH
+  const int look = games || code < 0 || code > 3 ? RL_TILES : code ? RL_DRUM + code - 1 : RL_BENTO;
+#else
+  const int look = games ? RL_TILES : code >= 1 && code <= 3 ? RL_DRUM + code - 1 : RL_BENTO;
+#endif
+  if (look == RL_BENTO) page = gw_place(S, cell, n);
+  if (gw_drum(look)) {  // (its rows: laid out each frame; nothing scrolls)
+    for (int c = 0; c < n; c++) cell[c].x = cell[c].y = cell[c].w = cell[c].h = 0;
+    page = HALO_H;
+  }
+#endif
   GalRun *g = S.gal;
-  if (g && g->cells == n && g->list.total == page && !memcmp(g->cell, cell, n * sizeof(RgCell))) return;
-  if (!g) g = S.gal = new GalRun();
+  if (g && g->cells == n && g->list.total == page && !memcmp(g->cell, cell, n * sizeof(RgCell))
+#ifdef HALO_GAL_LOOKS
+      && g->look == look
+#endif
+  )
+    return;
+  if (!g) g = S.gal = gal_new();
   g->~GalRun();  // afresh in its own place: no copy on the stack (the frame task's is small — Live, live.h)
   new (g) GalRun();
   g->edge = -1, g->eb_mode = EB_NONE, g->cells = n;
   memcpy(g->cell, cell, n * sizeof(RgCell));
   const float heights[1] = {page};
   halo_list_init(g->list, heights, 1, 0, HALO_H, false);
+#ifdef HALO_GAL_LOOKS
+  g->look = (uint8_t)look;
+  gw_enter(*g);
+#endif
 }
 
+static void gal_enter(FaceScreen &S);  // (gallery.h)
 // Still and on top: the page, the presses, a tap (depth — where the screen is in lib/Halo's stack; -1 — over the face:
 // a tap there opens nothing)
 static void gal_update(FaceScreen &S, float dt, int depth) {
+#ifdef HALO_GAL_LOOKS
+  if (gw_cmd_look >= 0) {  // (the command glook: every gallery's cards in that look, made anew)
+    const int look = gw_cmd_look;
+    gw_cmd_look = -1;
+    for (int k = 0; k < face_scr_n; k++) {
+      FaceScreen &T = face_scr[k];
+      for (int j = 0; j < T.n; j++)
+        if (T.layers[j].kind == FL_CARD) T.layers[j].p3 = (float)look;
+      if (T.gal) gal_rebuild(T), gal_enter(T);
+    }
+  }
+#endif
   GalRun *g = S.gal;
   if (!g) return;
-#if defined(HALO_WATCH)
+#ifdef HALO_GAL_LOOKS
+  if (gw_cmd_open >= 0 && depth == 0) {  // (the command gopen)
+    if (gw_cmd_open < g->cells) gw_request(S, *g, gw_cmd_open, depth);
+    gw_cmd_open = -1;
+  }
+  if (g->look) return gw_update(S, dt, depth);
+#endif
+#ifdef RG_GAME_PILLS
   rg_tick++;  // (the games' windows: every other frame, in turn — rg_card)
 #endif
   HaloFinger &f = halo_finger;
@@ -323,7 +431,11 @@ static void gal_update(FaceScreen &S, float dt, int depth) {
     }
   }
   if (f.dragging) g->armed = -1;
+#ifdef HALO_GAL_LOOKS
+  if (f.tap && g->armed >= 0 && depth >= 0) gw_request(S, *g, g->armed, depth);
+#else
   if (f.tap && g->armed >= 0 && depth >= 0) gl_req = &S.layers[g->cell[g->armed].layer], gl_req_depth = depth;
+#endif
   for (int c = 0; c < g->cells; c++) press_update(g->press[c], c == g->armed && f.down, dt);
   if (!f.down) g->armed = -1;
   // The time at the top goes up and fades over the first 36 dp of scrolling, as the watch's
@@ -350,6 +462,9 @@ static void rg_card(const FaceScreen &S, int i, const GalRun &g, int c, float a,
   const float x0 = q.x, y0 = q.y + g.list.scroll, h = q.h, p = halo_clamp01(g.press[c].s.x);
   const float ac = y0 < HALO_H && y0 + h > 0 ? a : 0;
   const bool live = rg_live(L) && c == 0;
+#ifdef HALO_GAL_LOOKS
+  for (int j = 5; j < RG_CARD_ITEMS; j++) it[j].alpha = 0, halo_view_commit(it[j], v);  // (a look's parts: none here)
+#endif
   HaloItem &bg = it[0];
   bg.kind = HI_RRECT, bg.x = x0 + q.w / 2, bg.y = y0 + h / 2, bg.w = q.w, bg.h = h, bg.scale = 1;
   bg.r = RG_RADIUS + (RG_RADIUS_DOWN - RG_RADIUS) * p, bg.color = L.color2, bg.alpha = ac, bg.on_black = true;
@@ -357,7 +472,7 @@ static void rg_card(const FaceScreen &S, int i, const GalRun &g, int c, float a,
   HaloItem &dc = it[1];
   dc.kind = HI_CIRCLE, dc.x = ix, dc.y = iy, dc.r = RG_ICON_R, dc.scale = 1, dc.color = L.color, dc.alpha = ac;
   dc.on_black = true;
-#if defined(HALO_WATCH)
+#ifdef RG_GAME_PILLS
   if (q.game) {  // a pill: the game alive in a round window at the left (rg_game_draw), its name and line beside it
     const float cx = x0 + RG_WIN_X + RG_WIN / 2, cy = y0 + h / 2, tx = x0 + RG_WIN_X + RG_WIN + 18;
     bg.r = h / 2 - (h / 2 - 30) * p;
@@ -407,15 +522,21 @@ static void rg_card(const FaceScreen &S, int i, const GalRun &g, int c, float a,
     R.ax = bg.x, R.ay = bg.y;
     return;
   }
-#elif defined(HALO_SQUARE)
+#elif defined(RG_LAUNCHER)
   {  // a launcher's tile: the icon in its circle over the name; the live one — the sky (no circle) over the temperature
     const float cx = x0 + q.w / 2;
     dc.x = cx, dc.y = y0 + RG_ICON_Y;
     it[4].alpha = 0;
     if (live) {
       dc.alpha = 0, it[3].alpha = 0;
+#ifdef HALO_WATCH_WIDE  // (the watch held wide: the sky left of the temperature, the city under them)
+      gl_text_mid(it[2], gl_q_ic48, RG_WX_GLYPH[d.kind & 3], R.top, cx - 26, y0 + RG_SKY_Y, 1, L.color, ac, &bg);
+      halo_roll_layout(R.roll, cx + 30, y0 + RG_DEG_Y, GL_TEXT, ac, &bg, v);
+      gl_text_mid(it[3], gl_r_t28, wx_city[0].name, R.mid, cx, y0 + RG_NAME_Y, 1, GL_DIM, ac, &bg);
+#else
       gl_text_mid(it[2], gl_q_ic48, RG_WX_GLYPH[d.kind & 3], R.top, cx, y0 + RG_SKY_Y, 1, L.color, ac, &bg);
       halo_roll_layout(R.roll, cx, y0 + RG_DEG_Y, GL_TEXT, ac, &bg, v);
+#endif
     } else {
       gl_text_mid(it[2], gl_q_ic30, gl_str(L.icon), R.top, cx, dc.y, 1, 0x1B1B1F, ac, &dc);
       gl_text_mid(it[3], gl_r_t28, gl_str(L.text), R.mid, cx, y0 + RG_NAME_Y, 1, GL_TEXT, ac, &bg);
@@ -450,12 +571,19 @@ static void gal_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
   R.box[0] = R.box[1] = 0, R.box[2] = R.box[3] = -1;
   if (!it) return;
   const GalRun *g = S.gal;
+#ifdef HALO_GAL_LOOKS
+  if (g && g->look) return gw_layout(S, i, a, v);
+#endif
   int c = -1;
   if (g)
     for (int k = 0; k < g->cells; k++)
       if (g->cell[k].layer == i) c = k;
   if (!g || (L.kind == FL_CARD && c < 0) || L.kind == FL_EDGE) {
+#ifdef HALO_GAL_LOOKS
+    for (int j = 0; j < RG_CARD_ITEMS; j++) it[j].alpha = 0, halo_view_commit(it[j], v);
+#else
     for (int j = 0; j < 5; j++) it[j].alpha = 0, halo_view_commit(it[j], v);
+#endif
     return;
   }
   switch (L.kind) {
@@ -495,7 +623,7 @@ static void rg_game_draw(const FaceScreen &S, int i) {
     games_mini_draw((uint8_t)g->cell[c].game);
     const HaloItem &bg = S.run[i].g[0];
     if (bg.alpha <= 0.004f) return;
-#if defined(HALO_WATCH)
+#ifdef RG_GAME_PILLS
     {  // the window round: the pill itself drawn again outside the circle, row by row (black stays beyond the pill's
        // end), then the ring over the game's edge
       const HaloItem &ring = S.run[i].g[1];

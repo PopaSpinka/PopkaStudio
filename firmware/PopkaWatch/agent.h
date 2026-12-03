@@ -676,7 +676,7 @@ static void ag_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
   // A new view, place, size or color: the whole of it again — where it was and where it is (ag_whole, at the end)
   uint32_t vh = 2166136261u;
   for (const float f : {A->v.x, A->v.y, A->v.s, A->v.a, A->cx, A->cy, A->D})
-    vh = (vh ^ (uint32_t)(int32_t)(f * 64)) * 16777619u;
+    vh = (vh ^ fc_fbits(f)) * 16777619u;
   vh = (vh ^ A->col0 ^ (A->over ? 0x80000000u : 0)) * 16777619u;
   const bool whole = vh != A->vh;
   A->vh = vh;

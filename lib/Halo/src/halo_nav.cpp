@@ -67,6 +67,19 @@ static HaloSpring t_grow;
 static HaloSpringK K_GROW;
 static float grow_from[4], grow_r, grow_box[4];
 static uint32_t grow_c;
+// Открыть карточкой (halo_nav_open_card; web/mockups/watch206-gallery.html — переход, который понравился): у каждого
+// уровня — откуда он вырос (назад он туда же и сжимается). card_t — время открытия 0..1, card_now — в этом кадре вид
+// карточки (рисование: верхний — только в окне, нижний — вне его)
+#define CARD_OPEN_S 0.42f
+struct CardSrc {
+  float b[4], r;
+  uint32_t c;
+  bool on;
+};
+static CardSrc card_src[NAV_MAX + 1];
+static bool card_on, card_now;
+static float card_t;
+static HaloEase E_EMPH;
 // Открыть и назад — Material shared axis X (PopkaStudio, web/mockups/rect-transitions.html, вариант 6): по времени
 // и кривой Material standard, без пружин — короткое движение без хвоста. ax_t — время пути 0..1, ax_e0 — откуда
 // доигрывается назад после пальца
@@ -175,6 +188,7 @@ void halo_nav_begin(const HaloScreen &h) {
 #ifndef HALO_ROUND
   K_GROW = halo_spring(0.36f, 1);  // (как растущая плитка видео: PopkaStudio, video.h)
   halo_ease_make(E_AXIS, 0.2f, 0, 0, 1);  // Material standard
+  halo_ease_make(E_EMPH, 0.05f, 0.7f, 0.1f, 1);  // Material emphasized decelerate: открыть карточкой
 #endif
   cover.kind = COVER_KIND, cover.color = 0, cover.alpha = 0;
   halo_command("back", [](const char *) { cmd_back = true; });
@@ -185,7 +199,7 @@ void halo_nav_begin(const HaloScreen &h) {
 // после перехода пропадало) — с этого места палец уже экрану, а открыть следующий можно сразу (finish_open)
 static bool open_late() {
 #ifndef HALO_ROUND
-  return grow_on ? t_grow.x > 0.95f : ax_t > 0.8f;
+  return grow_on ? t_grow.x > 0.95f : card_on ? card_t > 0.7f : ax_t > 0.8f;
 #else
   return t_fade.x > 0.99f && fabsf(1 - t_slide.x) * (HALO_W / 2) < 4 && (1 - t_scale.x) * 0.2f * (HALO_W / 2) < 1;
 #endif
@@ -195,6 +209,7 @@ static void finish_open() {
   t_slide = t_scale = t_fade = t_oscale = t_oslide = t_ofade = {1, 0, 1};
 #ifndef HALO_ROUND
   if (grow_on) halo_spring_set(t_grow, 1), grow_on = false;
+  card_on = false, card_t = 1;
   ax_t = 1;
 #endif
   view = V_TOP;
@@ -215,6 +230,7 @@ void halo_nav_open(const HaloScreen &s) {
   view = V_OPEN;
 #ifndef HALO_ROUND
   grow_on = false, ax_t = 0;
+  card_on = false, card_src[depth].on = false;
 #endif
 }
 
@@ -225,6 +241,14 @@ void halo_nav_open_from(const HaloScreen &s, float x, float y, float w, float h,
   grow_on = true, grow_r = r, grow_c = color;
   grow_from[0] = x - w / 2, grow_from[1] = y - h / 2, grow_from[2] = x + w / 2, grow_from[3] = y + h / 2;
   halo_spring_set(t_grow, 0), t_grow.target = 1;
+}
+
+void halo_nav_open_card(const HaloScreen &s, float x, float y, float w, float h, float r, uint32_t color) {
+  halo_nav_open(s);
+  if (view != V_OPEN || w < 1 || h < 1) return;
+  card_on = true, card_t = 0;
+  CardSrc &c = card_src[depth];
+  c.b[0] = x - w / 2, c.b[1] = y - h / 2, c.b[2] = x + w / 2, c.b[3] = y + h / 2, c.r = r, c.c = color, c.on = true;
 }
 #endif
 
@@ -237,6 +261,9 @@ void halo_nav_back_to(int d) {
   for (int k = d + 1; k < depth; k++)  // the levels between close at once (their items hidden, as a closed screen's)
     if (scr[k].layout) scr[k].layout({0, 0, 1, 0});
   scr[d + 1] = scr[depth], depth = d + 1;
+#ifndef HALO_ROUND
+  card_src[depth].on = false;  // (it shrinks into no card: it was not opened from one there)
+#endif
   cmd_back = true;
 }
 
@@ -600,6 +627,9 @@ void halo_nav_update(float dt) {
       if (grow_on) {  // (последние полтора процента пути не стоят кадра с масштабом — сразу на месте, как плитка видео)
         halo_spring_run(t_grow, K_GROW, dt);
         if (t_grow.x > 0.985f) halo_spring_set(t_grow, 1), grow_on = false, view = V_TOP;
+      } else if (card_on) {
+        card_t += dt / CARD_OPEN_S;
+        if (card_t >= 1) card_t = 1, card_on = false, view = V_TOP;
       } else {
         ax_t += dt / AX_OPEN_S;
         if (ax_t >= 1) ax_t = 1, view = V_TOP;
@@ -654,6 +684,9 @@ void halo_nav_update(float dt) {
       if (!back_drag && fabsf(back_p.x - back_p.target) < (back_p.target > 0.5f ? 0.01f : 0.005f)) {
         if (back_p.target > 0.5f) {  // закрыли верхний: спрятать его, ниже — на уровень
           if (scr[depth].layout) scr[depth].layout({0, 0, 1, 0});
+#ifndef HALO_ROUND
+          card_src[depth].on = false;
+#endif
           depth--;
         }
         view = depth ? V_TOP : V_HOME;
@@ -675,6 +708,7 @@ void halo_nav_update(float dt) {
     T.ox = -(1 - p) * HALO_W / 2, T.os = 0.8f + 0.2f * p, T.oa = 0.5f + 0.5f * p;
   }
 #ifndef HALO_ROUND
+  card_now = false;
   if (view == V_OPEN && grow_on) {
     // Элемент вырастает в экран (halo_nav_open_from) — как плитка видео в плеер. Окно (cover) идёт от прямоугольника
     // элемента ко всему экрану, скругление — к 0. Сначала оно проявляется поверх элемента его же цветом (надпись и значок
@@ -699,6 +733,43 @@ void halo_nav_update(float dt) {
     cover.alpha = halo_clamp01(q / 0.12f), cover.on_black = false;
     hide_under = cover.alpha >= 0.999f;
     halo_damage_all();
+    settle_frame = true;
+  } else if ((view == V_OPEN && card_on) || (view == V_BACK && card_src[depth].on)) {
+    // Открыть карточкой (halo_nav_open_card): окно — от карточки ко всему экрану, скругление — к 0; её цвет держится
+    // треть пути и к 0,6 уходит в чёрный (экран — на чёрном); нижний притемняется до 0,4 за первые 60 % (карточка растёт
+    // поверх галереи, а не на пустом) и к 0,8 уходит; экран — в своём размере, только в окне, проявляется с 0,8 пути: без
+    // масштаба (буквы с масштабом на 2.06 в горизонтали — втрое дороже). Назад — тот же путь обратно, по пальцу
+    const CardSrc &c = card_src[depth];
+    const float q = view == V_OPEN ? halo_ease(E_EMPH, card_t) : 1 - halo_clamp01(back_p.x);
+    const float x0 = c.b[0] * (1 - q), y0 = c.b[1] * (1 - q);
+    const float x1 = c.b[2] + (HALO_W - c.b[2]) * q, y1 = c.b[3] + (HALO_H - c.b[3]) * q;
+    const float r = c.r * (1 - q), in = r * 0.3f, k = 1 - halo_clamp01((q - 0.3f) / 0.3f);
+    grow_box[0] = x0 + in, grow_box[1] = y0 + in, grow_box[2] = x1 - in, grow_box[3] = y1 - in;
+    // (the lower one: dimmed to 0.4 while the window grows, gone by 0.8 — the window is nearly the whole screen then;
+    // the screen fades in only after that, from 0.8 — the emphasized curve spends three quarters of its time past 0.8.
+    // Drawn together — the lower one in the window's margins under a screen fading in — the 2.06's Weather missed 2–6
+    // frames a pair of opens, 26 Nov 2026)
+    v_home = {0, 0, 1, q < 0.6f ? 1 - q : 0.4f * (1 - halo_clamp01((q - 0.6f) / 0.2f))};
+    v_top = {0, 0, 1, halo_clamp01((q - 0.8f) / 0.18f)};
+    cover.x = (x0 + x1) / 2, cover.y = (y0 + y1) / 2, cover.w = x1 - x0, cover.h = y1 - y0, cover.r = r, cover.scale = 1;
+    cover.color = (uint32_t)((c.c >> 16 & 255) * k) << 16 | (uint32_t)((c.c >> 8 & 255) * k) << 8 | (uint32_t)((c.c & 255) * k);
+    // Over the card's own words it shows up by a fade (they dissolve in its color) — a small card's: a big one's fade is a
+    // blend of every pixel of it (the 2.06's Rail, its card two thirds of the screen: 16–20 ms a core in those frames) —
+    // it covers the card at once
+    const bool big = (c.b[2] - c.b[0]) * (c.b[3] - c.b[1]) > 0.25f * HALO_W * HALO_H;  // (Carousel 34 %, Rail 62 %)
+    cover.alpha = big ? (q > 0.001f ? 1 : 0) : halo_clamp01(q / 0.12f), cover.on_black = false;
+    // Black, and nothing under it any more: the window is the screen's own black — not filled (a fill of nearly the whole
+    // screen every frame, under a screen fading in: the 2.06's transitions tore)
+    if (k <= 0 && v_home.a <= 0.004f) cover.alpha = 0;
+    hide_under = cover.alpha >= 0.999f;
+    // … and then nothing to clip against either: the screen is drawn whole (the window's last few px don't hide its
+    // edges any more) and redrawn only where its items change, as the shared axis (from 0.8 of the path: three quarters
+    // of its time; drawn whole and clipped each frame, Power and About missed frames that Slide didn't)
+    const bool loose = cover.alpha <= 0;
+    clip = card_now = !loose;
+    // (no redraw of everything: the window says where it was and is — the lower one under its old place comes back
+    // there, its new place covers; the items say where they changed; the screen above is hidden until 0.8 — nothing
+    // of it is clipped yet)
     settle_frame = true;
   } else if (view == V_OPEN || view == V_BACK) {
     // Material shared axis X (вариант 6 из web/mockups/rect-transitions.html). Открыть: нижний за первые 35 % пути
@@ -796,7 +867,7 @@ void halo_nav_update(float dt) {
     if (over_on) COVER_PUT(over_cover, v_over);
   }
 #ifndef HALO_ROUND
-  if (clip && !(view == V_OPEN && grow_on)) COVER_PUT(cover, v_top);  // (растущее окно поставлено выше)
+  if (clip && !(view == V_OPEN && grow_on) && !card_now) COVER_PUT(cover, v_top);  // (растущее окно поставлено выше)
 #else
   if (clip) COVER_PUT(cover, v_top);  // круги — по итоговым видам
 #endif
@@ -919,7 +990,7 @@ void halo_nav_draw() {
   if (over_on && over.draw) over.draw();  // экран поверх циферблата
   // Под непрозрачным открытым экраном нижний не виден: в строках плашки — только левее неё (растущей из элемента — и
   // правее: она не у края)
-  const bool grow = view == V_OPEN && grow_on;
+  const bool grow = (view == V_OPEN && grow_on) || card_now;  // (и окно карточки: halo_nav_open_card)
   const HaloScreen &lo = scr[depth ? depth - 1 : 0];
   auto lower = [&]() {
     if (hb.x0 > hb.x1) return;

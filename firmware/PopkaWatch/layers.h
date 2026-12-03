@@ -13,6 +13,8 @@
 #define FN_AOD_BRIGHT 24
 #define FN_AOD_HOME 0 // out of Always On on the watch face (1) or where it was
 #define FN_AOD_SHIFT 1 // Always On: a few pixels elsewhere every minute (burn-in)
+#define FN_AOD_PALM 0 // a palm over the screen: Always On (or dark)
+#define FN_AOD_STILL 0 // minutes lying still: dark; moved — Always On again
 #define FN_BOOT 0
 #define FN_PWR 0
 // Waking up from Always On or dark (power.h): a touch, picking it up (off, or the Steps layer has the motion
@@ -26,10 +28,12 @@
 #define FN_MUSIC 0
 #define FN_RECORDER 0
 #define FN_POMODORO 0
+#define FN_VACUUM 0
+#define FN_PHONE 0
 #define FN_VIDEO 0
 // The Radio (radio.h, radio_net.h): only with its layer — it needs Wi-Fi (on with it) and not Bluetooth
 #define FN_RADIO 0
-// The quick settings panel of the home (shade_rect.h, shade_round.h): only with its layer
+// The quick settings panel of the home (shade_rect.h, shade_watch.h): only with its layer
 #define FN_SHADE 0
 // About and Power (device.h): only with their layers (About: the microphones and the motion sensor only while
 // something on screen shows them)
@@ -49,7 +53,7 @@
 #define FN_PARROT 0
 static const HaloImage *const icons0[4] = {&icons0_partly, &icons0_sun, &icons0_cloud, &icons0_rain};
 // Live (live.h): what this firmware has, for the editor's Live to check its project against
-#define LIVE_SHAPE "1bb0c6f4"
+#define LIVE_SHAPE "11d33152"
 #define LIVE_MAP "face=date1:0:6145,clock1:1:858e,weather1:2:0fd8"
 
 // Watch face — the home

@@ -607,6 +607,9 @@ static void ww_shape_draw(const WwRun &c, const WwShape &q) {
 }
 static void ww_draw_digits(WwRun &c) {
   if (c.a <= 0.004f || !c.ng || !halo_hits(c.d[0] - 1, c.d[1] - 1, c.d[2] + 1, c.d[3] + 1)) return;
+#ifdef HALO_TALL_BANDS  // (a tall band — the 2.06 held wide: its rows' table is a band's of HALO_ROWS — in pieces)
+  if (hb.rows > HALO_ROWS) return halo_band_pieces(HALO_ROWS, (int)c.d[1] - 2, (int)c.d[3] + 2, [&] { ww_draw_digits(c); });
+#endif
   HaloPaint *rows = c.rowp[xPortGetCoreID() & 1];
   const float k = 1 / fmaxf(1, c.d[3] - c.d[1]);
   for (int y = hb.y; y < hb.y + hb.rows; y++) halo_paint(rows[y - hb.y], ww_mix(c.col[0], c.col[1], (y + 0.5f - c.d[1]) * k), c.a);
@@ -986,6 +989,13 @@ static void ww_base(uint8_t kind, int look, float &x, float &y) {
   static const float XY[7][2][2] = {{{240, 300}, {240, 300}}, {{248, 330}, {248, 330}}, {{240, 316}, {240, 316}},
                                     {{240, 298}, {240, 298}}, {{232, 344}, {232, 344}}, {{240, 210}, {240, 210}},
                                     {{240, 300}, {240, 300}}};
+#elif defined(HALO_WATCH_WIDE)
+  // (watch206-wide4.html, the watch held wide, 502 x 410: the WT32 wide's layouts moved to its middle (+11, +45) — 3;
+  // the layouts with the clock above go 17 px lower still (the buddy's and the pixels' 7), under a bigger clock — 4B:
+  // the passport's moves)
+  static const float XY[7][2][2] = {{{365, 193}, {157, 298}}, {{267, 262}, {382, 225}}, {{359, 239}, {251, 278}},
+                                    {{367, 183}, {107, 300}}, {{345, 225}, {279, 320}}, {{251, 185}, {251, 220}},
+                                    {{251, 262}, {373, 205}}};
 #elif defined(HALO_COMPACT)
   // (wt32-widgets.html, the WT32 wide: digits 1A, 1B; curve 2A, 2B; barometer 3A, 3B; wear 4A, 4B; buddy 5A, 5B; pixels
   // 6A, 6B; week 7A, 7B — the digits' middle, the curve's and the week's, the dial's, the garment's point, the buddy's,

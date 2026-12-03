@@ -6,13 +6,13 @@
 // (PopkaStudio or the project's name), at the open project's board. A project's circle is its watch face: the picture
 // the page makes a while after each save (thumbSoon), kept next to the project by studio.py.
 import { state, on, openProject, closeProject, change, projectName, home, screens, newLayer, FACE_SCREEN, saveAndRemember } from './state.js';
-import { BOARD, WAY, TW, TH } from './screen.js';
+import { BOARD, WAY, TW, TH, cornerCss } from './screen.js';
 import { engines } from './engine.js';
 import { preview } from './previews.js';
 import { justUpdated } from './update.js';
 
 const $ = (id) => document.getElementById(id);
-let boards = [], projects = [], board = null, way = null, opened = false, onOpen = null, ready = null;
+let boards = [], projects = [], board = null, way = null, kind = null, opened = false, onOpen = null, ready = null;
 
 const ICON = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
@@ -31,9 +31,15 @@ function picture(b, cls = '') {
   if (b.drawn === 'rect') {  // a rectangular board: drawn, black glass round its screen
     const el = document.createElement('div');
     el.className = 'rectboard ' + cls;
-    el.append(Object.assign(new Image(), { src: b.art, alt: '', draggable: false }));
+    const img = el.appendChild(Object.assign(new Image(), { src: b.art, alt: '', draggable: false }));
     const [w, h] = b.art_size || [b.w, b.h];  // (the glass round the screen: 1/16 of its width, 0.14 of its height)
     el.style.aspectRatio = `${w * 1.0625} / ${h * 1.14}`;
+    if (b.corner) {  // a round-cornered screen (the 2.06): cut as its glass, the glass round it with corners about the same middles
+      // (by the shorter side: a picture may lie the other way than the passport's w × h — the C6's is wide)
+      const r = b.corner * Math.min(w, h) / Math.min(b.w, b.h), gw = w * 1.0625, gh = h * 1.14;
+      img.style.borderRadius = cornerCss(w, h, r);
+      el.style.borderRadius = `${+((r + (gw - w) / 2) / gw * 100).toFixed(2)}% / ${+((r + (gh - h) / 2) / gh * 100).toFixed(2)}%`;
+    }
     return el;
   }
   if (b.drawn === 'round' && b.art) {  // the round board, drawn as the rectangular one: black glass round its round screen
@@ -61,7 +67,8 @@ function picture(b, cls = '') {
 }
 
 const thumbUrl = (p) => `/api/thumb?p=${p.id}&v=${p.thumb}`;
-const mine = () => projects.filter((p) => p.board === board);
+// The picked board's projects of one kind: plain ones (null) or PopkaWatch ones ('popkawatch': the 2.06 worn as a watch)
+const mine = (k = null) => projects.filter((p) => p.board === board && (p.kind || null) === k);
 const current = () => boards.find((b) => b.id === board);
 
 // When a project was edited: Now, 5 min ago, 3 h ago, Yesterday, 2 Nov
@@ -118,17 +125,25 @@ function renderProjects() {
     text.append(chips);
   }
   $('start-board').replaceChildren(pic, text);
-  const grid = $('start-grid');
+  const grid = $('start-grid'), watch = !!b.popkawatch && !b.soon;
+  $('start-plab').hidden = !!b.soon;
+  $('start-wlab').hidden = $('start-wgrid').hidden = !watch;  // (PopkaWatch: a section of its own, below the projects)
+  if (b.soon) return fill(grid, b), grid.replaceChildren(make('div', 'start-empty', 'This board is coming. Its projects open here once it is ready.'));
+  $('start-nproj').textContent = mine().length || '';
+  fill(grid, b, null);
+  if (watch) $('start-nwatch').textContent = mine('popkawatch').length || '', fill($('start-wgrid'), b, 'popkawatch');
+}
+
+// One section's grid: New (a project of that kind), then its projects, the newest first
+function fill(grid, b, k) {
   grid.dataset.shape = b.shape;
   grid.style.setProperty('--th-ratio', `${b.w} / ${b.h}`);  // (New in the board's shape — one used either way up: as it was)
   grid.classList.toggle('oneway', !b.orientations);
-  $('start-plab').hidden = !!b.soon;
-  if (b.soon) return grid.replaceChildren(make('div', 'start-empty', 'This board is coming. Its projects open here once it is ready.'));
-  $('start-nproj').textContent = mine().length || '';
+  if (b.soon) return;
   const add = make('button', 'ptile new');
   add.innerHTML = `<span class="th plus">${ICON.plus}</span><span class="nm">New</span><span class="when">&nbsp;</span>`;
-  add.onclick = () => go(2);
-  grid.replaceChildren(add, ...mine().map(tile));
+  add.onclick = () => go(2, false, k);
+  grid.replaceChildren(add, ...mine(k).map(tile));
 }
 
 function tile(p) {
@@ -137,6 +152,7 @@ function tile(p) {
   // A rectangular board's picture in its own shape (a board used either way up: in this project's)
   const b = current(), pw = b?.orientations?.[p.orientation];
   if (b?.shape === 'rect') el.style.setProperty('--th-ratio', `${pw?.w || b.w} / ${pw?.h || b.h}`), el.classList.add('shaped');
+  if (b?.corner) el.style.setProperty('--th-r', cornerCss(pw?.w || b.w, pw?.h || b.h, b.corner));  // (its glass's corners)
   el.tabIndex = 0;
   el.innerHTML = `<span class="ring">${p.thumb ? `<img class="th" alt="" draggable="false" src="${thumbUrl(p)}">` : '<span class="th ini"></span>'}
     <button class="pen" title="Rename" aria-label="Rename">${ICON.pen}</button>
@@ -178,27 +194,36 @@ function tile(p) {
   return el;
 }
 
-// The step shown: slid to (instant — put there at once: the window opening)
-function go(n, instant = false) {
+// The step shown: slid to (instant — put there at once: the window opening); to the new project's step — of which kind
+function go(n, instant = false, k = null) {
   if (n > 1 && (!current() || current().soon)) return;
   const win = $('start-win');
   if (instant) win.classList.add('instant');
   win.dataset.step = n;
   if (instant) win.getBoundingClientRect(), win.classList.remove('instant');
-  if (n === 2) {  // the name: the first free Project N, picked so typing replaces it
+  if (n === 2) {  // the name: the first free Project N (PopkaWatch N), picked so typing replaces it
+    kind = k;
+    const watch = kind === 'popkawatch', base = watch ? 'PopkaWatch' : 'Project';
+    $('start-ttl').textContent = watch ? 'New PopkaWatch' : 'New project';
+    $('start-newbox').classList.toggle('watch', watch);
     const taken = new Set(projects.map((p) => p.name));
-    let k = 1;
-    while (taken.has(`Project ${k}`)) k++;
+    let i = 1;
+    while (taken.has(`${base} ${i}`)) i++;
     const input = $('start-name');
-    input.value = `Project ${k}`;
+    input.value = `${base} ${i}`;
     input.focus({ preventScroll: true }), input.select();
     renderWays();
   }
 }
 
-// Step 2, a board used either way up: which way this project's screen is (picked once, here)
+// Step 2, a board used either way up: which way this project's screen is (picked once, here). A PopkaWatch — only its
+// passport's "popkawatch" ways (Vertical, Horizontal: turned 180° later, inside the project); a plain project — every way
+// but the ones only a PopkaWatch has
 function renderWays() {
-  const ways = current()?.orientations, box = $('start-ways');
+  const all = current()?.orientations, box = $('start-ways');
+  const pw = kind === 'popkawatch' && current()?.popkawatch?.ways;
+  const ways = !all ? null : pw ? Object.fromEntries(Object.entries(pw).map(([key, v]) => [key, { ...all[key], name: v.name }]))
+    : Object.fromEntries(Object.entries(all).filter(([, w]) => !w.kind));
   box.hidden = !ways;
   if (!ways) return (way = null);
   if (!ways[way]) way = current().orientation in ways ? current().orientation : Object.keys(ways)[0];
@@ -208,6 +233,7 @@ function renderWays() {
     el.className = 'way' + (key === way ? ' picked' : '');
     const pic = document.createElement('i');
     pic.style.aspectRatio = `${w.w || current().w} / ${w.h || current().h}`;
+    if (current().corner) pic.style.borderRadius = cornerCss(w.w || current().w, w.h || current().h, current().corner);
     const nm = document.createElement('b'), sub = document.createElement('span');
     nm.textContent = w.name || key, sub.textContent = w.sub || '';
     el.append(pic, nm, sub);
@@ -243,7 +269,7 @@ async function refresh() {
 async function create() {
   const name = $('start-name').value.trim().replace(/\s+/g, ' ');
   if (!name) return $('start-name').focus();
-  const { id } = await api({ board, name, ...(way && { orientation: way }) });
+  const { id } = await api({ board, name, ...(way && { orientation: way }), ...(kind && { kind }) });
   await pick(id, true);
 }
 

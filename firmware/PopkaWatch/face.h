@@ -87,7 +87,7 @@ enum : uint8_t {
   FL_DEVICE,                           // About: a card's own screen — the processor, the memory, … (device.h)
   FL_CHARGE,                           // Power: the charge, the voltages, the power chip (device.h)
   FL_VIDEO,                            // the Video app: tiles and a player, a rectangular board's (settings.h, video.h)
-  FL_SHADE,                            // the quick settings panel of the home (shade_rect.h, shade_round.h)
+  FL_SHADE,                            // the quick settings panel of the home (shade_rect.h, shade_watch.h)
   FL_SCLOCK,                           // a clock in one of sixteen looks (sclock.h)
   FL_RADIO,                            // the Radio: the tuner and Browse, the round board's (settings.h, radio.h)
   // The Radio's main screen, a layer a part (radio.h, 13 Nov 2026): the time, the station, the song, a button (STATIONS
@@ -102,7 +102,17 @@ enum : uint8_t {
   // line, a barometer, what to wear, a buddy, pixel weather, the next five days
   FL_WXDIGITS, FL_WXCURVE, FL_WXBARO, FL_WXWEAR, FL_WXBUDDY, FL_WXPIXEL, FL_WXWEEK,
   FL_POMODORO,  // Pomodoro: focus intervals and breaks, a screen of its own (settings.h, pomodoro.h)
-  FL_AGENT      // the voice agent's moods: a dot face or a dot orb, round on every board (agent.h)
+  FL_AGENT,     // the voice agent's moods: a dot face or a dot orb, round on every board (agent.h)
+  FL_MORPH,     // Dot morph: one pool of dots flowing between the orb, a clock, the date, the weather, a text (morph.h)
+  FL_FLOW,      // Dot flow (Development): the 2.06 wide's watch face and notifications out of one set of dots (flow.h)
+  FL_SHIFT,     // Liquid / Focus (Development): Dot flow's screens, each element one piece that flows into the next (shift.h)
+  FL_FPART,     // a part of Dot flow's face (the clock, the date, the weather, the battery…): where it stands, its size —
+                // the screen's Dot flow builds it of its dots (flow.h); itself it draws nothing (only with Dot flow:
+                // studio.py drops the parts of a project without it)
+  FL_VACUUM,    // Vacuum: a robot vacuum's screen, the 2.06 held wide's (settings.h, vacuum.h)
+  FL_VPART,     // a part of Vacuum's screen (the robot, the status, the slider, a word, a room…): where it stands, its size,
+                // its colors and font — the screen's Vacuum draws it (vacuum.h VP_*); itself it draws nothing
+  FL_PHONE      // Phone: pairing with the phone app, a screen of its own (settings.h, phone.h; only with System → App)
 };
 static inline bool fl_wxw(uint8_t k) {  // a weather widget (wxwidgets.h)
   return k >= FL_WXDIGITS && k <= FL_WXWEEK;
@@ -126,6 +136,24 @@ static inline bool fl_rpart(uint8_t k) {  // a part of the Radio's main screen
 #define HAS_AGENT 1
 #else
 #define HAS_AGENT 0
+#endif
+// Dot morph (morph.h): in a firmware whose project has it (FN_MORPH, config.h), always in the editor's page
+#if defined(__EMSCRIPTEN__) || (defined(FN_MORPH) && FN_MORPH)
+#define HAS_MORPH 1
+#else
+#define HAS_MORPH 0
+#endif
+// Dot flow (flow.h): in a firmware whose project has it (FN_FLOW, config.h), always in the editor's page
+#if defined(__EMSCRIPTEN__) || (defined(FN_FLOW) && FN_FLOW)
+#define HAS_FLOW 1
+#else
+#define HAS_FLOW 0
+#endif
+// Liquid and Focus (shift.h): in a firmware whose project has them (FN_SHIFT, config.h), always in the editor's page
+#if defined(__EMSCRIPTEN__) || (defined(FN_SHIFT) && FN_SHIFT)
+#define HAS_SHIFT 1
+#else
+#define HAS_SHIFT 0
 #endif
 static inline bool fl_pixels(uint8_t k) {  // pixel art drawn cell by cell (pixelart.h)
   return k == FL_PARROT
@@ -167,12 +195,13 @@ struct FaceLayer {
   const HaloFont *font2;          // steps: the shoe
   float p2, p3;                   // stars: twinkling, meteors a minute (how many — p, brightness — k); pixel art: what
                                   // is around it (p2), its trail (p3; the turn — p, the size — k); steps: p2 1 — no pill
-#if HAS_SCLOCK
-  const HaloFont *font3, *font4;  // a clock of sclock.h: its third and fourth fonts (its look — p2)
+#if HAS_SCLOCK || HAS_MORPH || HAS_FLOW || HAS_SHIFT
+  const HaloFont *font3, *font4;  // a clock of sclock.h: its third and fourth fonts (its look — p2); Dot watch face
+                                  // (morph.h): font3 — its icons
 #endif
 };
 // A layer of the Weather screen on one page of its pager (the dots: on the first one)
-#ifdef HALO_WATCH
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
 #define WX_RUN_ITEMS 16  // (a rectangular watch's hourly pill: the pill and four columns of three — wxscreen_rect.h)
 #else
 #define WX_RUN_ITEMS (WX_MAX + 2)
@@ -214,6 +243,15 @@ struct FaceRun {
 #endif
 #if HAS_AGENT
   struct AgRun *ag;        // the agent: its mood, the face's heat or the orb's dots, its masks (agent.h; in PSRAM)
+#endif
+#if HAS_MORPH
+  struct MoRun *mo;        // Dot morph: its dots, its two pictures, its masks (morph.h; in PSRAM)
+#endif
+#if HAS_FLOW
+  struct FwRun *fw;        // Dot flow: its dots, its groups, its stamps (flow.h; in PSRAM)
+#endif
+#if HAS_SHIFT
+  struct SfRun *sf;        // Liquid / Focus: its pieces and their masks (shift.h; in PSRAM)
 #endif
 };
 struct GalRun;  // gallery.h
@@ -287,7 +325,7 @@ static FaceRun *face_alloc(int n) {
 #ifndef HAS_PIXELS
 #define HAS_PIXELS HAS_PARROT
 #endif
-// The quick settings panel (a rectangle's shade_rect.h, the round board's shade_round.h): in a firmware with it and in
+// The quick settings panel (a rectangle's shade_rect.h, a watch's — round too — shade_watch.h): in a firmware with it and in
 // the board's page
 #if defined(__EMSCRIPTEN__) || (defined(FN_SHADE) && FN_SHADE)
 #define HAS_SHADE 1
@@ -314,10 +352,21 @@ static float face_base_y(const FaceLayer &L) {
 // A rectangle's place of each kind (variant S2 of web/mockups/rect-screens.html): a status line along the top — the date
 // from the left edge, the weather up to the right one — and the clock in the middle
 #if defined(HALO_WATCH)  // a rectangular watch (410 × 502, variant C of web/mockups/watch206-look.html): the status line
-                        // clear of the glass's round corners, the clock (the passport's 132 px) a little above the middle
-#define RH_MARGIN 24.0f
-#define RH_LINE_Y 36.0f
+                        // clear of the glass's round corners, the clock (the passport's 132 px) a little above the middle.
+                        // 27 Nov 2026: 60 px in and its middle 46 down — inside the glass's real R114 corners (at 24
+                        // and 36, made for the guessed ~64, they hid the date's first letter and the degree sign) and
+                        // inside the battery's and the steps' rings, which now follow those corners (~4 px from the
+                        // steps' inner line); one place for every screen — the studio takes each kind's place once
+#define RH_MARGIN 60.0f
+#define RH_LINE_Y 46.0f
 #define RH_CLOCK_Y 226.0f
+#elif defined(HALO_WATCH_WIDE)  // the watch held wide (502 × 410, 1A of web/mockups/watch206-wide.html): the status line
+                               // clear of the glass's corners, the clock (the passport's 168 px) a little above the middle
+                               // (62 px in, 44 down: inside the R114 corners and the rings, as held tall; 34 and 40 were
+                               // for the guessed ~64)
+#define RH_MARGIN 62.0f
+#define RH_LINE_Y 44.0f
+#define RH_CLOCK_Y 208.0f
 #elif defined(HALO_SQUARE)  // a square (480 × 480, variant 1A of web/mockups/square-screens.html): the clock — 150 px, the
                           // passport's — in the middle of the screen
 #define RH_MARGIN 16.0f
@@ -360,6 +409,14 @@ static bool fc_still;  // Always On (power.h): the clock and the date change wit
 // The layers' animations (the stars, the pixel art) stand still: from the moment the watch starts going into Always On
 // until the moment it starts coming back — in step with the move's start both ways (power.h sets it every frame)
 static bool fc_calm;
+// A float's own bits — for a view's hash: the layers drawn of their own records (agent.h, morph.h, flow.h, shift.h) draw
+// everything again when it changes, so the least change must count. At 1/64 (before 29 Nov 2026) Always On's 5 % zoom
+// was 3–4 steps: the dots stood still between them, then jumped — "it zooms, freezes, then snaps"
+static inline uint32_t fc_fbits(float f) {
+  uint32_t u;
+  memcpy(&u, &f, sizeof u);
+  return u;
+}
 static volatile int fc_cmd_wx = -1;
 static volatile bool fc_cmd_demo;
 static volatile int32_t fc_cmd_shift;
@@ -410,9 +467,21 @@ static inline void rd_part_free(FaceRun &) {}
 static bool face_over_others(const FaceScreen &S, int i);  // (below: does a layer sit over others)
 #include "agent.h"       // the agent's moods
 #endif
+#if HAS_MORPH
+#include "morph.h"       // Dot morph
+#endif
+#if HAS_FLOW
+#include "flow.h"        // Dot flow
+#endif
+#if HAS_SHIFT
+#include "shift.h"       // Liquid / Focus
+#endif
 #include "stars.h"     // the starry background
 #include "pixelart.h"  // pixel art
-#if HAS_SHADE  // (shade_rect.h or shade_round.h, at the end of this file)
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
+#include "gallery_value.h"  // a gallery card's number in the looks of the rectangular watch (gallery_wide.h)
+#endif
+#if HAS_SHADE  // (shade_rect.h or shade_watch.h, at the end of this file)
 static int shade_index(const FaceScreen &S);
 static HaloView shade_under(int s, const FaceScreen &S, const HaloView &v);
 static void shade_layout(int s, const FaceScreen &S, int i, const HaloView &v);
@@ -420,6 +489,9 @@ static float shade_top_fade(int s, const FaceScreen &S, int i);
 static void shade_draw();
 static bool shade_cut_under();
 static void shade_layer_build();
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
+static bool shade_hides(int s, const FaceScreen &S, const HaloView &v);
+#endif
 #endif
 
 // Every roll of this kind on every screen gets the text s
@@ -490,6 +562,12 @@ static inline bool fl_section(uint8_t k) {
 #if HAS_POMODORO  // (pomodoro.h: in a firmware without it the board's code stays as it was)
          || k == FL_POMODORO
 #endif
+#if HAS_VACUUM
+         || k == FL_VACUUM
+#endif
+#if HAS_PHONE
+         || k == FL_PHONE
+#endif
       ;
 }
 static void face_layer_build(const FaceScreen &S, int i) {
@@ -510,6 +588,15 @@ static void face_layer_build(const FaceScreen &S, int i) {
 #endif
 #if HAS_AGENT
   ag_layer_free(R);
+#endif
+#if HAS_MORPH
+  mo_layer_free(R);
+#endif
+#if HAS_FLOW
+  fw_layer_free(R);
+#endif
+#if HAS_SHIFT
+  sf_layer_free(R);
 #endif
   // Afresh in its own place: no copy on the stack (it is ~4.8 KB; Live rebuilds a layer in the frame task — 6 KB)
   R.~FaceRun();
@@ -541,6 +628,21 @@ static void face_layer_build(const FaceScreen &S, int i) {
 #endif
 #if HAS_AGENT
   if (L.kind == FL_AGENT) return ag_layer_build(S, i);
+#endif
+#if HAS_MORPH
+  if (L.kind == FL_MORPH) return mo_layer_build(S, i);
+#endif
+#if HAS_FLOW
+  if (L.kind == FL_FLOW) return fw_layer_build(S, i);
+#endif
+#if HAS_SHIFT
+  if (L.kind == FL_SHIFT) return sf_layer_build(S, i);
+#endif
+#if HAS_FLOW
+  if (L.kind == FL_FPART) return;  // (Dot flow's part: the flow layer builds it, flow.h)
+#endif
+#if HAS_VACUUM
+  if (L.kind == FL_VPART) return;  // (Vacuum's part: Vacuum draws it, vacuum.h)
 #endif
 #if HAS_STARS
   if (L.kind == FL_STARS) return stars_layer_build(S, i);
@@ -587,6 +689,26 @@ static bool face_layer_rebuild(const FaceLayer &was, const FaceLayer &L) {
 #if HAS_AGENT
   if (L.kind == FL_AGENT && (was.p2 != L.p2 || was.p3 != L.p3)) return true;  // (another look or mood: from its start)
 #endif
+#if HAS_MORPH
+  // (Dot morph takes its numbers as they come — a picture, a size, a palette: its dots fly, nothing built again; only
+  // its fonts)
+  if (L.kind == FL_MORPH) return was.kind != L.kind || was.font != L.font || was.font2 != L.font2 || was.font3 != L.font3;
+#endif
+#if HAS_FLOW
+  // (Dot flow takes its numbers as they come — a face, a flight, a button of the panel: its dots fly; only its fonts)
+  if (L.kind == FL_FLOW)
+    return was.kind != L.kind || was.font != L.font || was.font2 != L.font2 || was.font3 != L.font3 || was.font4 != L.font4;
+#endif
+#if HAS_SHIFT
+  // (Liquid / Focus take their numbers as they come — the look, the tempo, "bring back": only their fonts build again)
+  if (L.kind == FL_SHIFT) return was.kind != L.kind || was.font != L.font || was.font2 != L.font2 || was.font3 != L.font3;
+#endif
+#if HAS_FLOW
+  if (L.kind == FL_FPART) return was.kind != L.kind;  // (moved, sized: its Dot flow rebuilds the face — flow.h)
+#endif
+#if HAS_VACUUM
+  if (L.kind == FL_VPART) return was.kind != L.kind;  // (Vacuum reads it every frame, vacuum.h)
+#endif
   return was.kind != L.kind || was.font != L.font || was.font2 != L.font2 || was.spacing != L.spacing ||
          was.k != L.k || was.p != L.p || (L.kind == FL_CURVE && was.p3 != L.p3);
 }
@@ -610,6 +732,15 @@ static void face_build() {
 #if HAS_AGENT
   halo_command("agent", ag_command);  // agent next | all | <0..11> | <name> — every agent's mood (agent.h)
 #endif
+#if HAS_MORPH
+  halo_command("morph", mo_command);  // morph orb|clock|…|next, say <text>, swirl|…, stat — every Dot morph (morph.h)
+#endif
+#if HAS_FLOW
+  halo_command("flow", fw_command);  // flow face N|down|up|left|right|tap|hold|refill|stat — every Dot flow (flow.h)
+#endif
+#if HAS_SHIFT
+  halo_command("shift", sf_command);  // shift liquid|focus|down|up|left|right|tap|hold|refill|stat (shift.h)
+#endif
   halo_command("wx", [](const char *a) { fc_cmd_wx = *a ? atoi(a) : -2; });  // wx N — a demo day; wx — the real weather
   halo_command("demo", [](const char *) { fc_cmd_demo = true; });
   halo_command("tick", [](const char *a) { fc_cmd_shift = 60 * (*a ? atoi(a) : 1); });
@@ -619,6 +750,15 @@ static void face_build() {
 // Every frame, whatever is on screen: the clock and the date, the rolls and the icon spring
 static void face_tick(float dt) {
   static uint32_t checked;
+#if HAS_MORPH
+  if (face_scr_n > 0) mo_face_input(face_scr[0]);  // (Dot watch face: its swipes before Halo's navigation takes them)
+#endif
+#if HAS_FLOW
+  if (face_scr_n > 0) fw_input(face_scr[0]);  // (Dot flow: its swipes and taps, before Halo's navigation)
+#endif
+#if HAS_SHIFT
+  if (face_scr_n > 0) sf_input(face_scr[0]);  // (Liquid / Focus: the same)
+#endif
   if (fc_cmd_wx != -1) face_weather(fc_cmd_wx < 0 ? -1 : fc_cmd_wx), fc_cmd_wx = -1;
   if (fc_cmd_demo) face_demo(), fc_cmd_demo = false;
   bool now_check = halo_ms() - checked >= 250 || fc_check;
@@ -686,6 +826,11 @@ static void screen_layout(int s, const HaloView &v) {
 #if HAS_SHADE
   const HaloView v = shade_under(s, S, v_in);  // (the rest under the panel: dimmed)
   const HaloView &v_all = v;
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
+  // The watch's panel all the way out and still covers the whole screen: the face under it stays as it was laid out
+  // (its minute's digits, an orb, the stars changed under it — redrawn rows of the panel nobody saw; 26 Nov 2026)
+  if (shade_hides(s, S, v_in)) return shade_layout(s, S, shade_index(S), v_in);
+#endif
 #endif
   if (!S.n) {  // empty (not the face): its name in the middle, as the stub of a card without a link
     if (s == 0 || !S.name) return;
@@ -719,6 +864,9 @@ static void screen_layout(int s, const HaloView &v) {
 #ifndef HALO_ROUND
       if (L.kind == FL_DISPLAY) dp_link = &L;
 #endif
+#if HAS_VACUUM
+      if (L.kind == FL_VACUUM) vc_layer = &L, vc_scr = &S;  // (its look: p2 — Live changes it in place; its parts)
+#endif
       if (!L.hidden) settings_layout(R, L.kind, v);
       continue;
     }
@@ -728,6 +876,12 @@ static void screen_layout(int s, const HaloView &v) {
 #endif
       continue;
     }
+#if HAS_FLOW
+    if (L.kind == FL_FPART) continue;  // (Dot flow's part: its box — the flow layer's, flow.h)
+#endif
+#if HAS_VACUUM
+    if (L.kind == FL_VPART) continue;  // (Vacuum's part: its box — Vacuum's, vacuum.h)
+#endif
     if (fl_dev(L.kind)) {
       if (!L.hidden) dv_layout(S, i, v);
       continue;
@@ -757,6 +911,24 @@ static void screen_layout(int s, const HaloView &v) {
 #if HAS_AGENT
     if (L.kind == FL_AGENT) {
       ag_layout(S, i, L.hidden ? 0 : 1, v);
+      continue;
+    }
+#endif
+#if HAS_MORPH
+    if (L.kind == FL_MORPH) {
+      mo_layout(S, i, L.hidden ? 0 : 1, v);
+      continue;
+    }
+#endif
+#if HAS_FLOW
+    if (L.kind == FL_FLOW) {
+      fw_layout(S, i, L.hidden ? 0 : 1, v);
+      continue;
+    }
+#endif
+#if HAS_SHIFT
+    if (L.kind == FL_SHIFT) {
+      sf_layout(S, i, L.hidden ? 0 : 1, v);
       continue;
     }
 #endif
@@ -893,6 +1065,9 @@ static void screen_draw(int s) {
     } else if (fl_gallery(L.kind)) {
       gal_draw(S, i);
     } else if (fl_section(L.kind)) {
+#if HAS_VACUUM
+      if (L.kind == FL_VACUUM) vc_layer = &L, vc_scr = const_cast<FaceScreen *>(&S);  // (its look: p2; its parts)
+#endif
       if (!L.hidden) settings_draw(L.kind);
     } else if (fl_rpart(L.kind)) {
 #if HAS_RADIO
@@ -906,6 +1081,12 @@ static void screen_draw(int s) {
 #endif
     } else if (fl_widget(L.kind)) {
       wg_draw(S, i);
+#if HAS_FLOW
+    } else if (L.kind == FL_FPART) {  // (its dots are the flow layer's)
+#endif
+#if HAS_VACUUM
+    } else if (L.kind == FL_VPART) {  // (Vacuum draws it)
+#endif
 #if HAS_SCLOCK
     } else if (L.kind == FL_SCLOCK) {
       sc_draw(S, i);
@@ -917,6 +1098,18 @@ static void screen_draw(int s) {
 #if HAS_AGENT
     } else if (L.kind == FL_AGENT) {
       ag_draw(S, i);
+#endif
+#if HAS_MORPH
+    } else if (L.kind == FL_MORPH) {
+      mo_draw(S, i);
+#endif
+#if HAS_FLOW
+    } else if (L.kind == FL_FLOW) {
+      fw_draw(S, i);
+#endif
+#if HAS_SHIFT
+    } else if (L.kind == FL_SHIFT) {
+      sf_draw(S, i);
 #endif
     } else if (fl_paged(L.kind)) {
       if (paged) continue;
@@ -997,6 +1190,9 @@ static void screen_update(int s, float dt, int depth) {
 #if HAS_AGENT
   ag_tap(S);  // (an agent without a link: its next mood)
 #endif
+#if HAS_MORPH
+  mo_tap(S);  // (a Dot morph without a link: its next picture)
+#endif
 }
 
 // The screen open right over the face (a layer of the face with a link)
@@ -1062,6 +1258,9 @@ static void face_update(float) {
 #if HAS_AGENT
   ag_tap(S);  // (an agent without a link: its next mood)
 #endif
+#if HAS_MORPH
+  mo_tap(S);  // (a Dot morph without a link: its next picture)
+#endif
 }
 
 static const HaloScreen FACE = {nullptr, face_update, face_layout, face_draw};
@@ -1125,14 +1324,15 @@ static void gallery_tick() {
   nav_scr[d + 1] = to, nav_stub[d + 1] = L->text;
   // The gesture to the face from it: one that pages — up from the bottom edge (as Weather), others — both (as Settings)
   // (on a rectangle lib/Halo opens it with Material's shared axis X: halo_nav.cpp)
-  halo_nav_open(level(d + 1, to >= 0 && (screen_paged(face_scr[to]) || screen_pages(face_scr[to]) > 1) ? HALO_HOME_UP
-                                                                                                    : HALO_HOME_BOTH));
+  const HaloScreen lv = level(d + 1, to >= 0 && (screen_paged(face_scr[to]) || screen_pages(face_scr[to]) > 1) ? HALO_HOME_UP
+                                                                                                        : HALO_HOME_BOTH);
+  halo_nav_open(lv);
 }
 
 #if HAS_SHADE
-#if defined(HALO_ROUND) || defined(HALO_WATCH)
-#include "shade_round.h"  // the quick settings panel of the round board's home (App → Shade: Wear OS 6; the rectangular
-                          // watch's too — variant 3A of web/mockups/watch206-screens.html, its own sizes)
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE) || defined(HALO_ROUND)
+#include "shade_watch.h"  // the watch's quick settings panel, built in the studio (the 2.06 and, since 2 Dec 2026, the round
+                          // boards: web/mockups/watch206-shade.html, round-shade-custom.html)
 #else
 #include "shade_rect.h"  // the quick settings panel of a rectangle's home (App → Shade)
 #endif

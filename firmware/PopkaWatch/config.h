@@ -4,6 +4,13 @@
 #pragma once
 #define FN_WIFI 0
 #define FN_BT 0
+// The phone link (System → App): the watch visits the iPhone app over Bluetooth (wxble.h) — every
+// FN_WX_EVERY minutes in Always On if the home screen shows it (FN_WX_FACE), and when woken if it is that old;
+// the station keeps its watch's weather and shows it (station.h)
+#define FN_WXBLE 0
+#define FN_STATION 0
+#define FN_WX_EVERY 15
+#define FN_WX_FACE 0
 #define TZ "EST5EDT,M3.2.0,M11.1.0"  // New York
 #define CLOCK_24H 0
 // The clocks of sixteen looks (sclock.h): a bit a look the project has (none — not in the firmware)
@@ -12,3 +19,9 @@
 #define FN_WXW 0x00
 // The agent's moods (agent.h): a bit a look the project has — 1 the dot face, 2 the dot orb (none — not in the firmware)
 #define FN_AGENT 0
+// Dot morph (morph.h): 1 — the project has it (none — not in the firmware)
+#define FN_MORPH 0
+// Dot flow (flow.h): 1 — the project has it (none — not in the firmware)
+#define FN_FLOW 0
+// Liquid / Focus (shift.h): 1 — the project has them (none — not in the firmware)
+#define FN_SHIFT 0

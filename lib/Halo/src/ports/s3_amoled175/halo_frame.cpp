@@ -41,6 +41,28 @@
 __thread HaloBand hb;
 uint32_t hf_finger_t;
 
+#ifdef HALO_TALL_BANDS
+// The 2.06 held wide (board.h): band b is the panel's rows b·64 … — 64 of our columns (x, or 501 − x turned right) as
+// tall as the damage, its spans run along our rows. Bands go in the panel's row order — the order of its pass, so they
+// race it or follow it as the round watch's do. Before (26 Nov 2026) a band was 16 of our rows: the panel's columns,
+// every row of the pass — nothing to race, a moving frame came out torn (the panel showed half old, half new)
+#define SPAN_LEN HALO_H         // the spans' axis: our rows
+#define SCAN_ROWS HALO_PANEL_H  // rows of the panel's pass
+#define BAND_T HALO_BAND_COLS   // a band's rows of the pass
+static inline void band_cols(int b, int &x0, int &x1) {  // our columns of band b
+  const int r0 = b * BAND_T, r1 = min(r0 + BAND_T, SCAN_ROWS) - 1;
+#ifdef HALO_FLIP
+  x0 = HALO_W - 1 - r1, x1 = HALO_W - 1 - r0;
+#else
+  x0 = r0, x1 = r1;
+#endif
+}
+#else
+#define SPAN_LEN HALO_W
+#define SCAN_ROWS HALO_H
+#define BAND_T HALO_ROWS
+#endif
+
 static HaloConfig cfg;
 static HaloUpdate m_update;
 static HaloDraw m_draw;
@@ -52,7 +74,7 @@ static int16_t chord_x0[HALO_BANDS], chord_x1[HALO_BANDS];  // круг экра
 
 static void chords() {
 #ifndef HALO_ROUND  // the 2.06: a rectangle — every band is the whole width (its rounded corners are the panel's own)
-  for (int b = 0; b < HALO_BANDS; b++) chord_x0[b] = 0, chord_x1[b] = (HALO_W - 1) | 1, dmg[b].n = 0;
+  for (int b = 0; b < HALO_BANDS; b++) chord_x0[b] = 0, chord_x1[b] = (SPAN_LEN - 1) | 1, dmg[b].n = 0;
   return;
 #endif
   const float c = (HALO_W - 1) / 2.0f, R = HALO_W / 2.0f;
@@ -69,9 +91,24 @@ static void chords() {
 void halo_damage(int x0, int y0, int x1, int y1) {
   x0 = max(x0, 0), y0 = max(y0, 0), x1 = min(x1, HALO_W - 1), y1 = min(y1, HALO_H - 1);
   if (x0 > x1 || y0 > y1) return;
+#ifdef HALO_TALL_BANDS  // (our columns are the panel's rows: the bands; our rows — the span)
+#ifdef HALO_FLIP
+  const int r0 = HALO_W - 1 - x1, r1 = HALO_W - 1 - x0;
+#else
+  const int r0 = x0, r1 = x1;
+#endif
+  portENTER_CRITICAL(&dmg_mux);
+  for (int b = r0 / BAND_T; b <= r1 / BAND_T; b++) halo_spans_add(dmg[b], y0, y1);
+  portEXIT_CRITICAL(&dmg_mux);
+#elif defined(HALO_UPSIDE)  // (turned 180°: the bands are the panel's rows — our rows from the bottom)
+  portENTER_CRITICAL(&dmg_mux);
+  for (int b = (HALO_H - 1 - y1) / HALO_ROWS; b <= (HALO_H - 1 - y0) / HALO_ROWS; b++) halo_spans_add(dmg[b], x0, x1);
+  portEXIT_CRITICAL(&dmg_mux);
+#else
   portENTER_CRITICAL(&dmg_mux);
   for (int b = y0 / HALO_ROWS; b <= y1 / HALO_ROWS; b++) halo_spans_add(dmg[b], x0, x1);
   portEXIT_CRITICAL(&dmg_mux);
+#endif
 }
 
 void halo_damage_f(float x0, float y0, float x1, float y1) {
@@ -210,9 +247,17 @@ static SemaphoreHandle_t half_go, half_done;
 static volatile int job_y, job_rows, job_x0, job_x1, job_bx, job_w;
 static uint16_t *volatile job_buf;
 static volatile uint32_t job_us;
+#ifdef HALO_TALL_BANDS
+static uint16_t *volatile job_base;  // (held wide: the helper turns its rows of the piece too — rows k0..k1 of the piece
+static volatile int job_k0, job_k1, job_n;  // at job_base, n rows of it: hd_turn_rows)
+#endif
 
 static void clear_part() {  // чёрный фон своей части пачки
   const uint32_t c0 = hp_on ? esp_cpu_get_cycle_count() : 0;
+#ifdef HALO_TALL_BANDS  // (a tall band is the whole buffer's width: one memset, not one a row — 3.6 → 0.6 ms a frame)
+  if (hb.x0 == hb.bx && hb.x1 - hb.x0 + 1 == hb.w) memset(hb.buf, 0, hb.rows * hb.w * 2);
+  else
+#endif
   for (int r = 0; r < hb.rows; r++) memset(hb.buf + r * hb.w + (hb.x0 - hb.bx), 0, (hb.x1 - hb.x0 + 1) * 2);
   if (hp_on) hp_cyc[xPortGetCoreID()][HP_CLEAR] += esp_cpu_get_cycle_count() - c0;
 }
@@ -225,6 +270,9 @@ static void helper_task(void *) {
     clear_part();
     m_draw();
     if (rec_cur) rec_band(0);
+#ifdef HALO_TALL_BANDS
+    if (job_base) hd_turn_rows(job_base, job_w, job_n, job_k0, job_k1);
+#endif
     job_us = trace_now() - t0;
     trace_span(TR_BAND, t0, job_y / HALO_ROWS, t0 + job_us);
     xSemaphoreGive(half_done);
@@ -234,6 +282,28 @@ static void helper_task(void *) {
 // ---------- Скриншот и замер: весь кадр одним ядром в память ----------
 static uint16_t *volatile shot_buf;
 static volatile bool shot_req, shot_ready, bench_ring_req;
+#ifdef HALO_TALL_BANDS
+static volatile bool shot_cols;  // shot cols: drawn as the frames are — the panel's bands (our columns), whole height
+#endif
+
+#ifdef HALO_TALL_BANDS
+static void render_cols(uint16_t *dst, bool swap) {  // (shot cols: the same picture by the frames' tall bands)
+  static uint16_t *tmp = (uint16_t *)heap_caps_malloc(BAND_T * HALO_H * 2, MALLOC_CAP_SPIRAM);
+  if (!tmp) return;
+  const HaloBand saved = hb;
+  for (int b = 0; b < HALO_BANDS; b++) {
+    int x0, x1;
+    band_cols(b, x0, x1);
+    const int w = x1 - x0 + 1;
+    hb = {tmp, 0, HALO_H, x0, x1, x0, w};
+    clear_part();
+    m_draw();
+    for (int y = 0; y < HALO_H; y++)
+      for (int x = 0; x < w; x++) dst[y * HALO_W + x0 + x] = swap ? __builtin_bswap16(tmp[y * w + x]) : tmp[y * w + x];
+  }
+  hb = saved;
+}
+#endif
 
 static void render_full(uint16_t *dst, bool swap) {  // dst — 466×466 в PSRAM
   // Пачка — во внутренней памяти, как у настоящего кадра: иначе замер bench врёт (запись в PSRAM медленная)
@@ -257,7 +327,33 @@ struct Stats {
 static Stats stats, report;
 static uint32_t hp_report[2][HP_PARTS];
 static volatile bool report_ready;
-static volatile int bright_req = -1, power_req = -1;
+static volatile int bright_req = -1, power_req = -1, raw_req = -1;  // (raw: lcdcmd — cmd << 9 | has data << 8 | data)
+#ifdef HALO_BOARD_AMOLED206  // (lcdcmd with up to 4 bytes, pbench's states: a few commands queued, sent between frames)
+struct RawCmd {
+  uint8_t c, n;
+  uint32_t d;
+};
+#define RAW_Q 16
+static RawCmd raw_q[RAW_Q];
+static volatile uint32_t raw_head, raw_tail;
+static portMUX_TYPE raw_mux = portMUX_INITIALIZER_UNLOCKED;
+void hf_panel_cmd(uint8_t cmd, uint32_t data, int n) {
+  portENTER_CRITICAL(&raw_mux);
+  if (raw_head - raw_tail < RAW_Q) raw_q[raw_head % RAW_Q] = {cmd, (uint8_t)n, data}, raw_head = raw_head + 1;
+  portEXIT_CRITICAL(&raw_mux);
+}
+// pbench: the frames held — each TE only its commands, no update, no drawing (the panel shows what its memory has). Else
+// the CPU's work per frame follows the panel's own rate (Idle: 15 Hz) and is measured as the panel's current: in a real
+// Always On the board sleeps between the minutes (30 Nov 2026: the second run, before this — "Idle saves 5 of 8 mA")
+static volatile bool hf_hold;
+void hf_bench_hold(bool on) {
+  hf_hold = on;
+}
+static volatile int idle_req = -1;  // halo_display_idle: sent between frames
+void halo_display_idle(bool on) {
+  idle_req = on;
+}
+#endif
 static volatile bool disp_on = true, boot_cmd, boot_long_cmd;
 // halo_heavy: первый кадр, который что-то нарисует, — вслед за проходом. Ждёт такого кадра до 4 тиков: в первом кадре
 // движения на экране может ещё ничего не измениться (экран погоды поверх циферблата начинает с прозрачности 0)
@@ -294,14 +390,14 @@ static bool fits_ahead(const HaloSpans *fd, float start, float blank, float row_
       xs0[0] = chord_x0[b], m = 1, tw = xs1[0] - xs0[0] + 1;
     }
 #endif
-    const int rows = min(HALO_ROWS, HALO_H - b * HALO_ROWS);
+    const int rows = min(BAND_T, SCAN_ROWS - b * BAND_T);
     for (int i = 0; i < m; i++) {
       const int w = xs1[i] - xs0[i] + 1;
       if (n >= nb) draw = fmaxf(draw, ends[n % nb]);
       draw += band_cost[b] * k * w / tw + 20;
       float go = fmaxf(draw, bus);
-      if (behind > 0) go = draw = fmaxf(go, blank + (b * HALO_ROWS + rows) * row_us + 40);
-      if (go + 250 > behind + blank + b * HALO_ROWS * row_us) return false;
+      if (behind > 0) go = draw = fmaxf(go, blank + (b * BAND_T + rows) * row_us + 40);
+      if (go + 250 > behind + blank + b * BAND_T * row_us) return false;
       bus = go + w * rows * us_per_px + 10;
       ends[n++ % nb] = bus;
     }
@@ -320,8 +416,15 @@ static void wait_wake(void *) {
   xTaskNotifyGive(wait_task);
 }
 
+static uint32_t wait_skipped;  // waits that made no sense: skipped
 static void wait_until(uint32_t t) {
   int32_t left = (int32_t)(t - trace_now());
+  // A pass is ~17 ms: a wait of more than 40 ms is wrong numbers, not a pass (29 Nov 2026: a glitch on TE made one of
+  // 9 minutes — the watch frozen, the touch alive). Better a frame a little early than none
+  if (left > 40000) {
+    if (wait_skipped++ < 8) LOG("frames: a wait of %ld ms skipped (wrong numbers)\n", (long)(left / 1000));
+    return;
+  }
   if (left > 2500) vTaskDelay(pdMS_TO_TICKS(left / 1000 - 1)), left = (int32_t)(t - trace_now());
   if (left > 150 && wait_timer) {
     ulTaskNotifyTake(pdTRUE, 0);  // (старый сигнал — прочь)
@@ -332,6 +435,10 @@ static void wait_until(uint32_t t) {
 }
 
 static void bench_ring();
+#ifdef HALO_LANDSCAPE
+static void bench_cols(int W);
+static volatile int bench_cols_req;
+#endif
 
 static void frame_task(void *) {
   wait_task = xTaskGetCurrentTaskHandle();
@@ -356,13 +463,40 @@ static void frame_task(void *) {
   float lead_avg = 16000;  // от расчёта кадра до его показа, мкс, в среднем
   for (;;) {
     // Ждём свой TE; если он уже пришёл, пока рисовался прошлый кадр (тяжёлый, вслед за проходом), — начинаем сразу
+#ifdef HALO_BOARD_AMOLED206
+    // (Idle: the panel's passes 66 ms apart; Sleep In: none. Waking — 60 Hz or the panel on asked for: no wait for them,
+    // the way out's first frame at once — else it waited up to 66 ms, the longest gap of the way out)
+    hd_wait_te(plan_te, idle_req == 0 || power_req == 1 ? 0 : hd_idle() ? 90 : 50);
+#else
     hd_wait_te(plan_te, 50);
+#endif
     const uint32_t te = hd_te_count();
     if (!stats.ticks && !report.ticks) hc_stage(6);  // первый кадр
     stats.ticks += te != tick_te;  // кадр вслед за уже идущим проходом — второй в том же периоде TE
     tick_te = te;
     if (bright_req >= 0) hd_set_brightness(bright_req), bright_req = -1;
+#ifdef HALO_BOARD_AMOLED206
+    if (idle_req >= 0) hd_set_idle(idle_req), idle_req = -1;
+    if (power_req >= 0) {  // (back from Sleep In: the whole picture again, in case its memory lost a frame meanwhile)
+      hd_set_power(power_req);
+      if (power_req) halo_damage_all();
+      power_req = -1;
+    }
+#else
     if (power_req >= 0) hd_set_power(power_req), power_req = -1;
+#endif
+    if (raw_req >= 0) hd_raw_cmd((uint8_t)(raw_req >> 9), raw_req & 0x100 ? raw_req & 0xFF : -1), raw_req = -1;
+#ifdef HALO_BOARD_AMOLED206
+    while (raw_tail != raw_head) {
+      const RawCmd r = raw_q[raw_tail % RAW_Q];
+      raw_tail = raw_tail + 1;
+      hd_raw_cmdn(r.c, r.d, r.n);
+    }
+    if (hf_hold) {
+      plan_te = hd_te_count() + 1;
+      continue;
+    }
+#endif
 
     HaloSpans fd[HALO_BANDS];
     portENTER_CRITICAL(&dmg_mux);
@@ -374,12 +508,18 @@ static void frame_task(void *) {
     const uint32_t t0 = trace_now();
     int bands = 0, px = 0;
     // Впереди прохода или вслед за ним: как решено в плане, но если кадр впереди не успеет — вслед (иначе разрыв)
-    const uint32_t te_t = hd_te_rise(), blank = hd_te_blank(), period = hd_te_period() ? hd_te_period() : 16650;
-    const float row_us = (float)(period - blank) / HALO_H;
+    // (a period and a pause that cannot be — the default ones: period - blank must not wrap round, wait_until)
+    const uint32_t te_t = hd_te_rise(), per = hd_te_period(), period = per >= 8000 && per <= 25000 ? per : 16650,
+                   blank = min(hd_te_blank(), period / 4);
+    const float row_us = (float)(period - blank) / SCAN_ROWS;
     const uint32_t scan = te_t + blank;  // начало прохода после этого TE
     const bool chase = plan_chase || heavy_req || !fits_ahead(fd, t0 - te_t, blank, row_us, 1.15f);
     const bool light = chase && fits_ahead(fd, 0, blank, row_us, 1.5f);  // успел бы впереди с запасом
+#if defined(HALO_TALL_BANDS) || defined(HALO_UPSIDE)  // (rec keeps bands of our rows, top down: not held wide, not turned)
+    rec_cur = false;
+#else
     rec_cur = rec_left > 0 && (frame_new || rec_first) && !rec_over && rec_len[1] + 64 < rec_cap;
+#endif
     frame_seq++;
     int carry = -1;  // граница последней поделённой пачки этого кадра (после поправки по её замеру)
     for (int b = 0; b < HALO_BANDS; b++) {
@@ -401,7 +541,68 @@ static void frame_task(void *) {
         rec_put(1, 'F', v, 3, 0);
         rec_first = false;
       }
+#ifdef HALO_TALL_BANDS
+      // Held wide: our columns bx0..bx1 (the panel's rows b·64 …), its spans — our rows (even — odd), each cut into
+      // pieces as big as a buffer (~100 rows, even, a span's pieces alike). A piece is drawn by both cores — its top rows
+      // here, the rest the helper's (the border where the work splits evenly, from the last frames), each turns its own
+      // rows for the panel; one buffer a piece, so the next is drawn while this one goes out (two pieces at once took
+      // both buffers: drawing waited for the bus, 4 ms a frame)
+      {
+        int bx0, bx1;
+        band_cols(b, bx0, bx1);
+        const int bw = bx1 - bx0 + 1, pr = b * BAND_T, most = (HALO_ROWS * HALO_W / bw) & ~1;
+        uint32_t band_us = 0;
+        for (int sp = 0; sp < m; sp++) {
+          const int n_all = xs1[sp] - xs0[sp] + 1, k = (n_all + most - 1) / most, per = ((n_all + k - 1) / k + 1) & ~1;
+          for (int y0 = xs0[sp]; y0 <= xs1[sp]; y0 += per) {
+            const int n = min(per, xs1[sp] + 1 - y0);
+            const uint32_t c0 = trace_now();
+            uint16_t *buf = hd_buffer();
+            bool turned = false;
+            if (cfg.two_cores && n >= 32) {
+              // the border: the share of the piece's rows this core drew in time as much as the helper did (per band)
+              const float f = frame_seq - split_seq[b] <= 3 ? split[b] * (1.0f / 1024) : 0.5f;
+              const int sy = y0 + (constrain((int)(n * f), 8, n - 8) & ~1);
+              job_base = buf, job_n = n, job_k0 = sy - y0, job_k1 = n;
+              job_buf = buf + (sy - y0) * bw, job_y = sy, job_rows = y0 + n - sy, job_x0 = bx0, job_x1 = bx1, job_bx = bx0, job_w = bw;
+              xSemaphoreGive(half_go);
+              hb = {buf, y0, sy - y0, bx0, bx1, bx0, bw};
+              clear_part();
+              m_draw();
+              hd_turn_rows(buf, bw, n, 0, sy - y0);
+              turned = true;
+              const uint32_t c1 = trace_now();
+              trace_span(TR_BAND, c0, b, c1);
+              xSemaphoreTake(half_done, portMAX_DELAY);
+              const uint32_t c2 = trace_now();
+              if (c2 - c1 >= 5) trace_span(TR_WAIT_HALF, c1, b, c2);
+              // rows a µs each side: the border where both take as long
+              const float top = fmaxf(1, c1 - c0) / (sy - y0), bot = fmaxf(1, job_us) / (y0 + n - sy);
+              const float fn = bot / (top + bot);
+              split[b] = (int16_t)(1024 * constrain(f + (fn - f) * 0.5f, 0.1f, 0.9f)), split_seq[b] = frame_seq;
+            } else {
+              hb = {buf, y0, n, bx0, bx1, bx0, bw};
+              clear_part();
+              m_draw();
+              trace_span(TR_BAND, c0, b);
+            }
+            band_us += trace_now() - c0;
+            if (chase) wait_until(scan + (uint32_t)((pr + bw) * row_us) + 40);  // текущий проход миновал пачку
+            if (turned) hd_send_turned(bx0, y0, bw, n);
+            else hd_send(bx0, y0, bw, n);
+            bands++, px += bw * n;
+          }
+        }
+        band_cost[b] = band_cost[b] * 0.5f + 0.5f * (float)band_us;
+      }
+#else
+#ifdef HALO_UPSIDE  // (band b: the panel's rows from pr — our rows from y, the same ones turned; the pass is the panel's)
+      const int pr = b * HALO_ROWS, rows = min(HALO_ROWS, HALO_H - pr), y = HALO_H - pr - rows;
+#define BAND_PASSED (pr + rows)  // the pass's row past the band
+#else
       const int y = b * HALO_ROWS, rows = min(HALO_ROWS, HALO_H - y);
+#define BAND_PASSED (y + rows)
+#endif
       uint32_t band_us = 0;
       for (int sp = 0; sp < m; sp++) {
         const int x0 = xs0[sp], x1 = xs1[sp], w = x1 - x0 + 1;
@@ -425,7 +626,7 @@ static void frame_task(void *) {
           const uint32_t c2 = trace_now();
           if (c2 - c1 >= 5) trace_span(TR_WAIT_HALF, c1, b, c2);
           band_us += c2 - c0;
-          if (chase) wait_until(scan + (uint32_t)((y + rows) * row_us) + 40);  // текущий проход миновал пачку
+          if (chase) wait_until(scan + (uint32_t)(BAND_PASSED * row_us) + 40);  // текущий проход миновал пачку
           hd_send(x0, y, w, rows);
           hd_send(x2, y, w2, rows);
           bands += 2, px += (w + w2) * rows;
@@ -463,11 +664,12 @@ static void frame_task(void *) {
           trace_span(TR_BAND, c0, b);
         }
         band_us += trace_now() - c0;
-        if (chase) wait_until(scan + (uint32_t)((y + rows) * row_us) + 40);  // текущий проход миновал пачку
+        if (chase) wait_until(scan + (uint32_t)(BAND_PASSED * row_us) + 40);  // текущий проход миновал пачку
         hd_send(x0, y, w, rows);
         bands++, px += w * rows;
       }
       band_cost[b] = band_cost[b] * 0.5f + 0.5f * (float)band_us;
+#endif
     }
     uint32_t frame_us = 0, missed = 0;
     if (heavy_req) heavy_req = bands ? 0 : heavy_req - 1;
@@ -555,7 +757,7 @@ static void frame_task(void *) {
       bool any = false;
       for (int b = 0; b < HALO_BANDS; b++) any |= dd[b].n > 0;
       const uint32_t bl = hd_te_blank();
-      const float rus = (float)(te_per - bl) / HALO_H;
+      const float rus = (float)(te_per - bl) / SCAN_ROWS;
       uint32_t te_c, te_c_t;
       hd_te_snapshot(&te_c, &te_c_t);
       // Цены пачек могут быть от прошлой картинки (подсказку для того и зовут) — оценка вслед с запасом 1,5
@@ -564,10 +766,17 @@ static void frame_task(void *) {
         plan_te = te_now, plan_chase = true;
     }
     if (shot_req) {
+#ifdef HALO_TALL_BANDS
+      if (shot_cols) render_cols(shot_buf, true);
+      else
+#endif
       render_full(shot_buf, true);
       shot_req = false, shot_ready = true;
     }
     if (bench_ring_req) bench_ring(), bench_ring_req = false;
+#ifdef HALO_LANDSCAPE
+    if (bench_cols_req) bench_cols(bench_cols_req), bench_cols_req = 0;
+#endif
     if (cfg.report_ms && (int32_t)(millis() - report_at) >= 0) {
       // После сна часы прыгают вперёд: пропущенные строки не догонять (было бы по строке в кадр)
       report_at = (int32_t)(millis() - report_at) >= cfg.report_ms ? millis() + cfg.report_ms : report_at + cfg.report_ms;
@@ -583,7 +792,10 @@ static void frame_task(void *) {
 }
 
 // ---------- Команды ----------
-static void cmd_shot(const char *) {
+static void cmd_shot(const char *a) {
+#ifdef HALO_TALL_BANDS
+  shot_cols = !strncmp(a, "cols", 4);
+#endif
   if (!shot_buf) shot_buf = (uint16_t *)heap_caps_malloc(HALO_W * HALO_H * 2, MALLOC_CAP_SPIRAM);
   if (!shot_buf) return;
   shot_ready = false, shot_req = true;
@@ -631,12 +843,101 @@ static void bench_ring() {
   hb = saved;
 }
 
+#ifdef HALO_LANDSCAPE
+// bench cols W (an experiment, 26 Nov 2026): the whole frame as it is drawn now (bands of our rows) against strips of W
+// of our columns — the panel's rows, what its pass could be chased by — drawn HALO_ROWS rows at a time (layers keep
+// per-row tables of a band's height). One core, in the frame task between frames, nothing sent
+static void bench_cols(int W) {
+  static uint16_t *tmp = (uint16_t *)heap_caps_malloc(HALO_ROWS * HALO_W * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (!tmp || W < 2 || W > HALO_W) return;
+  const HaloBand saved = hb;
+  const bool hp_was = hp_on;
+  const int core = xPortGetCoreID();
+  uint32_t k_rows[HP_PARTS], k_tall[HP_PARTS];
+  hp_on = true;
+  memcpy(k_rows, hp_cyc[core], sizeof(k_rows));
+  uint32_t c0 = esp_cpu_get_cycle_count();
+  for (int y = 0; y < HALO_H; y += HALO_ROWS) {
+    hb = {tmp, y, min(HALO_ROWS, HALO_H - y), 0, HALO_W - 1, 0, HALO_W};
+    clear_part();
+    m_draw();
+  }
+  const uint32_t rows_c = esp_cpu_get_cycle_count() - c0;
+  for (int i = 0; i < HP_PARTS; i++) k_rows[i] = hp_cyc[core][i] - k_rows[i];
+  hp_on = false;
+  c0 = esp_cpu_get_cycle_count();
+  int calls = 0;
+  for (int x = 0; x < HALO_W; x += W)
+    for (int y = 0; y < HALO_H; y += HALO_ROWS, calls++) {
+      const int x1 = min(x + W - 1, HALO_W - 1);
+      hb = {tmp, y, min(HALO_ROWS, HALO_H - y), x, x1, x, x1 - x + 1};
+      clear_part();
+      m_draw();
+    }
+  const uint32_t cols_c = esp_cpu_get_cycle_count() - c0;
+  // the same strips, each whole in one draw (W × HALO_H rows: a table of a band's rows would overflow — Sunset has its slow way)
+  uint32_t tall_c = 0;
+  uint16_t *big = (uint16_t *)heap_caps_malloc(W * HALO_H * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  memset(k_tall, 0, sizeof(k_tall));
+  if (big) {
+    hp_on = true;
+    memcpy(k_tall, hp_cyc[core], sizeof(k_tall));
+    c0 = esp_cpu_get_cycle_count();
+    for (int x = 0; x < HALO_W; x += W) {
+      const int x1 = min(x + W - 1, HALO_W - 1);
+      hb = {big, 0, HALO_H, x, x1, x, x1 - x + 1};
+      clear_part();
+      m_draw();
+    }
+    tall_c = esp_cpu_get_cycle_count() - c0;
+    for (int i = 0; i < HP_PARTS; i++) k_tall[i] = hp_cyc[core][i] - k_tall[i];
+    free(big);
+  }
+  // single shapes: rows against tall strips (the same pixels)
+  struct Sh {
+    const char *name;
+    float x0, y0, x1, y1, r;
+  } shs[] = {{"pill 458x100 r50", 22, 94, 480, 194, 50}, {"half pill 230x100", 22, 220, 252, 320, 50}, {"ground 504x128 r64", -1, 282, 503, 410, 64},
+             {"tile 146x100 r27", 22, 130, 168, 230, 27}, {"middle only r50", -1000, 94, 1500, 194, 50}, {"rect r0", 22, 94, 480, 194, 0}};
+  uint16_t *big2 = (uint16_t *)heap_caps_malloc(16 * HALO_H * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  for (auto &v : shs) {
+    uint32_t cr = 0, cs = 0;
+    for (int y = 0; y < HALO_H; y += HALO_ROWS) {
+      hb = {tmp, y, min(HALO_ROWS, HALO_H - y), 0, HALO_W - 1, 0, HALO_W};
+      const uint32_t q = esp_cpu_get_cycle_count();
+      halo_rrect(v.x0, v.y0, v.x1, v.y1, v.r, 0x403020, 1);
+      cr += esp_cpu_get_cycle_count() - q;
+    }
+    for (int x = 0; big2 && x < HALO_W; x += 16) {
+      const int x1 = min(x + 15, HALO_W - 1);
+      hb = {big2, 0, HALO_H, x, x1, x, x1 - x + 1};
+      const uint32_t q = esp_cpu_get_cycle_count();
+      halo_rrect(v.x0, v.y0, v.x1, v.y1, v.r, 0x403020, 1);
+      cs += esp_cpu_get_cycle_count() - q;
+    }
+    LOG("  shape %s: rows %.3f ms, strips %.3f ms\n", v.name, cr / 240000.0f, cs / 240000.0f);
+  }
+  free(big2);
+  hp_on = hp_was;
+  hb = saved;
+  static const char *const N[HP_PARTS] = {"text", "mask", "image", "rrect", "circle", "ring", "arc", "edge", "pixels", "clear", "-"};
+  for (int i = 0; i < HP_PARTS; i++)
+    if (k_rows[i] > 24000 || k_tall[i] > 24000)
+      LOG("  %s: rows %.2f ms, whole strips %.2f ms\n", N[i], k_rows[i] / 240000.0f, k_tall[i] / 240000.0f);
+  LOG("bench cols %d: rows %.2f ms, strips %.2f ms (%d draws), x%.2f; whole strips %.2f ms, x%.2f\n", W, rows_c / 240000.0f,
+      cols_c / 240000.0f, calls, (float)cols_c / (rows_c ? rows_c : 1), tall_c / 240000.0f, (float)tall_c / (rows_c ? rows_c : 1));
+}
+#endif
+
 static volatile bool bench_req;
 static void cmd_bench(const char *a) {  // весь кадр одним ядром, без вывода — сколько стоит рисование
   if (!strcmp(a, "ring")) {  // в задаче кадров, между кадрами: её никто не перебивает
     bench_ring_req = true;
     return;
   }
+#ifdef HALO_LANDSCAPE
+  if (!strncmp(a, "cols", 4)) return (void)(bench_cols_req = a[4] ? atoi(a + 4) : 16);
+#endif
   static uint16_t *dummy;
   vt_paused = true;  // состояние не меняется, пока меряем
   delay(40);
@@ -693,6 +994,9 @@ bool halo_begin(HaloUpdate update, HaloDraw draw, const HaloConfig &c) {
   cfg = c;
   m_update = update;
   m_draw = draw;
+#ifdef HALO_BOARD_AMOLED206
+  hp_dsleep_boot();  // (dsleep's wake-up: a note of the battery and asleep again — before anything is started)
+#endif
   hc_begin(cfg.name);
   if (hc_safe_mode()) return false;
   if (!hd_begin(cfg.bus_hz, cfg.buffers, cfg.brightness)) return hc_boot_done(), false;
@@ -721,6 +1025,51 @@ bool halo_begin(HaloUpdate update, HaloDraw draw, const HaloConfig &c) {
   halo_command("pause", [](const char *) { vt_steps = 0, vt_paused = true; });
   halo_command("resume", [](const char *) { vt_steps = 0, vt_paused = false; });
   halo_command("step", [](const char *a) { vt_steps += max(1, atoi(a)), vt_paused = true; });
+#ifdef HALO_BOARD_AMOLED206
+  halo_command("lcdcmd", [](const char *a) {  // (debug) lcdcmd C [D1 … D4] — a panel command, hex, 0…4 bytes of data (the
+                                              // partial area 30 / 31: start high, start low, end high, end low)
+    unsigned c = 0, d[4] = {0, 0, 0, 0};
+    const int n = sscanf(a, "%x %x %x %x %x", &c, &d[0], &d[1], &d[2], &d[3]);
+    if (n < 1) return;
+    hf_panel_cmd((uint8_t)c, (d[0] & 0xFF) | (d[1] & 0xFF) << 8 | (d[2] & 0xFF) << 16 | (d[3] & 0xFF) << 24, n - 1);
+    LOG("lcdcmd 0x%02x + %d bytes\n", c, n - 1);
+  });
+  halo_command("usbkick", [](const char *) {  // (debug) the board "unplugged" from USB a moment — its port comes back
+    LOG("usb: off a moment and on again (by hand)\n");
+    delay(50);  // (the line out first)
+    hp_usb_kick();
+  });
+  halo_command("vlog", hp_vlog_cmd);  // (debug) vlog — the battery's voltage at every look asleep; vlog clear
+  halo_command("sbench", hp_sbench_cmd);  // (debug) sbench D N flags,… — sleep's variants by the battery's voltage
+  halo_command("i2creg", [](const char *a) {  // (debug) i2creg A R — read any chip of the bus, i2creg A R V — write; hex
+    unsigned ad = 0, r = 0, v = 0;
+    const int n = sscanf(a, "%x %x %x", &ad, &r, &v);
+    HaloI2c d = n >= 2 ? (HaloI2c)ht_i2c_device((uint8_t)ad) : nullptr;
+    if (!d) return (void)LOG("i2creg A R [V] — hex\n");
+    if (n == 3) halo_i2c_write(d, (uint8_t)r, (uint8_t)v);
+    uint8_t b = 0;
+    const bool ok = halo_i2c_read(d, (uint8_t)r, &b, 1);
+    LOG("i2creg 0x%02x 0x%02x = 0x%02x%s\n", ad, r, b, ok ? "" : " (no answer)");
+  });
+  halo_command("dsleep", hp_dsleep_cmd);  // (debug) dsleep M N — the chip's deep sleep as the zero for the sleep's cost
+  halo_command("drain", hp_drain_cmd);  // (debug) drain S M — the current while really asleep, three parts (halo_power.cpp)
+  halo_command("audio", [](const char *a) {  // (debug) audio — the bus's state; audio keep on|off; audio off — now
+    if (!strncmp(a, "keep", 4)) return halo_audio_keep(!strstr(a, "off"));
+    if (!strcmp(a, "off")) return halo_audio_park();
+    static const char *const st[] = {"never started", "on", "off (idle)"};
+    LOG("audio: %s; internal %u KB free (largest %u KB)\n", st[halo_audio_state()],
+        (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+        (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+  });
+#else
+  halo_command("lcdcmd", [](const char *a) {  // (debug) lcdcmd C [D] — a panel command, hex (its power modes by hand)
+    unsigned c = 0, d = 0;
+    const int n = sscanf(a, "%x %x", &c, &d);
+    if (n < 1) return;
+    raw_req = (int)(c << 9 | (n == 2 ? 0x100 | (d & 0xFF) : 0));
+    LOG("lcdcmd 0x%02x%s\n", c, n == 2 ? " + data" : "");
+  });
+#endif
   halo_command("clock", [](const char *a) { vt_fixed = !strcmp(a, "fixed"); });
   halo_command("slow", [](const char *a) { slowmo = 1 / constrain(atof(a), 1.0f, 100.0f); });
   halo_command("bright", [](const char *a) { halo_brightness(atoi(a)); });

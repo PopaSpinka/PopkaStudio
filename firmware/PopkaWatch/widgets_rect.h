@@ -11,11 +11,19 @@
 
 #ifdef HALO_COMPACT  // a small rectangle (320 × 480 either way up): the same widgets by its own width and height
 #define WR_WIDE (HALO_W >= HALO_H)
+#ifdef HALO_WATCH  // the 2.06 held tall: the week 48 px in and 16 px higher — Saturday's and Sunday's numbers and today's
+                   // capsule on them inside the glass's R114 corners (27 Nov 2026: at 26 px they ran 10–12 px past it)
+#define WR_WEEK_X0 48.0f
+#define WR_WEEK_LET_Y (HALO_H - 98.0f)
+#define WR_WEEK_NUM_Y (HALO_H - 66.0f)
+#define WR_WEEK_CAP_Y (HALO_H - 76.0f)
+#else
 #define WR_WEEK_X0 (WR_WIDE ? 42.0f : 26.0f)
-#define WR_WEEK_STEP ((HALO_W - 2 * WR_WEEK_X0) / 6)
 #define WR_WEEK_LET_Y (HALO_H - 82.0f)
 #define WR_WEEK_NUM_Y (HALO_H - 50.0f)
 #define WR_WEEK_CAP_Y (HALO_H - 60.0f)
+#endif
+#define WR_WEEK_STEP ((HALO_W - 2 * WR_WEEK_X0) / 6)
 #define WR_WEEK_CAP_W (WR_WIDE ? 50.0f : 38.0f)
 #define WR_WEEK_CAP_H 80.0f
 #define WR_WEEK_CAP_R 15.0f
@@ -128,8 +136,8 @@
 // the line as far in as the layer's radius says (the round's 224 — 5 px in; the steps ring's 215 — 14 px: inside the
 // battery's when both are on)
 #define WQ_PIECES 9
-#ifdef HALO_WATCH
-#define WQ_GLASS 64.0f  // the glass's corners' radius (not measured: the mockups' ~64 px)
+#ifdef HALO_GLASS_R
+#define WQ_GLASS ((float)HALO_GLASS_R)  // the glass's corners' radius (the port's; either way up)
 #else
 #define WQ_IN 5.0f    // the line's middle from the screen's edge
 #define WQ_R 26.0f    // the corners' radius (of the line's middle)
@@ -157,7 +165,7 @@ static void wq_edge(const FaceLayer &L, FaceRun &R, float a, const HaloView &v) 
     f = fminf(1, wg_steps() / (L.p > 0 ? L.p : 10000));
   }
   const float w = 6 * L.k;
-#ifdef HALO_WATCH
+#ifdef HALO_GLASS_R
   const float rad = L.kind == FL_BATRING ? L.p : L.p2, in = fminf(56, fmaxf(3, 229 - (rad > 0 ? rad : 224))), rr = WQ_GLASS - in;
 #else
   const float in = WQ_IN, rr = WQ_R;

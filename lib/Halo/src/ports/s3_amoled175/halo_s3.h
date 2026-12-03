@@ -129,6 +129,10 @@ bool hd_begin(uint32_t hz, int buffers, uint8_t brightness);
 uint16_t *hd_buffer();                       // свободный DMA-буфер (ждёт, если все в очереди)
 void hd_buffer2(uint16_t **a, uint16_t **b);  // два сразу — следующий и за ним (уходят двумя hd_send по порядку)
 void hd_send(int x0, int y, int w, int rows);  // буфер, выданный hd_buffer, — в очередь (не ждёт)
+#ifdef HALO_LANDSCAPE  // (the 2.06 held wide: a piece turned for the panel — both cores turn their rows of it)
+void hd_turn_rows(const uint16_t *src, int w, int rows, int k0, int k1);  // its rows k0..k1 − 1 into the spare
+void hd_send_turned(int x0, int y, int w, int rows);  // the piece already turned (hd_turn_rows): into the queue
+#endif
 void hd_wait_idle();                         // всё ушло на дисплей
 bool hd_wait_te(uint32_t count, uint32_t timeout_ms);  // ждать, пока счётчик TE дойдёт до count (дошёл — сразу)
 void hd_te_snapshot(uint32_t *count, uint32_t *rise);   // номер последнего TE и его время — согласованной парой
@@ -138,6 +142,32 @@ uint32_t hd_te_rise();
 uint32_t hd_te_blank();                    // пауза TE: с её концом начинается проход по строкам
 void hd_set_brightness(uint8_t level);       // между кадрами (зовёт движок)
 void hd_set_power(bool on);                  // панель видна / погашена — тоже между кадрами
+void hd_raw_cmd(uint8_t cmd, int data);      // (debug: lcdcmd) a command, one byte of data or none (−1) — between frames
+#ifdef HALO_BOARD_AMOLED206
+void hd_raw_cmdn(uint8_t cmd, uint32_t data, int n);  // (debug: lcdcmd, pbench) 0…4 bytes of data, the first in the lowest
+void hf_panel_cmd(uint8_t cmd, uint32_t data, int n);  // the same queued for the frame loop: sent between frames
+uint8_t hd_brightness();                               // the brightness the engine set last
+void hf_bench_hold(bool on);                           // pbench: frames held (only the queued commands each TE)
+void hd_set_idle(bool on);                             // Idle on / off (0x39 / 0x38) — between frames
+bool ht_usb_now();                                     // USB power now, the power chip read anew (halo_touch.cpp)
+void hp_usb_kick();                                    // as if unplugged a moment: the computer sees the board anew
+uint32_t ht_vbat_uv(int ms);
+void hp_cpu_pd_release();                              // the CPU's sleep copy (~13 KB) let go — a visit's Bluetooth                           // the battery's mean voltage over ms, µV (pbench's)
+int ht_vbat_burst(uint16_t *mv, uint16_t *at, int n, int64_t t0_us);  // (sbench) raw readings in a row, mV + time
+int ht_pmu_rw(uint8_t r, int v);                       // (sbench) the power chip's register read / written
+void ht_touch_hibernate(bool on);                      // (sbench) the touch chip off / reset and set up again
+bool hd_dark();                                        // the panel in Sleep In now
+void hp_vlog_cmd(const char *a);                       // (debug) vlog: the battery's voltage through the sleep
+void hp_sbench_cmd(const char *a);                     // (debug) sbench: sleep's variants compared (halo_power.cpp)
+void hp_dsleep_cmd(const char *a);                     // (debug) dsleep: deep sleep as the zero (halo_power.cpp)
+void hp_dsleep_boot();                                 // … its wake-up: the first thing of the start
+void hp_drain_cmd(const char *a);                      // (debug) drain: the current while really asleep (halo_power.cpp)
+void halo_audio_keep(bool keep);                       // the audio bus kept up when idle (as before 1 Dec 2026)
+void halo_audio_park();                                // the audio bus off now (when nothing plays)
+int halo_audio_state();                                // 0 — never started, 1 — on, 2 — off (halo_audio.cpp)
+bool hd_idle();                                        // the panel in Idle now (its passes 66 ms apart)
+#endif
+void hp_cpu_pd(bool off);                    // the CPU's power off in light sleep (halo_power.cpp; the command sleepcpu)
 int hd_buffers();
 void hd_state(int *fly, int *queued, int *free_bufs);  // очередь вывода — для sys (кто чего ждёт)
 void hd_regs(char *out, int n);  // регистры канала DMA и SPI2 — для sys (разбор зависаний)
@@ -145,10 +175,14 @@ void hd_regs(char *out, int n);  // регистры канала DMA и SPI2 �
 // Шина I2C тача (halo_touch.cpp): ещё одно устройство на ней (400 кГц), nullptr — не ответило или шины нет
 struct i2c_master_dev_t;
 i2c_master_dev_t *ht_i2c_device(uint8_t addr);
+void ht_mic_chip_down(bool down);  // the ES7210: powered down (es7210_stop) / as its reset leaves it
 // Шина занята: задача тача держит её на время своих обменов, сон — на время сна (не уснуть посреди обмена)
 void ht_bus_lock();
 void ht_bus_unlock();
+uint32_t ht_touch_downs();  // touches begun so far (the sleep: a quick tap between two frames is a touch too)
 void ht_kick();  // прочитать отчёт тача сейчас (его прерывание могло быть выключено — сон)
+// Woken by a touch pulse: was it a palm (listening; waits ≤ 4 ms for its report) — then it is no wake-up (halo_power.cpp)
+bool ht_palm_wake();
 
 // ---------- Сон и кнопки (halo_power.cpp, halo_frame.cpp) ----------
 void hp_frame_end();  // движок, когда кадр уже на экране: уснуть, если просили; «притворяясь» — ждать пробуждения

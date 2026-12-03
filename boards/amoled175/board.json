@@ -20,6 +20,7 @@
   "shape": "round",
   "engine": "build",
   "without": ["video"],
+  "wxble": "client",
   "moves": {
     "wxdigits": {"dy": -122, "size": 50},
     "wxcurve": {"dy": -74, "size": 90},

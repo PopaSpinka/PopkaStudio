@@ -27,7 +27,8 @@ import {
   roomFor, PAGES, PAGE_STEP, paged, span, citiesOf, isGallery, pagesOf, pageName, on, listPlace, allowedOn,
 } from './state.js';
 import { Engine, engines, paints } from './engine.js';
-import { BOARD, TW, TH, CX, CY, ROUND } from './screen.js';
+import { BOARD, TW, TH, CX, CY, ROUND, CORNER } from './screen.js';
+import { SHADE_OWN, shadeItems, shadeStatus, ownItems, editPage, onPage, intoGlass } from './shade.js';
 
 const SNAP = 6, HANDLE = 5, SAVE_KEY = ROUND ? 'popka.view' : `popka.view.${BOARD.id}`;  // (each shape its own zoom)
 // Round the screen's middle: curved text, the week, the forecast (they turn: angle) and the rings (radius only). Dragged,
@@ -621,6 +622,13 @@ export class Stage {
       const d = [Math.cos(a), Math.sin(a)];
       if (!ROUND) {  // a rectangle: where the ray leaves the bezel, and out square to that edge
         const hw = CX + 10, hh = CY + 10, k = Math.min(hw / Math.abs(d[0] || 1e-6), hh / Math.abs(d[1] || 1e-6));
+        // … at a round corner (the passport's "corner": the bezel's arc, 10 px out) — where it leaves the arc, out of it
+        const r = CORNER && CORNER + 10, ox = hw - r, oy = hh - r;
+        if (r && Math.abs(d[0] * k) > ox && Math.abs(d[1] * k) > oy) {
+          const o = [Math.sign(d[0]) * ox, Math.sign(d[1]) * oy], b = d[0] * o[0] + d[1] * o[1];
+          const t = b + Math.sqrt(Math.max(0, b * b - o[0] * o[0] - o[1] * o[1] + r * r)), p = [d[0] * t, d[1] * t];
+          return { p: [c[0] + p[0], c[1] + p[1]], d: [(p[0] - o[0]) / r, (p[1] - o[1]) / r] };
+        }
         return { p: [c[0] + d[0] * k, c[1] + d[1] * k], d: Math.abs(d[0]) * hh > Math.abs(d[1]) * hw ? [Math.sign(d[0]), 0] : [0, Math.sign(d[1])] };
       }
       return { p: [c[0] + d[0] * (CX + 10), c[1] + d[1] * (CX + 10)], d };
@@ -865,6 +873,7 @@ export class Stage {
     }
     const h = this.handleAt(mx, my);
     if (h) return this.startResize(h, mx, my);
+    if (this.shadeDown(mx, my)) return;  // (the watch's own quick settings panel, open while it is selected: its items)
     const s = this.tileAt(mx, my);
     if (s) {
       const [px, py, page] = this.inScreen(s, mx, my);
@@ -903,14 +912,17 @@ export class Stage {
       if (d.kind === 'tile') return this.moveTile(d, mx, my);
       if (d.kind === 'list') return this.dragInList(d, my, mx), (this.viewport.style.cursor = d.moved ? 'grabbing' : 'grab');
       if (d.kind === 'resize') return this.resizeTo(d, mx, my);
+      if (d.kind === 'qsmove' || d.kind === 'qssize') return this.shadeDrag(d, mx, my, e.altKey);
       return this.moveLayer(d, mx, my, e.altKey);
     }
     // Hover: a name, a corner, a layer, a link
     let cursor = 'default';
     this.hover = null;
     const lab = this.labelAt(sx, sy);
+    const qh = this.shadeAt(mx, my);
     if (lab) this.hover = { type: 'label', id: lab.id, page: lab.page || 0 }, (cursor = state.mode === 'map' ? 'grab' : 'pointer');
     else if (this.handleAt(mx, my)) cursor = 'nwse-resize';
+    else if (qh) this.hover = { type: 'qs', id: qh.id, i: qh.i, part: qh.part }, (cursor = qh.corner ? 'nwse-resize' : qh.i >= 0 ? 'move' : 'default');
     else {
       const s = this.tileAt(mx, my), l = s && state.mode !== 'map' && this.hitLayer(s, ...this.inScreen(s, mx, my));
       if (l) this.hover = { type: 'layer', id: l.id }, (cursor = LISTED.has(l.type) ? 'grab' : KINDS[l.type].fixed ? 'pointer' : 'move');
@@ -932,6 +944,103 @@ export class Stage {
       if (d.moved && d.to !== d.from) moveInList(d.id, d.to);
       else if (!d.moved) this.reveal();
     }
+  }
+
+  // ---------- The watch's own quick settings panel (shade.js, shade_watch.h): its items on the home's screen ----------
+  // While the panel's layer (or an item of it) is selected, the home shows it open and a click there is its: an item —
+  // selected and dragged (its corner — its size), the status line — selected, elsewhere — the panel itself
+  shadeAt(mx, my) {
+    const l = selected();
+    if (!SHADE_OWN || state.mode !== 'edit' || l?.type !== 'shade' || l.hidden) return null;
+    const s = home();
+    if (!s || screenOf(l.id) !== s || !this.shown().includes(s)) return null;
+    const px = mx - s.x, py = my - s.y;
+    if (px < 0 || py < 0 || px > TW || py > TH) return null;
+    const items = shadeItems(l), sel = state.sel?.item, r = (HANDLE + 4) / state.view.z;
+    if (sel != null && items[sel]) {
+      const it = items[sel];
+      if (Math.abs(px - (it.x + it.w)) <= r && Math.abs(py - (it.y + it.h)) <= r) return { id: l.id, i: sel, corner: true };
+    }
+    const pg = editPage(l);
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      if (onPage(it, pg) && px >= it.x && px <= it.x + it.w && py >= it.y && py <= it.y + it.h && !offArc(it, px, py)) return { id: l.id, i };
+    }
+    const b = this.statusBox(l);
+    if (b && px >= b[0] && px <= b[2] && py >= b[1] && py <= b[3]) return { id: l.id, i: -1, part: 'status' };
+    return { id: l.id, i: -1 };
+  }
+  // Where the status line is (board px): the chip at the bottom (its width — about its pieces), the line along the top
+  statusBox(l) {
+    const st = shadeStatus(l);
+    if (st.where === 'n') return null;
+    const wide = TW > TH;
+    if (ROUND && st.where === 't') return [CX - 130, 6, CX + 130, 52];  // (the round board: along the top arc)
+    if (st.where === 't') return [16, (wide ? 30 : 32) - 18, TW - 16, (wide ? 30 : 32) + 18];
+    const w = Math.max(ROUND ? 150 : 96, 44 + (st.left || []).length * 34), y = ROUND ? 387 : wide ? 370 : 448;
+    return [CX - w / 2, y - 23, CX + w / 2, y + 23];
+  }
+  shadeDown(mx, my) {
+    const hit = this.shadeAt(mx, my);
+    if (!hit) return false;
+    const l = layerById(hit.id), items = shadeItems(l);
+    if (hit.i >= 0) {
+      select({ type: 'layer', id: l.id, item: hit.i });
+      const it = items[hit.i];
+      this.drag = { kind: hit.corner ? 'qssize' : 'qsmove', id: l.id, i: hit.i, x0: mx, y0: my, ox: it.x, oy: it.y, ow: it.w, oh: it.h, moved: false };
+    } else {
+      select(hit.part ? { type: 'layer', id: l.id, part: hit.part } : { type: 'layer', id: l.id });
+      this.drag = { kind: 'still', moved: false };
+    }
+    return true;
+  }
+  // An item dragged or sized: its edges and its middle snap to the other items' edges and middles, to the glass's
+  // margins and to the screen's middle (the guides show where); Alt — no snapping
+  shadeDrag(d, mx, my, free) {
+    const l = layerById(d.id);
+    if (!l) return;
+    if (!d.moved) {
+      if (Math.hypot(mx - d.x0, my - d.y0) < 2 / state.view.z) return;
+      d.moved = true;
+      beginGesture();
+      change(() => { ownItems(l); }, { history: false });
+    }
+    const it = l.items[d.i];
+    if (!it) return;
+    const others = l.items.filter((o, k) => k !== d.i && onPage(o, editPage(l))), s = home(), M = ROUND ? 42 : TW > TH ? 22 : 14;
+    const xs = [M, TW - M, CX, ...others.flatMap((o) => [o.x, o.x + o.w, o.x + o.w / 2])];
+    const ys = [TW > TH ? 28 : 40, TH - (TW > TH ? 20 : 30), CY, ...others.flatMap((o) => [o.y, o.y + o.h, o.y + o.h / 2])];
+    const r = SNAP / state.view.z + 1;
+    // the nearest of the item's own lines (offsets from where it is) to any candidate: [shift, line]
+    const near = (own, list) => {
+      let best = null;
+      for (const [v, off] of own) for (const c of list) if (Math.abs(v - c) <= r && (!best || Math.abs(v - c) < Math.abs(best[0]))) best = [c - v, c];
+      return best;
+    };
+    this.guides = [];
+    let x = d.ox, y = d.oy, w = d.ow, h = d.oh;
+    if (d.kind === 'qsmove') {
+      x = d.ox + Math.round(mx - d.x0), y = d.oy + Math.round(my - d.y0);
+      if (!free) {
+        const sx = near([[x], [x + w], [x + w / 2]], xs), sy = near([[y], [y + h], [y + h / 2]], ys);
+        if (sx) x += sx[0], this.guides.push(['v', sx[1], s]);
+        if (sy) y += sy[0], this.guides.push(['h', sy[1], s]);
+      }
+    } else {
+      w = Math.max(24, d.ow + Math.round(mx - d.x0)), h = Math.max(24, d.oh + Math.round(my - d.y0));
+      if (!free) {
+        const sx = near([[x + w]], xs), sy = near([[y + h]], ys);
+        if (sx) w += sx[0], this.guides.push(['v', sx[1], s]);
+        if (sy) h += sy[0], this.guides.push(['h', sy[1], s]);
+        const ow = others.find((o) => Math.abs(o.w - w) <= r), oh = others.find((o) => Math.abs(o.h - h) <= r);  // (the same size)
+        if (ow && !sx) w = ow.w;
+        if (oh && !sy) h = oh.h;
+      }
+    }
+    x = Math.round(x), y = Math.round(y), w = Math.round(w), h = Math.round(h);
+    if (ROUND && d.kind === 'qsmove' && !free) ({ x, y } = intoGlass({ ...it, x, y, w, h }));  // (the round board: inside the glass)
+    if (x === it.x && y === it.y && w === it.w && h === it.h) return;
+    change(() => { Object.assign(it, { x, y, w, h }); }, { history: false });
   }
 
   add(kind, s, x, y) {
@@ -1113,7 +1222,7 @@ export class Stage {
     const c = this.octx, dpr = window.devicePixelRatio || 1;
     const sel = state.sel, hov = this.hover, d0 = this.drag, v = state.view;
     const key = [state.mode, v.x, v.y, v.z, dpr, this.overlay.width, this.overlay.height, state.screen, state.page, this.rev,
-      sel ? sel.type + sel.id : '', hov ? hov.type + hov.id + (hov.page || 0) : '', JSON.stringify(this.guides),
+      sel ? sel.type + sel.id + (sel.item ?? '') + (sel.part ?? '') : '', hov ? hov.type + hov.id + (hov.page || 0) + (hov.i ?? '') + (hov.part ?? '') : '', JSON.stringify(this.guides),
       d0 && d0.kind === 'list' ? [d0.moved, d0.dy, d0.to, d0.line].join() : '', d0 ? d0.kind : ''].join('|');
     if (key === this.oKey && paints === this.oPaints) return;
     const arcs = state.mode === 'try' ? [] : this.computeArcs();
@@ -1235,6 +1344,26 @@ export class Stage {
         }
       }
     }
+    const qsl = selected();
+    if (SHADE_OWN && state.mode === 'edit' && qsl?.type === 'shade' && !qsl.hidden && this.shown().includes(home())) {
+      // The panel's items: the one under the mouse — a thin frame, the selected one — its frame and its corner
+      const s = home(), items = shadeItems(qsl), box = (b, color, width) => {
+        const [x0, y0] = V(s.x + b[0], s.y + b[1]), [x1, y1] = V(s.x + b[2], s.y + b[3]);
+        c.strokeStyle = color, c.lineWidth = width, c.strokeRect(x0, y0, x1 - x0, y1 - y0);
+        return [x0, y0, x1, y1];
+      };
+      const ib = (it) => [it.x, it.y, it.x + it.w, it.y + it.h];
+      if (hov?.type === 'qs' && !this.drag) {
+        if (hov.i >= 0 && items[hov.i] && hov.i !== sel?.item) box(ib(items[hov.i]), 'rgba(76,141,255,0.7)', 1);
+        if (hov.part === 'status' && sel?.part !== 'status') { const b = this.statusBox(qsl); if (b) box(b, 'rgba(76,141,255,0.7)', 1); }
+      }
+      if (sel?.item != null && items[sel.item]) {
+        const r = box(ib(items[sel.item]), '#4c8dff', 1.5), hs = HANDLE + 1;
+        c.fillStyle = '#fff', c.fillRect(r[2] - hs / 2, r[3] - hs / 2, hs, hs);
+        c.strokeStyle = '#4c8dff', c.lineWidth = 1, c.strokeRect(r[2] - hs / 2, r[3] - hs / 2, hs, hs);
+      }
+      if (sel?.part === 'status') { const b = this.statusBox(qsl); if (b) box(b, '#4c8dff', 1.5); }
+    }
     const l = selected();
     if (l && !l.hidden) {
       const r = frame(l, '#4c8dff', 1.5);
@@ -1253,6 +1382,14 @@ export class Stage {
       }
     }
   }
+}
+
+// An arc slider (the round board): its box is its frame along the glass — only near its band is it (not the box's empty
+// middle under it, where other items lie)
+function offArc(it, px, py) {
+  if (it.look !== 'arc') return false;
+  const ro = it.y + it.h / 2 > CY ? it.y + it.h - CY : CY - it.y, d = Math.hypot(px - CX, py - CY);
+  return d < ro - Math.min(it.h * 0.5, 64) || d > ro + 8;  // (about its thickness: shade_watch.h qs_arc_fit finds it exactly)
 }
 
 // A layer with a size: a font size or a scale (the dots have neither)

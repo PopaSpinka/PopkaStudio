@@ -207,6 +207,13 @@ void hu_swallow_touch() {
   swallow = true;
 }
 
+// A palm (the port, Halo.h: halo_touch_palm): the touch it began — a finger report or two before the chip saw the palm —
+// is no press. The port calls it before it lets the finger go, so the frame that sees the finger gone sees this too
+static volatile bool cancel;
+void hu_cancel_touch() {
+  cancel = true;
+}
+
 void halo_touch_on(bool on) {
   touch_on = on;
 }
@@ -227,6 +234,8 @@ void halo_finger_update() {
   // Погашенный экран и выключенные касания (блокировка) пальца не видят; касание при выключенных — отметить
   const bool raw = finger_now(&x, &y, &vx, &vy);
   if (!raw) swallow = false;
+  const bool cut = cancel;  // (a palm: still down — swallowed till lifted; let go — no tap, no fling)
+  if (cut) cancel = false, swallow = swallow || raw;
   const bool down = raw && !swallow && halo_display_is_on() && touch_on;
   if (raw && !raw_was && !touch_on) touch_blocked = true;
   raw_was = raw;
@@ -248,7 +257,8 @@ void halo_finger_update() {
       f.horiz = fabsf(x - f.x0) > fabsf(y - f.y0);
     }
   }
-  if (f.released && !f.dragging && halo_ms() - f.t0 < 400) f.tap = true;
+  if (f.released && cut) f.vx = f.vy = 0;
+  if (f.released && !f.dragging && halo_ms() - f.t0 < 400 && !cut) f.tap = true;
   if (!down && !f.released) f.owner = nullptr;
   f.down = down;
 }

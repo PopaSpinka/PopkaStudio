@@ -16,6 +16,12 @@
 // gallery does not move (dx, dy are not used) — the list places it.
 // Included from face.h after the layer structures, before wxscreen.h (its clock along the top edge uses gal_arc).
 
+// The gallery's looks (gallery_wide.h: Bento, the Drum and its kin) — the rectangular watch, held wide or tall (its
+// fonts come with a passport's "gallooks": the 2.06's; the 1.8's passport has none — its gallery is the list)
+#if defined(HALO_WATCH_WIDE) || (defined(HALO_WATCH) && (defined(HALO_BOARD_AMOLED206) || defined(__EMSCRIPTEN__)))
+#define HALO_GAL_LOOKS 1
+#endif
+
 #define DP 2.0f  // 1 dp of Wear OS ≈ 2 px of this screen
 #define GL_TEXT 0xFFF8EE  // warm white
 #define GL_DIM 0x9E9E9E   // the line under a card's title
@@ -74,6 +80,20 @@ struct GalRun {
   HaloSpring eb_h;             // the button's height now, px
   uint8_t eb_mode = EB_GROWS;  // by the number of cards: EB_NONE, EB_STILL, EB_GROWS
   Press eb_press;
+#ifdef HALO_GAL_LOOKS  // the rectangular watch: the gallery's look (gallery_wide.h)
+  uint8_t look = 0;              // RL_*: 0 — the tiles (a gallery of games), Bento, Drum, Letters, Clock
+  HaloSpring snap;               // the Drum and its kin: the row in its window (fractional while moving)
+  bool held = false;             // the finger drives it
+  float g0 = 0, f0 = 0;          // where it was and where the finger was when it took it
+  int lo = 0, hi = 0;            // the rows it may stop on
+  uint32_t val_ms = 0;           // the cards' numbers: when made last
+  uint32_t press_ms = 0;         // when the finger touched (a press shows a little later: gw_update)
+  float hit[HALO_LIST_MAX][4];   // each card where it stood last frame (x, y, w, h; w 0 — nowhere): a tap's target
+  char val[HALO_LIST_MAX][12];   // each card's number (gw_value; "" — none)
+  char tm[8] = "", day[12] = "", pct[8] = "";  // the Clock's time, day, battery percent (gw_clock)
+  HaloItem *ch = nullptr;        // the look's own items (PSRAM): the Drum's window, the Clock's words (GW_CH)
+  ~GalRun() { free(ch); }
+#endif
 };
 
 // About's live card (device.h): made, laid out and drawn there — by its place in this list
@@ -113,7 +133,11 @@ static void gal_layer_build(const FaceScreen &S, int i) {
   const FaceLayer &L = S.layers[i];
   FaceRun &R = S.run[i];
   if (L.kind == FL_DEVCARD) return dv_run_make(R);
+#ifdef HALO_GAL_LOOKS
+  R.g = gw_items(RG_CARD_ITEMS);  // (a card's parts in any look; in PSRAM)
+#else
   R.g = new HaloItem[5]();
+#endif
   if (L.kind == FL_TITLE) R.mid = halo_text_mid(gl_title, gl_str(L.text));
   if (L.kind == FL_EDGE) R.mid = halo_text_mid(gl_t24, gl_str(L.text));
 #ifndef HALO_ROUND
@@ -181,6 +205,9 @@ static void gal_build() {
   K_RELEASE = halo_spring(HALO_M3X_SLOW);    // letting go — slowly, with a light bounce
   K_SC_VIS = halo_spring(halo_stiff(400), 1);
   K_EB = halo_spring(halo_stiff(400), 1);
+#ifdef HALO_GAL_LOOKS
+  gw_commands();
+#endif
   gl_mid_icon = halo_text_mid(gl_ic24, "");
   for (int k = 0; k < face_scr_n; k++) gal_rebuild(face_scr[k]);
 }
@@ -196,6 +223,9 @@ static void gal_enter(FaceScreen &S) {
   halo_spring_set(g->eb_h, g->eb_mode == EB_GROWS ? (g->list.n ? 0 : EB_FULL) : gal_eb_height(*g));  // (growing: from 0)
   halo_spring_set(g->eb_press.s, 0);
   g->eb_press.going_down = g->eb_armed = false;
+#ifdef HALO_GAL_LOOKS
+  gw_enter(*g);
+#endif
 }
 
 #ifdef HALO_ROUND
@@ -326,7 +356,12 @@ static void gal_draw(const FaceScreen &S, int i) {
   if (S.layers[i].kind == FL_DEVCARD) return dc_draw(S, i);
   const HaloItem *it = S.run[i].g;
   if (!it) return;
+#ifdef HALO_GAL_LOOKS
+  if (S.gal && S.gal->look && S.gal->cells && S.gal->cell[0].layer == i) gw_chrome_draw(*S.gal);  // (under the cards)
+  const int n = S.layers[i].kind == FL_CARD ? RG_CARD_ITEMS : S.layers[i].kind == FL_SCROLL ? 3 : 1;
+#else
   const int n = S.layers[i].kind == FL_CARD ? 5 : S.layers[i].kind == FL_SCROLL ? 3 : S.layers[i].kind == FL_EDGE ? 2 : 1;
+#endif
   for (int j = 0; j < n; j++) halo_item_draw(it[j]);
 #ifndef HALO_ROUND
   if (S.run[i].txt) halo_roll_draw(S.run[i].roll);  // (the live card: its temperature)

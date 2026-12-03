@@ -147,6 +147,6 @@ export function openWifi() {
 
 // A choice that needs Wi-Fi: Wi-Fi on — go(); off — the window first, go() once it is saved
 export function needWifi(go) {
-  if (fnOf('wifi').on) return go();
+  if (fnOf('wifi').on || fnOf('wx').on) return go();  // (System → App / Weather: the weather comes over Bluetooth — no Wi-Fi)
   openWifi().then((ok) => ok && go());
 }

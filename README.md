@@ -8,8 +8,9 @@
 ![PopkaStudio](docs/screenshots/editor.png)
 
 PopkaStudio is a visual editor for screen interfaces on ESP32 boards — a round 1.75″ watch, a 7″ ESP32-P4 display,
-a square 4″ panel, a rectangular 2.06″ watch and, from the community, the 3.5″ WT32-SC01 Plus and the GUITION
-square 4″ panel. You put together a watch face, apps and screens from ready parts, link them like frames in Figma, and
+a square 4″ panel, a rectangular 2.06″ watch, a tiny 1.47″ ESP32-C6 screen and, from the community, the 3.5″
+WT32-SC01 Plus, the GUITION square 4″ panel and the rectangular 1.8″ AMOLED. New in 3.0: **PopkaWatch for iPhone** —
+the weather and the time for your watch from your phone. You put together a watch face, apps and screens from ready parts, link them like frames in Figma, and
 press **Load** — the board gets firmware built from exactly what you made, running smoothly at 60 frames per second.
 
 The preview is not a mock-up: it is **the board's own code**, compiled to WebAssembly. What you see in the editor is
@@ -28,6 +29,15 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   intervals and breaks, a long break after every four, Skip, Reset and Auto-start, three beeps when one ends, its own
   settings on the watch. On the round watch the time left runs along a ring at the edge; on a rectangle — along the
   screen's frame.
+- **PopkaWatch for iPhone** (new in 3.0) — a companion app for the 2.06 and the round watches: the weather of your
+  cities and the exact time go to the watch over Bluetooth, its battery and steps come back. See
+  [The iPhone app](#the-iphone-app).
+- **Quick settings you build yourself** (new in 3.0; the 2.06 and the round watches) — buttons and sliders anywhere
+  inside the glass, what each does, its shape, icon and colors, a status line, pages, editing right on the watch.
+- **Vacuum** (new in 3.0; the 2.06 and the round watches) — a robot-vacuum app, every part a layer.
+- **Dot morph and Dot watch face** (new in 3.0) — one set of dots flows from the Agent's orb into a clock, the date,
+  the weather or your own text.
+- **Load and Live over Wi-Fi** (new in 3.0; the 2.06 for now) — no cable once the watch has your Wi-Fi.
 - **Agent** (new in 2.7) — a face for a voice assistant, on every board: a **dot face** (the dot snake's board of
   29 × 29 dots: happy, laughing, angry, sad, in love, confused, scared, done…) or a **dot orb** (340 dots on a ball:
   listening, thinking, searching, speaking, happy, angry, error, sleeping…), twelve moods each, or all of them in
@@ -98,10 +108,11 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   and microphones), a clock chip and a microSD slot. Every screen is laid out for a rectangular watch: the home screen
   with the date and the weather along the top, the gallery of pills, Weather, Settings, About in tiles, Power, Battery,
   Steps, Music, Recorder, the radio's poster, the games, Pomodoro along the glass, the Agent and the weather widgets;
-  Always On, the buttons, raising your wrist and Bluetooth too. **Early support:** upright only for now; a real
-  battery, waking up by touch, Bluetooth from a phone and Live haven't been tried on the board yet, the vibration motor
-  isn't used yet, and the glass's round corners are a guess — something at the very edge may hide a little under them.
-  No Video.
+  Always On, the buttons, raising your wrist and Bluetooth too. New in 3.0: **held wide** too (502 × 410, turned left
+  or right, every screen with its own wide layout and a Bento or Drum gallery), **PopkaWatch projects** (Vertical or
+  Horizontal, a 180° button), **Load and Live over Wi-Fi**, quick settings you build yourself, the iPhone app, a palm
+  over the screen sends it to Always On, it goes dark by itself when it lies still, and the glass's round corners are
+  measured (R 114 px). **Early support:** the vibration motor isn't used yet. No Video.
 - [GUITION ESP32-4848S040](https://www.guition.com/esp32-display-module/4-inch-esp32s3-display-module) (new in 2.9,
   **community board** by [megane999](https://github.com/megane999)): a square 4″ screen, 480 × 480, touch, ESP32-S3, 16 MB of
   flash and 8 MB of PSRAM — a wall panel. Every screen is laid out for the square, as on the 4B, and it runs the same
@@ -117,6 +128,11 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   interrupt reaches only its I/O expander, so raising it is noticed by reading the sensor over I2C, as HaloWatch does.
   Its Music player also plays MP3 and WAV files from the microSD card's `/music` folder (FAT32). **Early support:** a
   real battery, charging and sleep haven't been tried yet. No Video.
+- [Waveshare ESP32-C6-LCD-1.47](https://www.waveshare.com/esp32-c6-lcd-1.47.htm) (new in 3.0): the first ESP32-C6 — a
+  tiny 1.47″ screen, 172 × 320, no touch, Wi-Fi 6 and Bluetooth 5 that work at the same time, an RGB LED and a microSD
+  slot. **Early support:** the Big clock only, tall or wide; with Wi-Fi and Bluetooth both on it works as a bridge —
+  what comes over Wi-Fi goes on over Bluetooth to another board. Tried in the preview and by building; not on the
+  board yet.
 
 Choose the board when you create a project; each project is for one board.
 
@@ -130,6 +146,26 @@ don't have that board ([CONTRIBUTING.md](CONTRIBUTING.md)).
 ![The 4″ square board in PopkaStudio](docs/screenshots/lcd4b.png)
 
 ![The eight boards in PopkaStudio's start window, the AMOLED 1.8 picked](docs/screenshots/amoled18.png)
+
+## The iPhone app
+
+**PopkaWatch for iPhone** (new in 3.0) gives your watch the weather of your cities and the exact time over Bluetooth,
+and shows its battery and steps on the phone — no Wi-Fi on the watch needed. For the AMOLED 2.06 and the round
+1.75C / 1.75 (on the round ones it hasn't been tried on a board yet).
+
+It isn't in the App Store: you build it on your Mac with Xcode, free, with your own Apple ID.
+
+1. Install PopkaStudio (below) and [Xcode](https://apps.apple.com/app/xcode/id497799835) 16 or newer. You need an
+   iPhone with iOS 18 or newer.
+2. Open `ios/PopkaWatch.xcodeproj` from your PopkaStudio folder in Xcode.
+3. Pick the **PopkaWatch** target → **Signing & Capabilities** → **Team**: your Apple ID (Add an Account… if it's not
+   there). The app's bundle id ends with your team by itself, so it's yours.
+4. Plug in the iPhone, choose it at the top of Xcode and press **Run** (▶). The first time, on the iPhone: Settings →
+   General → VPN & Device Management → trust your developer certificate, and turn on Developer Mode if it asks.
+5. In PopkaStudio: open your watch's project → **System → App** on → **Load**. On the watch, open the **Phone** screen in
+   the gallery and tap **Pair**; then open the app on the iPhone — it finds the watch.
+
+With a free Apple ID the app works for 7 days; then press Run in Xcode again (your settings stay).
 
 ## Install — macOS and Linux
 

@@ -269,7 +269,16 @@ uint8_t halo_pwr_event() {
   pwr_cmd = 0;
   return e;
 }
+void halo_palm_listen(bool) {}  // (a palm: the page has no touch chip)
+bool halo_touch_palm() {
+  return false;
+}
+bool halo_palm_near() {
+  return false;
+}
+bool halo_web_demo;  // the palette's pictures (studio_demo): made-up numbers without the digit 1
 HaloBattery halo_battery() {
+  if (halo_web_demo) return {true, true, false, false, 86, 3980, 0, 3960, 326};  // on the wrist: 86 %, 3.98 V, 32.6°
   return {true, true, true, false, 100, 4140, 5040, 4980, 384};  // on USB, full — as the board on the desk
 }
 HaloI2c halo_i2c(uint8_t) {
@@ -327,6 +336,9 @@ static void wake_check() {  // before each update
 }
 void halo_sleep_on_usb(bool) {}
 void halo_stay_awake(bool) {}
+uint64_t halo_sleep_us() {
+  return 0;
+}
 bool halo_motion_begin(int) {
   return true;
 }

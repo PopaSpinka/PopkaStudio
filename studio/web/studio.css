@@ -10,6 +10,10 @@
   font-family: "FA Solid";
   src: url("/fonts/fa-solid-900.ttf") format("truetype");
 }
+@font-face {  /* the quick settings panel's Bluetooth (the board's: tools/fonts/fa-brands-400.ttf) */
+  font-family: "FA Brands";
+  src: url("/fonts/fa-brands-400.ttf") format("truetype");
+}
 
 :root {
   --bg: #131416;
@@ -33,6 +37,9 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
+/* Tabular digits everywhere (2 Dec 2026, the user's rule): a number changing never moves its line — the font's own
+   "tnum", a 1 as wide as an 8 (the watch's fonts the same: tools/halo_assets.py) */
+html, body, button, input, select, textarea { font-variant-numeric: tabular-nums; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -725,6 +732,15 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
 /* A button's action (Functions → Buttons): four choices, two by two */
 .seg.grid2 { display: grid; grid-template-columns: 1fr 1fr; }
 .seg.grid2 button { padding: 6px 0; }
+/* Dot morph (morph.h): its six pictures and eight palettes in rows of three; its text with Send */
+.seg.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); }
+.seg.grid3 button { padding: 6px 0; }
+.seg.grid2 { display: grid; grid-template-columns: repeat(2, 1fr); }
+.seg.grid2 button { padding: 6px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.say-row { display: flex; gap: 6px; min-width: 0; }
+.say-row .field { flex: 1; min-width: 0; }
+.say-send { flex: none; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-3); color: var(--text); font-size: 12px; }
+.say-send:hover { border-color: var(--accent); }
 /* A setting that is on or off: its name, its switch at the right (Steps → Background) */
 .switch-row { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin-bottom: 10px; }
 .switch-row label { color: var(--dim); }
@@ -741,12 +757,13 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
 .live-sw[aria-checked="true"] .live-track::after { left: 11px; background: #131416; }
 .live-sw[data-state="live"] { color: #5cf08a; } .live-sw[data-state="live"] .live-track { background: #5cf08a; }
 .live-sw[data-state="needs"] { color: #fdd663; } .live-sw[data-state="needs"] .live-track { background: #fdd663; }
-.live-sw[data-state="noboard"], .live-sw[data-state="old"] { color: #8e9099; }
+.live-sw[data-state="noboard"], .live-sw[data-state="old"], .live-sw[data-state="asleep"], .live-sw[data-state="key"] { color: #8e9099; }
 /* Locked: the board can't take this project's Live (other firmware, or another project) — off and dim; a click asks */
 .live-sw[data-state="locked"] { color: #6c6d74; }
 .live-sw[data-state="locked"] .live-track { background: #34353a; }
 .live-sw[data-state="locked"] .live-track::after { background: #6c6d74; }
-.live-sw[data-state="noboard"] .live-track, .live-sw[data-state="old"] .live-track { background: #8e9099; }
+.live-sw[data-state="noboard"] .live-track, .live-sw[data-state="old"] .live-track, .live-sw[data-state="asleep"] .live-track,
+.live-sw[data-state="key"] .live-track { background: #8e9099; }
 .live-sw[data-state="connecting"] { color: var(--accent); }
 .live-sw[data-state="connecting"] .live-track { background: var(--accent); animation: live-wait 1s ease-in-out infinite alternate; }
 @keyframes live-wait { from { opacity: 0.45; } to { opacity: 1; } }
@@ -765,6 +782,9 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
    as the start window's — no × and no Close (Esc or a click beside closes it), tabs About · Credits at the top right, a
    small watch and the name, the rows (the version's row tells the update's state, its button acts), support: subscribe
    on YouTube (the red toned down — the user's word) and, since 23 Nov 2026, "Runs on tokens" — the donations ---------- */
+/* A PopkaWatch project's 180° (board.js: turn): on — the screen is turned */
+.turn-btn span { font-size: 12px; font-weight: 600; }
+.turn-btn.on { color: var(--accent-ink, #8fb6ff); box-shadow: inset 0 0 0 1px var(--accent); }
 .heart-btn:hover:not(:disabled) { color: #ff5f86; }
 .heart-btn:hover:not(:disabled) svg { fill: #ff5f86; stroke: #ff5f86; }
 .about { z-index: 110; }
@@ -924,6 +944,9 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
 .wifi-in[type=password] { letter-spacing: 0.12em; }
 .wifi-in[type=password]::placeholder { letter-spacing: 0; }
 .wifi-note { padding: 8px 10px; color: var(--faint); font-size: 12px; }
+/* System → App: when the watch visits the phone — a row each, the moment left, how often right */
+.app-when { margin: 2px 0 4px; }
+.app-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 10px; font-size: 12px; }
 .wifi-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; }
 .wifi-foot button { min-width: 84px; height: 32px; justify-content: center; border-radius: 8px; }
 /* A button whose choice needs Wi-Fi while it is off (a weather city): looks off, a click asks for Wi-Fi (wifi.js) */
@@ -1029,13 +1052,16 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
    every board's one — the ring of .tile, .tile.active, .tile.drop and .device above, following the screen's corners
    (12 Nov 2026, the user: the 7″'s black glass round its black screen hid where the screen ends; "one to one as the round
    one, the same everywhere — and so for every new board"; web/mockups/screen-edge.html) */
+/* A round-cornered glass (the passport's "corner", screen.js --scr-r: the 2.06 — 114 px, its panel's drawing, 27 Nov 2026):
+   the screen cut as the glass cuts it, the bezel following, so what is out of the glass in the studio is out of it on the
+   watch too */
 :root[data-shape="rect"] .tile, :root[data-shape="rect"] .tile .page, :root[data-shape="rect"] .device {
-  width: var(--scr-w); height: var(--scr-h); border-radius: 2px;
+  width: var(--scr-w); height: var(--scr-h); border-radius: var(--scr-r, 2px);
 }
-:root[data-shape="rect"] .tile canvas, :root[data-shape="rect"] .device canvas { border-radius: 2px; }
+:root[data-shape="rect"] .tile canvas, :root[data-shape="rect"] .device canvas { border-radius: var(--scr-r, 2px); }
 :root[data-shape="rect"] .tile .page { top: 0; }
 :root[data-shape="rect"] .side-btn { display: none; }
-:root[data-shape="rect"] .tool-pic.whole img { border-radius: 4px; }
+:root[data-shape="rect"] .tool-pic.whole img { border-radius: var(--pic-r, 4px); }
 /* The start window: a rectangular board, drawn (start.js: picture) */
 .rectboard { position: relative; width: 236px; max-width: 86%; aspect-ratio: 1088 / 684; margin: auto 0 46px; padding: 3.2% 2.9%; border-radius: 10px;
   background: #050506; box-shadow: 0 0 0 1px #4a4b50, 0 18px 34px rgba(0, 0, 0, 0.5); }
@@ -1059,6 +1085,7 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
 /* ---------- A board whose screen is used either way up (its passport's "orientations") ---------- */
 /* A project's picture in its own shape (start.js: tile) */
 .start-grid[data-shape="rect"] .ptile.shaped .th, .start-grid.oneway[data-shape="rect"] .ptile.new .th { width: min(136px, calc(96px * var(--th-ratio))); height: auto; aspect-ratio: var(--th-ratio); }
+.start-grid[data-shape="rect"] .ptile.shaped .th { border-radius: var(--th-r, 9px); }  /* (a round-cornered glass: its corners) */
 /* A new project: which way up (start.js: renderWays) */
 .start-ways { display: flex; gap: 10px; margin-top: 14px; }
 .start-ways[hidden] { display: none; }
@@ -1069,6 +1096,14 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
 .start-ways .way span { font-size: 11px; }
 .start-ways .way:hover { background: var(--panel-2); }
 .start-ways .way.picked { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* The board's projects and, on the 2.06, the PopkaWatch ones below them: one scroll for both (start.js: renderProjects) */
+.start-lists { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 4px 2px; margin: -4px -2px; }
+.start-lists .start-grid { flex: none; overflow: visible; min-height: auto; margin: 0; padding: 0 0 4px; }
+.start-lists .start-grid[hidden] { display: none; }
+.start-lists #start-wlab { margin-top: 18px; }
+/* A new PopkaWatch: the ring in the watch's shape (2.06: tall, its glass's corners) */
+.start-newbox.watch .new-ring { width: 92px; height: 112px; border-radius: 30px; }
 
 /* The project's swipes (panels.js swipeWays; web/mockups/swipe-direction.html, variant D): two tiles under the gallery's
    choice — each a picture in the board's own shape: the home, the gallery coming in from the bottom or the right, the

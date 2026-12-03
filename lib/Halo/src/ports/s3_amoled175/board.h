@@ -3,7 +3,15 @@
 // CO5300 panel chip) and the 1.8 V2 (-DHALO_BOARD_AMOLED18: 368 × 448, CO5300 too): their differences below.
 #pragma once
 
-#if defined(HALO_BOARD_AMOLED206)
+#if defined(HALO_BOARD_AMOLED206) && defined(HALO_LANDSCAPE)
+// The 2.06 held wide (-DHALO_LANDSCAPE: turned left; with -DHALO_FLIP — turned right): the screen is 502 × 410 for
+// everything above the port; the panel can't turn (CO5300: no row/column swap in MADCTL), so halo_display.cpp turns
+// each band as it sends it, halo_touch.cpp — the finger
+#define HALO_W 502
+#define HALO_H 410
+#define HALO_PANEL_W 410  // the panel's own columns and rows
+#define HALO_PANEL_H 502
+#elif defined(HALO_BOARD_AMOLED206)
 #define HALO_W 410
 #define HALO_H 502
 #elif defined(HALO_BOARD_AMOLED18)
@@ -13,16 +21,60 @@
 #define HALO_W 466
 #define HALO_H 466
 #endif
+#if defined(HALO_BOARD_AMOLED18)
+#define HALO_GLASS_R 102  // (the 1.8: not measured — the 2.06's R114 in proportion to its width, 368 / 410)
+#endif
+#if defined(HALO_BOARD_AMOLED206)
+#define HALO_GLASS_R 114  // the glass's round corners, either way up: the panel lights 33.087 × 40.511 mm of its 410 × 502
+                          // pixels with 4 × R9.2 mm corners (80.7 µm a pixel; Waveshare's 3D model and the panel's
+                          // drawing, 27 Nov 2026 — the mockups' ~64 was a guess). What runs along the edge follows them
+                          // (the rings, Pomodoro's frame, the shade's panel); the studio cuts the screen so (passport
+                          // "corner")
+#ifndef __EMSCRIPTEN__
+#define HALO_MOTION_LISTEN 1  // halo_motion_listen: motion only noted while asleep (power.h — Always On's "lying still")
+#define HALO_PANEL_IDLE 1  // halo_display_idle: the panel's own scan 60 → 15 Hz (CO5300 Idle, 0x39) — measured 30 Nov
+                           // 2026 by pbench: the panel ~2.5 → ~2.0 mA, the picture the same; power.h — in Always On
+#endif
+#endif
+#ifndef HALO_PANEL_W
+#define HALO_PANEL_W HALO_W
+#define HALO_PANEL_H HALO_H
+#endif
 #define HALO_ROWS 16                                // строк в пачке
+#if defined(HALO_BOARD_AMOLED206) && defined(HALO_FLIP) && !defined(HALO_LANDSCAPE) && !defined(__EMSCRIPTEN__)
+// The 2.06 worn upright but turned 180° (a PopkaWatch's "Vertical", turned in the studio: -DHALO_FLIP without
+// HALO_LANDSCAPE, 2 Dec 2026). The panel is not told (no CO5300 datasheet here, its MADCTL mirror bits untried): a band
+// is drawn in our rows and turned in place before it goes (halo_display.cpp), the touch is turned (halo_touch.cpp). The
+// bands are numbered in the panel's rows (halo_frame.cpp): band b is the panel's rows b·16 …, our rows H − 16(b+1) …,
+// so they still go in the order of its pass and can race it or follow it
+#define HALO_UPSIDE 1
+#endif
+#if defined(HALO_LANDSCAPE) && !defined(__EMSCRIPTEN__)  // (the studio's page engine reads this file too: its bands are
+                                                         // still rows — with 8 its damage table overflowed, 26 Nov 2026)
+// Held wide a band is HALO_BAND_COLS of the PANEL's rows — as many of our columns, as tall as our screen (halo_frame.cpp):
+// the panel's pass runs over its rows, so a band of them can be raced or followed, as on the round watch. A band of our
+// rows crossed every row of the pass — every moving frame was torn (26 Nov 2026). It is drawn in pieces of ~100 of our
+// rows (a buffer as big as a band of rows); drawing code sees hb.rows up to that. 64, not 16: a shape is drawn a row at a
+// time in every band it crosses — 16 cost 2–3 times the rows' way (bench cols)
+#define HALO_TALL_BANDS 1
+#define HALO_BAND_COLS 64
+#define HALO_BANDS ((HALO_PANEL_H + HALO_BAND_COLS - 1) / HALO_BAND_COLS)
+#else
 #define HALO_BANDS ((HALO_H + HALO_ROWS - 1) / HALO_ROWS)
+#endif
 #define HALO_HOT IRAM_ATTR __attribute__((noinline))  // горячий код рисования — во внутренней памяти
 #define HALO_PX(c) __builtin_bswap16(c)            // a pixel in memory: the panel takes the high byte first
 #define HALO_CPU_MHZ 240
 #define HALO_TLS __thread
 #if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18)
 #define HALO_COMPACT 1  // a small rectangle: screens are laid out from HALO_W and HALO_H (the WT32's tall layouts) …
+#ifdef HALO_LANDSCAPE   // held wide: the small rectangle's wide layouts (the WT32 held wide) …
+#define HALO_WATCH_WIDE 1  // … but a watch held wide: its own of some screens (*_rect.h, branches HALO_WATCH_WIDE;
+                           // web/mockups/watch206-wide.html)
+#else
 #define HALO_WATCH 1    // … but a watch: its own layouts of some screens — pills the whole width, the round watch's sizes
                         // (*_rect.h, branches #if defined(HALO_WATCH); web/mockups/watch206-look.html)
+#endif
 #else
 #define HALO_ROUND 1  // the screen is a circle: nothing outside it is drawn
 #endif

@@ -28,10 +28,88 @@
 // scrolls), the station and its song, a tall tuning window to drag, then one row of big buttons — volume −, previous,
 // Stop / Play, next, volume + — and the volume as a line under them.
 
-#if defined(HALO_WATCH)  // the rectangular watch (variant 3A of web/mockups/watch206-media.html): the poster is the main view
+#if defined(HALO_WATCH_WIDE)  // the watch held wide (3A of web/mockups/watch206-wide3.html): the watch's poster and tuner,
+// lower and wider — the tuner: the band keys along the top, the station and its song, the tuning window, volume − /
+// previous / Stop / next / volume +, the volume's line; the poster: the time, the station, its song, STATIONS · VOLUME,
+// Stop / Play, the rays from the sides
+#define RT_POSTER 1
+#define RT_PILLS 1
+#define RT_KEY_X0 22.0f
+#define RT_KEY_P 86.0f
+#define RT_KEY_W 80.0f
+#define RT_KEY_H 42.0f
+#define RT_KEY_Y 26.0f
+#define RT_KEY_ROWS 1
+#define RT_KEY_PY 0.0f
+#define RT_KEY_COLS 1
+#define RT_KEY_WY 2.0f
+#define RT_KEYS_X1 480.0f
+#define RT_KEYS_PAD 4.0f
+#define RT_NAME_Y 98.0f
+#define RT_NAME_W 400.0f
+#define RT_SONG_Y 126.0f
+#define RT_SONG_W 440.0f
+#define RT_TIME_X 36.0f
+#define RT_TIME_AL 0
+#define RT_HEART_X 462.0f
+#define RT_HEART_R 22.0f
+#define RT_TOP_Y 98.0f
+#define RT_MID_Y0 76.0f
+#define RT_MID_Y1 142.0f
+#define RT_WIN_X0 22.0f
+#define RT_WIN_X1 480.0f
+#define RT_WIN_Y0 148.0f
+#define RT_WIN_Y1 290.0f
+#define RT_LOGO_Y 193.0f
+#define RT_STEP 150.0f
+#define RT_TICK 13.0f
+#define RT_TICK_Y 254.0f
+#define RT_LAB_Y 276.0f
+#define RT_FADE 54.0f
+#define RT_DANCE 14.0f
+#define RT_NEEDLE_Y0 222.0f
+#define RT_NEEDLE_Y1 266.0f
+#define RT_BTN_Y 334.0f
+#define RT_PREV_X 172.0f
+#define RT_PLAY_X 251.0f
+#define RT_NEXT_X 330.0f
+#define RT_SIDE_R 28.0f
+#define RT_PLAY_R 36.0f
+#define RT_VOLM_X 76.0f
+#define RT_VOLP_X 426.0f
+#define RT_VBTN_W 72.0f
+#define RT_VBTN_H 54.0f
+#define RT_VLINE_Y 384.0f
+#define RT_KEY_IN 3.0f
+#define RT_LOGO_R0 17.0f
+#define RT_LOGO_R1 7.0f
+#define RT_KNOB_Y RT_BTN_Y
+#define RT_KNOB_R 0.0f
+#define RT_VOLK_X 0.0f
+#define RT_TUNK_X 0.0f
+// The poster: the middles of its lines (the name: one line, or two)
+#define PT_TIME_Y 30.0f
+#define PT_NAME_Y 116.0f
+#define PT_NAME_W 420.0f
+#define PT_SONG_Y 190.0f
+#define PT_SONG_W 400.0f
+#define PT_IC_Y 230.0f
+#define PT_WORD_Y 258.0f
+#define PT_WORD_DX 64.0f
+#define PT_BTN_Y 334.0f
+#define PT_BTN_W 220.0f
+#define PT_BTN_H 76.0f
+#define PT_RAY_Y0 64.0f     // the rays: the top one's middle, the bottom one's (the low bands at the bottom)
+#define PT_RAY_Y1 344.0f
+#define PT_RAY_X 6.0f       // they start this far in from the side
+#define PT_RAY_L0 10.0f     // their length: quiet, and how much more at the loudest
+#define PT_RAY_L1 44.0f
+extern const HaloFont gl_ra_n52, gl_ra_n32, gl_ra_t24, gl_ra_t20, gl_ra_t14, gl_ra_ic24;  // (studio.py: the round's radio fonts)
+#elif defined(HALO_WATCH)  // the rectangular watch (variant 3A of web/mockups/watch206-media.html): the poster is the main view
 // (below: rt_poster_*); STATIONS opens this — the square's tuner by the watch's size: one row of band keys clear of the
 // glass's round corners, the station and its song, the tuning window, volume − / previous / Stop / next / volume +, the
 // volume's line. A station picked here (or a tap on the station's name) — back to the poster
+#define RT_POSTER 1
 #define RT_PILLS 1  // (its widths and heights: the 2.06's, in proportion on a smaller watch — WATCH_X, WATCH_Y)
 #define RT_KEY_X0 14.0f
 #define RT_KEY_P 74.0f
@@ -316,7 +394,7 @@ struct RtUi {
   HaloItem vbtn[2], vsign[3], vline[2];  // the volume's pills (−, +), their signs (−, + across, + up), its line (track, level)
   Press p_vol[2];
 #endif
-#ifdef HALO_WATCH  // the poster
+#ifdef RT_POSTER  // the poster
   bool poster;
   uint32_t back_at;             // a station picked in the tuner: back to the poster then
   HaloItem pt_time, pt_name[2], pt_ic[2], pt_word[2], pt_div, pt_btn, pt_btn_ic, pt_btn_t;
@@ -419,7 +497,7 @@ static void rt_take_fetch() {  // the catalog answered: its stations into the ro
 static void rt_pick(int i, int dir) {
   RtUi &u = *rt_u;
   if (u.state != 1 || i < 0 || i >= u.n) return;
-#ifdef HALO_WATCH
+#ifdef RT_POSTER
   if (!u.poster) u.back_at = halo_ms() + 700;  // (the watch: picked in the tuner — the poster shows it in a moment)
 #endif
   if (rd_has_cur && rd_on && !strcmp(rd_cur.url, u.rows[i].url)) return;
@@ -460,7 +538,7 @@ static void rt_build() {
   rt_mid_t18 = halo_text_mid(gl_rr_t18, "Radio"), rt_mid_t15 = halo_text_mid(gl_rr_t15, "VOLUME");
   rt_mid_t12 = halo_text_mid(gl_rr_t12, "JAZZ"), rt_mid_n24 = halo_text_mid(gl_r_n24, "0");
   rt_mid_ic = halo_text_mid(gl_rr_ic48, RD_PLAY);
-#ifdef HALO_WATCH
+#ifdef RT_POSTER
   rd_mid_n52 = halo_text_mid(gl_ra_n52, "Radio"), rd_mid_n32 = halo_text_mid(gl_ra_n32, "Radio");
   rd_mid_t24 = halo_text_mid(gl_ra_t24, "Radio"), rd_mid_t20 = halo_text_mid(gl_ra_t20, "Radio");
   rd_mid_t14 = halo_text_mid(gl_ra_t14, "STATIONS"), rd_mid_ic24 = halo_text_mid(gl_ra_ic24, RD_BARS);
@@ -486,7 +564,7 @@ static void rt_build() {
 }
 
 // ---------- The finger (on top and still) ----------
-#ifdef HALO_WATCH
+#ifdef RT_POSTER
 static void rt_poster_update(float dt);
 static void rt_mode(bool poster) {  // the poster or the tuner: everything redrawn (the other's items are not laid out)
   if (rt_u->poster != poster) rt_u->poster = poster, rt_u->back_at = 0, halo_damage_all();
@@ -496,7 +574,7 @@ static void radio_enter() {
   if (!rt_u) return;
   RtUi &u = *rt_u;
   rt_armed = RT_NONE, u.sc_drag = u.win_drag = u.key_drag = u.turn_on = false, u.vol_f = -1;
-#ifdef HALO_WATCH
+#ifdef RT_POSTER
   rt_mode(true), vol_enter();
 #endif
   if (RD_FOLDER[u.view].kind == RF_FAV && u.fav_seen != rt_fav_sig()) rt_rows_fav(), rt_rows_changed();
@@ -521,7 +599,7 @@ static void radio_update(const FaceScreen &, float dt) {
   RtUi &u = *rt_u;
   HaloFinger &f = halo_finger;
   rt_take_fetch();
-#ifdef HALO_WATCH
+#ifdef RT_POSTER
   if (u.back_at && (int32_t)(halo_ms() - u.back_at) >= 0) rt_mode(true);
   if (u.poster) return rt_poster_update(dt);
 #endif
@@ -536,7 +614,7 @@ static void radio_update(const FaceScreen &, float dt) {
     const float x = f.x0, y = f.y0;
     if (y < RT_KEYS_Y1 + RT_KEYS_PAD) rt_armed = RT_KEYS;
     else if (rt_in(x, y, RT_HEART_X, RT_TOP_Y, 46)) rt_armed = RT_HEART;
-#ifdef HALO_WATCH
+#ifdef RT_POSTER
     else if (y >= RT_MID_Y0 && y <= RT_MID_Y1) rt_armed = RT_BACK;  // (the time, the station, its song: back to the poster)
 #endif
     else if (x >= RT_WIN_X0 && x <= RT_WIN_X1 && y >= RT_WIN_Y0 - 6 && y <= RT_WIN_Y1 + 6) rt_armed = RT_WINDOW;
@@ -630,7 +708,7 @@ static void radio_update(const FaceScreen &, float dt) {
       case RT_VOLP:
         vol_set(vol_level + (rt_armed == RT_VOLP ? 1 : -1));
         break;
-#ifdef HALO_WATCH
+#ifdef RT_POSTER
       case RT_BACK:
         rt_mode(true);
         break;
@@ -719,13 +797,13 @@ static void rt_knob(int k, float cx, float ang, const char *word, const HaloView
 }
 
 
-#ifdef HALO_WATCH
+#ifdef RT_POSTER
 static void rt_poster_layout(const HaloView &v);
 #endif
 static void radio_layout(const HaloView &v0) {
   if (!ru || !rt_u) return;
   RtUi &u = *rt_u;
-#ifdef HALO_WATCH
+#ifdef RT_POSTER
   HaloView v = v0;
   v.a *= vol_layout(v0);  // (the volume screen over the radio: it fades through)
   rt_v = v;
@@ -1034,7 +1112,7 @@ static void rt_draw_knobs(RtUi &u, const HaloView &v) {  // the knobs; previous,
   halo_item_draw(u.play), halo_item_draw(u.play_ic);
 }
 
-#ifdef HALO_WATCH
+#ifdef RT_POSTER
 // ---------- The watch's poster (variant 3A of watch206-media.html; the round board's main screen, made straight) ----------
 // The time on top; the station big — one line of 52 px, two, else two of 32 (a long one cut); its song as a marquee;
 // STATIONS (the tuner above) and VOLUME (the volume screen) — an icon over a spaced word, a thin line between; the
@@ -1194,7 +1272,7 @@ static void radio_draw() {
   if (!ru || !rt_u) return;
   RtUi &u = *rt_u;
   const HaloView &v = rt_v;
-#ifdef HALO_WATCH
+#ifdef RT_POSTER
   if (u.poster) return rt_poster_draw(), vol_draw();
 #endif
   if (rt_here(0, 0, W, RT_KEYS_Y1 + 10)) rt_draw_keys(u, v);
@@ -1205,7 +1283,7 @@ static void radio_draw() {
   }
   if (rt_here(RT_WIN_X0 - 6, RT_WIN_Y0 - 6, RT_WIN_X1 + 6, RT_WIN_Y1 + 6)) rt_draw_window(u, v);
   if (rt_here(0, RT_WIN_Y1 + 4, W, HALO_H)) rt_draw_knobs(u, v);
-#ifdef HALO_WATCH
+#ifdef RT_POSTER
   vol_draw();
 #endif
 }

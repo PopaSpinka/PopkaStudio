@@ -97,6 +97,9 @@
               <div class="check-rows" id="check-rows"></div></div>
           </div>
         </div>
+        <!-- A PopkaWatch project: its screen turned 180° — a click turns it, another turns it back (board.js: turn;
+             web/mockups/popkawatch-project.html, variant R1) -->
+        <button class="sq-btn turn-btn" id="turn-btn" hidden title="Turn the screen 180°" aria-label="Turn the screen 180°" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M12 1.8v3h-3"/></svg><span>180°</span></button>
         <button class="sq-btn heart-btn" id="about-btn" title="About PopkaStudio" aria-label="About PopkaStudio"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.6S2.4 10.3 2.4 6.3A2.9 2.9 0 0 1 8 4.9a2.9 2.9 0 0 1 5.6 1.4c0 4-5.6 7.3-5.6 7.3z"/></svg></button>
         <button id="flash" class="sq-btn idle" disabled>
           <span class="load-fill" id="load-fill"></span>
@@ -130,8 +133,14 @@
                  (web/mockups/start-update.html, variant 1) -->
             <button class="sq-btn heart-btn start-heart" id="start-heart" hidden aria-label="What's new"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.6S2.4 10.3 2.4 6.3A2.9 2.9 0 0 1 8 4.9a2.9 2.9 0 0 1 5.6 1.4c0 4-5.6 7.3-5.6 7.3z"/></svg></button>
             <div class="start-board" id="start-board"></div>
-            <div class="start-lab" id="start-plab">Projects<span id="start-nproj"></span></div>
-            <div class="start-grid" id="start-grid"></div>
+            <!-- The board's projects; a board whose passport has "popkawatch" (the 2.06) — below them a section of its own:
+                 the PopkaWatch projects, the watch worn on the wrist (web/mockups/popkawatch-project.html, variant A) -->
+            <div class="start-lists">
+              <div class="start-lab" id="start-plab">Projects<span id="start-nproj"></span></div>
+              <div class="start-grid" id="start-grid"></div>
+              <div class="start-lab" id="start-wlab" hidden>PopkaWatch<span id="start-nwatch"></span></div>
+              <div class="start-grid" id="start-wgrid" hidden></div>
+            </div>
           </div>
         </div>
         <!-- Step 2: a new project's name -->
@@ -139,9 +148,9 @@
           <div class="start-head">
             <button class="start-back" id="start-back" aria-label="Projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
           </div>
-          <div class="start-newbox">
+          <div class="start-newbox" id="start-newbox">
             <span class="new-ring"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
-            <div class="start-ttl">New project</div>
+            <div class="start-ttl" id="start-ttl">New project</div>
             <input class="start-name" id="start-name" maxlength="40" spellcheck="false" autocomplete="off" aria-label="Name">
             <div class="start-ways" id="start-ways" role="group" aria-label="Which way up the screen is" hidden></div>
             <button class="primary" id="start-create">Create</button>

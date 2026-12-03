@@ -7,12 +7,23 @@
 
 // One at a time with Wi-Fi: Bluetooth keeps ~71 KB of internal memory (NimBLE, the core keeps it internal), Wi-Fi needs
 // ~65 KB to start, and next to the panel's buffers there are 103 KB free — both on crashed at the first frame (the
-// editor and studio.py turn the other one off)
-#if FN_BT && FN_WIFI
+// editor and studio.py turn the other one off). A board whose radio takes both (board.h: HALO_COEX — the C6, its
+// passport's "coex") runs them together: Wi-Fi in, Bluetooth out (bridge.h)
+// The weather over Bluetooth takes Bluetooth itself: on the watch (wxble.h) for its exchanges, on the station (station.h)
+// all the time — the studio turns this Bluetooth off with it (studio.py)
+#if FN_BT && ((defined(FN_WXBLE) && FN_WXBLE) || (defined(FN_STATION) && FN_STATION))
+#error "System → Weather takes Bluetooth itself: turn the Bluetooth function off"
+#endif
+#if defined(FN_WXBLE) && FN_WXBLE && FN_WIFI
+#error "The weather from the station needs no Wi-Fi, and Bluetooth and Wi-Fi don't fit in this watch's memory together"
+#endif
+#if FN_BT && FN_WIFI && !defined(HALO_COEX)
 #error "Bluetooth and Wi-Fi don't fit in internal memory together: turn one of them off"
 #endif
 
-#if FN_BT && !defined(__EMSCRIPTEN__)
+#if FN_BT && FN_WIFI && !defined(__EMSCRIPTEN__)
+#include "bridge.h"
+#elif FN_BT && !defined(__EMSCRIPTEN__)
 #include <BLEDevice.h>
 
 static uint32_t bt_at;  // when to start (ms); 0 — started

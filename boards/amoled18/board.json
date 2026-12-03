@@ -25,6 +25,7 @@
   "w": 368,
   "h": 448,
   "shape": "rect",
+  "corner": 102,
   "drawn": "rect",
   "compact": true,
   "watch": true,

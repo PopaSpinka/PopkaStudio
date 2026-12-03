@@ -5,7 +5,38 @@
 // The 7″ board held tall (HALO_P4_TALL, 600 x 1024: variant 8A of web/mockups/rect-tall.html) — the same parts stacked:
 // the cover on top, the title and the artist centred under it, the time line and the row of five buttons under them.
 
-#if defined(HALO_WATCH)  // the rectangular watch (variant 1A of web/mockups/watch206-media.html): the square's (below)
+#if defined(HALO_WATCH_WIDE)  // the watch held wide (1A of web/mockups/watch206-wide3.html): the watch's, lower and
+                              // wider — the title and the artist at the top, the wave button between tall previous / next,
+                              // the time line the screen's width, the volume and the heart under it
+#define PR_NO_COVER 1
+#define PR_COVER_X CX
+#define PR_COVER_Y 60.0f
+#define PR_COVER_S 0.0f
+#define PR_COVER_R 0.0f
+#define PR_NOTE_D 8
+#define PR_TEXT_X (CX - PL_TITLE_W / 2)
+#define PR_TEXT_MID 1
+#define PR_TITLE_Y 70.0f
+#define PR_ARTIST_Y 104.0f
+#define PR_LINE_X 36.0f
+#define PR_LINE_W (HALO_W - 72.0f)
+#define PR_LINE_Y 302.0f
+#define PR_TIME_Y 326.0f
+#define PR_BTN_Y 206.0f
+#define PR_SMALL_Y 366.0f
+#define PR_VOL_X (CX - 62.0f)
+#define PR_PREV_X 104.0f
+#define PR_BIG_X CX
+#define PR_NEXT_X (HALO_W - 104.0f)
+#define PR_LIKE_X (CX + 62.0f)
+#define PR_BIG_HIT 84.0f
+#define PR_BIG_K 1.03f
+#define PR_SIDE_W 76.0f
+#define PR_SIDE_H 124.0f
+#define PR_SMALL_R 26.0f
+#define PR_ROW_HIT 64.0f
+#define PR_SMALL_HIT 30.0f
+#elif defined(HALO_WATCH)  // the rectangular watch (variant 1A of web/mockups/watch206-media.html): the square's (below)
 // without the cover — the title and the artist centred at the top, the watch's wave button large in the middle between
 // tall previous / next, the time line under them, the volume and the heart at the bottom
 #define PR_NO_COVER 1        // (its heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)

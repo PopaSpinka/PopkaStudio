@@ -137,7 +137,7 @@ static void wg_curve_bake(const FaceLayer &L, FaceRun &R, const char *s) {
 static int wgr_items(uint8_t kind);
 static bool wgr_fc_tick(const FaceLayer &L, FaceRun &R);
 #endif
-#if defined(HALO_SQUARE) || defined(HALO_WATCH)
+#if defined(HALO_SQUARE) || defined(HALO_GLASS_R)
 #define WG_EDGE 1  // the rings go along the screen's own edge (widgets_rect.h wq_edge): the square's, the watch's glass
 #endif
 

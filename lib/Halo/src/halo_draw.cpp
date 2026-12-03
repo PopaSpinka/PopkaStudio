@@ -163,7 +163,104 @@ void HALO_HOT halo_rrect(float x0, float y0, float x1, float y1, float r, uint32
   r = fminf(r, fminf(hw, hh));
   const float inv2r = 0.5f / fmaxf(r, 0.5f);
   const int ya = max(hb.y, halo_floor(y0)), yb = min(hb.y + hb.rows - 1, ceil_i(y1) - 1);
+#ifdef HALO_TALL_BANDS
+  // A tall narrow band (the port draws columns: the 2.06 held wide) inside the straight middle of the shape — every row
+  // is the same across it, the same pixels as below without the corners' roots on every row: a span where the rows
+  // below fill it, else one cover a row (as rrect_cov gives each of those pixels). A pill's every row is a corner's:
+  // the shade's sliders in columns cost 27 ms a frame, 3.9 in rows (bench cols, 26 Nov 2026)
+  if (hb.x0 >= ceil_i(x0 + r) + 1 && hb.x1 <= halo_floor(x1 - r) - 2) {
+    const float c_top = y0 + r, c_bot = y1 - r;
+    // An opaque row: the 4 rows' patterns (dith_span's colors) once a call, a row — its 32-bit stores (a band's row is
+    // 16 px: the pattern's setup on every row cost more than the row)
+    const bool solid = P.A >= 256;
+    uint16_t pc[4][4];
+    for (int k = 0; solid && k < 4; k++)
+      for (int i = 0; i < 4; i++)
+        pc[k][i] = P.dith ? HALO_PX(min(31, (P.r16 + BAYER[k][i]) >> 4) << 11 | min(63, (P.g16 + BAYER[k][i]) >> 4) << 5 |
+                                    min(31, (P.b16 + BAYER[k][i]) >> 4))
+                          : P.c;
+    for (int y = ya; y <= yb; y++) {
+      const float py = y + 0.5f;
+      uint16_t *row = halo_row(y);
+      const float d_a = py - 0.5f < c_top ? c_top - (py - 0.5f) : py + 0.5f > c_bot ? (py + 0.5f) - c_bot : 0;
+      const float d_b = py + 0.5f < c_top ? c_top - (py + 0.5f) : py - 0.5f > c_bot ? (py - 0.5f) - c_bot : 0;
+      if (py - 0.5f >= y0 && py + 0.5f <= y1 && fmaxf(d_a, d_b) < r) {
+        if (!solid) {
+          fill(row, y, hb.x0, hb.x1, P);
+          continue;
+        }
+        const uint16_t *c = pc[y & 3];
+        int x = hb.x0;
+        if ((uintptr_t)(row + x) & 2) row[x] = c[x & 3], x++;
+        const uint32_t w0 = c[x & 3] | (uint32_t)c[(x + 1) & 3] << 16, w1 = c[(x + 2) & 3] | (uint32_t)c[(x + 3) & 3] << 16;
+        uint32_t *q = (uint32_t *)(row + x);
+        int n = (hb.x1 + 1 - x) >> 1;
+        for (; n >= 2; n -= 2, q += 2) q[0] = w0, q[1] = w1;
+        if (n) *q = w0;
+        if ((hb.x1 + 1 - x) & 1) row[hb.x1] = c[hb.x1 & 3];
+      } else {
+        const int a = (int)(rrect_cov(hb.x0 + 0.5f, py, cx, cy, hw, hh, r, inv2r) * P.A);
+        for (int x = hb.x0; x <= hb.x1; x++) put(row + x, P, a);
+      }
+    }
+    return;
+  }
+  // A tall band holding a side of the shape (or its corners' columns): its rows between the corners are all alike — the
+  // side's pixels' covers and the span between them once a call, then a row: the span by its row's pattern and those
+  // few pixels, as the loop below would give them without its per-row math (the watch held wide's gallery tiles: 7
+  // tiles' sides cost ~3.5 ms a core a frame, 26 Nov 2026). The corners' rows — the loop below
+  int sa = max(ya, ceil_i(y0 + r)), sb = min(yb, halo_floor(y1 - r) - 1);
+  int ex[6], ea[6], ne = 0, xi0 = 0, xi1 = -1;
+  if (sb - sa >= 3) {
+    const int xa = max(hb.x0, halo_floor(x0) - 1), xb = min(hb.x1, ceil_i(x1));
+    xi0 = max(ceil_i(x0), xa), xi1 = min(halo_floor(x1) - 1, xb);
+    for (int x = xa; x <= xb && ne >= 0; x++) {
+      if (x == xi0 && xi0 <= xi1) {
+        x = xi1;
+        continue;
+      }
+      if (ne == 6) ne = -1;  // (a sliver of a band: the loop below does it)
+      else ex[ne] = x, ea[ne++] = (int)(rrect_cov(x + 0.5f, cy, cx, cy, hw, hh, r, inv2r) * P.A);
+    }
+  }
+  if (sb - sa >= 3 && ne >= 0) {
+    const bool solid = P.A >= 256;
+    uint16_t pc[4][4];
+    for (int k = 0; solid && k < 4; k++)
+      for (int i = 0; i < 4; i++)
+        pc[k][i] = P.dith ? HALO_PX(min(31, (P.r16 + BAYER[k][i]) >> 4) << 11 | min(63, (P.g16 + BAYER[k][i]) >> 4) << 5 |
+                                    min(31, (P.b16 + BAYER[k][i]) >> 4))
+                          : P.c;
+    for (int y = sa; y <= sb; y++) {
+      uint16_t *row = halo_row(y);
+      for (int k = 0; k < ne; k++) put(row + ex[k], P, ea[k]);
+      if (xi0 > xi1) continue;
+      if (!solid) {
+        fill(row, y, xi0, xi1, P);
+        continue;
+      }
+      const uint16_t *c = pc[y & 3];
+      int x = xi0;
+      if ((uintptr_t)(row + x) & 2) row[x] = c[x & 3], x++;
+      if (x > xi1) continue;
+      const uint32_t w0 = c[x & 3] | (uint32_t)c[(x + 1) & 3] << 16, w1 = c[(x + 2) & 3] | (uint32_t)c[(x + 3) & 3] << 16;
+      uint32_t *q = (uint32_t *)(row + x);
+      int n = (xi1 + 1 - x) >> 1;
+      for (; n >= 2; n -= 2, q += 2) q[0] = w0, q[1] = w1;
+      if (n) *q = w0;
+      if ((xi1 + 1 - x) & 1) row[xi1] = c[xi1 & 3];
+    }
+  } else {
+    sa = yb + 1, sb = yb;  // (none here: the loop below does every row)
+  }
+#endif
   for (int y = ya; y <= yb; y++) {
+#ifdef HALO_TALL_BANDS
+    if (y == sa) {  // (the straight rows: done above)
+      y = sb;
+      continue;
+    }
+#endif
     const float py = y + 0.5f;
     uint16_t *row = halo_row(y);
     // Граница строки: в зоне углов — по окружности угла (по верхнему и нижнему краю строки: у пологой части угла
@@ -403,6 +500,9 @@ void HALO_HOT halo_arc(float cx, float cy, float r, float hw, float a0, float a1
   const float e0x = cx + r * d0x, e0y = cy + r * d0y, e1x = cx + r * d1x, e1y = cy + r * d1y;
   const float lo = fmaxf(0, r - hw - 0.5f), lo2 = lo * lo, hi2 = (r + hw + 0.5f) * (r + hw + 0.5f);
   const float r2 = r * r, inv2r = 0.5f / r, cap2 = (hw + 0.5f) * (hw + 0.5f);
+  // A thick arc (a slider along the glass: 52 px) — its distance taken exactly: the one without the root is off by hw²/2r
+  // (1.7 px there), and its inner edge came out hard, cut where the ring starts (2 Dec 2026)
+  const bool thick = hw > 10;  // (the rings and progress arcs elsewhere — 12 px at most — stay as they were)
   for (int y = ya; y <= yb; y++) {
     const float dy = y + 0.5f - cy, dy2 = dy * dy;
     if (dy2 > hi2) continue;
@@ -418,7 +518,7 @@ void HALO_HOT halo_arc(float cx, float cy, float r, float hw, float a0, float a1
       const float cs = d0x * dy - d0y * dx, ce = dx * d1y - dy * d1x;  // ≥ 0 — по часовой от начала / до конца
       float cov;
       if (big ? (cs >= 0 || ce >= 0) : (cs >= 0 && ce >= 0)) {
-        cov = hw + 0.5f - fabsf(d2 - r2) * inv2r;
+        cov = hw + 0.5f - (thick ? fabsf(halo_sqrt(d2) - r) : fabsf(d2 - r2) * inv2r);
       } else {
         const float ux0 = x + 0.5f - e0x, uy0 = y + 0.5f - e0y, ux1 = x + 0.5f - e1x, uy1 = y + 0.5f - e1y;
         const float q = fminf(ux0 * ux0 + uy0 * uy0, ux1 * ux1 + uy1 * uy1);
@@ -760,7 +860,9 @@ void HALO_HOT halo_mask(const HaloMask &m, float x, float y, uint32_t rgb, float
   uint16_t lut[16];
   if (bg >= 0) make_lut(lut, P, bg), P.lut = lut;
   if (fabsf(scale - 1) >= 0.002f) mask_scaled(m, x, y, scale, P);
+#ifndef HALO_TALL_BANDS
   else if (halo_subpixel) mask_suby(m, halo_floor(x + 0.5f), y, P);
+#endif
   else mask_1x(m, halo_floor(x + 0.5f), halo_floor(y + 0.5f), P);
 }
 

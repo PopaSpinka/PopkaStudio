@@ -64,11 +64,14 @@ def pack4(a4):
     return bits.flatten().tolist(), ext
 
 
-def render_glyph(font, ch):
-    x0, y0, x1, y1 = font.getbbox(ch, anchor="ls")
+TNUM = ["tnum"]  # a digit: the font's own tabular one, if it has it (Google Sans Flex: 1 is 37 wide, its tabular one 64)
+
+
+def render_glyph(font, ch, features=None):
+    x0, y0, x1, y1 = font.getbbox(ch, anchor="ls", features=features)
     w, h = max(1, x1 - x0), max(1, y1 - y0)
     img = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(img).text((-x0, -y0), ch, font=font, fill=255, anchor="ls")
+    ImageDraw.Draw(img).text((-x0, -y0), ch, font=font, fill=255, anchor="ls", features=features)
     return np.array(img), x0, y0
 
 
@@ -108,10 +111,14 @@ KNOWN_FONTS = {
     # The Radio's Cyrillic (Google Sans Flex has none): rounded like it, Google Fonts, OFL
     "Nunito.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/nunito/Nunito%5Bwght%5D.ttf",
     "Nunito-OFL.txt": "https://raw.githubusercontent.com/google/fonts/main/ofl/nunito/OFL.txt",
+    # Dot watch face's smart-home icons (morph.h): Material Symbols Rounded, Google, Apache 2.0 (variable: FILL, wght…)
+    "MaterialSymbolsRounded.ttf": "https://raw.githubusercontent.com/google/material-design-icons/master/variablefont/"
+                                  "MaterialSymbolsRounded%5BFILL%2CGRAD%2Copsz%2Cwght%5D.ttf",
+    "MaterialSymbols-LICENSE.txt": "https://raw.githubusercontent.com/google/material-design-icons/master/LICENSE",
 }
 LICENSES = {"GoogleSansFlex.ttf": "GoogleSansFlex-OFL.txt", "InstrumentSerif-Regular.ttf": "InstrumentSerif-OFL.txt",
             "InstrumentSerif-Italic.ttf": "InstrumentSerif-OFL.txt", "JetBrainsMono.ttf": "JetBrainsMono-OFL.txt",
-            "Nunito.ttf": "Nunito-OFL.txt"}
+            "Nunito.ttf": "Nunito-OFL.txt", "MaterialSymbolsRounded.ttf": "MaterialSymbols-LICENSE.txt"}
 
 
 def font_path(name):
@@ -126,7 +133,8 @@ def font_path(name):
     return path
 
 
-AXES = {"opsz": "Optical Size", "wdth": "Width", "wght": "Weight", "ROND": "Roundness", "slnt": "Slant"}
+AXES = {"opsz": "Optical Size", "wdth": "Width", "wght": "Weight", "ROND": "Roundness", "slnt": "Slant", "FILL": "Fill",
+        "GRAD": "Grade"}
 
 
 def set_axes(font, size, spec):
@@ -226,6 +234,10 @@ def do_font(out, name, path, size, chars, preview, axes="", fx="", alt=""):
     ascent, descent = font.getmetrics()
     line = ascent + descent
     codes = sorted(set(ord(c) for c in chars))
+    # Tabular digits in every font (2 Dec 2026, the user's rule): 0–9 are as wide as the widest of them — the font's own
+    # tabular ones (its "tnum"), and in a font without them each in the middle of that cell — a number changing (72 → 86 %,
+    # 10:18 → 10:19) never moves the line, a 1 takes the room an 8 does
+    cell = max((int(round(font.getlength(d, features=TNUM))) for d in "0123456789" if ord(d) in codes), default=0)
     bits, ext, glyphs, missing = [], [], [], []
     sheet = []
     for cp in codes:
@@ -237,7 +249,8 @@ def do_font(out, name, path, size, chars, preview, axes="", fx="", alt=""):
             else:
                 missing.append(ch)
                 continue
-        a, x0, y0 = render_glyph(f, ch)
+        feats = TNUM if f is font and "0" <= ch <= "9" else None
+        a, x0, y0 = render_glyph(f, ch, feats)
         a, tx, ty = trim(a)
         if fx.startswith("glow=") and a.any():
             sd1, sd2 = (float(v) for v in fx[5:].split(":"))
@@ -250,7 +263,9 @@ def do_font(out, name, path, size, chars, preview, axes="", fx="", alt=""):
             tx, ty = tx + tx2, ty + ty2
         a4 = q4(a)
         b, e = pack4(a4)
-        adv = int(round(f.getlength(ch)))
+        adv = int(round(f.getlength(ch, features=feats)))
+        if cell and "0" <= ch <= "9":  # (tabular: its own width centred in the digits' cell)
+            tx, adv = tx + (cell - adv) // 2, cell
         glyphs.append((cp, a4.shape[1], a4.shape[0], x0 + tx, ascent + y0 + ty, adv, len(bits), len(ext)))
         bits += b
         ext += e

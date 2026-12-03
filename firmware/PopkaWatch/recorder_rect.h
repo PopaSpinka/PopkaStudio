@@ -9,7 +9,10 @@
 
 extern const HaloFont gl_r_n190, gl_r_t28, gl_r_ic36, gl_r_title;
 
-#if defined(HALO_WATCH)  // (the rectangular watch: no title — the timer is at the top left, the time in the middle)
+#if defined(HALO_WATCH_WIDE)  // (held wide: the title as the other screens')
+#define RR_TITLE_X 36.0f
+#define RR_TITLE_Y 42.0f
+#elif defined(HALO_WATCH)  // (the rectangular watch: no title — the timer is at the top left, the time in the middle)
 #define RR_TITLE_X 26.0f
 #define RR_TITLE_Y 84.0f
 #define RR_TITLE_S ""
@@ -23,10 +26,32 @@ extern const HaloFont gl_r_n190, gl_r_t28, gl_r_ic36, gl_r_title;
 #ifndef RR_TITLE_S
 #define RR_TITLE_S "Recorder"
 #endif
-#if defined(HALO_P4_TALL) || defined(HALO_SQUARE) || defined(HALO_WATCH)
-#if defined(HALO_WATCH)  // the rectangular watch (variant 2B of web/mockups/watch206-media.html): the square's, by its size
-#define RR_TIME_X 26.0f      // (its heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
-#define RR_TIME_Y WATCH_Y(98.0f)
+#if defined(HALO_P4_TALL) || defined(HALO_SQUARE) || defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
+#if defined(HALO_WATCH_WIDE)  // held wide (2B of web/mockups/watch206-wide3.html): the timer and the state at the left, the
+                              // dots' card under them, the three buttons one over another at the right
+#define RR_TIME_X 36.0f
+#define RR_TIME_Y 118.0f
+#define RR_STATE_X 36.0f
+#define RR_STATE_Y 174.0f
+#define RR_WCX 187.0f        // the card's middle (the dots' too)
+#define RR_WAVE_Y 288.0f
+#define RR_CARD_Y 288.0f
+#define RR_CARD_W 330.0f
+#define RR_CARD_H 156.0f
+#define RR_BTN_Y 205.0f
+#define RR_SIDE_W 76.0f
+#define RR_SIDE_H 76.0f
+#define RR_BIG_R 46.0f
+#define RR_N 20
+#define RR_ROWS 5
+#define RR_TIME_FONT gl_q_n64
+static const float RR_BX[3] = {426, 426, 426};
+#define RR_BY_SET 1
+static const float RR_BY[3] = {100, 205, 310};  // record, play (the big one), the volume
+extern const HaloFont gl_q_n64;  // (studio.py: WATCH_APP_FONTS)
+#elif defined(HALO_WATCH)  // the rectangular watch (variant 2B of web/mockups/watch206-media.html): the square's, by its size
+#define RR_TIME_X 26.0f
+#define RR_TIME_Y WATCH_Y(98.0f)  // (its heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
 #define RR_STATE_R (HALO_W - 26.0f)
 #define RR_STATE_Y WATCH_Y(98.0f)
 #define RR_WAVE_Y WATCH_Y(256.0f)
@@ -74,7 +99,13 @@ extern const HaloFont gl_q_n64;  // (studio.py: SQUARE_APP_FONTS)
 #define RR_ROWS 4           // rows from the middle, it included
 static const float RR_BX[3] = {116, 300, 484};
 #endif
-#define RR_X0 (CX - (RR_N - 1) * RC_P / 2)
+#ifndef RR_WCX
+#define RR_WCX CX
+#endif
+#ifndef RR_BY_SET
+static const float RR_BY[3] = {RR_BTN_Y, RR_BTN_Y, RR_BTN_Y};
+#endif
+#define RR_X0 (RR_WCX - (RR_N - 1) * RC_P / 2)
 #define RR_XR (RR_X0 + (RR_N - 1) * RC_P)
 #define RR_DB rr_db
 #define RR_DP rr_dp
@@ -115,6 +146,7 @@ static void rr_columns() {
 #define RR_DB rc_db
 #define RR_DP rc_dp
 static const float RR_BX[3] = {312, 512, 712};
+static const float RR_BY[3] = {RR_BTN_Y, RR_BTN_Y, RR_BTN_Y};
 #endif
 #define RR_DOT 9            // a dot's square, px
 #define RR_LIT 0xFFAB91     // the loudness
@@ -168,7 +200,7 @@ static void recorder_update(float dt) {
   if (f.pressed && !f.owner) {
     rc_armed = -1;
     for (int i = 0; i < 3; i++) {
-      const float dx = fabsf(f.x0 - RR_BX[i]), dy = fabsf(f.y0 - RR_BTN_Y);
+      const float dx = fabsf(f.x0 - RR_BX[i]), dy = fabsf(f.y0 - RR_BY[i]);
       const bool in = i == 1 ? dx * dx + dy * dy < (RR_BIG_R + 10) * (RR_BIG_R + 10) : dx < RR_SIDE_W / 2 + 6 && dy < RR_SIDE_H / 2 + 8;
       if (in && (i != 1 || rc_has())) rc_armed = i;
     }
@@ -199,7 +231,9 @@ static void recorder_layout(const HaloView &view) {
   // What is going on: a red dot and the word, the two centred together
   const char *state = rc_state == RC_REC ? "Recording" : rc_state == RC_PLAY ? "Playing" : rc_len ? "Recorded" : "Ready";
   if (state != rr_state_s || !rr_state_w) rr_state_s = state, rr_state_w = halo_text_width(gl_r_t28, state);
-#ifdef RR_STATE_R
+#if defined(RR_STATE_X)
+  const float dot = 22 * m, x0 = RR_STATE_X;  // (by its left end)
+#elif defined(RR_STATE_R)
   const float dot = 22 * m, x0 = RR_STATE_R - rr_state_w - dot;  // (by its right end)
 #else
   const float dot = 22 * m, x0 = CX - (rr_state_w + dot) / 2;
@@ -213,14 +247,14 @@ static void recorder_layout(const HaloView &view) {
     halo_view_commit(*it, v);
   }
 #ifdef RR_CARD_W
-  rr_card.kind = HI_RRECT, rr_card.x = CX, rr_card.y = RR_CARD_Y, rr_card.w = RR_CARD_W, rr_card.h = RR_CARD_H, rr_card.r = 22;
+  rr_card.kind = HI_RRECT, rr_card.x = RR_WCX, rr_card.y = RR_CARD_Y, rr_card.w = RR_CARD_W, rr_card.h = RR_CARD_H, rr_card.r = 22;
   rr_card.scale = 1, rr_card.color = RR_CARD, rr_card.alpha = 1, rr_card.on_black = true, rr_card.on = nullptr;
   halo_view_commit(rr_card, v);
 #endif
   // The columns (drawn in rr_wave_draw)
   const float played = rc_len ? (float)rc_pos / rc_len : 0;
   const bool prog = (rc_state == RC_PLAY || rc_state == RC_DONE) && rc_pos > 0;
-#if defined(HALO_P4_TALL) || defined(HALO_SQUARE) || defined(HALO_WATCH)
+#if defined(HALO_P4_TALL) || defined(HALO_SQUARE) || defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
   rr_columns();
 #endif
   uint32_t h = 2166136261u;
@@ -248,9 +282,9 @@ static void recorder_layout(const HaloView &view) {
     sc[i] = 1 - 0.06f * halo_clamp01(rc_press[i].s.x);
     HaloItem &b = rc_btn[i];
     if (i == 1) {
-      b.kind = HI_CIRCLE, b.x = RR_BX[1], b.y = RR_BTN_Y, b.r = RR_BIG_R * sc[1], b.scale = 1, b.color = rc_mix(RC_GREY, RR_LIT, has);
+      b.kind = HI_CIRCLE, b.x = RR_BX[1], b.y = RR_BY[1], b.r = RR_BIG_R * sc[1], b.scale = 1, b.color = rc_mix(RC_GREY, RR_LIT, has);
     } else {
-      b.kind = HI_RRECT, b.x = RR_BX[i], b.y = RR_BTN_Y, b.w = RR_SIDE_W * sc[i], b.h = RR_SIDE_H * sc[i], b.r = RR_SIDE_H / 2 * sc[i], b.scale = 1;
+      b.kind = HI_RRECT, b.x = RR_BX[i], b.y = RR_BY[i], b.w = RR_SIDE_W * sc[i], b.h = RR_SIDE_H * sc[i], b.r = RR_SIDE_H / 2 * sc[i], b.scale = 1;
       b.color = RR_CARD;
     }
     b.alpha = 1, b.on_black = true, b.on = nullptr;
@@ -258,13 +292,13 @@ static void recorder_layout(const HaloView &view) {
   }
   HaloItem &ri = rc_rec_ic;  // the red dot turns into a red square
   const float side = (40 + (36 - 40) * m) * sc[0];
-  ri.kind = HI_RRECT, ri.x = RR_BX[0], ri.y = RR_BTN_Y, ri.w = ri.h = side, ri.r = (20 + (8 - 20) * m) * sc[0], ri.scale = 1;
+  ri.kind = HI_RRECT, ri.x = RR_BX[0], ri.y = RR_BY[0], ri.w = ri.h = side, ri.r = (20 + (8 - 20) * m) * sc[0], ri.scale = 1;
   ri.color = RC_RED, ri.alpha = 1, ri.on_black = false, ri.on = nullptr;
   halo_view_commit(ri, v);
   const uint32_t ic = rc_mix(RC_OFF, 0x2A1D1A, has);
-  gl_text_mid(rc_play_ic, gl_r_ic36, RR_ICON_PLAY, rc_mid_ic, RR_BX[1] + 3, RR_BTN_Y, 1.25f * sc[1], ic, 1 - pp, &rc_btn[1]);
-  gl_text_mid(rc_pause_ic, gl_r_ic36, RR_ICON_PAUSE, rc_mid_ic, RR_BX[1], RR_BTN_Y, 1.25f * sc[1], ic, pp, &rc_btn[1]);
-  gl_text_mid(rc_vol_ic, gl_r_ic36, RR_ICON_VOL, rc_mid_ic, RR_BX[2], RR_BTN_Y, 1.1f * sc[2], RC_TEXT, 1, &rc_btn[2]);
+  gl_text_mid(rc_play_ic, gl_r_ic36, RR_ICON_PLAY, rc_mid_ic, RR_BX[1] + 3, RR_BY[1], 1.25f * sc[1], ic, 1 - pp, &rc_btn[1]);
+  gl_text_mid(rc_pause_ic, gl_r_ic36, RR_ICON_PAUSE, rc_mid_ic, RR_BX[1], RR_BY[1], 1.25f * sc[1], ic, pp, &rc_btn[1]);
+  gl_text_mid(rc_vol_ic, gl_r_ic36, RR_ICON_VOL, rc_mid_ic, RR_BX[2], RR_BY[2], 1.1f * sc[2], RC_TEXT, 1, &rc_btn[2]);
   for (HaloItem *it : {&rc_play_ic, &rc_pause_ic, &rc_vol_ic}) halo_view_commit(*it, v);
 }
 
@@ -282,7 +316,7 @@ static inline void rr_dot(int x, int y, const uint16_t *pal, int a) {
 static void rr_wave_draw() {
   const HaloView &v = rc_v;
   if (v.a <= 0.004f) return;
-#if defined(HALO_SQUARE) || defined(HALO_WATCH)  // (a transition here only moves and fades the screen: the dots stay dots from palettes dimmed to it,
+#if defined(HALO_SQUARE) || defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)  // (a transition here only moves and fades the screen: the dots stay dots from palettes dimmed to it,
                     // on whole pixels — 377 dots drawn one by one as rounded squares were 25 ms a frame on the S3)
   const bool fast = v.s == 1;
   static uint16_t pal_dim[RR_C_N][17];

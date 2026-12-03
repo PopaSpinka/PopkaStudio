@@ -46,6 +46,16 @@ void halo_brightness(uint8_t level);
 // берутся; включить — снова видна (0x29). Яркость плавно — halo_brightness в каждом кадре
 void halo_display_on(bool on);
 bool halo_display_is_on();
+#ifdef HALO_MOTION_LISTEN
+// Whether motion wakes the sketch from sleep (true — as always): false — only noted, halo_motion_count grows, the board
+// sleeps on (deaf to motion 30 s after each) — a watch that only needs to know it moved (the port says if it can)
+void halo_motion_listen(bool on);
+#endif
+#ifdef HALO_PANEL_IDLE
+// The panel's own scan slower (Idle: 60 → 15 Hz, between frames; frames then wait for its passes 66 ms apart) — for a
+// still picture: Always On (the board's port says if it can: HALO_PANEL_IDLE)
+void halo_display_idle(bool on);
+#endif
 bool halo_boot_click();  // кнопку BOOT (GPIO0) нажали — в этом кадре, раз на нажатие (команда boot — то же из порта)
 // BOOT держат HALO_BOOT_LONG_MS — в этом кадре, раз на нажатие (и у нажатия, которым её разбудили); звать после
 // halo_boot_click в каждом кадре (он и читает кнопку). Команда boot long — то же из порта
@@ -102,6 +112,13 @@ void halo_mic_end();
 void halo_touch_on(bool on);
 bool halo_touch_is_on();
 bool halo_finger_blocked();
+// A palm over the screen — the touch chip tells it itself (boards/amoled206/hardware.md, «Ладонь»). halo_palm_listen(true)
+// — from then on the touch a palm began is no press, a palm wakes nothing, and halo_touch_palm() is true once per palm
+// (from update). The command palm — the same, without a hand. A board whose chip can't tell — false (an honest stub)
+void halo_palm_listen(bool on);
+bool halo_touch_palm();
+// A palm on the glass now, or gone less than 0.3 s ago (its edge touches as it goes): a touch then is the palm's
+bool halo_palm_near();
 
 // ---------- Сон: лёгкий сон ESP32 (docs/halo.md, раздел 12) ----------
 // Память и программа остаются — проснувшись, плата продолжает с того же места, картинка через ~20–35 мс. Уснуть —
@@ -121,6 +138,7 @@ void halo_wake();
 bool halo_asleep();                // «притворяется» спящей (от USB): update идёт, но скетчу лучше ничего не менять
 void halo_sleep_on_usb(bool on);   // спать по-настоящему и от USB (проверки; по умолчанию нет)
 void halo_stay_awake(bool hold);   // не засыпать по-настоящему, пока держат (Wi-Fi, звук): счётчик, true/false парами
+uint64_t halo_sleep_us();           // сколько плата спала по-настоящему с запуска, мкс (счётчик энергии; где сна нет — 0)
 // Датчик движения QMI8658 (I2C 0x6B): «пробуждение по движению» — сам следит за акселерометром и переключает INT1
 // (GPIO21) на каждом отсчёте выше порога (128 раз в секунду). Лежащая плата при 150 мг молчит, подъём — срабатывает.
 // Будит, только если плата перед этим пролежала спокойно 1,5 с: усыпили в руке (BOOT) — не проснётся, пока её не
@@ -175,6 +193,18 @@ struct HaloBand {
 extern HALO_TLS HaloBand hb;
 static inline uint16_t *halo_row(int y) {
   return hb.buf + (y - hb.y) * hb.w - hb.bx;
+}
+// This band over rows y0..y1 in pieces of at most n rows: f() once a piece, hb narrowed to it (then put back). For code
+// that keeps a table per row of a band (HALO_ROWS long): a port with HALO_TALL_BANDS (the 2.06 held wide) draws a band
+// as a tall column — up to the whole screen's rows
+template <class F> inline void halo_band_pieces(int n, int y0, int y1, F f) {
+  const HaloBand band = hb;
+  y0 = y0 > band.y ? y0 : band.y, y1 = y1 < band.y + band.rows - 1 ? y1 : band.y + band.rows - 1;
+  for (int y = y0; y <= y1; y += n) {
+    hb.buf = band.buf + (y - band.y) * band.w, hb.y = y, hb.rows = y1 - y + 1 < n ? y1 - y + 1 : n;
+    f();
+  }
+  hb = band;
 }
 static inline bool halo_hits(float x0, float y0, float x1, float y1) {  // задевает ли фигура свою часть пачки
   return y1 >= hb.y && y0 < hb.y + hb.rows && x1 >= hb.x0 && x0 <= hb.x1;
@@ -634,6 +664,10 @@ void halo_nav_open(const HaloScreen &screen);
 // видео в плеер: окно цвета элемента растёт до всего экрана и чернеет, экран проявляется внутри, нижний гаснет. Без
 // перелёта. Назад — как всегда (жест слева)
 void halo_nav_open_from(const HaloScreen &screen, float x, float y, float w, float h, float r, uint32_t color);
+// Прямоугольный экран: открыть карточкой (центр x, y, размер w×h, скругление r, её цвет color) — карточка растёт до
+// всего экрана поверх притемнённого нижнего, чернеет, и экран проявляется в своём размере (без масштаба). Назад (жест
+// слева — за пальцем, halo_nav_back) — экран гаснет, окно сжимается обратно в карточку, нижний светлеет
+void halo_nav_open_card(const HaloScreen &screen, float x, float y, float w, float h, float r, uint32_t color);
 #endif
 void halo_nav_back();
 // Назад сразу на уровень d (0 — главный): экраны между ним и верхним закрываются сразу, верхний уходит, как при

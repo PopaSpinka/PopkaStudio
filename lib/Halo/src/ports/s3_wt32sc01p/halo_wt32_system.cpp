@@ -16,6 +16,15 @@ uint8_t halo_pwr_event() {
   return 0;
 }
 
+// A palm over the screen: this touch chip can't tell (Halo.h: halo_touch_palm)
+void halo_palm_listen(bool) {}
+bool halo_touch_palm() {
+  return false;
+}
+bool halo_palm_near() {
+  return false;
+}
+
 HaloBattery halo_battery() {
   HaloBattery b = {};
   b.percent = -1;
@@ -43,6 +52,9 @@ bool halo_asleep() {
 }
 void halo_sleep_on_usb(bool) {}
 void halo_stay_awake(bool) {}
+uint64_t halo_sleep_us() {
+  return 0;
+}
 
 // Once a frame, after it is on the screen
 void hp_frame_end() {

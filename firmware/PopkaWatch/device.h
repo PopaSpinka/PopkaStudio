@@ -179,7 +179,7 @@ struct DvRun {
   uint32_t enter_ms, text_at, lab_at[2];
   uint8_t tone;  // Power: the state's color — 0 dim, 1 green, 2 red
   uint8_t used;  // items laid out last frame (the rest stay hidden: not committed again)
-#if defined(HALO_WATCH)
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
   char row[6][16];   // the values of the six tiles (device_rect.h)
   uint32_t row_at;
 #elif !defined(HALO_ROUND)
@@ -286,7 +286,7 @@ static int dv_series(const DvHist &h, float *out, int n) {
 static void dv_sample_at(float t, bool temp) {
   dv_push(dv_load0, fminf(100, 9 + 9 * dv_noise(t * 1.1f + 3) + 60 * fmaxf(0, dv_noise(t * 0.31f + 40) - 0.68f)));
   dv_push(dv_load1, fminf(100, 24 + 22 * dv_noise(t * 0.8f + 7) + 6 * sinf(t * 2.1f)));
-  dv_push(dv_free, 97 + 15 * dv_noise(t * 0.5f + 21));
+  dv_push(dv_free, 82 + 6 * dv_noise(t * 0.5f + 21));  // (82–88 KB: made up without the digit 1)
   dv_heap_total = 330, dv_heap_low = 61;
   dv_ps_free = 7230 + 70 * dv_noise(t * 0.3f + 33), dv_ps_total = 8192, dv_tasks = 9, dv_mhz = 240;
   if (temp) dv_push(dv_temp, 45.4f + 1.3f * dv_noise(t * 0.07f + 3) + 0.3f * dv_noise(t * 0.9f + 1) +
@@ -470,7 +470,7 @@ static uint32_t ch_ref_s;
 static bool ch_ref_usb;
 static HaloBattery ch_battery() {
 #ifdef __EMSCRIPTEN__
-  return {true, true, true, true, 89, 4118, 5050, 4970, 384};  // (the editor: charging — the mockup's state)
+  return {true, true, true, true, 89, 4080, 5050, 4970, 384};  // (the editor: charging — the mockup's state)
 #else
   return halo_battery();
 #endif
@@ -615,7 +615,7 @@ static void dc_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       }
     } else if (what == DV_BAT) {
 #ifdef __EMSCRIPTEN__
-      const HaloBattery b = {true, true, true, true, 89, 4118, 5050, 4970, 384};
+      const HaloBattery b = {true, true, true, true, 89, 4080, 5050, 4970, 384};
 #else
       const HaloBattery b = halo_battery();
 #endif
@@ -745,7 +745,7 @@ static void dv_texts(DvRun &d, int what, float &fl, float &fr) {
     }
     case DV_BAT: {  // (About's battery card opens Power; this — a screen set to the battery by hand)
 #ifdef __EMSCRIPTEN__
-      const HaloBattery b = {true, true, true, true, 89, 4118, 5050, 4970, 384};
+      const HaloBattery b = {true, true, true, true, 89, 4080, 5050, 4970, 384};
 #else
       const HaloBattery b = halo_battery();
 #endif
@@ -862,7 +862,7 @@ static void dv_detail_layout(const FaceLayer &L, DvRun &d, const HaloView &v) {
 #endif
 
 #if HAS_CHARGE
-#if defined(HALO_WATCH)
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
 // A rectangular watch (variant 5B of web/mockups/watch206-screens.html): the title; what is going on in a pill (charging —
 // green, with a bolt; low — red) with the percent; then a pill a number — the battery's, USB's and the system's voltage,
 // the power chip's temperature: its icon in a circle, its name, the value at the right
@@ -893,26 +893,41 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
     q.kind = kind, q.x = cx, q.y = cy, q.w = w, q.h = h, q.r = r, q.scale = 1, q.color = c, q.alpha = 1, q.on_black = black, q.on = nullptr;
     return q;
   };
-  const float px = 14, pw = W - 28;
-  text(gl_title, "Power", mid_title, 26, RG_TITLE_Y, DV_TEXT, 0, &halo_black);
+#ifdef HALO_WATCH_WIDE  // (held wide, 5A of web/mockups/watch206-wide2.html: the state's pill taller, the four two by two)
+  const float px = 22, pw = W - 44, sy = 122, sh = 92, tx0 = 36;
+#else
+  const float px = 14, pw = W - 28, sy = 149, sh = 74, tx0 = 26;
+#endif
+  text(gl_title, "Power", mid_title, tx0, RG_TITLE_Y, DV_TEXT, 0, &halo_black);
   const bool bolt = b.usb && b.charging;
   // (under the title, from 112 down to 486 on the 2.06: on a shorter watch that stack in proportion, its top where it was)
   const float k = (WATCH_Y(486.0f) - 112) / 374;
   auto Y = [k](float y) { return 112 + (y - 112) * k; };
-  HaloItem &sp = shape(HI_RRECT, px + pw / 2, Y(149), pw, 74 * k, 37 * k, dv_mix(0x26292D, sc, 0.14f), true);
-  text(gl_w_ic30, "\xEF\x83\xA7", mid_ic, px + 40, Y(149), sc, 1, &sp);
+  HaloItem &sp = shape(HI_RRECT, px + pw / 2, Y(sy), pw, sh * k, sh * k / 2, dv_mix(0x26292D, sc, 0.14f), true);
+  text(gl_w_ic30, "\xEF\x83\xA7", mid_ic, px + 40, Y(sy), sc, 1, &sp);
   it[n - 1].alpha = bolt ? 1 : 0;
-  text(gl_t24, st, mid_st, px + (bolt ? 72 : 30), Y(149), sc, 0, &sp);
+  text(gl_t24, st, mid_st, px + (bolt ? 72 : 30), Y(sy), sc, 0, &sp);
   static const char *const NAME[4] = {"Battery", "USB", "System", "Power chip"};
   static const char *const ICON[4] = {"\xEF\x89\x80", "\xEF\x83\xA7", "\xEF\x8B\x9B", "\xEF\x8B\x89"};
   static const uint32_t COL[4] = {0x8FDCAE, 0xFFC979, 0x8AD6F0, 0xFFAB91};
   for (int j = 0; j < 4; j++) {
-    const float y = Y(198 + j * 74 + 33);
-    HaloItem &p = shape(HI_RRECT, px + pw / 2, y, pw, 66 * k, 33 * k, 0x26292D, true);
+#ifdef HALO_WATCH_WIDE  // (a pill 218 wide: the icon at the left, the name over the value beside it)
+    const float qw = (pw - 10) / 2, qx = px + (j % 2) * (qw + 10), y = 184 + (j / 2) * 96 + 43;
+    HaloItem &p = shape(HI_RRECT, qx + qw / 2, y, qw, 86, 43, 0x26292D, true);
+    HaloItem &c = shape(HI_CIRCLE, qx + 40, y, 0, 0, 22, COL[j], false);
+    dv_text(it[n++], gl_w_ic30, ICON[j], mid_ic, qx + 40, y, 0.8f, 0x1B1B1F, 1, 1, &c);
+    text(gl_t20, NAME[j], mid_name, qx + 74, y - 15, 0xC9CACF, 0, &p);
+    text(gl_w_n30, val[j], mid_val, qx + 74, y + 15, DV_TEXT, 0, &p);
+#else
+    // (27 Nov 2026: 60 high, 66 apart — the last one's round ends inside the glass's R114 arc; 66 high, 74 apart
+    // put them 12 px past it)
+    const float y = Y(200 + j * 66 + 30);
+    HaloItem &p = shape(HI_RRECT, px + pw / 2, y, pw, 60 * k, 30 * k, 0x26292D, true);
     HaloItem &c = shape(HI_CIRCLE, px + 38, y, 0, 0, 22, COL[j], false);
     dv_text(it[n++], gl_w_ic30, ICON[j], mid_ic, px + 38, y, 0.8f, 0x1B1B1F, 1, 1, &c);
     text(gl_t20, NAME[j], mid_name, px + 72, y, 0xC9CACF, 0, &p);
     text(gl_w_n30, val[j], mid_val, px + pw - 28, y, DV_TEXT, 2, &p);
+#endif
   }
   dv_commit(d, n, v, nullptr);
 }
@@ -1008,7 +1023,7 @@ static void ch_layout(DvRun &d, const HaloView &v) {
     snprintf(d.lab_s[1], sizeof(d.lab_s[1]), "%.2f V", b.vsys_mv / 1000.0f);
     snprintf(d.sub, sizeof(d.sub), "%d\xC2\xB0", (int)lroundf(b.temp10 / 10.0f));
   }
-#if defined(HALO_WATCH)
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
   return ch_watch(d, b, v);
 #elif defined(HALO_SQUARE)
   return ch_square(d, b, v);

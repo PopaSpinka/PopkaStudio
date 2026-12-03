@@ -30,12 +30,24 @@ PY="${PY:-python3}"
 command -v em++ >/dev/null || { echo "em++ not found: brew install emscripten" >&2; exit 1; }
 
 HALO="$ROOT/lib/Halo/src"
+# One build of an engine at a time: two studios starting together (26 Nov 2026 — a test copy and the app) built the
+# same engine in the same folder, and its .js and .wasm came from different builds — the page hung on "Loading the
+# board's code…" and the app's studio stopped. The second waits for the first (a lock older than 10 minutes — a build
+# that was killed — is taken over)
+LOCK="$TMP.lock"
+mkdir -p "$(dirname "$LOCK")"
+for _ in $(seq 1 900); do
+  mkdir "$LOCK" 2>/dev/null && break
+  [ -n "$(find "$LOCK" -maxdepth 0 -mmin +10 2>/dev/null)" ] && rmdir "$LOCK" 2>/dev/null
+  sleep 1
+done
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT INT TERM HUP
 mkdir -p "$OUT" "$TMP/out"
 # The .ino as a C++ file (as the Arduino build does: Arduino.h first), then the editor's calls
 WRAP="$TMP/PopkaWatch.sketch.cpp"
 # The sketch's time() is the computer's clock moved by the zone picked in the editor (studio_clock): localtime here is
 # always the computer's zone, so the page shows the board's wall clock
-printf '#include <Arduino.h>\n#include <sys/time.h>\nstatic int st_time_shift;\nstatic inline time_t web_time(time_t *p) { time_t t = (time)(nullptr) + st_time_shift; if (p) *p = t; return t; }\n#define time(p) web_time(p)\n#include "%s"\n#include "%s"\n' "$SKETCH/PopkaWatch.ino" "$ENGINE/studio_api.h" > "$WRAP"
+printf '#include <Arduino.h>\n#include <sys/time.h>\nstatic int st_time_shift;\nstatic time_t st_demo_t;\nstatic inline time_t web_time(time_t *p) { time_t t = st_demo_t ? st_demo_t : (time)(nullptr) + st_time_shift; if (p) *p = t; return t; }\n#define time(p) web_time(p)\n#include "%s"\n#include "%s"\n' "$SKETCH/PopkaWatch.ino" "$ENGINE/studio_api.h" > "$WRAP"
 SRCS=("$ENGINE/halo_web.cpp" "$HALO/halo_draw.cpp" "$HALO/halo_ui.cpp" "$HALO/halo_list.cpp" "$HALO/halo_nav.cpp"
       "$HALO/halo_roll.cpp" "$SKETCH/src/halo_assets.cpp" "$WRAP")
 if [ "$FONTS" != round ]; then  # a rectangle's own fonts (gallery_rect.h), beside the template's; a small one's — at its sizes
@@ -43,7 +55,7 @@ if [ "$FONTS" != round ]; then  # a rectangle's own fonts (gallery_rect.h), besi
   "$PY" "$ROOT/studio/studio.py" "--$FONTS-conf" "$TMP/rect/assets/halo.conf"
   "$PY" "$ROOT/tools/halo_assets.py" "$TMP/rect" >/dev/null
   SRCS+=("$TMP/rect/src/halo_assets.cpp")
-else  # the round board's own fonts (shade_round.h): only its firmwares with the layer have them, its page — always
+else  # the round board's own fonts (ROUND_APP_FONTS): only its firmwares with the layer have them, its page — always
   mkdir -p "$TMP/round/assets"
   "$PY" "$ROOT/studio/studio.py" --round-conf "$TMP/round/assets/halo.conf"
   "$PY" "$ROOT/tools/halo_assets.py" "$TMP/round" >/dev/null

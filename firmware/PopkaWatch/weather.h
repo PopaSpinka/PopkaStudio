@@ -1,6 +1,6 @@
 // weather.h — the weather the watch shows. The cities are picked in the editor (the Weather screen's pages, one each;
 // the first — the watch face's pill too); wxdata.h, written by studio.py, has them with the weather the editor had at
-// Flash. Then, with Wi-Fi on, the board asks Open-Meteo itself every 30 minutes (wxfetch.h) — the same numbers the
+// Flash. Then, with Wi-Fi on, the board asks Open-Meteo itself every 15 minutes (wxfetch.h) — the same numbers the
 // editor shows. HaloWatch's four fictional days stay for the commands demo and wx N (everything rolls on cue).
 
 #define WX_MAX 6     // cities at most (the editor: state.js WX_MAX)
@@ -10,7 +10,13 @@
 #define WX_DAYS 7    // days of forecast kept, today first (the weather widgets' Week ahead: wxwidgets.h; 5 on the watch)
 // The weather widgets' numbers (wxwidgets.h): only in a firmware with one of them (FN_WXW, config.h), always in the
 // page's engines (both boards: the 7-inch one has them since 15 Nov 2026) — another firmware's weather stays as it was
-#if defined(__EMSCRIPTEN__) || (defined(FN_WXW) && FN_WXW)
+// The weather station (station.h — the C6 with System → Weather on): it keeps a watch's weather, the widgets' numbers too
+#if defined(FN_STATION) && FN_STATION && !defined(__EMSCRIPTEN__)
+#define HAS_STATION 1
+#else
+#define HAS_STATION 0
+#endif
+#if defined(__EMSCRIPTEN__) || (defined(FN_WXW) && FN_WXW) || HAS_STATION
 #define WX_MORE 1
 #else
 #define WX_MORE 0
@@ -69,6 +75,15 @@ static inline bool wx_snow_of(int wmo) {  // snow (its kind is WX_CLOUD)
 }
 
 #include "wxdata.h"  // WXD_N, WXD_F and wx_city[] — the editor's cities and their weather at Flash
+#if HAS_STATION
+// The station fetches its watch's cities in its watch's units (station.h: they come with the watch's request); when
+// fresh weather reached the cities (wx_poll — UTC s; 0 — never)
+static bool wx_units_f = WXD_F;
+#define WX_FAHR wx_units_f
+static uint32_t st_wx_at;
+#else
+#define WX_FAHR WXD_F
+#endif
 
 static int wx_pages = WXD_N;  // cities = pages
 static int wx_demo = -1;      // a fictional day on show (demo, wx N); -1 — the real weather

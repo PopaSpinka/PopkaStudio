@@ -10,7 +10,8 @@
 // on a layer with a link, HaloWatch's transition, back with a swipe up from the bottom edge; the gallery (a swipe up on
 // the face), its cards, the Android 16 transition, back with a swipe from the left edge.
 import { BOARD, TW, TH, ROUND, WATCH, lacks } from './screen.js';
-import { state, KIND_INDEX, FX, KINDS, ICONS, TAPS, RADIO_LINKED, fnOf, timeOf, zoneShift, citiesOf, weatherOf, CLOCK_LOOKS, clockLook, WXLOOKS, swipeSide, AGENT_MOODS } from './state.js';
+import { SHADE_OWN, shadeLines, pagesOf, editPage } from './shade.js';
+import { state, KIND_INDEX, FX, KINDS, ICONS, TAPS, RADIO_LINKED, fnOf, timeOf, zoneShift, citiesOf, weatherOf, CLOCK_LOOKS, clockLook, WXLOOKS, swipeSide, AGENT_MOODS, galLook, morphNumbers, flowNumbers, shiftNumbers, FLOW_PARTS, VACUUM_PARTS, VACUUM_ORDERS, vpartOf, vpartFontScale } from './state.js';
 
 const PERIOD = 1000 / 60;
 // Pictures put on the page since it opened (all copies): the overlay draws again only after one (a layer's box may have
@@ -32,13 +33,13 @@ function fetchBlob(kind, key, body) {
 // A layer's font (null — it has none: the icon, the dots, the Steps chart — its letters are the board's own) and icons
 // (the face's pill, the big icon, the hourly pill's)
 const PILLS = new Set(['weather', 'hourly', 'steps']), WX_ICONS = new Set(['weather', 'wxicon', 'hourly']);
-const NO_FONT = new Set(['wxicon', 'dots', 'parrot', 'stchart', 'stepring', 'batring', 'dotclock', 'rline']);
+const NO_FONT = new Set(['wxicon', 'dots', 'parrot', 'stchart', 'stepring', 'batring', 'dotclock', 'rline', 'fpart']);  // (Dot flow's parts: its fonts)
 // A clock of sclock.h: font n of its look (studio.py SC_LOOKS), at its size
 const scKey = (l, n) => (clockLook(l)[4] > n ? `font${n + 1}|sclock|${l.look}|${l.scale}` : null);
-export const fontKey = (l) => (l.type === 'sclock' ? scKey(l, 0) : NO_FONT.has(l.type) || KINDS[l.type].fixed ? null
+export const fontKey = (l) => (l.type === 'vpart' ? (vpartOf(l)[3] ? `font|vpart|${l.part}|${vpartFontScale(l)}` : null) : l.type === 'sclock' ? scKey(l, 0) : l.type === 'morph' ? 'font|morph' : l.type === 'flow' ? 'font|flow' : l.type === 'shift' ? 'font|shift' : NO_FONT.has(l.type) || KINDS[l.type].fixed ? null
   : PILLS.has(l.type) ? `font|${l.type}|${l.scale}` : `font|${l.type}|${l.size}|${l.weight}|${l.width}`);
 const WXW_SMALL = new Set(['wxdigits', 'wxcurve', 'wxbaro', 'wxwear', 'wxbuddy', 'wxweek']);  // (the weather widgets' small words)
-const font2Key = (l) => (l.type === 'sclock' ? scKey(l, 1) : l.type === 'steps' ? `font2|steps|${l.scale}`  // the Steps pill's shoe, the info line's
+const font2Key = (l) => (l.type === 'vpart' ? (/^room/.test(l.part) ? `font2|vpart|${l.part}|${vpartFontScale(l)}` : null) : l.type === 'sclock' ? scKey(l, 1) : l.type === 'morph' ? 'font2|morph' : l.type === 'flow' ? 'font2|flow' : l.type === 'shift' ? 'font2|shift' : l.type === 'steps' ? `font2|steps|${l.scale}`  // the Steps pill's shoe, the info line's; Dot morph's digits
   : WXW_SMALL.has(l.type) ? `font2|${l.type}|${l.size2}`
   : l.type === 'rname' ? `font2|rname|${l.size}|${l.weight}|${l.width}`  // (the Radio's long name: smaller, in three lines)
   : l.type === 'infoline' && l.format === 'icons' ? `font2|infoline|${l.size}`
@@ -52,11 +53,14 @@ const P2 = { curve: (l) => CURVE_I.indexOf(l.what), stepring: (l) => l.radius, i
   devcard: (l) => DEV_I.indexOf(l.what), device: (l) => DEV_I.indexOf(l.what),
   shade: (l) => Math.max(0, ['full', 'dual', 'corner', 'strip', 'wear'].indexOf(l.look)),  // (shade_rect.h: its look; the round board's one — shade_round.h)
   sclock: (l) => Math.max(0, CLOCK_LOOKS.findIndex(([k]) => k === l.look)),  // (sclock.h: its look)
+  fpart: (l) => Math.max(0, FLOW_PARTS.findIndex(([k]) => k === l.part)),  // (Dot flow's part: which — flow.h FPT_*)
   rname: (l) => l.span2 ?? l.span ?? 0,  // (the station's top line: its width)
   rbtn: (l) => (l.what === 'volume' ? 1 : 0), rrays: (l) => Math.max(0, ['both', 'left', 'right'].indexOf(l.sides)),  // (radio.h)
   wxdigits: (l) => (l.lines === false ? 1 : 0), wxpixel: (l) => (l.clock === false ? 0 : 1),  // (wxwidgets.h)
-  agent: (l) => (l.look === 'orb' ? 1 : 0) };  // (agent.h: its look)
-const P3 = { curve: (l) => l.angle, weekarc: (l) => l.angle ?? 0, forecast: (l) => l.angle ?? 0,
+  agent: (l) => (l.look === 'orb' ? 1 : 0),  // (agent.h: its look)
+  vacuum: (l) => (l.look === 'popka' ? 0 : 1),  // (vacuum.h: its look)
+  vpart: (l) => Math.max(0, VACUUM_PARTS.findIndex(([k]) => k === l.part)) };  // (Vacuum's part: which — vacuum.h VP_*)
+const P3 = { vacuum: (l) => Math.max(0, VACUUM_ORDERS.indexOf(l.order)), curve: (l) => l.angle, weekarc: (l) => l.angle ?? 0, forecast: (l) => l.angle ?? 0,
   agent: (l) => (l.mood === 'all' ? 12 : Math.max(0, (AGENT_MOODS[l.look] || []).findIndex(([m]) => m === l.mood))) };  // (agent.h: its mood, 12 — all in turn)
 for (const k of Object.keys(WXLOOKS)) P3[k] = (l) => Math.max(0, WXLOOKS[k].findIndex(([v]) => v === l.look));  // (wxwidgets.h: the layout)
 
@@ -81,6 +85,13 @@ async function loadCode() {
   }
 }
 
+// The palette's pictures' weather (Engine.demo): made up, the same in every picture, no digit 1 in it (the user's word,
+// 2 Dec 2026: such numbers are easy to lay out) — from the made-up moment's hour on
+const DEMO_HK = [0, 1, 1, 0, 2, 0], DEMO_HT = [6, 6, 7, 8, 8, 9, 8, 7, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 3, 4, 5, 6, 6, 7];
+const demoWeather = (t) => ({ now: 6, feels: 3, hi: 8, lo: 2, k: 0, t0: Math.floor(t / 3600) * 3600,
+  hk: DEMO_HT.map((_, i) => DEMO_HK[i % 6]), ht: DEMO_HT, p: 998, hp: DEMO_HT.map(() => 998), s: 0, hs: 0,
+  dk: [0, 1, 2, 3, 0, 1, 0], dhi: [8, 9, 7, 6, 8, 9, 7], dlo: [2, 3, 2, 0, 3, 4, 2], ds: 0 });
+
 export class Engine {
   // pin: the screen index this copy shows at rest (the map), -1 — the whole sketch (Try); page — its page
   constructor(canvas, pin, page = 0) {
@@ -96,6 +107,7 @@ export class Engine {
     this.log = [];
     this.shown = true;   // its screen can be seen (stage.showEngines): off — no frames, the project kept for later
     this.stale = false;  // the project changed while it was off
+    this.demo = false;   // the palette's pictures (previews.js): a made-up moment and numbers, none with the digit 1
   }
 
   async start() {
@@ -115,6 +127,7 @@ export class Engine {
     const n = Math.max(...Object.values(KIND_INDEX)) + 1, b = new Float32Array(M.HEAPF32.buffer, M._studio_bases(), n * 2);  // (by the last kind's number: a public copy has gaps)
     this.bases = Array.from({ length: n }, (_, k) => [b[k * 2], b[k * 2 + 1]]);  // HaloWatch's place of each kind
     this.next = performance.now();
+    if (this.demo) this.demoT = M._studio_demo(), this.command('steps 6280');
     return this;
   }
 
@@ -270,8 +283,22 @@ export class Engine {
       let font = -1, icons = -1, font2 = -1, font3 = -1, font4 = -1;
       if (mine) {
         if (fontKey(l)) {
-          font = this.slot('font', fontKey(l), { type: l.type, size: l.size, weight: l.weight, width: l.width, scale: l.scale, look: l.look, board: BOARD.id });
+          font = this.slot('font', fontKey(l), { type: l.type, vpart: l.part, fscale: l.type === 'vpart' ? vpartFontScale(l) : undefined, size: l.size, weight: l.weight, width: l.width, scale: l.scale, look: l.look, board: BOARD.id });
           if (font === undefined) font = was.font;
+        }
+        if (l.type === 'morph') {  // (Dot watch face's icons: its third font)
+          font3 = this.slot('font', 'font3|morph', { type: 'morph', part: 'font3', board: BOARD.id });
+          if (font3 === undefined) font3 = was.font3;
+        }
+        if (l.type === 'shift') {  // (Liquid's and Focus' icons: Dot flow's)
+          font3 = this.slot('font', 'font3|shift', { type: 'shift', part: 'font3', board: BOARD.id });
+          if (font3 === undefined) font3 = was.font3;
+        }
+        if (l.type === 'flow') {  // (Dot flow's icons, Minimal's thin digits)
+          font3 = this.slot('font', 'font3|flow', { type: 'flow', part: 'font3', board: BOARD.id });
+          if (font3 === undefined) font3 = was.font3;
+          font4 = this.slot('font', 'font4|flow', { type: 'flow', part: 'font4', board: BOARD.id });
+          if (font4 === undefined) font4 = was.font4;
         }
         if (l.type === 'sclock') {  // (a clock's third and fourth fonts)
           if (scKey(l, 2)) font3 = this.slot('font', scKey(l, 2), { type: l.type, scale: l.scale, look: l.look, part: 'font3', board: BOARD.id });
@@ -284,7 +311,7 @@ export class Engine {
           if (icons === undefined) icons = was.icons;
         }
         if (font2Key(l)) {
-          font2 = this.slot('font', font2Key(l), { type: l.type, scale: l.scale, size: l.size, size2: l.size2, weight: l.weight, width: l.width, format: l.format, look: l.look, part: 'icon', board: BOARD.id });
+          font2 = this.slot('font', font2Key(l), { type: l.type, vpart: l.part, fscale: l.type === 'vpart' ? vpartFontScale(l) : undefined, scale: l.scale, size: l.size, size2: l.size2, weight: l.weight, width: l.width, format: l.format, look: l.look, part: 'icon', board: BOARD.id });
           if (font2 === undefined) font2 = was.font2;
         }
         this.applied.set(l.id, { font, icons, font2, font3, font4 });
@@ -299,8 +326,11 @@ export class Engine {
         font, icons, font2, font3, font4, c3: parseInt((l.color3 || '#000000').slice(1), 16),
         tap: to > 0 ? to : -1, fx: FX[l.tap?.fx]?.index ?? 1, p: Math.fround(l.goal ?? l.count ?? l.radius ?? l.angle ?? l.gap ?? l.span ?? 0), hidden: !!l.hidden,
         p2: Math.fround(P2[l.type] ? P2[l.type](l) : l.twinkle ?? SPARKLES[l.sparkles] ?? ((l.type === 'steps' || l.type === 'weather') && l.pill === false ? 1 : 0)),
-        p3: Math.fround(P3[l.type] ? P3[l.type](l) : l.meteors ?? l.rainbow ?? 0),
+        p3: Math.fround(l.type === 'card' ? galLook(s) : P3[l.type] ? P3[l.type](l) : l.meteors ?? l.rainbow ?? 0),  // (a card: its gallery's look)
         t: l.text ?? '', u: l.subtitle ?? '', i: l.icon && ICONS[l.icon] ? String.fromCodePoint(ICONS[l.icon]) : '',
+        ...(l.type === 'morph' ? morphNumbers(l) : {}),  // (Dot morph: its own numbers — studio.py layer_numbers)
+        ...(l.type === 'flow' ? flowNumbers(l) : {}),  // (Dot flow's)
+        ...(l.type === 'shift' ? shiftNumbers(l) : {}),  // (Liquid's and Focus')
       };
     }) }));
     const json = JSON.stringify(all);
@@ -314,7 +344,7 @@ export class Engine {
     if (side !== this.side) this.side = side, this.M._studio_side(side);
     if (main !== this.main) this.main = main, this.M._studio_main(main);  // after the screens: it must be one of them
     // The weather (every copy): the cities — its pages — and their numbers from studio.py ("--" until they come)
-    const wx = JSON.stringify({ c: citiesOf().map((c, k) => ({ n: c.name, ...weatherOf(k) })) });
+    const wx = JSON.stringify({ c: citiesOf().map((c, k) => ({ n: c.name, ...(this.demo ? demoWeather(this.demoT) : weatherOf(k)) })) });
     if (wx !== this.wx) {
       this.wx = wx;
       const p = this.M.stringToNewUTF8(wx);
@@ -327,6 +357,17 @@ export class Engine {
     if (!wifiOn) wifiAsked = false;  // (switched on again: the network asked anew)
     const wf = wifiOn ? `on ${wifiNet}` : 'off';
     if (wf !== this.wf) this.wf = wf, this.command('shade wifi ' + wf);
+    // The watch's own quick settings panel (shade_watch.h): its lines, the whole panel when anything in it changes (the
+    // first shade among these screens — the home's; a preview's own); not edited yet — the firmware's today's panel
+    if (SHADE_OWN) {
+      const sh = screens.map((s) => s.layers.find((l) => l.type === 'shade')).find(Boolean);
+      const ql = sh?.items ? shadeLines(sh, screens) : ['default'];
+      const q = ql.join('\n');
+      if (q !== this.qs) this.qs = q, ql.forEach((x) => this.command('qs ' + x));
+      // the page shown: the one being edited (a preview — its main one)
+      const pages = sh ? pagesOf(sh) : [], show = Math.max(0, pages.findIndex((p) => p.id === (sh === screens[0]?.layers.find((l) => l.type === 'shade') && sh.id !== 'qsp' ? editPage(sh) : 'main')));
+      if (show !== this.qshow || q !== this.qsShown) this.qshow = show, this.qsShown = q, this.command('qs show ' + show);
+    }
     // The time (every copy: the clocks on the map too): 12 or 24 hours, the picked zone's wall clock
     const tm = timeOf(), clk = [tm.h24 ? 1 : 0, zoneShift(tm.zone)];
     if (clk.join() !== this.clk) this.clk = clk.join(), this.M._studio_clock(...clk);

@@ -280,6 +280,7 @@ static volatile uint32_t req_ms;
 static volatile int holds;
 static volatile bool on_usb_ok;
 static bool asleep, boot_armed, touch_armed, told_usb;
+static uint32_t downs_at;  // the touches begun when it went to sleep (ht_touch_downs)
 static uint32_t sleep_ms;
 static int64_t asleep_at_us;
 static uint8_t woke;
@@ -310,13 +311,21 @@ void halo_stay_awake(bool hold) {
   __atomic_add_fetch(&holds, hold ? 1 : -1, __ATOMIC_RELAXED);
 }
 
+// Time really asleep since the start (esp_light_sleep_start to its return): the firmware's energy counter (energy.h)
+static volatile uint64_t slept_us;
+uint64_t halo_sleep_us() {
+  return slept_us;
+}
+
 static const char *wake_name(uint8_t w) {
   return w == HALO_WAKE_TOUCH ? "touch" : w == HALO_WAKE_BOOT ? "BOOT" : w == HALO_WAKE_MOTION ? "motion" : "timer";
 }
 
 // The slow clock keeps time while asleep: the fast RC oscillator / 256 instead of the slow RC one, re-measured
 // against the 40 MHz crystal every 5 minutes (1024 cycles — 15 ms)
+static bool sb_rc_slow;  // (sbench: the slow RC oscillator for a state — hands off)
 static void clock_prepare() {
+  if (sb_rc_slow) return;
   if (!clock_ready) {
     rtc_clk_8m_enable(true, true);
     rtc_clk_slow_src_set(SOC_RTC_SLOW_CLK_SRC_RC_FAST_D256);
@@ -338,14 +347,224 @@ static bool motion_new() {  // the board was lying still, and then it moved — 
   return IMU_WATCHED && !imu_live && imu_burst_us > asleep_at_us;
 }
 
+#ifdef HALO_BOARD_AMOLED206
+// USB put in while the board really slept (1 Dec 2026, the user: "the port is gone whenever Always On is on — needs a
+// proper fix"): the power chip's "plugged in" is not wired to the ESP32 (boards/amoled206/hardware.md), so asleep the
+// board looks every USB_LOOK_MS — one read of the power chip, a few ms (~0.005 mA on average); USB there — it stays up
+// for USB (the sketch still asleep: its screen as it was). And the computer's call, made while nobody answered, is not
+// made again: with USB power and no frames from it for 1.5 s (usb_serial_jtag_is_connected) the board "unplugs" itself
+// for 100 ms — the D+ pull-up off — and the computer sees it anew; 3 tries a plugging at most (a charger sends nothing).
+// After it the pulls go back as they were at reset (D+ up) before the override is let go: let go with D+ still off, the
+// pad stayed off — the board gone for good, even for a cable put in by hand (1 Dec 2026, the 2.06)
+#include <hal/usb_serial_jtag_ll.h>
+#include <driver/usb_serial_jtag.h>
+#define USB_LOOK_MS 20000
+static void dr_tick(bool usb);  // (drain, below)
+static void sb_tick(bool usb);  // (sbench, below)
+static void ds_tick(bool usb);  // (dsleep, below)
+static void ds_go();
+void hp_usb_kick() {  // as if unplugged a moment: the computer sees the board anew (usb_watch; "usbkick" by hand)
+  usb_serial_jtag_pull_override_vals_t off = {}, as_reset = {};  // (all four pulls off: as if unplugged)
+  as_reset.dp_pu = true;
+  usb_serial_jtag_ll_phy_enable_pull_override(&off);
+  delay(100);
+  usb_serial_jtag_ll_phy_enable_pull_override(&as_reset);  // (D+ up again — then hands off)
+  usb_serial_jtag_ll_phy_disable_pull_override();
+}
+static volatile bool usb_rearm;  // (a real sleep just ended: the cable may be a new one — tries anew)
+static void usb_watch() {
+  static uint32_t since, kicked;
+  static uint8_t kicks;
+  if (usb_rearm) usb_rearm = false, since = 0, kicks = 0;
+  const HaloBattery b = halo_battery();
+  if (b.ok) dr_tick(b.usb), sb_tick(b.usb), ds_tick(b.usb);
+  if (!b.ok || !b.usb) return (void)(since = 0, kicks = 0);
+  if (usb_serial_jtag_is_connected()) return (void)(since = 0);
+  const uint32_t now = millis();
+  if (!since) return (void)(since = now | 1);
+  if (now - since < 1500 || kicks >= 3 || (kicks && now - kicked < 5000)) return;
+  if (!ht_usb_now()) return (void)(since = 0);  // (the cable just pulled: the 2-s old reading still said USB)
+  kicks++, kicked = now;
+  hp_usb_kick();
+  LOG("usb: power, but no word from the computer — connected again (%d)\n", kicks);
+}
+
+// The current while really asleep, read off the battery (1 Dec 2026: the 2.06 asleep 98 % of a night and still ~40 mA).
+// drain S M — armed on USB; unplugged, 20 s later the run starts: every S s of real sleep the board wakes by itself for
+// ~0.3 s, takes the battery's mean voltage (pbench's VBAT, 0x34/0x35) and logs it. Three parts of M minutes: 1 — as it
+// is, 2 — the audio as at that night (the microphone on and off, the bus kept up), 3 — the bus off again (the fix). Each
+// part's slope (mV a minute) against the others' — what the audio costs asleep. The cable back ends it; drain — the
+// result; drain stop. Only asleep: the screen dark (aod still N) or Always On
+#define DR_MAX 120
+static volatile int dr_state;  // 0 — off, 1 — armed, 2 — running, 3 — done
+static uint32_t dr_every_ms = 60000, dr_part_ms = 15 * 60000;
+static int64_t dr_t0_us, dr_gone_us, dr_next_us;
+static int dr_part, dr_n;
+static struct {
+  float min, mv;
+  uint8_t part, pct;
+} dr_s[DR_MAX];
+static const char *const DR_NAME[] = {"", "as it is", "audio as at night", "audio off (the fix)"};
+
+static void dr_report() {
+  if (!dr_n) return (void)LOG("drain: no samples%s\n", dr_state == 1 ? " (armed: unplug the cable)" : "");
+  LOG("drain: %d samples, every %u s, parts of %u min%s\n", dr_n, (unsigned)(dr_every_ms / 1000),
+      (unsigned)(dr_part_ms / 60000), dr_state == 2 ? " (running)" : "");
+  float slope[4] = {0, 0, 0, 0};
+  for (int p = 1; p <= 3; p++) {
+    double n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+    int first = -1, last = -1;
+    for (int i = 0; i < dr_n; i++)
+      if (dr_s[i].part == p) {
+        const double x = dr_s[i].min, y = dr_s[i].mv;
+        n++, sx += x, sy += y, sxx += x * x, sxy += x * y;
+        if (first < 0) first = i;
+        last = i;
+      }
+    if (n < 2) continue;
+    slope[p] = (float)((n * sxy - sx * sy) / (n * sxx - sx * sx));
+    LOG("drain: part %d (%s): %d samples, %.2f mV a minute; %.1f -> %.1f mV, %d%% -> %d%% over %.1f min\n", p, DR_NAME[p],
+        (int)n, slope[p], dr_s[first].mv, dr_s[last].mv, dr_s[first].pct, dr_s[last].pct, dr_s[last].min - dr_s[first].min);
+  }
+  if (slope[1] < 0 && slope[2] < 0)
+    LOG("drain: the audio as at night drains %.1fx as fast as part 1; part 3 — %.1fx\n", slope[2] / slope[1], slope[3] / slope[1]);
+}
+
+static void dr_switch(int part) {  // (in sleep_real, between two sleeps: the board up a moment)
+  dr_part = part;
+  if (part == 2) {
+    halo_audio_keep(true);
+    halo_mic_begin(16000);  // (the agent's hold, as at 02:29 that night)
+    vTaskDelay(pdMS_TO_TICKS(600));
+    halo_mic_end();
+    vTaskDelay(pdMS_TO_TICKS(100));
+  } else if (part == 3) {
+    halo_audio_keep(false);
+    halo_audio_park();
+    vTaskDelay(pdMS_TO_TICKS(100));
+  }
+  LOG("drain: part %d — %s (audio: %s)\n", part, DR_NAME[part],
+      halo_audio_state() == 1 ? "on" : halo_audio_state() == 2 ? "off" : "never started");
+}
+
+static void dr_sample() {
+  const int64_t now = esp_timer_get_time();
+  const int part = 1 + (int)((now - dr_t0_us) / 1000 / dr_part_ms);
+  if (part > 3) {
+    dr_state = 3;
+    LOG("drain: done\n");
+    return dr_report();
+  }
+  if (part != dr_part) dr_switch(part);
+  const float mv = ht_vbat_uv(300) / 1000.0f, min = (esp_timer_get_time() - dr_t0_us) / 6e7f;
+  const HaloBattery b = halo_battery();
+  if (dr_n < DR_MAX) dr_s[dr_n++] = {min, mv, (uint8_t)part, (uint8_t)b.percent};
+  LOG("drain: part %d, %.1f min, %.1f mV, %d%%\n", part, min, mv, b.percent);
+  dr_next_us = now + dr_every_ms * 1000ll;
+}
+
+static void dr_tick(bool usb) {  // (awake: each frame; asleep: each look) — the run begins 20 s after the cable goes
+  if (dr_state == 1) {
+    if (usb) dr_gone_us = 0;
+    else if (!dr_gone_us) dr_gone_us = esp_timer_get_time() | 1, LOG("drain: on battery — starting in 20 s\n");
+    else if (esp_timer_get_time() - dr_gone_us > 20000000) {
+      dr_state = 2, dr_n = 0, dr_part = 0, dr_t0_us = dr_next_us = esp_timer_get_time();
+      LOG("drain: running — 3 parts of %u min, a sample every %u s asleep\n", (unsigned)(dr_part_ms / 60000),
+          (unsigned)(dr_every_ms / 1000));
+    }
+  } else if (dr_state == 2 && usb) {
+    dr_state = 3, halo_audio_keep(false);
+    LOG("drain: the cable — ended\n");
+    dr_report();
+  }
+}
+
+static uint32_t dr_due_ms() {  // the next sample, ms from now (0 — none)
+  if (dr_state != 2) return 0;
+  const int64_t d = (dr_next_us - esp_timer_get_time()) / 1000;
+  return d > 50 ? (uint32_t)d : 50;  // (not less: a sleep that short is a pause — sleep_now)
+}
+
+void hp_drain_cmd(const char *a) {
+  while (*a == ' ') a++;
+  if (!*a) return dr_report();
+  if (!strcmp(a, "stop")) return (void)(dr_state = 0, halo_audio_keep(false), LOG("drain: stopped\n"));
+  int s = 60, m = 15;
+  sscanf(a, "%d %d", &s, &m);
+  dr_every_ms = (uint32_t)constrain(s, 10, 600) * 1000, dr_part_ms = (uint32_t)constrain(m, 1, 120) * 60000;
+  dr_n = 0, dr_part = 0, dr_gone_us = 0, dr_state = 1;
+  LOG("drain: armed — unplug the cable; 3 parts of %d min, a sample every %d s asleep\n", (int)(dr_part_ms / 60000),
+      (int)(dr_every_ms / 1000));
+}
+
+// Motion only noted, no wake-up for the sketch (halo_motion_listen(false) — power.h's Always On with Raise off: its
+// "lying still" timer needs to know the watch moved, not to be woken by every move of the wrist; 30 Nov 2026). In a
+// real sleep a motion wake-up counts its edge (halo_motion_count) and the board sleeps on, deaf to motion 30 s: two
+// short wake-ups a minute at most on a moving wrist. On USB or held the edges are counted by their interrupt
+static volatile bool motion_listen = true;
+void halo_motion_listen(bool on) {
+  motion_listen = on;
+}
+#define NOTED_DEAF_US 30000000
+#endif
+
 // One light sleep; motion — whether INT1 may wake it. The log line is the caller's: some wake-ups are internal
+// The CPU's own power off in light sleep (29 Nov 2026, the Always On research: ~0.65 mA less by Espressif's numbers): its
+// state kept in retention memory (~8.6 KB internal, taken at the first sleep — Wi-Fi is off then). The command sleepcpu
+// on|off — to compare
+#if defined(ESP_SLEEP_POWER_DOWN_CPU) && ESP_SLEEP_POWER_DOWN_CPU
+static volatile bool cpu_pd_want = true;
+static bool cpu_pd_on;
+static void cpu_pd_apply() {
+  if (cpu_pd_want == cpu_pd_on) return;
+  const esp_err_t e = cpu_pd_want ? esp_sleep_cpu_retention_init() : esp_sleep_cpu_retention_deinit();
+  if (e == ESP_OK) cpu_pd_on = cpu_pd_want;
+  else cpu_pd_want = cpu_pd_on;
+#ifdef HALO_BOARD_AMOLED206
+  static bool told;  // (taken again after every visit to the phone: said once, and when it fails)
+  if (told && e == ESP_OK) return;
+  told = true;
+#endif
+  LOG("sleep: the CPU %s in sleep%s (internal %u KB free)\n", cpu_pd_on ? "off" : "on", e == ESP_OK ? "" : " — not changed: no memory",
+      (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+}
+#ifdef HALO_BOARD_AMOLED206
+// The CPU's copy for its sleep (~13 KB of internal memory, measured 1 Dec 2026: 101 -> 88 KB) let go for a visit to the
+// phone: Bluetooth needs ~74 KB and with the copy held it was left 8 KB — "BLE_INIT: Malloc failed" mid-exchange, no
+// visit on battery at all (on USB the board never really sleeps: the copy was never taken there). The two never meet —
+// the visit holds the board up; the next sleep takes the copy again (cpu_pd_apply)
+void hp_cpu_pd_release() {
+  if (cpu_pd_on && esp_sleep_cpu_retention_deinit() == ESP_OK) cpu_pd_on = false;
+}
+#endif
+void hp_cpu_pd(bool off) {  // (the command sleepcpu, halo_touch.cpp) applied at the next sleep
+  cpu_pd_want = off;
+  LOG("sleep: the CPU will be %s in sleep\n", off ? "off" : "on");
+}
+#else
+static void cpu_pd_apply() {}
+void hp_cpu_pd(bool) {}
+#ifdef HALO_BOARD_AMOLED206
+void hp_cpu_pd_release() {}
+#endif
+#endif
+
+static bool wake_tp_low;
+static int sleep_palm_skips;  // touches that came while a palm lay: asleep again (the log)
 static uint8_t sleep_now(uint32_t ms, bool motion) {
+#ifdef HALO_BOARD_AMOLED206
+  // (a sleep of a few ms is refused by the chip — ESP_ERR_SLEEP_TOO_SHORT_SLEEP_DURATION, the cause UNDEFINED — and was
+  // read as a touch: the screen woke. 1 Dec 2026: drain's sample due — a 1-ms sleep, refused, "woke by touch", the
+  // sample never taken: the screen woke every ~11 s for 4.5 minutes. Too short — a plain pause)
+  if (ms && ms < 20) return vTaskDelay(pdMS_TO_TICKS(ms) + 1), HALO_WAKE_TIMER;
+#endif
 #ifdef HALO_IMU_POLLED  // (no pin: a timer wakes the chip to look at the sensor's flag instead)
   const bool poll = motion && !imu_steps;
   motion = false;
   if (poll && (!ms || ms > MOTION_POLL_MS)) ms = MOTION_POLL_MS;
 #endif
   clock_prepare();
+  cpu_pd_apply();
   ht_bus_lock();  // the touch task is not in the middle of an I2C transfer
   const gpio_num_t tp = (gpio_num_t)HALO_PIN_TP_INT, boot = (gpio_num_t)HALO_PIN_BOOT,
                    mo = (gpio_num_t)HALO_PIN_IMU_INT1;
@@ -363,9 +582,12 @@ static uint8_t sleep_now(uint32_t ms, bool motion) {
   esp_sleep_enable_gpio_wakeup();
   if (ms) esp_sleep_enable_timer_wakeup(ms * 1000ull);
   const uint32_t e0 = imu_edges;
+  const int64_t t0 = esp_timer_get_time();
   esp_light_sleep_start();
+  slept_us += esp_timer_get_time() - t0;  // (esp_timer counts the sleep: the slow clock's time is added on waking)
   // Who woke us — at once (a touch pulse is short; INT1 may be back where it was, its interrupt has counted it)
   const int lb = gpio_get_level(boot), lm = motion ? gpio_get_level(mo) : mo_was;
+  wake_tp_low = !gpio_get_level(tp);  // (the log: the touch's pulse still on when the board was up — or already over)
   const esp_sleep_wakeup_cause_t c = esp_sleep_get_wakeup_cause();
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
   // gpio_wakeup_disable also switches the pin interrupt off: give the touch and the sensor back their edges
@@ -373,7 +595,12 @@ static uint8_t sleep_now(uint32_t ms, bool motion) {
   gpio_wakeup_disable(boot);
   if (motion) gpio_wakeup_disable(mo), gpio_set_intr_type(mo, GPIO_INTR_ANYEDGE), gpio_intr_enable(mo);
   ht_bus_unlock();
-  uint8_t w = c == ESP_SLEEP_WAKEUP_TIMER                      ? HALO_WAKE_TIMER
+#ifdef HALO_BOARD_AMOLED206
+  const bool none = c == ESP_SLEEP_WAKEUP_UNDEFINED && lb && wake_tp_low == false;  // (refused: no pin is down — not a touch)
+#else
+  const bool none = false;
+#endif
+  uint8_t w = c == ESP_SLEEP_WAKEUP_TIMER || none                ? HALO_WAKE_TIMER
               : !lb                                            ? HALO_WAKE_BOOT
               : motion && (lm != mo_was || imu_edges != e0) ? HALO_WAKE_MOTION
                                                                : HALO_WAKE_TOUCH;
@@ -395,12 +622,467 @@ static uint8_t sleep_now(uint32_t ms, bool motion) {
   return w;
 }
 
+
+#ifdef HALO_BOARD_AMOLED206
+// ---------- sbench: what each part of the sleep costs, by the battery's own voltage (1 Dec 2026) ----------
+// A night asleep still cost ~40 mA; a night per guess is too slow. sbench D N F1,F2,… — armed on USB; unplugged, 20 s
+// later, once really asleep, the board goes N rounds through the states (forward, then backward: the drift cancels),
+// D seconds in each, and at its end reads the battery's voltage 96 times in a row (~60 ms): the first readings are the
+// nearest to the voltage it had in that state (asleep nobody can read it), the later ones sag under the woken board.
+// The panel is put to Sleep In for the run. A state — hex flags over the firmware's own sleep (0):
+//   001 awake, idle (no sleep)      002 with 001: both cores busy (~+40 mA by the datasheet — the scale)
+//   004 the CPU not powered down    008 the slow RC oscillator as the sleep's clock (RC_FAST off)
+//   010 a bare sleep: only the timer wakes it (no pins)       020 the motion sensor off
+//   040 the touch chip off          080 ALDO1 off (the codecs' analog supply)
+//   100 the panel on (as Always On keeps it)                  200 the USB pads off
+//   400 the audio left on after the microphone (the bus and both codecs up — as in the night of 1 Dec 2026)
+//   800 the microphones' ES7210 as its reset leaves it (all four channels powered; the start powers it down)
+// The cable back (or BOOT) ends it; sbench — the result: each state's voltage over the first state's
+#include <soc/rtc_cntl_reg.h>
+enum { SB_AWAKE = 1, SB_BUSY = 2, SB_NOCPUPD = 4, SB_RCSLOW = 8, SB_BARE = 0x10, SB_IMUOFF = 0x20, SB_TOUCHOFF = 0x40,
+       SB_ALDO1 = 0x80, SB_PANEL = 0x100, SB_USBPADS = 0x200, SB_AUDIO = 0x400, SB_MICRAW = 0x800 };
+#define SB_MAXS 12
+#define SB_MAXR 40
+#define SB_BURST 96
+struct SbOne {
+  float early, late;
+  uint16_t first;
+  uint8_t slept;
+};
+static volatile int sb_state;  // 0 — off, 1 — armed, 2 — due (runs at the next real sleep), 3 — done
+static int sb_ns, sb_want, sb_rounds, sb_dwell_s;
+static uint16_t sb_flags[SB_MAXS];
+static int64_t sb_gone_us;
+static SbOne *sb_r;  // [round][state], PSRAM
+static volatile bool sb_spin;
+static bool sb_dry;  // sbench now …: a dry run on the cable (aod test puts it to a real sleep) — the code's check, not a measure
+
+static void sb_spin_task(void *) {
+  while (sb_spin) {
+    const uint32_t t = millis();
+    volatile uint32_t x = 0;
+    while (millis() - t < 400 && sb_spin) x = x + 1;
+    vTaskDelay(1);
+  }
+  vTaskDelete(nullptr);
+}
+
+static void sb_apply(uint16_t f, bool on) {
+  if ((f & SB_IMUOFF) && imu) {
+    if (on) halo_i2c_write(imu, 0x08, 0x00);
+    else if (imu_mg) imu_rest(20, 1), imu_last_us = esp_timer_get_time();
+  }
+  if (f & SB_AUDIO) {
+    if (on) halo_audio_keep(true), halo_mic_begin(16000), vTaskDelay(pdMS_TO_TICKS(600)), halo_mic_end();
+    else halo_audio_keep(false), halo_audio_park();
+    vTaskDelay(pdMS_TO_TICKS(100));
+  }
+  if (f & SB_MICRAW) ht_mic_chip_down(!on);
+  if (f & SB_TOUCHOFF) ht_touch_hibernate(on);
+  if (f & SB_ALDO1) {
+    const int v = ht_pmu_rw(0x90, -1);
+    if (v >= 0) ht_pmu_rw(0x90, on ? v & ~1 : v | 1);
+  }
+  if (f & SB_PANEL) {
+    hd_set_power(on);
+    if (on) vTaskDelay(pdMS_TO_TICKS(150));
+  }
+  if (f & SB_USBPADS) {
+    usb_serial_jtag_pull_override_vals_t off = {}, as_reset = {};
+    as_reset.dp_pu = true;
+    if (on) usb_serial_jtag_ll_phy_enable_pull_override(&off), usb_serial_jtag_ll_phy_enable_pad(false);
+    else usb_serial_jtag_ll_phy_enable_pad(true), usb_serial_jtag_ll_phy_enable_pull_override(&as_reset),
+         usb_serial_jtag_ll_phy_disable_pull_override();
+  }
+  if (f & SB_RCSLOW) {
+    if (on) {
+      clock_prepare();  // (so that its ON is counted once, and taken back here)
+      rtc_clk_slow_src_set(SOC_RTC_SLOW_CLK_SRC_RC_SLOW);
+      esp_rom_delay_us(1000);
+      esp_clk_slowclk_cal_set(rtc_clk_cal(RTC_CAL_RTC_MUX, 1024));
+      esp_sleep_pd_config(ESP_PD_DOMAIN_RC_FAST, ESP_PD_OPTION_OFF);
+      rtc_clk_8m_enable(true, false);
+      sb_rc_slow = true;
+    } else {
+      sb_rc_slow = false, clock_ready = false;  // (the next sleep sets the fast one up again)
+    }
+  }
+#if defined(ESP_SLEEP_POWER_DOWN_CPU) && ESP_SLEEP_POWER_DOWN_CPU
+  if (f & SB_NOCPUPD) cpu_pd_want = !on;
+#endif
+}
+
+// D seconds in the state; false — BOOT (the run ends). slept — % of it really asleep; woke_us — when it was up again
+static bool sb_hold(uint16_t f, uint32_t ms, int *slept, int64_t *woke_us) {
+  const int64_t t0 = esp_timer_get_time();
+  const uint64_t s0 = slept_us;
+  bool ok = true;
+  if (f & SB_AWAKE) {
+    if (f & SB_BUSY) {
+      sb_spin = true;
+      xTaskCreatePinnedToCore(sb_spin_task, "sb_spin", 2048, nullptr, 1, nullptr, 0);
+      while ((esp_timer_get_time() - t0) / 1000 < ms) {
+        const uint32_t t = millis();
+        volatile uint32_t x = 0;
+        while (millis() - t < 400) x = x + 1;
+        vTaskDelay(1);
+      }
+      sb_spin = false;
+    } else {
+      vTaskDelay(pdMS_TO_TICKS(ms));
+    }
+  } else {
+    for (;;) {
+      const int64_t left = (int64_t)ms - (esp_timer_get_time() - t0) / 1000;
+      if (left < 25) break;
+      if (f & SB_BARE) {
+        clock_prepare();
+        cpu_pd_apply();
+        ht_bus_lock();
+        esp_sleep_enable_timer_wakeup(left * 1000ull);
+        const int64_t a = esp_timer_get_time();
+        esp_light_sleep_start();
+        slept_us += esp_timer_get_time() - a;
+        esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+        ht_bus_unlock();
+      } else if (sleep_now((uint32_t)left, imu_on && !imu_live && !(f & SB_IMUOFF)) == HALO_WAKE_BOOT) {
+        ok = false;
+        break;
+      }
+    }
+  }
+  *woke_us = esp_timer_get_time();
+  *slept = (int)((slept_us - s0) / (ms * 10ull));
+  return ok;
+}
+
+static void sb_report() {
+  if (!sb_r || !sb_rounds) return (void)LOG("sbench: no rounds%s\n", sb_state == 1 ? " (armed: unplug the cable)" : "");
+  LOG("sbench: %d rounds of %d states, %d s each%s; over the first state, mV (mean +- error): first reading / first 4 ms / 30-60 ms\n",
+      sb_rounds, sb_ns, sb_dwell_s, sb_state == 2 ? " (running)" : "");
+  for (int i = 0; i < sb_ns; i++) {
+    double m[3] = {0, 0, 0}, q[3] = {0, 0, 0}, abs1 = 0, sl = 0;
+    for (int r = 0; r < sb_rounds; r++) {
+      const SbOne &a = sb_r[r * SB_MAXS + i], &z = sb_r[r * SB_MAXS];
+      const double d[3] = {(double)a.first - z.first, (double)a.early - z.early, (double)a.late - z.late};
+      for (int k = 0; k < 3; k++) m[k] += d[k], q[k] += d[k] * d[k];
+      abs1 += a.early, sl += a.slept;
+    }
+    const double n = sb_rounds;
+    float e[3];
+    for (int k = 0; k < 3; k++) {
+      m[k] /= n;
+      const double var = n > 1 ? (q[k] / n - m[k] * m[k]) * n / (n - 1) : 0;
+      e[k] = var > 0 ? (float)sqrt(var / n) : 0;
+    }
+    LOG("sbench: %03x: %+7.2f +-%.2f / %+7.2f +-%.2f / %+7.2f +-%.2f   (%.1f mV, asleep %d%%)\n", sb_flags[i], (float)m[0],
+        e[0], (float)m[1], e[1], (float)m[2], e[2], (float)(abs1 / n), (int)(sl / n));
+  }
+}
+
+static bool sb_run() {  // false — BOOT ended it: a wake-up for the sketch
+  static uint16_t mv[SB_BURST], at[SB_BURST];
+  const bool lit = !hd_dark();
+  if (lit) hd_set_power(false);
+  vTaskDelay(pdMS_TO_TICKS(300));
+  LOG("sbench: running — %d rounds of %d states, %d s each; the panel %s\n", sb_want, sb_ns, sb_dwell_s,
+      lit ? "put to sleep for it" : "was dark");
+  bool ok = true, usb = false;
+  sb_rounds = 0;
+  for (int r = 0; r < sb_want && ok && !usb; r++) {
+    for (int k = 0; k < sb_ns && ok && !usb; k++) {
+      const int i = r & 1 ? sb_ns - 1 - k : k;
+      const uint16_t f = sb_flags[i];
+      int slept = 0;
+      int64_t woke = 0;
+      sb_apply(f, true);
+      ok = sb_hold(f, sb_dwell_s * 1000u, &slept, &woke);
+      const int n = ht_vbat_burst(mv, at, SB_BURST, woke);
+      const uint32_t regs[5] = {REG_READ(RTC_CNTL_OPTIONS0_REG), REG_READ(RTC_CNTL_DIG_PWC_REG), REG_READ(RTC_CNTL_PWC_REG),
+                                REG_READ(RTC_CNTL_BIAS_CONF_REG), REG_READ(RTC_CNTL_CLK_CONF_REG)};
+      sb_apply(f, false);
+      float se = 0, sl = 0;
+      int ne = 0, nl = 0;
+      for (int j = 0; j < n; j++) {
+        if (at[j] <= 40) se += mv[j], ne++;
+        if (at[j] >= 300) sl += mv[j], nl++;
+      }
+      SbOne &o = sb_r[r * SB_MAXS + i];
+      o.first = n ? mv[0] : 0, o.early = ne ? se / ne : 0, o.late = nl ? sl / nl : 0, o.slept = (uint8_t)constrain(slept, 0, 255);
+      LOG("sbench: r%d %03x asleep %d%% first %u early %.1f late %.1f\n", r, f, slept, o.first, o.early, o.late);
+      if (r < 2) {
+        LOG("sbench: rtc %03x: opt0 %08lx dig_pwc %08lx pwc %08lx bias %08lx clk %08lx\n", f, (unsigned long)regs[0],
+            (unsigned long)regs[1], (unsigned long)regs[2], (unsigned long)regs[3], (unsigned long)regs[4]);
+        for (int j = 0; j < 48 && j < n; j += 12)
+          LOG("sbench: raw %03x: %u:%u %u:%u %u:%u %u:%u %u:%u %u:%u %u:%u %u:%u %u:%u %u:%u %u:%u %u:%u\n", f, at[j], mv[j],
+              at[j + 1], mv[j + 1], at[j + 2], mv[j + 2], at[j + 3], mv[j + 3], at[j + 4], mv[j + 4], at[j + 5], mv[j + 5],
+              at[j + 6], mv[j + 6], at[j + 7], mv[j + 7], at[j + 8], mv[j + 8], at[j + 9], mv[j + 9], at[j + 10], mv[j + 10],
+              at[j + 11], mv[j + 11]);
+      }
+      usb = ht_usb_now() && !sb_dry;
+    }
+    if (ok && !usb) sb_rounds = r + 1;
+  }
+  if (lit) hd_set_power(true), halo_damage_all();
+  sb_state = 3;
+  LOG("sbench: %s\n", usb ? "the cable — ended" : ok ? "done" : "BOOT — ended");
+  sb_report();
+  return ok;
+}
+
+static void sb_tick(bool usb) {  // (awake: each frame; asleep: each look) — due 20 s after the cable goes
+  if (sb_state != 1) return;
+  if (usb) sb_gone_us = 0;
+  else if (!sb_gone_us) sb_gone_us = esp_timer_get_time() | 1, LOG("sbench: on battery — starting in 20 s, at the next sleep\n");
+  else if (esp_timer_get_time() - sb_gone_us > 20000000) sb_state = 2;
+}
+
+void hp_sbench_cmd(const char *a) {
+  while (*a == ' ') a++;
+  if (!*a) return sb_report();
+  if (!strcmp(a, "stop")) return (void)(sb_state = 0, LOG("sbench: stopped\n"));
+  sb_dry = !strncmp(a, "now ", 4);
+  if (sb_dry) a += 4;
+  int d = 6, n = 10, used = 0;
+  if (sscanf(a, "%d %d %n", &d, &n, &used) < 2) return (void)LOG("sbench D N F1,F2,... (hex flags)\n");
+  sb_ns = 0;
+  for (const char *p = a + used; *p && sb_ns < SB_MAXS;) {
+    char *end;
+    const unsigned long v = strtoul(p, &end, 16);
+    if (end == p) break;
+    sb_flags[sb_ns++] = (uint16_t)v;
+    p = *end == ',' ? end + 1 : end;
+  }
+  if (!sb_ns) return (void)LOG("sbench: no states\n");
+  if (!sb_r) sb_r = (SbOne *)heap_caps_malloc(sizeof(SbOne) * SB_MAXR * SB_MAXS, MALLOC_CAP_SPIRAM);
+  if (!sb_r) return (void)LOG("sbench: no memory\n");
+  sb_dwell_s = constrain(d, 2, 120), sb_want = constrain(n, 1, SB_MAXR), sb_rounds = 0, sb_gone_us = 0, sb_state = sb_dry ? 2 : 1;
+  LOG("sbench: armed — unplug the cable; %d rounds of %d states, %d s each (~%d min)\n", sb_want, sb_ns, sb_dwell_s,
+      (sb_want * sb_ns * sb_dwell_s + 59) / 60);
+}
+
+// ---------- dsleep: the chip's deep sleep as the zero for the sleep's cost (2 Dec 2026) ----------
+// Dark and lying still, the watch takes ~6 mA (13.6 mV an hour by vlog). Whose are they — the chip's light sleep or the
+// rest of the board (rails, the panel asleep, codecs, touch, memory)? dsleep M N — armed on USB; unplugged, 20 s later,
+// at the next real sleep: the panel to Sleep In, the pins that must not float held, and the chip into deep sleep
+// (~10 µA of its own) N times for M minutes. Each wake-up, before anything else of the start (hp_dsleep_boot — the
+// first line of halo_begin), reads the battery's voltage — always at the same moment of the start, so its sag is the
+// same every time — and sleeps again; the cable (seen at a wake-up) or the Nth note ends it: a usual start. dsleep —
+// the notes and their slope; compare with vlog's slope of the usual dark sleep.
+// dsleep M N F1,F2 B — whose are the milliamps that stay: the sleeps go in blocks of B, each block with its own set of
+// hex flags (forth, then back: A B B A …; the very first sleep is always as it is): 1 — the motion sensor off (CTRL7 0,
+// its oscillator off), 4 — the microphones' ES7210 powered down, 2 — the touch chip in its hibernate instead of its monitor mode, 8 — ALDO1 off (the codec's
+// analog supply). The report: the fall of each sleep by its flags, mV an hour — of all the sleeps and "clean", without
+// the first of each block (the battery's answer to a change of the load is a step, not a slope)
+#include <driver/i2c_master.h>
+#define DS_MAGIC 0xD51EE902u
+#define DS_MAX 60
+RTC_DATA_ATTR static uint32_t ds_magic;
+RTC_DATA_ATTR static uint16_t ds_mv[DS_MAX];
+RTC_DATA_ATTR static uint8_t ds_n, ds_want, ds_min, ds_end;  // ds_end: 1 — all the notes, 2 — the cable
+RTC_DATA_ATTR static uint8_t ds_fl[4], ds_nf, ds_blk, ds_cur, ds_imu1, ds_imu7;  // sets of flags, the one in force
+enum { DS_IMU = 1, DS_TOUCH = 2, DS_MIC = 4, DS_ALDO1 = 8 };
+static volatile int ds_state;                                // 0 — off, 1 — armed, 2 — due
+static int64_t ds_gone_us;
+static const gpio_num_t DS_HOLD[] = {(gpio_num_t)HALO_PIN_RST, (gpio_num_t)HALO_PIN_TP_RST, (gpio_num_t)HALO_PIN_CS,
+                                     (gpio_num_t)HALO_PIN_PA, (gpio_num_t)HALO_PIN_MOTOR};
+
+static uint8_t ds_flags(int sleep) {  // (the flags of the sleep before note [sleep]; the first one — as it is)
+  if (sleep < 1 || ds_nf < 2) return ds_nf == 1 && sleep >= 1 ? ds_fl[0] : 0;
+  const int k = (sleep - 1) / ds_blk % (2 * ds_nf);
+  return ds_fl[k < ds_nf ? k : 2 * ds_nf - 1 - k];
+}
+
+static void ds_reg(i2c_master_bus_handle_t b, uint8_t addr, uint8_t reg, uint8_t val) {
+  i2c_device_config_t dc = {};
+  dc.dev_addr_length = I2C_ADDR_BIT_LEN_7, dc.device_address = addr, dc.scl_speed_hz = 400000;
+  i2c_master_dev_handle_t d = nullptr;
+  if (i2c_master_bus_add_device(b, &dc, &d) != ESP_OK) return;
+  const uint8_t w[2] = {reg, val};
+  i2c_master_transmit(d, w, 2, 20);
+  i2c_master_bus_rm_device(d);
+}
+
+static void ds_apply(i2c_master_bus_handle_t b, i2c_master_dev_handle_t pm, uint8_t f) {  // (at a start: nothing is up yet)
+  const uint8_t ch = f ^ ds_cur;
+  if (!b || !ch) return;
+  if (ch & DS_IMU) {
+    if (f & DS_IMU) ds_reg(b, 0x6B, 0x08, 0x00), ds_reg(b, 0x6B, 0x02, 0x41);  // sensors off, the oscillator off
+    else ds_reg(b, 0x6B, 0x02, ds_imu1), ds_reg(b, 0x6B, 0x08, ds_imu7);
+  }
+  if (ch & DS_TOUCH) {  // (as it is — alive, in its monitor mode: its reset pin is held high)
+    if (f & DS_TOUCH) ds_reg(b, 0x38, 0xA5, 0x03);
+    else {  // only its reset brings it back; then as ht_touch_hibernate(false)
+      const gpio_num_t g = (gpio_num_t)HALO_PIN_TP_RST;
+      gpio_set_direction(g, GPIO_MODE_OUTPUT), gpio_set_level(g, 0), gpio_hold_dis(g);
+      esp_rom_delay_us(10000), gpio_set_level(g, 1), gpio_hold_en(g), esp_rom_delay_us(200000);
+      ds_reg(b, 0x38, 0xA4, 0x01), ds_reg(b, 0x38, 0x89, 10);
+    }
+  }
+  if (ch & DS_MIC) {  // the ES7210 as mic_codec_off (es7210_stop) / as its reset leaves it (a start without the microphone)
+    const uint8_t v = f & DS_MIC ? 0xFF : 0x00;
+    for (int i = 0; i < 4; i++) ds_reg(b, 0x40, 0x47 + i, v);
+    ds_reg(b, 0x40, 0x4B, 0xFF), ds_reg(b, 0x40, 0x4C, 0xFF);
+    ds_reg(b, 0x40, 0x01, f & DS_MIC ? 0x7F : 0x20), ds_reg(b, 0x40, 0x06, f & DS_MIC ? 0x07 : 0x00);
+  }
+  if ((ch & DS_ALDO1) && pm) {
+    uint8_t r = 0x90, v = 0;
+    if (i2c_master_transmit_receive(pm, &r, 1, &v, 1, 20) == ESP_OK) {
+      const uint8_t w[2] = {0x90, (uint8_t)(f & DS_ALDO1 ? v & ~1 : v | 1)};
+      i2c_master_transmit(pm, w, 2, 20);
+    }
+  }
+  ds_cur = f;
+}
+
+static void ds_sleep() {
+  gpio_deep_sleep_hold_en();
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+  esp_sleep_enable_timer_wakeup(ds_min * 60000000ull);
+  esp_deep_sleep_start();
+}
+
+static void ds_go() {  // (from sleep_real: the board was about to sleep)
+  LOG("dsleep: deep sleep — %d times %d min; the cable ends it at the next wake-up\n", ds_want, ds_min);
+  hd_set_power(false);
+  vTaskDelay(pdMS_TO_TICKS(300));
+  gpio_set_level((gpio_num_t)HALO_PIN_PA, 0), gpio_set_level((gpio_num_t)HALO_PIN_MOTOR, 0);
+  for (gpio_num_t g : DS_HOLD) gpio_hold_en(g);
+  ds_imu1 = 0x40, ds_imu7 = 0, ds_cur = 0;
+  if (imu) halo_i2c_read(imu, 0x02, &ds_imu1, 1), halo_i2c_read(imu, 0x08, &ds_imu7, 1);
+  ds_magic = DS_MAGIC, ds_n = 0, ds_end = 0, ds_state = 0;
+  ds_sleep();
+}
+
+void hp_dsleep_boot() {
+  if (ds_magic != DS_MAGIC) return;
+  if (esp_reset_reason() != ESP_RST_DEEPSLEEP) return (void)(ds_magic = 0);
+  uint32_t sum = 0;
+  int got = 0;
+  bool usb = false;
+  i2c_master_bus_config_t bc = {};
+  bc.i2c_port = I2C_NUM_0, bc.sda_io_num = (gpio_num_t)HALO_PIN_SDA, bc.scl_io_num = (gpio_num_t)HALO_PIN_SCL;
+  bc.clk_source = I2C_CLK_SRC_DEFAULT, bc.glitch_ignore_cnt = 7, bc.flags.enable_internal_pullup = 1;
+  i2c_master_bus_handle_t b = nullptr;
+  i2c_master_dev_handle_t pm = nullptr;
+  i2c_device_config_t dc = {};
+  dc.dev_addr_length = I2C_ADDR_BIT_LEN_7, dc.device_address = 0x34, dc.scl_speed_hz = 400000;
+  if (i2c_new_master_bus(&bc, &b) == ESP_OK && i2c_master_bus_add_device(b, &dc, &pm) == ESP_OK) {
+    for (int i = 0; i < 16; i++) {
+      uint8_t r = 0x34, v[2] = {0, 0};
+      if (i2c_master_transmit_receive(pm, &r, 1, v, 2, 20) == ESP_OK) sum += (v[0] & 0x3F) << 8 | v[1], got++;
+      esp_rom_delay_us(500);
+    }
+    uint8_t r = 0x00, st = 0;
+    if (i2c_master_transmit_receive(pm, &r, 1, &st, 1, 20) == ESP_OK) usb = st & 0x20;  // (VBUS good)
+  }
+  if (ds_n < DS_MAX) ds_mv[ds_n++] = got ? (uint16_t)((sum * 10 + got / 2) / got) : 0;  // (0.1 mV)
+  const bool more = !usb && ds_n < ds_want;
+  ds_apply(b, pm, more ? ds_flags(ds_n) : 0);  // (the end: all as it was)
+  if (pm) i2c_master_bus_rm_device(pm);
+  if (b) i2c_del_master_bus(b);
+  if (more) ds_sleep();
+  ds_magic = 0, ds_end = usb ? 2 : 1;
+  gpio_deep_sleep_hold_dis();
+  for (gpio_num_t g : DS_HOLD) gpio_hold_dis(g);
+}
+
+static void ds_tick(bool usb) {  // (as sb_tick: due 20 s after the cable goes)
+  if (ds_state != 1) return;
+  if (usb) ds_gone_us = 0;
+  else if (!ds_gone_us) ds_gone_us = esp_timer_get_time() | 1, LOG("dsleep: on battery — starting in 20 s, at the next sleep\n");
+  else if (esp_timer_get_time() - ds_gone_us > 20000000) ds_state = 2;
+}
+
+void hp_dsleep_cmd(const char *a) {
+  int m = 0, n = 0, blk = 3, at = 0;
+  if (sscanf(a, "%d %d %n", &m, &n, &at) >= 2) {
+    ds_nf = 0;
+    const char *q = at ? a + at : "";
+    while (ds_nf < 4 && isxdigit((unsigned char)*q)) {
+      char *end;
+      ds_fl[ds_nf++] = (uint8_t)strtol(q, &end, 16);
+      q = *end == ',' ? end + 1 : end;
+    }
+    if (*q) blk = atoi(q);
+    ds_blk = (uint8_t)constrain(blk, 1, 20);
+    ds_min = (uint8_t)constrain(m, 1, 60), ds_want = (uint8_t)constrain(n, 2, DS_MAX), ds_gone_us = 0, ds_state = 1;
+    return (void)LOG("dsleep: armed — unplug the cable; %d times %d min (~%d min), %d sets of flags in blocks of %d\n", ds_want,
+                     ds_min, ds_want * ds_min, ds_nf, ds_blk);
+  }
+  if (!strcmp(a, "stop")) return (void)(ds_state = 0, LOG("dsleep: stopped\n"));
+  if (!ds_end) return (void)LOG("dsleep M N [F1,F2 B] — N deep sleeps of M min%s\n", ds_state ? " (armed)" : "");
+  LOG("dsleep: %d notes, %d min apart, ended by %s (0.1 mV, each at the same moment of the start; the flags of the sleep before)\n",
+      ds_n, ds_min, ds_end == 2 ? "the cable" : "the count");
+  for (int i = 0; i < ds_n; i++) LOG("dsleep %d %u %x\n", (i + 1) * ds_min, ds_mv[i], ds_flags(i));
+  for (int k = 0; k < (ds_nf ? ds_nf : 1); k++) {  // the fall by the flags: all the sleeps / without the first of a block
+    const uint8_t f = ds_nf ? ds_fl[k] : 0;
+    bool dup = false;
+    for (int j = 0; j < k; j++) dup |= ds_fl[j] == f;
+    if (dup) continue;
+    double sum[2] = {0, 0}, sq[2] = {0, 0};
+    int cnt[2] = {0, 0};
+    for (int i = 1; i < ds_n; i++) {
+      if (ds_flags(i) != f || !ds_mv[i] || !ds_mv[i - 1]) continue;
+      const double d = (ds_mv[i - 1] - ds_mv[i]) * 6.0 / ds_min;  // mV an hour
+      const bool clean = ds_nf < 2 || (i - 1) % ds_blk;
+      sum[0] += d, sq[0] += d * d, cnt[0]++;
+      if (clean) sum[1] += d, sq[1] += d * d, cnt[1]++;
+    }
+    double mean[2], err[2];
+    for (int c = 0; c < 2; c++) {
+      mean[c] = cnt[c] ? sum[c] / cnt[c] : 0;
+      err[c] = cnt[c] > 1 ? sqrt(fmax(0, sq[c] / cnt[c] - mean[c] * mean[c]) / (cnt[c] - 1)) : 0;
+    }
+    LOG("dsleep: flags %x — %.1f +-%.1f mV/h of %d sleeps; clean %.1f +-%.1f of %d\n", f, mean[0], err[0], cnt[0], mean[1],
+        err[1], cnt[1]);
+  }
+  LOG("dsleep: end\n");
+}
+
+// vlog: the battery's voltage at every look of a real sleep (each 20 s) and at every wake-up — the first reading, the one
+// from the sleep itself: a consumer that comes or goes while asleep shows as a step (17 mA of audio — 8 mV), the slope —
+// the mean current. Kept in PSRAM (4096 notes: ~22 h); vlog — all of it (s since start, mV, d — dark, w — woke), vlog clear
+struct VlOne {
+  uint32_t s;
+  uint16_t mv;
+  uint8_t kind;
+};
+#define VL_MAX 4096
+static VlOne *vl;
+static int vl_n;
+static void vl_note(bool woke) {
+  if (!vl) vl = (VlOne *)heap_caps_malloc(sizeof(VlOne) * VL_MAX, MALLOC_CAP_SPIRAM);
+  if (!vl) return;
+  uint16_t mv = 0, at = 0;
+  if (!ht_vbat_burst(&mv, &at, 1, esp_timer_get_time()) || mv < 2500) return;
+  if (vl_n == VL_MAX) memmove(vl, vl + VL_MAX / 4, sizeof(VlOne) * (VL_MAX - VL_MAX / 4)), vl_n -= VL_MAX / 4;
+  vl[vl_n++] = {(uint32_t)(esp_timer_get_time() / 1000000), mv, (uint8_t)((hd_dark() ? 1 : 0) | (woke ? 2 : 0))};
+}
+void hp_vlog_cmd(const char *a) {
+  if (strstr(a, "clear")) return (void)(vl_n = 0, LOG("vlog: cleared\n"));
+  LOG("vlog: %d notes\n", vl_n);
+  for (int i = 0; i < vl_n; i++) {
+    LOG("vlog %lu %u %s%s\n", (unsigned long)vl[i].s, vl[i].mv, vl[i].kind & 1 ? "d" : "-", vl[i].kind & 2 ? "w" : "-");
+    if (i % 50 == 49) vTaskDelay(pdMS_TO_TICKS(20));
+  }
+  LOG("vlog: end\n");
+}
+#endif
+
 // Asleep for real until a wake-up the sketch should see. Motion that is not new (the board still moving since it
 // was put to sleep) — 300 ms deaf to motion, then listen again: ~3 short wake-ups a second while it is carried
 static uint8_t sleep_real() {
   static int64_t deaf_until;
   int quiet = 0;
+#ifdef HALO_BOARD_AMOLED206
+  int noted = 0, looks = 0;  // motion only noted (halo_motion_listen); looks for USB
+#endif
   for (;;) {
+#ifdef HALO_BOARD_AMOLED206
+    if (sb_state == 2 && !sb_run()) return HALO_WAKE_BOOT;
+    if (ds_state == 2) ds_go();
+#endif
     const int64_t now = esp_timer_get_time(), gone_ms = (now - asleep_at_us) / 1000;
     if (sleep_ms && gone_ms >= sleep_ms) return HALO_WAKE_TIMER;
     uint32_t ms = sleep_ms ? (uint32_t)(sleep_ms - gone_ms) : 0;
@@ -409,29 +1091,63 @@ static uint8_t sleep_real() {
       const uint32_t d = (uint32_t)((deaf_until - now) / 1000) + 1;
       ms = ms ? min(ms, d) : d;
     }
+#ifdef HALO_BOARD_AMOLED206
+    bool look = false;  // (this sleep ends for a look at USB)
+    if (!on_usb_ok && (!ms || ms > USB_LOOK_MS)) ms = USB_LOOK_MS, look = true;
+    const uint32_t dms = dr_due_ms();  // (drain: the next sample)
+    const bool sample = dms && (!ms || dms <= ms);
+    if (sample) ms = dms;
+#endif
     const uint8_t w = sleep_now(ms, IMU_WATCHED && !imu_live && !deaf);  // accel + gyro data: INT1 is off
 #ifdef HALO_IMU_POLLED
     if (!w) continue;  // (a look at the sensor: nothing moved)
 #endif
     if (w == HALO_WAKE_TIMER && !(sleep_ms && (esp_timer_get_time() - asleep_at_us) / 1000 >= sleep_ms)) {
+#ifdef HALO_BOARD_AMOLED206
+      if (look || sample) {
+        vl_note(false);
+        const bool usb = ht_usb_now();
+        dr_tick(usb), sb_tick(usb), ds_tick(usb);
+        if (usb) return 0;  // (USB: up for it — no wake-up for the sketch)
+        if (sample && dr_state == 2) dr_sample();
+        looks++;
+        continue;
+      }
+#endif
       quiet++;
       continue;  // the end of a deaf spell, not the sketch's timer
     }
+#ifdef HALO_BOARD_AMOLED206
+    if (w == HALO_WAKE_MOTION && !motion_listen) {  // (noted — its edge counted — new or not: deaf a while)
+      deaf_until = esp_timer_get_time() + NOTED_DEAF_US, noted++;
+      continue;
+    }
+#endif
     if (w == HALO_WAKE_MOTION && !motion_new()) {
       deaf_until = esp_timer_get_time() + 300000, quiet++;
       continue;
     }
+    if (w == HALO_WAKE_TOUCH && ht_palm_wake()) {  // a palm still on the screen: it wakes nothing
+      sleep_palm_skips++;
+      continue;
+    }
     if (quiet) LOG("sleep: %d wake-ups on motion that was not new (still moving since sleep)\n", quiet);
+#ifdef HALO_BOARD_AMOLED206
+    if (noted) LOG("sleep: motion noted %d times (not a wake-up)\n", noted);
+#endif
     return w;
   }
 }
 
 void hp_frame_end() {
+#ifdef HALO_BOARD_AMOLED206
+  usb_watch();  // (USB power and no word from the computer: connected again)
+#endif
   woke = 0;
   if (wake_req) wake_req = req = asleep = false;  // the sketch woke up by itself: no sleep, asked or going on
   if (req) {
     req = false;
-    if (!asleep) asleep_at_us = esp_timer_get_time(), boot_armed = touch_armed = false;
+    if (!asleep) asleep_at_us = esp_timer_get_time(), boot_armed = touch_armed = false, downs_at = ht_touch_downs();
     sleep_ms = req_ms, asleep = true;
   }
   if (!asleep) return;
@@ -441,10 +1157,18 @@ void hp_frame_end() {
   if (boot_up) boot_armed = true;
   if (!finger) touch_armed = true;
   uint8_t w = 0;
-  if (sleep_ms && gone_ms >= sleep_ms) w = HALO_WAKE_TIMER;
-  else if (boot_armed && !boot_up) w = HALO_WAKE_BOOT;
-  else if (touch_armed && finger) w = HALO_WAKE_TOUCH;
+  // (a touch or BOOT before the timer: a tap right on the minute's wake-up was lost — the timer took the frame, the
+  // board slept again with the finger still down; 26 Nov 2026, the 2.06's log)
+  if (boot_armed && !boot_up) w = HALO_WAKE_BOOT;
+  // (a touch begun since — even one already gone: a quick tap is ~13 ms down, between two frames; 29 Nov 2026 — on USB
+  // a light tap, seen by the chip, woke nothing)
+  else if (touch_armed && (finger || ht_touch_downs() != downs_at)) w = HALO_WAKE_TOUCH;
+  else if (sleep_ms && gone_ms >= sleep_ms) w = HALO_WAKE_TIMER;
+#ifdef HALO_BOARD_AMOLED206
+  else if (motion_new() && motion_listen) w = HALO_WAKE_MOTION;
+#else
   else if (motion_new()) w = HALO_WAKE_MOTION;
+#endif
   if (w) {
     LOG("sleep: %.1f s up (USB or held), woke by %s\n", gone_ms / 1000.0f, wake_name(w));
   } else {
@@ -452,8 +1176,17 @@ void hp_frame_end() {
     const bool usb = !b.ok || b.usb;  // no data yet — as on USB: stay up
     // Really asleep: nobody holds the board up, it is not on USB (or allowed), BOOT and the finger are up
     if (!holds && (!usb || on_usb_ok) && boot_up && !finger) {
+      sleep_palm_skips = 0;
       w = sleep_real();
-      LOG("sleep: %.1f s, woke by %s\n", (esp_timer_get_time() - asleep_at_us) / 1e6f, wake_name(w));
+#ifdef HALO_BOARD_AMOLED206
+      vl_note(true);
+      usb_rearm = true;
+      if (!w) LOG("sleep: %.1f s, USB put in — up for it (asleep for the screen)\n", (esp_timer_get_time() - asleep_at_us) / 1e6f);
+      else
+#endif
+      LOG("sleep: %.1f s, woke by %s%s%s\n", (esp_timer_get_time() - asleep_at_us) / 1e6f, wake_name(w),
+          w != HALO_WAKE_TOUCH ? "" : wake_tp_low ? " (its pulse still on)" : " (its pulse already over)",
+          sleep_palm_skips ? "; touches skipped before it — a palm lay" : "");
     } else if (usb && !on_usb_ok && !told_usb) {
       told_usb = true;
       LOG("sleep: on USB power — staying up, waking the same way (halo_sleep_on_usb to really sleep)\n");

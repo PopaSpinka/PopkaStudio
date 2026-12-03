@@ -1,0 +1,48 @@
+# PopkaWatch for iPhone — the phone side of the 2.06 watch (weather and time to the watch, its battery and steps back).
+# The Xcode project is generated from this file: `xcodegen` in this folder (brew install xcodegen), then open
+# PopkaWatch.xcodeproj. The generated project is committed too, so Xcode alone is enough to build.
+name: PopkaWatch
+options:
+  bundleIdPrefix: com.popaspinka
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  PopkaWatch:
+    type: application
+    platform: iOS
+    sources:
+      - path: PopkaWatch
+      - path: ../tools/fonts/GoogleSansFlex.ttf  # the watch's font (OFL), one copy for the studio and the app
+        buildPhase: resources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: PopkaWatch
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIApplicationSupportsIndirectInputEvents: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Dark
+        UIAppFonts: [GoogleSansFlex.ttf]
+        UIBackgroundModes: [bluetooth-central]
+        UIFileSharingEnabled: true          # Documents (dev-reports.txt, visits.csv) in the Files app and over the cable
+        LSSupportsOpeningDocumentsInPlace: true
+        NSBluetoothAlwaysUsageDescription: PopkaWatch talks to your watch over Bluetooth to give it the weather and the time and to read its battery and steps.
+        NSLocationWhenInUseUsageDescription: Your location becomes the watch's first weather city when you turn on Use my location.
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "com.popaspinka.PopkaWatch.$(DEVELOPMENT_TEAM)"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: YES

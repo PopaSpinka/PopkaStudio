@@ -71,10 +71,11 @@ extern const HaloFont gl_r_pm_n190, gl_r_pm_ic44, gl_r_pm_ic30, gl_r_pm_n40, gl_
 #define PMS_BS 54.0f
 #define PMS_SP 66.0f
 #elif defined(HALO_WATCH)  // the 2.06 watch, 410 x 502: the square's sizes; the frame along the glass — its corners as
-                          // round as the glass's (~64 px: the line's middle 9.5 px in), the gear on the corner's diagonal
+                          // round as the glass's (HALO_GLASS_R: the line's middle 9.5 px in), the gear on the corner's
+                          // diagonal (below: PMR_GEAR_D)
 #define PMR_FW 9.0f
 #define PMR_INS 9.5f
-#define PMR_RAD 54.5f
+#define PMR_RAD (HALO_GLASS_R - PMR_INS)
 #define PMR_ICON_Y WATCH_Y(120.0f)  // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
 #define PMR_TIME_Y WATCH_Y(226.0f)
 #define PMR_TICK_Y WATCH_Y(308.0f)
@@ -86,8 +87,8 @@ extern const HaloFont gl_r_pm_n190, gl_r_pm_ic44, gl_r_pm_ic30, gl_r_pm_n40, gl_
 #define PMR_PILL_H 70.0f
 #define PMR_BR 34.0f
 #define PMR_GR 26.0f
-#define PMR_GEAR_X (HALO_W - PMR_INS - PMR_RAD + 10.0f)
-#define PMR_GEAR_Y (PMR_INS + PMR_RAD - 10.0f)
+#define PMR_GEAR_X (HALO_W - PMR_INS - PMR_RAD + PMR_GEAR_D)
+#define PMR_GEAR_Y (PMR_INS + PMR_RAD - PMR_GEAR_D)
 #define PMS_PAD 24.0f
 #define PMS_HY WATCH_Y(50.0f)
 #define PMS_TOP WATCH_Y(82.0f)
@@ -206,6 +207,19 @@ extern const HaloFont gl_r_pm_n190, gl_r_pm_ic44, gl_r_pm_ic30, gl_r_pm_n40, gl_
 #else
 #define PMS_COL_D (HALO_W - 2 * PMS_PAD)
 #define PMS_COL_N PMS_COL_D
+#endif
+#if defined(HALO_GLASS_R) && !defined(HALO_WATCH)  // (a round-cornered glass held another way: the frame's corners as
+                                                   // round as the glass's, the gear on the corner's diagonal)
+#undef PMR_RAD
+#undef PMR_GEAR_X
+#undef PMR_GEAR_Y
+#define PMR_RAD (HALO_GLASS_R - PMR_INS)
+#define PMR_GEAR_X (HALO_W - PMR_INS - PMR_RAD + PMR_GEAR_D)
+#define PMR_GEAR_Y (PMR_INS + PMR_RAD - PMR_GEAR_D)
+#endif
+#ifdef HALO_GLASS_R  // the gear on the corner's diagonal: from the corner's middle as far out as leaves 10 px between it
+                     // and the frame's inner edge (with the old ~64 px glass that was the 10 px each way it had)
+#define PMR_GEAR_D ((PMR_RAD - PMR_FW / 2 - 10.0f - PMR_GR) * 0.7071f)
 #endif
 #define PMR_SEGS 40  // what is left, in pieces along the frame (each a shade brighter toward the head)
 

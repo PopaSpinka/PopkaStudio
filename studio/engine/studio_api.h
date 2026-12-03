@@ -26,8 +26,9 @@ static FaceScreen st_screens[ST_SCREENS];
 static std::vector<const HaloFont *> st_fonts;
 static std::vector<const HaloImage *const *> st_icons;
 static char st_text[ST_SCREENS][ST_LAYERS][3][40];  // the gallery's text: the title, the line under it, the icon
+static char st_long[ST_SCREENS][ST_LAYERS][192];     // the title's room: Dot morph's text — 60 letters of Cyrillic (MO_TXT)
 static char st_name[ST_SCREENS][40];                // the screens' names (an empty one shows its name)
-static float st_boxes[ST_LAYERS * 4], st_places[ST_LAYERS * 2], st_bases[FL_AGENT * 2 + 2], st_radii[ST_LAYERS * 2];
+static float st_boxes[ST_LAYERS * 4], st_places[ST_LAYERS * 2], st_bases[FL_PHONE * 2 + 2], st_radii[ST_LAYERS * 2];
 static int st_pin = -1, st_page = 0;
 
 void web_loop(HaloUpdate update, HaloDraw draw);  // halo_web.cpp
@@ -58,6 +59,9 @@ static void pinned_update(float dt) {
   face_tick(dt);
 #if HAS_SHADE
   shade_anim(dt);  // (the home's panel, shown while its layer is selected: the command shade open)
+#endif
+#if HAS_VACUUM
+  if (st_pin >= 0 && st_pin < face_scr_n) vacuum_pin_page(face_scr[st_pin], st_page);  // (Vacuum's Pages: its own pager)
 #endif
   if (st_pin >= 0 && st_pin < face_scr_n) {  // (its own count: the Weather screen — the cities, the Steps screen — 2)
     const int pg = min(st_page, screen_pages(face_scr[st_pin]) - 1);
@@ -156,13 +160,15 @@ EMSCRIPTEN_KEEPALIVE int studio_set(const char *json) {
       bool texts = false;
       const char *in[3] = {o["t"] | "", o["u"] | "", o["i"] | ""};
       for (int k = 0; k < 3; k++) {
-        char *buf = st_text[s][i][k];
-        texts |= strncmp(buf, in[k], sizeof(st_text[0][0][0]) - 1) != 0;
-        strncpy(buf, in[k], sizeof(st_text[0][0][0]) - 1);
+        char *buf = k ? st_text[s][i][k] : st_long[s][i];
+        const size_t room = (k ? sizeof(st_text[0][0][0]) : sizeof(st_long[0][0])) - 1;
+        texts |= strncmp(buf, in[k], room) != 0;
+        strncpy(buf, in[k], room);
       }
-      L.text = st_text[s][i][0], L.sub = st_text[s][i][1], L.icon = st_text[s][i][2];
+      L.text = st_long[s][i], L.sub = st_text[s][i][1], L.icon = st_text[s][i][2];
       const FaceLayer &old = S.layers[i];
-      const bool fresh = i >= was || texts || face_layer_rebuild(old, L);
+      // (Dot morph takes a new text itself: its dots fly to it, out of the orb — morph.h)
+      const bool fresh = i >= was || (texts && L.kind != FL_MORPH) || face_layer_rebuild(old, L);
       S.layers[i] = L;
       if (fresh) face_layer_build(S, i);
     }
@@ -184,6 +190,20 @@ EMSCRIPTEN_KEEPALIVE void studio_fn(int aod, int idle, int bright, int boot, int
   pw_aod_shift = shift;  // (Burn-in shift)
   pw_wake_tap = tap, pw_wake_raise = raise, pw_wake_btn = btn;  // (Wake up)
   if (pw_locked && (pw_lock_btn == 1 ? boot : pwr) != FN_LOCK) pw_lock_set(false, 0), pw_wake(0);
+}
+
+// The palette's pictures (previews.js, 2 Dec 2026, the user's word): one made-up moment, the same in every picture, its
+// digits without the narrow 1 — 08:28 on Friday, 28 August — and the battery's made-up numbers (halo_web.cpp). -> that
+// moment (unix time: the made-up weather's first hour)
+extern bool halo_web_demo;
+EMSCRIPTEN_KEEPALIVE double studio_demo() {
+  struct tm t = {};
+  t.tm_year = 126, t.tm_mon = 7, t.tm_mday = 28, t.tm_hour = 8, t.tm_min = 28, t.tm_isdst = -1;
+  st_demo_t = mktime(&t);
+  halo_web_demo = true;
+  fc_min = fc_hour = fc_yday = -1, wx_clock_h = -1, fc_check = true;  // the clock, the date and the arc — again
+  halo_damage_all();
+  return (double)st_demo_t;
 }
 
 // The clock (the editor's Time): 24 hours (1) or 12; shift — s the picked zone is ahead of the computer's
@@ -338,7 +358,14 @@ EMSCRIPTEN_KEEPALIVE float *studio_bases() {
   st_bases[FL_MUSIC * 2] = st_bases[FL_MUSIC * 2 + 1] = CX;
   st_bases[FL_RECORDER * 2] = st_bases[FL_RECORDER * 2 + 1] = CX;
   st_bases[FL_POMODORO * 2] = st_bases[FL_POMODORO * 2 + 1] = CX;
+  st_bases[FL_VACUUM * 2] = CX, st_bases[FL_VACUUM * 2 + 1] = CY;  // (Vacuum, vacuum.h: the whole screen)
+  st_bases[FL_VPART * 2] = CX, st_bases[FL_VPART * 2 + 1] = CY;    // (Vacuum's parts: each where Vacuum has it)
+  st_bases[FL_PHONE * 2] = CX, st_bases[FL_PHONE * 2 + 1] = CY;    // (Phone, phone.h: the whole screen)
   st_bases[FL_AGENT * 2] = CX, st_bases[FL_AGENT * 2 + 1] = CY;  // (the agent, agent.h: by the screen's middle)
+  st_bases[FL_MORPH * 2] = CX, st_bases[FL_MORPH * 2 + 1] = CY;  // (Dot morph, morph.h: by the screen's middle)
+  st_bases[FL_FLOW * 2] = CX, st_bases[FL_FLOW * 2 + 1] = CY;  // (Dot flow, flow.h: by the screen's middle)
+  st_bases[FL_SHIFT * 2] = CX, st_bases[FL_SHIFT * 2 + 1] = CY;  // (Liquid / Focus, shift.h: the same)
+  st_bases[FL_FPART * 2] = CX, st_bases[FL_FPART * 2 + 1] = CY;  // (Dot flow's parts: each where its face has it, flow.h)
   st_bases[FL_VIDEO * 2] = st_bases[FL_VIDEO * 2 + 1] = CX;
   st_bases[FL_SHADE * 2] = CX, st_bases[FL_SHADE * 2 + 1] = CY;
   st_bases[FL_SCLOCK * 2] = CX, st_bases[FL_SCLOCK * 2 + 1] = CY;  // (a clock of sclock.h: by the screen's middle)

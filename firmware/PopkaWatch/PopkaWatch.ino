@@ -14,6 +14,7 @@
 // folder holds the default — HaloWatch's face as it is, so ./tools/flash.sh firmware/PopkaWatch shows it.
 // The same code runs in the editor's browser page (studio/engine): what the page shows is what the board shows.
 // Commands: demo, wx N, tick [N], day (face.h); aod, idle, sleep, wake (power.h); time N; live (live.h); hello (hello.h);
+// ota (ota.h);
 // ntp, wifi, wifi scan
 // (with Wi-Fi: HaloClock.h); Halo's own — face / face off, back,
 // boot / boot long, pwr / pwr long, steps (power.h, steps.h), shot, trace, sys, log ...
@@ -38,17 +39,28 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #define CY (HALO_H / 2.0f)
 // The rectangular watch's own layouts (HALO_WATCH, *_rect.h) were drawn for the 2.06, 410 × 502: a smaller watch (the
 // 1.8, 368 × 448) takes their widths and heights in proportion. On the 2.06 WATCH_X(x) is x itself, WATCH_Y(y) — y
+// itself. The 2.06 held wide (HALO_WATCH_WIDE, 502 × 410) — its own wide layouts: the same, by its long and short sides
+#ifdef HALO_WATCH_WIDE
+#define WATCH_X(x) ((x) * (HALO_W / 502.0f))
+#define WATCH_Y(y) ((y) * (HALO_H / 410.0f))
+#else
 #define WATCH_X(x) ((x) * (HALO_W / 410.0f))
 #define WATCH_Y(y) ((y) * (HALO_H / 502.0f))
+#endif
 
 #include "weather.h"  // the weather: the editor's cities (wxdata.h) and their weather
 #include "face.h"     // the watch face made of layers
 #include "wxfetch.h"  // fresh weather from Open-Meteo over Wi-Fi (only with Wi-Fi)
+#include "hello.h"    // hello: who this board is — its model, the firmware, the project (the editor asks)
+#include "ota.h"      // Load over Wi-Fi: listening while awake, the "Updating" screen (only with FN_OTA)
+#include "energy.h"   // where the battery goes: the screen's, the sleep's and Wi-Fi's time (the command energy)
+#include "wxble.h"    // the weather from the station over Bluetooth (System → Weather on the watch: no Wi-Fi) — after
+                      // energy.h: its battery run goes to the station
 #include "power.h"    // the Functions: Always On, the BOOT and PWR buttons
 #include "steps.h"    // today's steps (only with a Steps layer)
 #include "bt.h"       // Bluetooth (only when it is on)
+#include "station.h"  // the weather station: the watch's weather over Bluetooth, its screen (System → Weather on the C6)
 #include "live.h"     // Live: the layers' looks from the editor over USB, at once (no Load)
-#include "hello.h"    // hello: who this board is — its model, the firmware, the project (the editor asks)
 
 static void update(float dt) {
   halo_finger_update();  // the finger — once a frame, first
@@ -65,11 +77,15 @@ static void update(float dt) {
 #endif
   halo_nav_update(dt);   // the face, the gallery, the screens open over them, the transitions, the ways back
   power_lock_layout();   // the lock at the top — over everything
+  ota_layout();          // a new firmware coming over Wi-Fi: "Updating" over everything
+  st_layout();           // the weather station's screen (station.h) — over everything
 }
 
 static void draw() {  // both cores, each its part of a band
   halo_nav_draw();
   power_lock_draw();
+  ota_draw();
+  st_draw();
 }
 
 void setup() {
@@ -92,6 +108,7 @@ void setup() {
 #endif
   halo_begin(update, draw, cfg);
   power_build();         // the motion sensor (it wakes the board when picked up) and the commands aod, idle, sleep
+  energy_build();        // the command energy
   steps_build();         // the chip's pedometer, today's steps from flash
   live_build();          // the command live (the editor's Live)
   hello_build();         // the command hello (the editor: is this board ours, and which project)
@@ -114,8 +131,11 @@ void setup() {
 #else
   halo_clock_begin(TZ);  // Wi-Fi — to learn the time; the shared network (HaloClock.h), if there is one
 #endif
+  ota_build();  // (Load over Wi-Fi: after the clock — its network)
 #endif
   bt_begin();
+  wxb_begin();  // the weather from the station over Bluetooth (wxble.h)
+  st_begin(), st_build();  // the weather station (station.h)
 #if !FN_WIFI
   wifiscan_build();  // (the editor's Wi-Fi window: the networks around, before the first Load with Wi-Fi)
 #endif
@@ -126,6 +146,8 @@ void loop() {
   halo_loop();
   steps_write();  // flash: here, not in the frame task
   bt_tick();      // Bluetooth starts a moment after the first frames
+  wxb_tick();     // the weather from the station: the start's exchange
+  st_tick();      // the weather station: its Bluetooth, the watch's requests
   settings_poll();  // Display's brightness and the battery's history into flash
 #if HAS_SHADE
   shade_poll();  // (the panel's own brightness, without Display)

@@ -22,6 +22,7 @@
   "engine_defines": [],
   "defines": ["HALO_BOARD_AMOLED175G"],
   "without": ["video"],
+  "wxble": "client",
   "moves": {
     "wxdigits": {"dy": -122, "size": 50},
     "wxcurve": {"dy": -74, "size": 90},

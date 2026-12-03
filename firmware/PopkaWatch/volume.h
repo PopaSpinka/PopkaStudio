@@ -175,17 +175,32 @@ static float vol_layout(const HaloView &v) {
 #ifdef HALO_P4_TALL  // (the 7″ board held tall, 600 wide: the buttons closer and narrower, the speaker still between them)
 #define VOL_BTN_DX 190.0f
 #define VOL_BTN_W 160.0f
+#elif defined(HALO_WATCH_WIDE)  // (the watch held wide, 4B of web/mockups/watch206-wide3.html: two tall pills at the sides,
+                               // the speaker between them, the level along the bottom)
+#define VOL_BTN_DX 157.0f
+#define VOL_BTN_W 120.0f
+#define VOL_BTN_H 200.0f
+#define VOL_BTN_R 60.0f
+#define VOL_MID_Y (CY - 21)
+#define VOL_BAR_Y 336.0f
+#define VOL_BAR_W 374.0f
 #else
 #define VOL_BTN_DX 240.0f
 #define VOL_BTN_W 200.0f
 #endif
+#ifndef VOL_BTN_H
+#define VOL_BTN_H 140.0f
+#define VOL_BTN_R 70.0f
+#define VOL_MID_Y CY
 #define VOL_BAR_Y (CY + 150)
 #define VOL_BAR_W 480.0f
+#endif
 static bool vol_update(float dt) {
   HaloFinger &f = halo_finger;
   vol_active = true;
   if (!vol_screen_up()) return false;
-  if (f.pressed) vol_armed = fabsf(f.y0 - CY) < 80 && fabsf(f.x0 - (CX + VOL_BTN_DX)) < VOL_BTN_W / 2 + 10 ? 0 : fabsf(f.y0 - CY) < 80 && fabsf(f.x0 - (CX - VOL_BTN_DX)) < VOL_BTN_W / 2 + 10 ? 1 : -1;
+  const bool in_y = fabsf(f.y0 - VOL_MID_Y) < VOL_BTN_H / 2 + 10;
+  if (f.pressed) vol_armed = in_y && fabsf(f.x0 - (CX + VOL_BTN_DX)) < VOL_BTN_W / 2 + 10 ? 0 : in_y && fabsf(f.x0 - (CX - VOL_BTN_DX)) < VOL_BTN_W / 2 + 10 ? 1 : -1;
   if (f.dragging) vol_armed = -1;
   if (f.tap) {
     if (vol_armed >= 0) vol_set(vol_level + (vol_armed ? -1 : 1)), vol_idle_in = 3;
@@ -210,13 +225,13 @@ static float vol_layout(const HaloView &v) {
   for (int i = 0; i < 2; i++) {
     const float p = halo_clamp01(vol_btn[i].s.x), mx = CX + (i ? -VOL_BTN_DX : VOL_BTN_DX) * sc;
     HaloItem &b = vol_b[i];
-    b.kind = HI_RRECT, b.x = mx, b.y = CY, b.w = VOL_BTN_W * sc, b.h = 140 * sc, b.r = (70 + (28 - 70) * p) * sc, b.scale = 1;
-    b.color = VOL_BTN, b.alpha = f_vol, b.on_black = true, b.on = nullptr;
+    b.kind = HI_RRECT, b.x = mx, b.y = VOL_MID_Y, b.w = VOL_BTN_W * sc, b.h = VOL_BTN_H * sc, b.r = (VOL_BTN_R + (28 - VOL_BTN_R) * p) * sc;
+    b.scale = 1, b.color = VOL_BTN, b.alpha = f_vol, b.on_black = true, b.on = nullptr;
     halo_view_commit(b, v);
-    gl_text_mid(vol_b_ic[i], gl_ic24, i ? VOL_MINUS : VOL_PLUS, vol_mid_i, mx, CY, 1.8f * sc, VOL_PRIMARY, f_vol, nullptr);
+    gl_text_mid(vol_b_ic[i], gl_ic24, i ? VOL_MINUS : VOL_PLUS, vol_mid_i, mx, VOL_MID_Y, 1.8f * sc, VOL_PRIMARY, f_vol, nullptr);
     halo_view_commit(vol_b_ic[i], v);
   }
-  gl_text_mid(vol_ic, gl_ic24, VOL_SPEAKER, vol_mid_i, CX, CY, 3 * sc, VOL_ON_SURFACE, f_vol, nullptr);
+  gl_text_mid(vol_ic, gl_ic24, VOL_SPEAKER, vol_mid_i, CX, VOL_MID_Y, 3 * sc, VOL_ON_SURFACE, f_vol, nullptr);
   halo_view_commit(vol_ic, v);
   return f_own;
 }

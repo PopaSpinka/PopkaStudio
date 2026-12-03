@@ -188,7 +188,7 @@ static uint32_t gm_full[FL_SNKISO - FL_SNKDOTS + 1];     // (the screen itself s
 #define GM_ISO_S (HALO_W >= HALO_H ? 0.78f : 0.68f)
 #define GM_ISO_Y (HALO_H * 0.52f)
 #define GM_ISO_MINI 0.36f
-#ifdef HALO_WATCH  // (a rectangular watch: in a pill's round window, 90 px)
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)  // (a rectangular watch: in a pill's round window, 80–90 px)
 #undef GM_SPACE_MINI
 #undef GM_ISO_MINI
 #define GM_SPACE_MINI 0.2f

@@ -51,6 +51,55 @@
 #define RW_LABEL_STEP 0.0f
 #define RW_LABEL_Y 0.0f
 extern const HaloFont gl_w_n26;  // (studio.py: WATCH_FONTS)
+#elif defined(HALO_WATCH_WIDE)  // the watch held wide, 502 × 410 (3A of web/mockups/watch206-wide.html): today at the left
+// — the city, the sky and the temperature big, the sky in words, the high/low, feels like; at the right the watch's pill
+// of four hours, in rows here: the hour, the sky, the degrees; the time in the corner, the page dots under today
+#define RW_CITY_X 36.0f
+#define RW_CITY_Y 46.0f
+#define RW_ICON_X 84.0f
+#define RW_ICON_Y 152.0f
+#define RW_TEMP_X 140.0f
+#define RW_TEMP_Y 152.0f
+#define RW_TEXT_R 36.0f
+#define RW_TEXT_A 0
+#define RW_WORD_Y 238.0f
+#define RW_HILO_X 36.0f
+#define RW_HILO_A 0
+#define RW_HILO_Y 276.0f
+#define RW_FEELS_Y 310.0f
+#define RW_TIME_R (W - 34.0f)
+#define RW_TIME_A 2
+#define RW_TIME_Y 40.0f
+#define RW_PILL_X 290.0f       // the hours' pill
+#define RW_PILL_Y 74.0f
+#define RW_PILL_W 184.0f
+#define RW_PILL_H 296.0f
+#define RW_PILL_R 44.0f
+#define RW_COLS 4
+#define RW_HROWS 1             // (in rows: the hour at the left, the sky, the degrees at the right)
+#define RW_ROW_Y0 (RW_PILL_Y + 38.0f)
+#define RW_ROW_STEP 68.0f
+#define RW_HTIME_X (RW_PILL_X + 24.0f)
+#define RW_HICON_X (RW_PILL_X + 110.0f)
+#define RW_HDEG_X (RW_PILL_X + 162.0f)
+#define RW_DOTS_X 150.0f
+#define RW_DOTS_Y 378.0f
+#define RW_DOT_R 4.0f
+#define RW_DOT_STEP 14.0f
+#define RW_CHART_X 12  // (no chart here: the hourly layer is the pill)
+#define RW_CHART_Y 300
+#define RW_CHART_W 8
+#define RW_CHART_H 8
+#define RW_LINE_X0 0.0f
+#define RW_LINE_X1 7.0f
+#define RW_LINE_TOP 0.0f
+#define RW_LINE_BOTTOM 7.0f
+#define RW_LINE_HALF 1.5f
+#define RW_MIN_RANGE 6.0f
+#define RW_LABEL_X 0.0f
+#define RW_LABEL_STEP 0.0f
+#define RW_LABEL_Y 0.0f
+extern const HaloFont gl_w_n26;  // (studio.py: WATCH_FONTS — the watch held wide has them too)
 #elif defined(HALO_SQUARE)  // the square, 480 × 480 (variant 4A of web/mockups/square-screens.html): now on top — the sky,
 // a 96-px temperature (the passport's), the words at the right — then the next eight hours across the lower half, each
 // caption under its hour, the page dots at the bottom
@@ -189,8 +238,17 @@ extern const HaloFont gl_w_n26;  // (studio.py: WATCH_FONTS)
 #ifndef RW_TIME_A
 #define RW_TIME_A 2  // the time in the corner: its right end
 #endif
+#ifndef RW_DOTS_X
+#define RW_DOTS_X CX  // the page dots' middle
+#endif
+#ifndef RW_PILL_R
+#define RW_PILL_R 46.0f
+#endif
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
+#define RW_HOURS_PILL 1  // the hourly layer is a pill of four hours (the round watch's), not a chart
+#endif
 
-#ifdef HALO_WATCH
+#ifdef RW_HOURS_PILL
 // The hours' pill (a page each): the degrees of now and the next three hours, their sky; the hours ("Now", "7PM" …)
 static char ww_deg[WX_MAX][RW_COLS][8], ww_hour[RW_COLS][8];
 static float ww_deg_mid;
@@ -298,7 +356,7 @@ static bool rw_chart_bake(HaloMask &m, const float *t) {
 
 // Four times a second: at most one chart whose numbers changed (a new hour, new weather)
 static void rw_chart_tick() {
-#ifdef HALO_WATCH
+#ifdef RW_HOURS_PILL
   return;  // (the hourly layer is a pill here: nothing to bake)
 #endif
   static uint32_t at;
@@ -362,15 +420,26 @@ static void wx_layout_page(const FaceScreen &S, int i, int page, const WxPageVie
       halo_view_commit(w.it[0], v);
       break;
     case FL_HOURLY: {
-#ifdef HALO_WATCH
-      {  // the pill, and in it four columns: the degrees, the sky, the hour
+#ifdef RW_HOURS_PILL
+      {  // the pill, and in it four columns: the degrees, the sky, the hour (held wide — four rows)
         HaloItem &pl = w.it[0];
         const float px = RW_PILL_X + L.dx, py = RW_PILL_Y + L.dy;
         pl.kind = HI_RRECT, pl.x = P.X(px + RW_PILL_W / 2), pl.y = P.Y(py + RW_PILL_H / 2), pl.w = RW_PILL_W, pl.h = RW_PILL_H;
-        pl.r = 46, pl.scale = s, pl.color = L.color, pl.alpha = k, pl.on_black = true, pl.on = nullptr;
+        pl.r = RW_PILL_R, pl.scale = s, pl.color = L.color, pl.alpha = k, pl.on_black = true, pl.on = nullptr;
         halo_view_commit(pl, v);
         if (!ww_deg_mid) ww_deg_mid = halo_text_mid(gl_w_n26, "0123456789");
         ww_fill(page);
+#ifdef RW_HROWS
+        for (int j = 0; j < RW_COLS; j++) {
+          const float y = RW_ROW_Y0 + j * RW_ROW_STEP + L.dy;
+          rw_text(w.it[1 + j], gl_w_n26, ww_deg[page][j], ww_deg_mid, 2, P.X(RW_HDEG_X + L.dx), P.Y(y), s, GL_TEXT, k, &pl, 0);
+          if (L.icons) image_at(w.it[1 + RW_COLS + j], *L.icons[ww_kind(page, j)], P.X(RW_HICON_X + L.dx), P.Y(y), s, k);
+          else w.it[1 + RW_COLS + j].alpha = 0;
+          rw_text(w.it[1 + 2 * RW_COLS + j], *L.font, ww_hour[j], R.mid, 0, P.X(RW_HTIME_X + L.dx), P.Y(y), s,
+                  j ? L.color2 : GL_TEXT, k, &pl, L.spacing);
+          for (int q = 0; q < 3; q++) halo_view_commit(w.it[1 + q * RW_COLS + j], v);
+        }
+#else
         for (int j = 0; j < RW_COLS; j++) {
           const float cx = RW_COL_X0 + j * RW_COL_STEP + L.dx;
           rw_text(w.it[1 + j], gl_w_n26, ww_deg[page][j], ww_deg_mid, 1, P.X(cx), P.Y(RW_HDEG_Y + L.dy), s, GL_TEXT, k, &pl, 0);
@@ -380,6 +449,7 @@ static void wx_layout_page(const FaceScreen &S, int i, int page, const WxPageVie
                   P.X(cx), P.Y(RW_HTIME_Y + L.dy), s, L.color2, k, &pl, L.spacing);
           for (int q = 0; q < 3; q++) halo_view_commit(w.it[1 + q * RW_COLS + j], v);
         }
+#endif
         break;
       }
 #endif
@@ -423,7 +493,10 @@ static void wx_layout_static(const FaceScreen &S, int i, float a, const HaloView
   const float pos = S.pager.x, P = halo_nav_pull(), lift = 26 * (1 - expf(-P / 140)), stretch = 30 * (1 - expf(-P / 120));
   const int n = screen_pages(S);
   if (n < 2) a = 0;
-  const float step = RW_DOT_STEP, x0 = CX - step * (n - 1) / 2, y = RW_DOTS_Y - lift;
+  float dx0 = RW_DOTS_X;  // (the Steps screen's pages: in the middle)
+  for (int j = 0; j < S.n; j++)
+    if (S.layers[j].kind == FL_STCHART) dx0 = CX;
+  const float step = RW_DOT_STEP, x0 = dx0 - step * (n - 1) / 2, y = RW_DOTS_Y - lift;
   for (int d = 0; d < WX_MAX; d++) {
     HaloItem &q = it[d];
     q.kind = HI_CIRCLE, q.x = x0 + d * step, q.y = y, q.r = RW_DOT_R, q.scale = 1, q.color = L.color2;
@@ -442,7 +515,7 @@ static void wx_layout_static(const FaceScreen &S, int i, float a, const HaloView
   pull.kind = HI_RRECT, pull.x = x0 + lroundf(pc) * step, pull.y = y - stretch / 2, pull.w = 2 * RW_DOT_R, pull.h = 2 * RW_DOT_R + stretch;
   pull.r = RW_DOT_R, pull.scale = 1, pull.color = L.color, pull.alpha = pulled ? a : 0, pull.on_black = true;
   halo_view_commit(pull, v);
-  R.ax = CX + L.dx, R.ay = RW_DOTS_Y + L.dy;
+  R.ax = RW_DOTS_X + L.dx, R.ay = RW_DOTS_Y + L.dy;
 }
 
 static void wx_draw_page(const FaceScreen &S, int i, int page) {
@@ -457,7 +530,7 @@ static void wx_draw_page(const FaceScreen &S, int i, int page) {
       halo_item_draw(w.it[0]), halo_item_draw(w.it[1]);
       break;
     case FL_HOURLY:
-#ifdef HALO_WATCH
+#ifdef RW_HOURS_PILL
       for (int j = 0; j <= 3 * RW_COLS; j++) halo_item_draw(w.it[j]);
 #else
       for (int j = 0; j <= RW_LABELS; j++) halo_item_draw(w.it[j]);

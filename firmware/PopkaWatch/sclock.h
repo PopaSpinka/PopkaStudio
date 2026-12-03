@@ -1016,6 +1016,10 @@ static uint32_t sc_grad(const ScRun &c, float y) {  // color → color2 → colo
 // is drawn every frame — this look was the face's heaviest layer: ~7 ms a core a frame)
 static void sc_draw_sunset_slow(const FaceLayer &L, const FaceRun &R, const ScRun &c);
 static void sc_draw_sunset(const FaceLayer &L, const FaceRun &R, const ScRun &c) {
+#ifdef HALO_TALL_BANDS  // (a tall band — the 2.06 held wide: in pieces of the table's rows, not the slow way)
+  if (c.rowp && hb.rows > HALO_ROWS)
+    return halo_band_pieces(HALO_ROWS, hb.y, hb.y + hb.rows - 1, [&] { sc_draw_sunset(L, R, c); });
+#endif
   if (!c.rowp || hb.rows > HALO_ROWS) return sc_draw_sunset_slow(L, R, c);
   const float top = c.d[0], H = c.d[1], gap = c.d[2], base = top + H;
   HaloPaint *rows = c.rowp + (xPortGetCoreID() & 1) * 2 * HALO_ROWS, *mrows = rows + HALO_ROWS;

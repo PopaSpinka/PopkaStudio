@@ -40,6 +40,22 @@
 #else
 #define HAS_POMODORO 0
 #endif
+// Phone (phone.h): pairing with the phone app — the boards that talk to it (wxble.h: the 2.06, the round 1.75C / 1.75G),
+// in a firmware with its layer and in their pages (its fonts: studio.py PHONE_FONTS); without System → App its Pair
+// finds nobody (wxble.h's stubs)
+#if (defined(HALO_WATCH_WIDE) || defined(HALO_WATCH) || defined(HALO_ROUND)) \
+    && (defined(__EMSCRIPTEN__) || (defined(FN_PHONE) && FN_PHONE))
+#define HAS_PHONE 1
+#else
+#define HAS_PHONE 0
+#endif
+// Vacuum (vacuum.h): the 2.06's, wide and upright, and the round boards' (1.75C / 1.75G), in a firmware with it and in
+// its page (its fonts: studio.py WATCH_APP_FONTS, ROUND_APP_FONTS — only the watch's and the round one's engines build them)
+#if (defined(HALO_WATCH_WIDE) || defined(HALO_WATCH) || defined(HALO_ROUND)) && (defined(__EMSCRIPTEN__) || (defined(FN_VACUUM) && FN_VACUUM))
+#define HAS_VACUUM 1
+#else
+#define HAS_VACUUM 0
+#endif
 
 // The Radio (radio.h; a rectangle's screen — radio_rect.h): in a firmware with it and in the page
 #if defined(__EMSCRIPTEN__) || (defined(FN_RADIO) && FN_RADIO)
@@ -78,7 +94,7 @@ static const FaceLayer *dp_link;  // the Display layer laid out now: where its r
 // Panel brightness (command 0x51) for each step: roughly even steps for the eye (it sees brightness about as a
 // logarithm). The lowest must stay visible
 static const uint8_t DP_LEVEL[DP_STEPS + 1] = {24, 34, 48, 66, 90, 118, 150, 180, 255};
-#elif defined(HALO_WATCH)
+#elif defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
 #define DP_STEPS 8     // a rectangular watch: the round watch's panel and steps (settings_rect.h: direction B)
 #define DP_DEFAULT 7
 static const uint8_t DP_LEVEL[DP_STEPS + 1] = {24, 34, 48, 66, 90, 118, 150, 180, 255};
@@ -109,6 +125,16 @@ extern const HaloFont gl_r_n72, gl_r_t44, gl_r_t32, gl_r_ic36;
 
 static volatile int dp_value = DP_DEFAULT;  // 0..DP_STEPS; settings_poll saves it (from loop())
 static float dp_shown = DP_DEFAULT, dp_from = DP_DEFAULT, dp_t = 9;  // in steps; the 150 ms catch-up
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE) || defined(HALO_ROUND)
+// The watch's shade (the 2.06; the round boards since 2 Dec 2026) sets the brightness between the steps too: its Fill,
+// Column and Arc sliders run smooth (26 Nov 2026, the user: "it changes in jerks, 10 at a time"), Segments — by the steps. dp_fine — that place in steps (−1 — none:
+// the step dp_value, the nearest one, for Settings' screen and the flash's "bright"); saved as "brightf". A step set
+// anywhere (Settings, the shade's Segments, "−"/"+") drops it
+#define DP_FINE 1
+static volatile float dp_fine = -1;
+static float dp_fine_saved = -2, dp_fine_seen = -2;
+static uint32_t dp_fine_at;
+#endif
 static HaloEase EASE_SHARP;
 static Press dp_press[2];  // "−", "+"
 static int dp_armed;       // the finger came down on: −1 — "−", 1 — "+", 2 — the bar, 0 — nothing
@@ -147,9 +173,32 @@ static void display_build() {
 
 static void dp_set(int v) {
   v = constrain(v, 0, DP_STEPS);
+#ifdef DP_FINE
+  if (dp_fine >= 0) return (void)(dp_from = dp_shown, dp_t = 0, dp_fine = -1, dp_value = v);  // (from between the steps)
+#endif
   if (v == dp_value) return;
   dp_from = dp_shown, dp_t = 0, dp_value = v;
 }
+#ifdef DP_FINE
+static void dp_set_fine(float s) {  // a place between the steps (0..DP_STEPS): the brightness glides to it
+  s = halo_clamp01(s * (1.0f / DP_STEPS)) * DP_STEPS;
+  if (s == dp_fine) return;
+  dp_from = dp_shown, dp_t = 0, dp_fine = s, dp_value = (int)(s + 0.5f);
+}
+// The watch's Display bar moved as today's devices do (26 Nov 2026, the user's ask — it jumped to the finger): a touch
+// alone changes nothing; a drag along it moves the brightness from where it stood as far as the finger goes (len px —
+// the whole bar), smooth; past an end and back — at once. pos — the finger along the bar, every frame it is on it
+// It moves once the finger has gone 3 px along it (and not more across: the finger's 10 px slop was felt as a lag) — from
+// the touch's own place. pos0, across — the touch's place along it, the finger's way across since the touch
+static float dp_rel_last;
+static bool dp_rel_go;
+static void dp_rel(bool pressed, float pos, float pos0, float across, float len) {
+  if (pressed) dp_rel_go = false;
+  if (!dp_rel_go && fabsf(pos - pos0) >= 3 && fabsf(pos - pos0) >= fabsf(across)) dp_rel_go = true, dp_rel_last = pos0;
+  if (dp_rel_go) dp_set_fine((dp_fine >= 0 ? (float)dp_fine : (float)dp_value) + (pos - dp_rel_last) * DP_STEPS / len);
+  dp_rel_last = pos;
+}
+#endif
 
 static void display_enter() {
   dp_armed = 0;
@@ -226,7 +275,12 @@ static void display_draw() {
 // Every frame: the 150 ms catch-up — the brightness glides along it (power.h sends it to the panel)
 static void display_tick(float dt) {
   dp_t = fminf(dp_t + dt, 9);
-  dp_shown = dp_from + (dp_value - dp_from) * halo_ease(EASE_SHARP, dp_t / 0.15f);
+#ifdef DP_FINE
+  const float to = dp_fine >= 0 ? (float)dp_fine : (float)dp_value;
+#else
+  const float to = dp_value;
+#endif
+  dp_shown = dp_from + (to - dp_from) * halo_ease(EASE_SHARP, dp_t / 0.15f);
   pw_awake_level = dp_level(dp_shown);
 }
 #endif
@@ -467,20 +521,40 @@ static void bt_texts() {
 static void battery_tick() {
   static uint32_t at;
   if (halo_ms() - at >= 250 || !at) at = halo_ms() | 1, bt_texts();
-#if !defined(HALO_SQUARE) && !defined(HALO_WATCH)  // (the square and the watch write their words straight: nothing to bake)
+#if !defined(HALO_SQUARE) && !defined(HALO_WATCH) && !defined(HALO_WATCH_WIDE)  // (the square and the watch write their words straight)
   if (strcmp(bt_top_on, bt_top)) bt_bake(bt_top_m, bt_top_on, bt_top, false, bt_top_x, bt_top_y);
   else if (strcmp(bt_bot_on, bt_bot)) bt_bake(bt_bot_m, bt_bot_on, bt_bot, true, bt_bot_x, bt_bot_y);
 #endif
 }
 
-#if defined(HALO_WATCH)
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
 // A rectangular watch (variant 4C of web/mockups/watch206-screens.html): the title; a battery drawn the screen's width,
 // filled as far as the charge (green; 20 % and lower on battery — red), the percent inside it; under it how long it
-// lasts and what it cost; for how long at the bottom (spaced capitals). The percent counts up as the screen opens
+// lasts and what it cost; for how long at the bottom (spaced capitals). The percent counts up as the screen opens.
+// Held wide (4A of web/mockups/watch206-wide2.html): the battery wider and lower, the words under it at the left
+#ifdef HALO_WATCH_WIDE
+#define BW_X 30.0f
+#define BW_TITLE_X 36.0f
+#define BW_BODY_W (HALO_W - 2 * BW_X - 22)
+#define BW_BODY_Y 84.0f
+#define BW_BODY_H 170.0f
+#define BW_TX 36.0f        // the words under it: their x and alignment, their lines' y
+#define BW_TA 0
+#define BW_L1_Y 298.0f
+#define BW_L2_Y 328.0f
+#define BW_CAPS_Y 364.0f
+#else
 #define BW_X 26.0f
+#define BW_TITLE_X BW_X
 #define BW_BODY_W (HALO_W - 2 * BW_X - 18)
 #define BW_BODY_Y WATCH_Y(140.0f)  // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
 #define BW_BODY_H WATCH_Y(150.0f)
+#define BW_TX CX
+#define BW_TA 1
+#define BW_L1_Y WATCH_Y(338.0f)
+#define BW_L2_Y WATCH_Y(374.0f)
+#define BW_CAPS_Y WATCH_Y(452.0f)
+#endif
 #define BW_LINE 6.0f       // the outline's thickness
 #define BW_GAP 8.0f        // between the outline and the charge
 #define BW_OUTLINE 0xC9CACF
@@ -497,17 +571,20 @@ static void battery_layout(const HaloView &v) {
   const float k = halo_ease(EASE_EMPH, (halo_ms() - bt_enter_ms) / 700.0f), shown = pct * k;
   if (has) snprintf(bt_pct, sizeof(bt_pct), "%d%%", (int)lroundf(shown));
   else snprintf(bt_pct, sizeof(bt_pct), "--");
-  bt_text(bw_title, gl_title, "Battery", bw_mid_title, BW_X, RG_TITLE_Y, GL_TEXT, 0, v);
+  bt_text(bw_title, gl_title, "Battery", bw_mid_title, BW_TITLE_X, RG_TITLE_Y, GL_TEXT, 0, v);
   auto box = [&](HaloItem &q, float x, float y, float w, float h, float r, uint32_t c, bool black, float a = 1) {
     q.kind = HI_RRECT, q.x = x + w / 2, q.y = y + h / 2, q.w = w, q.h = h, q.r = r, q.scale = 1, q.color = c, q.alpha = a;
     q.on_black = black, q.on = nullptr;
     halo_view_commit(q, v);
   };
   box(bw_out, BW_X, BW_BODY_Y, BW_BODY_W, BW_BODY_H, 34, BW_OUTLINE, true);
-  box(bw_in, BW_X + BW_LINE, BW_BODY_Y + BW_LINE, BW_BODY_W - 2 * BW_LINE, BW_BODY_H - 2 * BW_LINE, 28, 0x000000, false);
-  box(bw_nub, BW_X + BW_BODY_W + 6, BW_BODY_Y + WATCH_Y(48), 12, WATCH_Y(54), 6, BW_OUTLINE, true);
+  // The inside black and the charge — "on black" too: fading (a transition) they are a dimmed color, not blended pixel by
+  // pixel (the black one opaque over the outline is what the eye sees anyway). Blended, the watch held wide's back from
+  // Battery took 16.5 ms a core a frame (26 Nov 2026)
+  box(bw_in, BW_X + BW_LINE, BW_BODY_Y + BW_LINE, BW_BODY_W - 2 * BW_LINE, BW_BODY_H - 2 * BW_LINE, 28, 0x000000, true);
+  box(bw_nub, BW_X + BW_BODY_W + 6, BW_BODY_Y + BW_BODY_H / 2 - WATCH_Y(27), 12, WATCH_Y(54), 6, BW_OUTLINE, true);
   const float in = BW_LINE + BW_GAP, fw_max = BW_BODY_W - 2 * in, fw = fmaxf(44, fw_max * shown / 100);
-  box(bw_fill, BW_X + in, BW_BODY_Y + in, fw, BW_BODY_H - 2 * in, 22, lvl, false, has && shown > 0.5f ? 1 : 0);
+  box(bw_fill, BW_X + in, BW_BODY_Y + in, fw, BW_BODY_H - 2 * in, 22, lvl, true, has && shown > 0.5f ? 1 : 0);
   // The percent inside: dark on the charge when it is wide enough, else light on the black
   const float tw = halo_text_width(gl_n92, bt_pct), tx = BW_X + in + 22;
   const bool on_fill = has && fw >= tw + 44;
@@ -517,11 +594,11 @@ static void battery_layout(const HaloView &v) {
   pt.y = BW_BODY_Y + BW_BODY_H / 2 + (gl_n92.line / 2.0f - bt_mid_pct), pt.scale = 1, pt.alpha = 1, pt.spacing = 0;
   halo_view_commit(pt, v);
   const float dy = bt_line2[0] ? 0 : 16;
-  bt_text(bt_line1_t, gl_t24, bt_line1, bt_mid_t24, CX, WATCH_Y(338) + dy, bt_c1, 1, v);
-  bt_text(bt_line2_t, gl_t20, bt_line2, bt_mid_t20, CX, WATCH_Y(374), GL_DIM, 1, v, bt_line2[0] ? 1 : 0);
+  bt_text(bt_line1_t, gl_t24, bt_line1, bt_mid_t24, BW_TX, BW_L1_Y + dy, bt_c1, BW_TA, v);
+  bt_text(bt_line2_t, gl_t20, bt_line2, bt_mid_t20, BW_TX, BW_L2_Y, GL_DIM, BW_TA, v, bt_line2[0] ? 1 : 0);
   HaloItem &bb = bw_bot;  // (spaced capitals: as bt_text, with letter spacing)
-  bb.kind = HI_TEXT, bb.font = &gl_t20, bb.text = bt_bot, bb.align = 1, bb.color = GL_DIM, bb.on_black = true, bb.on = &halo_black;
-  bb.x = CX, bb.y = WATCH_Y(452) + (gl_t20.line / 2.0f - bt_mid_caps), bb.scale = 1, bb.alpha = 1, bb.spacing = 2;
+  bb.kind = HI_TEXT, bb.font = &gl_t20, bb.text = bt_bot, bb.align = BW_TA, bb.color = GL_DIM, bb.on_black = true, bb.on = &halo_black;
+  bb.x = BW_TX, bb.y = BW_CAPS_Y + (gl_t20.line / 2.0f - bt_mid_caps), bb.scale = 1, bb.alpha = 1, bb.spacing = 2;
   halo_view_commit(bb, v);
 }
 
@@ -741,6 +818,12 @@ static void rd_other_sound();  // (radio.h: the Music or the Recorder starts —
 #if HAS_POMODORO
 #include "pomodoro.h"  // Pomodoro: focus intervals and breaks, the alert, its settings
 #endif
+#if HAS_PHONE
+#include "phone.h"  // Phone: Pair and Unpair, whether the phone is linked
+#endif
+#if HAS_VACUUM
+#include "vacuum.h"  // Vacuum: the status, the slider Mop · Dock · Vacuum, Popka on the vacuum or three pages
+#endif
 #if HAS_RADIO
 #include "radio.h"  // the Radio: the tuner, Browse (the catalog's folders), the stream (radio_net.h)
 #endif
@@ -768,6 +851,13 @@ static void settings_load() {
   dp_prefs.begin("popkawatch", false);
   dp_value = dp_saved = dp_seen = constrain((int)dp_prefs.getUChar("bright", DP_DEFAULT), 0, DP_STEPS);
   dp_shown = dp_from = dp_value, pw_awake_level = DP_LEVEL[dp_value];
+#ifdef DP_FINE
+  {  // (between the steps — when it is the saved step's own: a step saved later by Settings drops it)
+    const float f = dp_prefs.getFloat("brightf", -1);
+    dp_fine_saved = dp_fine_seen = f;
+    if (f >= 0 && f <= DP_STEPS && (int)(f + 0.5f) == dp_value) dp_fine = f, dp_shown = dp_from = f, pw_awake_level = dp_level(f);
+  }
+#endif
 #endif
 #if HAS_BATTERY
   bh_prefs.begin("battery", false);
@@ -800,6 +890,12 @@ static void settings_build() {  // the fonts' middles (face_build)
 #if HAS_POMODORO
   pomodoro_build();
 #endif
+#if HAS_VACUUM
+  vacuum_build();
+#endif
+#if HAS_PHONE
+  phone_build();
+#endif
 #if HAS_RADIO
   radio_build();
 #endif
@@ -825,6 +921,14 @@ static void settings_poll() {
     dp_prefs.putUChar("bright", v), dp_saved = v;
     LOG("brightness %d/%d (%d) saved\n", v, DP_STEPS, DP_LEVEL[v]);
   }
+#ifdef DP_FINE
+  const float fv = dp_fine;
+  if (fv != dp_fine_seen) dp_fine_seen = fv, dp_fine_at = millis();
+  if (fv != dp_fine_saved && millis() - dp_fine_at > 800) {
+    dp_prefs.putFloat("brightf", fv), dp_fine_saved = fv;
+    if (fv >= 0) LOG("brightness %.2f/%d (%d) saved\n", fv, DP_STEPS, dp_level(fv));
+  }
+#endif
 #endif
 #if HAS_BATTERY
   battery_poll();
@@ -857,6 +961,9 @@ static void settings_tick(float dt) {  // every frame, whatever is on screen
 #if HAS_POMODORO
   pomodoro_tick(dt);  // the interval runs out with the screen closed too
 #endif
+#if HAS_VACUUM
+  vacuum_tick(dt);  // the vacuum works with the screen closed too
+#endif
 #if HAS_RADIO
   radio_tick(dt);  // the scale settling, the song's line — it plays with the screen closed too
 #endif
@@ -875,6 +982,9 @@ static bool settings_busy() {
 #endif
 #if HAS_POMODORO
   busy |= pm_busy();  // (the alert ringing)
+#endif
+#if HAS_PHONE
+  busy |= ph_busy();  // (looking for a phone)
 #endif
 #if HAS_GAMES
   busy |= games_busy();
@@ -918,6 +1028,13 @@ static void settings_enter(const FaceScreen &S) {
 #if HAS_POMODORO
   if (st_has(S, FL_POMODORO)) pomodoro_enter();
 #endif
+#if HAS_PHONE
+  if (st_has(S, FL_PHONE)) phone_enter();
+#endif
+#if HAS_VACUUM
+  for (int i = 0; i < S.n; i++)
+    if (S.layers[i].kind == FL_VACUUM && !S.layers[i].hidden) vc_layer = &S.layers[i], vacuum_enter(vc_look_of(&S.layers[i]));
+#endif
 #if HAS_RADIO
   if (st_has(S, FL_RADIO)) radio_enter();
 #ifdef HALO_ROUND  // (the round board's other Radio screens)
@@ -942,6 +1059,13 @@ static void settings_update(const FaceScreen &S, float dt) {
 #endif
 #if HAS_POMODORO
   if (st_has(S, FL_POMODORO)) pomodoro_update(dt);
+#endif
+#if HAS_PHONE
+  if (st_has(S, FL_PHONE)) phone_update(dt);
+#endif
+#if HAS_VACUUM
+  for (int i = 0; i < S.n; i++)
+    if (S.layers[i].kind == FL_VACUUM && !S.layers[i].hidden) vc_layer = &S.layers[i], vacuum_update(dt, vc_look_of(&S.layers[i]));
 #endif
 #if HAS_RADIO
   if (st_has(S, FL_RADIO)) radio_update(S, dt);
@@ -970,6 +1094,12 @@ static void settings_layout(FaceRun &R, uint8_t kind, const HaloView &v) {
 #endif
 #if HAS_POMODORO
   if (kind == FL_POMODORO) pomodoro_layout(v);
+#endif
+#if HAS_PHONE
+  if (kind == FL_PHONE) phone_layout(v);
+#endif
+#if HAS_VACUUM
+  if (kind == FL_VACUUM) vacuum_layout(v);
 #endif
 #if HAS_RADIO
   if (kind == FL_RADIO) radio_layout(v);
@@ -1007,6 +1137,12 @@ static void settings_draw(uint8_t kind) {
 #endif
 #if HAS_POMODORO
   if (kind == FL_POMODORO) pomodoro_draw();
+#endif
+#if HAS_PHONE
+  if (kind == FL_PHONE) phone_draw();
+#endif
+#if HAS_VACUUM
+  if (kind == FL_VACUUM) vacuum_draw();
 #endif
 #if HAS_RADIO
   if (kind == FL_RADIO) radio_draw();  // (round: its parts draw themselves, the volume screen goes over them: face.h)

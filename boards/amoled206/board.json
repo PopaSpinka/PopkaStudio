@@ -23,12 +23,482 @@
   "chip": "ESP32-S3",
   "psram": 8,
   "flash": 32,
+  "orientations": {
+    "portrait": {
+      "name": "Tall",
+      "sub": "410 × 502",
+      "gallooks": [
+        "list",
+        "bento",
+        "drum",
+        "letters",
+        "clock"
+      ],
+      "without": [
+        "video"
+      ]
+    },
+    "landscape": {
+      "name": "Wide, turned left",
+      "sub": "502 × 410",
+      "w": 502,
+      "h": 410,
+      "screen": "502 × 410",
+      "watch": "wide",
+      "gallooks": true,
+      "engine": "build/amoled206-land",
+      "defines": [
+        "HALO_BOARD_AMOLED206",
+        "HALO_LANDSCAPE"
+      ],
+      "looks": {
+        "clock": {
+          "size": 168,
+          "color": "#FFF8EE"
+        },
+        "dateframe": {
+          "size": 17,
+          "weight": 620,
+          "width": 104,
+          "spacing": 4,
+          "gap": 156,
+          "color": "#C9CACF"
+        },
+        "sclock": {
+          "scale": 0.32,
+          "color2": "#FFF8EE"
+        },
+        "dotclock": {
+          "scale": 1.2
+        },
+        "wxdigits": {
+          "size": 128,
+          "spacing": -4,
+          "size2": 14
+        },
+        "wxcurve": {
+          "size": 18,
+          "size2": 11,
+          "scale": 0.48
+        },
+        "wxbaro": {
+          "size": 11,
+          "size2": 19
+        },
+        "wxwear": {
+          "size": 19,
+          "size2": 15,
+          "scale": 0.52
+        },
+        "wxbuddy": {
+          "size": 26,
+          "size2": 20
+        },
+        "wxpixel": {
+          "size": 12,
+          "spacing": 2
+        },
+        "wxweek": {
+          "size": 17,
+          "size2": 13,
+          "scale": 0.42
+        }
+      },
+      "places": {
+        "parrot": {
+          "dx": -96,
+          "dy": -102
+        },
+        "steps": {
+          "dy": 300
+        }
+      },
+      "moves": {
+        "batring": {
+          "size": 136
+        },
+        "stepring": {
+          "size": 136
+        },
+        "weekarc": {
+          "dy": -42,
+          "size": 104
+        },
+        "infoline": {
+          "dy": -22,
+          "size": 112
+        },
+        "forecast": {
+          "dy": -58,
+          "size": 92
+        },
+        "dotclock": {
+          "hidden": true
+        },
+        "wxdigits": {
+          "side": {
+            "dx": -118,
+            "dy": 22,
+            "size": 78
+          },
+          "band": {
+            "dy": -62,
+            "size": 104
+          }
+        },
+        "wxcurve": {
+          "band": {
+            "dy": -70,
+            "size": 104
+          },
+          "side": {
+            "dx": -118,
+            "dy": 18,
+            "size": 76
+          }
+        },
+        "wxbaro": {
+          "side": {
+            "dx": -118,
+            "dy": 6,
+            "size": 76
+          },
+          "band": {
+            "dy": -64,
+            "size": 104
+          }
+        },
+        "wxwear": {
+          "side": {
+            "dx": -118,
+            "dy": 20,
+            "size": 78
+          },
+          "band": {
+            "dy": -64,
+            "size": 104
+          }
+        },
+        "wxbuddy": {
+          "side": {
+            "dx": -118,
+            "dy": 22,
+            "size": 78
+          },
+          "peek": {
+            "dy": -64,
+            "size": 104
+          }
+        },
+        "wxpixel": {
+          "whole": {
+            "hidden": true
+          },
+          "band": {
+            "dx": -40,
+            "dy": -62,
+            "size": 104
+          }
+        },
+        "wxweek": {
+          "band": {
+            "dy": -72,
+            "size": 104
+          },
+          "side": {
+            "dx": -118,
+            "dy": 14,
+            "size": 76
+          }
+        }
+      },
+      "wxlooks": {
+        "wxdigits": {
+          "side": {},
+          "band": {
+            "size": 100,
+            "spacing": -3
+          }
+        },
+        "wxwear": {
+          "side": {},
+          "band": {
+            "size": 25,
+            "size2": 16
+          }
+        }
+      }
+    },
+    "landscape_r": {
+      "name": "Wide, turned right",
+      "sub": "502 × 410",
+      "w": 502,
+      "h": 410,
+      "screen": "502 × 410",
+      "watch": "wide",
+      "gallooks": true,
+      "engine": "build/amoled206-land",
+      "defines": [
+        "HALO_BOARD_AMOLED206",
+        "HALO_LANDSCAPE",
+        "HALO_FLIP"
+      ],
+      "looks": {
+        "clock": {
+          "size": 168,
+          "color": "#FFF8EE"
+        },
+        "dateframe": {
+          "size": 17,
+          "weight": 620,
+          "width": 104,
+          "spacing": 4,
+          "gap": 156,
+          "color": "#C9CACF"
+        },
+        "sclock": {
+          "scale": 0.32,
+          "color2": "#FFF8EE"
+        },
+        "dotclock": {
+          "scale": 1.2
+        },
+        "wxdigits": {
+          "size": 128,
+          "spacing": -4,
+          "size2": 14
+        },
+        "wxcurve": {
+          "size": 18,
+          "size2": 11,
+          "scale": 0.48
+        },
+        "wxbaro": {
+          "size": 11,
+          "size2": 19
+        },
+        "wxwear": {
+          "size": 19,
+          "size2": 15,
+          "scale": 0.52
+        },
+        "wxbuddy": {
+          "size": 26,
+          "size2": 20
+        },
+        "wxpixel": {
+          "size": 12,
+          "spacing": 2
+        },
+        "wxweek": {
+          "size": 17,
+          "size2": 13,
+          "scale": 0.42
+        }
+      },
+      "places": {
+        "parrot": {
+          "dx": -96,
+          "dy": -102
+        },
+        "steps": {
+          "dy": 300
+        }
+      },
+      "moves": {
+        "batring": {
+          "size": 136
+        },
+        "stepring": {
+          "size": 136
+        },
+        "weekarc": {
+          "dy": -42,
+          "size": 104
+        },
+        "infoline": {
+          "dy": -22,
+          "size": 112
+        },
+        "forecast": {
+          "dy": -58,
+          "size": 92
+        },
+        "dotclock": {
+          "hidden": true
+        },
+        "wxdigits": {
+          "side": {
+            "dx": -118,
+            "dy": 22,
+            "size": 78
+          },
+          "band": {
+            "dy": -62,
+            "size": 104
+          }
+        },
+        "wxcurve": {
+          "band": {
+            "dy": -70,
+            "size": 104
+          },
+          "side": {
+            "dx": -118,
+            "dy": 18,
+            "size": 76
+          }
+        },
+        "wxbaro": {
+          "side": {
+            "dx": -118,
+            "dy": 6,
+            "size": 76
+          },
+          "band": {
+            "dy": -64,
+            "size": 104
+          }
+        },
+        "wxwear": {
+          "side": {
+            "dx": -118,
+            "dy": 20,
+            "size": 78
+          },
+          "band": {
+            "dy": -64,
+            "size": 104
+          }
+        },
+        "wxbuddy": {
+          "side": {
+            "dx": -118,
+            "dy": 22,
+            "size": 78
+          },
+          "peek": {
+            "dy": -64,
+            "size": 104
+          }
+        },
+        "wxpixel": {
+          "whole": {
+            "hidden": true
+          },
+          "band": {
+            "dx": -40,
+            "dy": -62,
+            "size": 104
+          }
+        },
+        "wxweek": {
+          "band": {
+            "dy": -72,
+            "size": 104
+          },
+          "side": {
+            "dx": -118,
+            "dy": 14,
+            "size": 76
+          }
+        }
+      },
+      "wxlooks": {
+        "wxdigits": {
+          "side": {},
+          "band": {
+            "size": 100,
+            "spacing": -3
+          }
+        },
+        "wxwear": {
+          "side": {},
+          "band": {
+            "size": 25,
+            "size2": 16
+          }
+        }
+      },
+      "engine_defines": [
+        "HALO_BOARD_AMOLED206",
+        "HALO_LANDSCAPE"
+      ]
+    },
+    "portrait_r": {
+      "name": "Tall, turned 180°",
+      "sub": "410 × 502",
+      "kind": "popkawatch",
+      "gallooks": [
+        "list",
+        "bento",
+        "drum",
+        "letters",
+        "clock"
+      ],
+      "without": [
+        "video"
+      ],
+      "defines": [
+        "HALO_BOARD_AMOLED206",
+        "HALO_FLIP"
+      ],
+      "engine_defines": [
+        "HALO_BOARD_AMOLED206"
+      ]
+    }
+  },
+  "popkawatch": {
+    "ways": {
+      "portrait": {
+        "name": "Vertical",
+        "turned": "portrait_r"
+      },
+      "landscape": {
+        "name": "Horizontal",
+        "turned": "landscape_r"
+      }
+    },
+    "hide": [
+      "fwhole",
+      "fours",
+      "fempty",
+      "pcSport",
+      "pcSerif",
+      "pcTerminal",
+      "pcLcd",
+      "pcNeon",
+      "pcSunset",
+      "pcShadow",
+      "pcLiquid",
+      "pcFlip",
+      "pcComet",
+      "pcPoster",
+      "pcHands",
+      "pcBezel",
+      "pForecast",
+      "wxdigits",
+      "wxcurve",
+      "wxbaro",
+      "wxpixel",
+      "wxweek",
+      "steps",
+      "pStepsRing",
+      "pBatRing",
+      "display",
+      "battery"
+    ]
+  },
   "w": 410,
   "h": 502,
   "shape": "rect",
+  "corner": 114,
   "drawn": "rect",
   "compact": true,
   "watch": true,
+  "palm": true,
+  "still": true,
+  "ota": true,
   "engine": "build/amoled206",
   "defines": [
     "HALO_BOARD_AMOLED206"
@@ -54,7 +524,13 @@
     "wxscreen",
     "display",
     "pomodoro",
+    "vacuum",
+    "phone",
     "agent",
+    "morph",
+    "flow",
+    "fpart",
+    "shift",
     "about",
     "device",
     "charge",
@@ -102,8 +578,10 @@
     "aod",
     "buttons",
     "wifi",
-    "bt"
+    "bt",
+    "wx"
   ],
+  "wxble": "client",
   "shades": [
     "full"
   ],

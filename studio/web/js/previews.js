@@ -18,6 +18,7 @@ function engine() {
     canvas.width = TW, canvas.height = TH;
     eng = new Engine(canvas, 1);  // (screen 1: an empty home before it)
     eng.onAssets = () => {};
+    eng.demo = true;  // (the same made-up moment and numbers in every picture: none with the digit 1)
     ready = eng.start().catch((e) => { ready = null; throw e; });  // (didn't start: a new one next time)
   }
   return ready;

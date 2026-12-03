@@ -4,6 +4,7 @@ import {
   sync as saved, activeScreen, layerById, screenOf, KINDS, LISTED, listed, moveInList, refreshWeather,
 } from './state.js';
 import { engines, runAll } from './engine.js';
+import { SHADE_OWN, shadeItems, ownItems } from './shade.js';
 import { Stage } from './stage.js';
 import { renderPalette, renderFunctions, refreshShelf, initSplit, renderScreens, renderLayers, renderProps, remove, duplicate, addScreen, toGallery } from './panels.js';
 import { initBoard } from './board.js';
@@ -145,6 +146,24 @@ document.addEventListener('keydown', (e) => {
   if (state.mode === 'try') return;
   const l = selected();
   if (cmd && e.key.toLowerCase() === 'd' && l) return e.preventDefault(), duplicate(l.id);
+  // The watch's own quick settings panel (shade.js): an item of it — Delete, ⌘D, the arrows, Esc are the item's
+  const qi = state.sel?.item;
+  if (l?.type === 'shade' && SHADE_OWN && qi != null && shadeItems(l)[qi]) {
+    const edit = (fn, key) => change(() => { ownItems(l); fn(); }, key ? { key: l.id + key } : { structure: true });
+    if (e.key === 'Escape') return select({ type: 'layer', id: l.id });
+    if (e.key === 'Backspace' || e.key === 'Delete') return e.preventDefault(), edit(() => { l.items.splice(qi, 1); }), select({ type: 'layer', id: l.id });
+    if (cmd && e.key.toLowerCase() === 'd') {
+      e.preventDefault();
+      edit(() => { l.items.push({ ...l.items[qi], x: l.items[qi].x + 16, y: l.items[qi].y + 16 }); });
+      return select({ type: 'layer', id: l.id, item: l.items.length - 1 });
+    }
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (step) {
+      e.preventDefault();
+      const k = e.shiftKey ? 10 : 1;
+      return edit(() => { l.items[qi].x += step[0] * k, l.items[qi].y += step[1] * k; }, 'qsnudge');
+    }
+  }
   if (e.key === 'Escape') return select(null);
   if ((e.key === 'Backspace' || e.key === 'Delete') && l) return e.preventDefault(), remove(l.id);
   if ((e.key === 'Backspace' || e.key === 'Delete') && state.sel?.type === 'link') {

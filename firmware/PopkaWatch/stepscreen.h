@@ -156,11 +156,27 @@ static void ss_bar(HaloItem &it, float cx, float bottom, float w, float h, float
   halo_view_commit(it, v);
 }
 
-#ifdef HALO_WATCH
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
 // A rectangular watch, 410 × 502 (variant 6C of web/mockups/watch206-screens.html). Today: the steps big at the left,
 // the percent of the goal at the right (the Footer), the bar to the goal under them, "of 10,000 today", then three pills
 // (the Chart): the distance, the energy, the most active hour. The week: the average a day, "a day this week", a bar a
 // day for the last seven with the goal dashed (the Chart), "3 of 7 days at goal" (the Footer). Texts — the layers' fonts
+// Held wide (6A of web/mockups/watch206-wide2.html): the same, the three pills side by side (the number over its word)
+#ifdef HALO_WATCH_WIDE
+#define SW_X 36.0f
+#define SW_NUM_Y 96.0f
+#define SW_PCT_Y 104.0f
+#define SW_BAR_Y 167.0f
+#define SW_CAP_Y 204.0f
+#define SW_CAP1_Y 140.0f
+#define SW_PILL_Y0 244.0f
+#define SW_PILL_H 96.0f
+#define SW_PILLS_ROW 1
+#define SW_CH_BOTTOM 316.0f
+#define SW_CH_H 130.0f
+#define SW_LAB_Y 336.0f
+#define SW_FOOT1_Y 372.0f
+#else
 #define SW_X 26.0f  // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
 #define SW_NUM_Y WATCH_Y(120.0f)
 #define SW_PCT_Y WATCH_Y(124.0f)
@@ -174,6 +190,7 @@ static void ss_bar(HaloItem &it, float cx, float bottom, float w, float h, float
 #define SW_CH_H WATCH_Y(160.0f)
 #define SW_LAB_Y WATCH_Y(414.0f)
 #define SW_FOOT1_Y WATCH_Y(448.0f)
+#endif
 static char sw_pill[3][2][20];
 static float sw_mid_t24, sw_mid_t20;
 
@@ -228,6 +245,16 @@ static void ss_layout_watch(const FaceScreen &S, int i, float a, const HaloView 
     if (best < 0) snprintf(sw_pill[2][0], 20, "\xE2\x80\x94");
     else if (fc_h24) snprintf(sw_pill[2][0], 20, "%02d:00", best);
     else snprintf(sw_pill[2][0], 20, "%d %s", best % 12 ? best % 12 : 12, best < 12 ? "AM" : "PM");
+#ifdef SW_PILLS_ROW  // (side by side: a pill 142 wide, the number over its word)
+    snprintf(sw_pill[2][1], 20, "most active");
+    for (int j = 0; j < 3; j++) {
+      const float x = 22 + j * 156 + dx, y = SW_PILL_Y0 + dy;
+      HaloItem &pb = R.g[2 + 3 * j];
+      box(pb, x, y, 142, SW_PILL_H, 40, 0x26292D, P[0], P[0].k * a);
+      text(R.g[3 + 3 * j], gl_t24, sw_mid_t24, sw_pill[j][0], 1, x + 71, y + 36, P[0], GL_TEXT, P[0].k * a, &pb);
+      text(R.g[4 + 3 * j], gl_t20, sw_mid_t20, sw_pill[j][1], 1, x + 71, y + 66, P[0], GL_DIM, P[0].k * a, &pb);
+    }
+#else
     snprintf(sw_pill[2][1], 20, "most active hour");
     for (int j = 0; j < 3; j++) {
       const float y = SW_PILL_Y0 + j * SW_PILL_STEP + dy;
@@ -236,6 +263,7 @@ static void ss_layout_watch(const FaceScreen &S, int i, float a, const HaloView 
       text(R.g[3 + 3 * j], gl_t24, sw_mid_t24, sw_pill[j][0], 0, 40 + dx, y + SW_PILL_H / 2, P[0], GL_TEXT, P[0].k * a, &pb);
       text(R.g[4 + 3 * j], gl_t20, sw_mid_t20, sw_pill[j][1], 2, W - 40 + dx, y + SW_PILL_H / 2, P[0], GL_DIM, P[0].k * a, &pb);
     }
+#endif
     for (int j = 11; j < SC_WBAR; j++) R.g[j].alpha = 0, halo_view_commit(R.g[j], v);
     // The week: a bar a day, its letter, the goal dashed
     const float scale = d.max_d * 1.3f, wp = bw / 7, bottom = SW_CH_BOTTOM + dy, gy = bottom - SW_CH_H * goal / scale;
@@ -271,7 +299,7 @@ static void ss_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
   const uint32_t goal = L.p > 0 ? (uint32_t)L.p : 10000;
   const SsData d = ss_data(goal);
   const WxPageView P[2] = {wx_page(S.pager.x, 0, v), wx_page(S.pager.x, 1, v)};
-#ifdef HALO_WATCH
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
   return ss_layout_watch(S, i, a, v, L, R, goal, d, P);
 #endif
   float by = SS_CY;

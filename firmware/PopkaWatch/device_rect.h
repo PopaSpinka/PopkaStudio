@@ -6,25 +6,68 @@
 // number and a small live picture: the processor (both cores' average), the memory and the temperature as charts, the
 // sound as its spectrum (the microphones are on while the screen is), the battery as a bar. Nothing to tap.
 
-#if defined(HALO_WATCH)
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
 // A rectangular watch, 410 × 502 (variant 1C of web/mockups/watch206-screens.html): six tiles two by two — the
 // processor, the memory, the temperature, the battery, the sound, the motion: each its icon in a circle, its number, its
 // name; all on one screen. A tap on a tile — that thing large: its number, two lines and its chart (the sound — its
 // spectrum, the battery — its bar, the motion — a bubble level); another tap — the tiles again. The numbers: device.h
+// Held wide, 502 × 410 (1A of web/mockups/watch206-wide2.html): the same tiles three in a row, round-cornered as the
+// glass; the large one — its number and lines at the top left, its chart across the bottom of the card
 extern const HaloFont gl_r_n110, gl_w_n30, gl_w_ic30;
-#define DZ_X 26.0f  // (its heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
-#define DZ_PAD 14.0f
-#define DZ_TILE_W ((HALO_W - 2 * DZ_PAD - 10) / 2)
-#define DZ_TILE_H WATCH_Y(118.0f)
-#define DZ_Y0 108.0f
-#define DZ_STEP_Y (DZ_TILE_H + 8)
-#define DZ_TILE_R 30.0f
 #define DZ_CARD 0x26292D
-#define DZ_CH_W (HALO_W - 70)
-#define DZ_CH_H ((int)WATCH_Y(450) - 300)  // (the large one's chart: from 300 down to its card's bottom less 38)
+#ifdef HALO_WATCH_WIDE
+#define DZ_X 36.0f
+#define DZ_PAD 38.0f
+#define DZ_COLS 3
+#define DZ_TILE_W 134.0f
+#define DZ_TILE_H 138.0f
+#define DZ_STEP_X 146.0f
+#define DZ_Y0 78.0f
+#define DZ_STEP_Y 150.0f
+#define DZ_TILE_R 34.0f
+#define DZ_IC 36.0f         // a tile: its icon's middle from its corner, the circle's radius, the number's and the name's y
+#define DZ_IC_R 22.0f
+#define DZ_VAL_Y 86.0f
+#define DZ_NAME_Y 114.0f
+#define DZ_CARD_Y 228.0f    // the large one: the card's middle and size, the number's y, the lines', the chart's
+#define DZ_CARD_W (HALO_W - 44.0f)
+#define DZ_CARD_H 316.0f
+#define DZ_BIG_Y 128.0f
+#define DZ_LAB_Y 180.0f
+#define DZ_CH_W 420
+#define DZ_CH_H 100
+#define DZ_CH_Y 254.0f
+#else  // (27 Nov 2026: 22 px from the sides, the tiles 116 high, the card to 476 — the bottom corners inside the glass's
+       // R114 arc; at 14 px and 118 they were 8 px past it, the large card 11)
+#define DZ_X 26.0f
+#define DZ_PAD 22.0f
+#define DZ_COLS 2
+#define DZ_TILE_W ((HALO_W - 2 * DZ_PAD - 10) / 2)
+#define DZ_TILE_H WATCH_Y(116.0f)  // (its heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
+#define DZ_STEP_X (DZ_TILE_W + 10)
+#define DZ_Y0 108.0f
+#define DZ_STEP_Y (DZ_TILE_H + 6)
+#define DZ_TILE_R 30.0f
+#define DZ_IC 38.0f
+#define DZ_IC_R 24.0f
+#define DZ_VAL_Y 76.0f
+#define DZ_NAME_Y 101.0f
+#define DZ_CARD_Y ((112 + WATCH_Y(476.0f)) / 2)  // (the card: its top as on the 2.06, its bottom in proportion)
+#define DZ_CARD_W (HALO_W - 2 * DZ_PAD)
+#define DZ_CARD_H (WATCH_Y(476.0f) - 112)
+#define DZ_BIG_Y 172.0f
+#define DZ_LAB_Y 230.0f
+#define DZ_CH_W 324
+#define DZ_CH_H ((int)WATCH_Y(450) - 300)  // (the large one's chart: from 300 down to its card's bottom less 26)
+#define DZ_CH_Y 300.0f
+#endif
 static const uint8_t DZ_WHAT[6] = {DV_CPU, DV_MEM, DV_TEMP, DV_BAT, DV_SND, DV_MOT};
 static const uint32_t DZ_COL[6] = {0x8AD6F0, 0xC9A7E8, 0xFFAB91, 0x6DD58C, 0xF6B5EA, 0xFFC979};
+#ifdef HALO_WATCH_WIDE  // (a tile 134 wide: "Temperature" would run past it)
+static const char *const DZ_NAME[6] = {"Processor", "Memory", "Temp", "Battery", "Sound", "Motion"};
+#else
 static const char *const DZ_NAME[6] = {"Processor", "Memory", "Temperature", "Battery", "Sound", "Motion"};
+#endif
 static const char *const DZ_ICON[6] = {"\xEF\x8B\x9B", "\xEF\x94\xB8", "\xEF\x8B\x89", "\xEF\x89\x80", "\xEF\x84\xB0", "\xEF\x88\x9E"};
 static int dz_sel = -1, dz_armed = -1;  // the tile shown large (-1 — the tiles); the finger came down on (6 — the large one)
 static Press dz_press[6];
@@ -32,7 +75,7 @@ static bool dz_ready;
 static float dz_mid_title, dz_mid_val, dz_mid_name, dz_mid_ic, dz_mid_big;
 
 static void dz_tile(int i, float &x, float &y) {
-  x = DZ_PAD + (i % 2) * (DZ_TILE_W + 10), y = DZ_Y0 + (i / 2) * DZ_STEP_Y;
+  x = DZ_PAD + (i % DZ_COLS) * DZ_STEP_X, y = DZ_Y0 + (i / DZ_COLS) * DZ_STEP_Y;
 }
 
 // Every frame while the screen is on top (face.h): a tap on a tile opens it large, a tap on the large one — the tiles
@@ -130,10 +173,10 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
       dz_tile(i, x, y);
       const float p = halo_clamp01(dz_press[i].s.x);
       HaloItem &b = shape(HI_RRECT, x + DZ_TILE_W / 2, y + DZ_TILE_H / 2, DZ_TILE_W, DZ_TILE_H, DZ_TILE_R - 12 * p, DZ_CARD, true);
-      HaloItem &c = shape(HI_CIRCLE, x + 38, y + WATCH_Y(38), 0, 0, WATCH_Y(24), DZ_COL[i], false);
-      text(gl_w_ic30, DZ_ICON[i], dz_mid_ic, 1, x + 38, y + WATCH_Y(38), 0x1B1B1F, &c);
-      text(gl_w_n30, d.row[i], dz_mid_val, 0, x + 18, y + WATCH_Y(78), DV_TEXT, &b);
-      text(gl_t20, DZ_NAME[i], dz_mid_name, 0, x + 18, y + DZ_TILE_H - 14, DV_DIM, &b);  // (as far from its bottom)
+      HaloItem &c = shape(HI_CIRCLE, x + DZ_IC, y + WATCH_Y(DZ_IC), 0, 0, WATCH_Y(DZ_IC_R), DZ_COL[i], false);
+      text(gl_w_ic30, DZ_ICON[i], dz_mid_ic, 1, x + DZ_IC, y + WATCH_Y(DZ_IC), 0x1B1B1F, &c);
+      text(gl_w_n30, d.row[i], dz_mid_val, 0, x + 18, y + WATCH_Y(DZ_VAL_Y), DV_TEXT, &b);
+      text(gl_t20, DZ_NAME[i], dz_mid_name, 0, x + 18, y + WATCH_Y(DZ_NAME_Y), DV_DIM, &b);
     }
     return dv_commit(d, n, v, nullptr);
   }
@@ -141,13 +184,11 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
   const int what = DZ_WHAT[dz_sel];
   const uint32_t acc = DZ_COL[dz_sel];
   text(gl_title, DZ_NAME[dz_sel], dz_mid_title, 0, DZ_X, RG_TITLE_Y, acc, &halo_black);
-  const float bottom = WATCH_Y(488);  // (the card: its top as on the 2.06, its bottom in proportion)
-  HaloItem &card = shape(HI_RRECT, HALO_W / 2.0f, (112 + bottom) / 2, HALO_W - 2 * DZ_PAD, bottom - 112, 40, DZ_CARD,
-                         true);
-  text(gl_r_n110, d.big, dz_mid_big, 0, DZ_X + 8, 172, DV_TEXT, &card);
-  text(gl_t20, d.lab_s[0], dz_mid_name, 0, DZ_X + 10, 230, DV_DIM, &card);
-  text(gl_t20, d.lab_s[1], dz_mid_name, 0, DZ_X + 10, 258, DV_DIM, &card);
-  const float cx0 = (HALO_W - DZ_CH_W) / 2.0f, cy0 = 300, cw = DZ_CH_W, ch = DZ_CH_H;
+  HaloItem &card = shape(HI_RRECT, HALO_W / 2.0f, DZ_CARD_Y, DZ_CARD_W, DZ_CARD_H, 40, DZ_CARD, true);
+  text(gl_r_n110, d.big, dz_mid_big, 0, DZ_X + 8, DZ_BIG_Y, DV_TEXT, &card);
+  text(gl_t20, d.lab_s[0], dz_mid_name, 0, DZ_X + 10, DZ_LAB_Y, DV_DIM, &card);
+  text(gl_t20, d.lab_s[1], dz_mid_name, 0, DZ_X + 10, DZ_LAB_Y + 28, DV_DIM, &card);
+  const float cx0 = (HALO_W - DZ_CH_W) / 2.0f, cy0 = DZ_CH_Y, cw = DZ_CH_W, ch = DZ_CH_H;
   if (what == DV_SND) {  // the spectrum: a bar a band
     const float pitch = cw / DV_NB;
     for (int j = 0; j < DV_NB; j++) {

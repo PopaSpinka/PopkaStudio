@@ -19,10 +19,21 @@ export function boardFor(b, way) {
 }
 const base = boards.find((b) => b.id === (project?.board || 'amoled175')) || boards[0];
 export const BOARD = boardFor(base, project?.orientation);
-export const WAY = BOARD.way || null;  // which way up (null — a board with one way)
+export const WAY = BOARD.way || null;
+// A PopkaWatch project (the 2.06 worn as a watch, 2 Dec 2026): the palette's tiles its passport's "popkawatch" hides — the
+// user's list of what such a watch doesn't need (a plain project of the board keeps them all)
+export const POPKAWATCH = project?.kind === 'popkawatch' && !!base?.popkawatch;
+export const HIDDEN = new Set(POPKAWATCH ? base.popkawatch.hide || [] : []);  // which way up (null — a board with one way)
 export const TW = BOARD.w, TH = BOARD.h;  // the screen on the map and in the engine, board pixels
 export const CX = TW / 2, CY = TH / 2;
 export const ROUND = BOARD.shape === 'round';
+// A rectangle's round corners (the passport's "corner", board px, either way up): what the glass shows — the 2.06's
+// panel lights a 33.087 × 40.511 mm area of 410 × 502 pixels with 4 × R9.2 mm corners (80.7 µm a pixel: 114 px; the
+// panel's drawing and Waveshare's 3D model, 27 Nov 2026); the C6 1.47″'s LBS147TC-IG01 rounds its 17.39 × 32.35 mm of
+// 172 × 320 with ≈ R2.1 mm (measured on its drawing: 101.1 µm a pixel — 21 px). 0 — square corners (the 7″, the WT32, the 4B)
+export const CORNER = ROUND ? 0 : (BOARD.corner || 0);
+// The corners as a CSS border-radius of something in the screen's proportions (a picture of it, any size)
+export const cornerCss = (w = TW, h = TH, r = CORNER) => (r ? `${+(r / w * 100).toFixed(3)}% / ${+(r / h * 100).toFixed(3)}%` : '');
 // A rectangular watch (the passport's "watch": the 2.06): a rectangle with some of the round's ways — its hourly pill
 export const WATCH = !ROUND && !!BOARD.watch;
 // A new layer on a screen taller than the round one: HaloWatch's places are for 466 rows, this keeps them in the middle
@@ -52,7 +63,7 @@ export function screenIcon() {
   if (w > 12) w = 12, h = 12 / r;
   if (h > 12) h = 12, w = 12 * r;
   const f = (v) => +v.toFixed(2);
-  return `<rect x="${f(8 - w / 2)}" y="${f(8 - h / 2)}" width="${f(w)}" height="${f(h)}" rx="1.6"/>`;
+  return `<rect x="${f(8 - w / 2)}" y="${f(8 - h / 2)}" width="${f(w)}" height="${f(h)}" rx="${f(Math.max(1.6, CORNER * w / TW))}"/>`;
 }
 
 const root = document.documentElement;
@@ -61,3 +72,7 @@ root.style.setProperty('--scr-w', `${TW}px`);
 root.style.setProperty('--scr-h', `${TH}px`);
 root.style.setProperty('--pic-w', `${PIC_W}px`);
 root.style.setProperty('--pic-h', `${PIC_H}px`);
+if (CORNER) {  // (studio.css: the screen on the map and in Try, its picture on a tile; none — the 2 px and 4 px as before)
+  root.style.setProperty('--scr-r', `${CORNER}px`);
+  root.style.setProperty('--pic-r', cornerCss());
+}

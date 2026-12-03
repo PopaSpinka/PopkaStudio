@@ -102,7 +102,7 @@ static void vn_hook_driver() {
   g_hosted_osi_funcs._h_free_align = vn_hk_free_align, g_hosted_osi_funcs._h_free = vn_hk_free;
   g_hosted_osi_funcs._h_malloc_align = vn_hk_malloc_align, g_hosted_osi_funcs._h_malloc = vn_hk_malloc, g_hosted_osi_funcs._h_calloc = vn_hk_calloc;
 }
-// Wi-Fi up. With Video the board stays on the network all the time: the clock's task never drops it (hclk_hold) and power
+// Wi-Fi up. With Video the board stays on the network all the time: the clock's task never drops it (hclk_holds) and power
 // save is off (with it on the access point holds the packets back: 0.03 MB/s instead of 1.5) — both from vn_commands at
 // the start. Here it is only waited for. Wi-Fi's own calls are never made from the reader's or this file's task: from a
 // task whose stack is in PSRAM they never reach the C6
@@ -110,7 +110,7 @@ static bool vn_wifi(uint32_t wait_ms) {
   static uint32_t asked;
   for (const uint32_t t0 = millis(); WiFi.status() != WL_CONNECTED; delay(50)) {
     // (no network: the clock's task joins it again at once, not in its 10 minutes — HaloClock.h, hclk_task)
-    if (hclk_handle && (!asked || millis() - asked > 20000)) xTaskNotifyGive(hclk_handle), asked = millis();
+    if (hclk_handle && (!asked || millis() - asked > 20000)) halo_clock_now(), asked = millis();
     if (millis() - t0 >= wait_ms) return false;
   }
   return true;
@@ -336,7 +336,7 @@ static void vn_loop(void *) {
     // (no network for 20 s — after a fault the C6 may not join at once: the clock's task joins it again, not in 10 minutes)
     if (WiFi.status() == WL_CONNECTED) lost = 0;
     else if (!lost) lost = millis();
-    else if (millis() - lost > 20000 && hclk_handle) xTaskNotifyGive(hclk_handle), lost = millis();
+    else if (millis() - lost > 20000 && hclk_handle) halo_clock_now(), lost = millis();
     vn_hello();
     if (!vn_on || !vn_conns) {
       if (vn_conns)
@@ -383,7 +383,7 @@ static void vn_status(char *out, int n) {
 }
 
 static void vn_commands() {
-  hclk_hold = true, WiFi.setSleep(false), vn_hook_driver();  // (the network stays up and awake: vn_wifi)
+  hclk_holds |= HCLK_HOLD_VIDEO, WiFi.setSleep(false), vn_hook_driver();  // (the network stays up and awake: vn_wifi)
   // (above the reader: what arrives must not wait in internal memory. Its stack in PSRAM: internal memory is the stream's;
   // it never calls Wi-Fi itself — from a task whose stack is in PSRAM those calls never reach the C6)
   xTaskCreatePinnedToCoreWithCaps(vn_loop, "video_net", 6144, nullptr, 6, &vn_task, 0, MALLOC_CAP_SPIRAM);

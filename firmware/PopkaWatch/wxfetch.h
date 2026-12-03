@@ -1,15 +1,20 @@
-// wxfetch.h — fresh weather for the board (only with Wi-Fi on, FN_WIFI): every 30 minutes HaloClock wakes Wi-Fi, syncs
+// wxfetch.h — fresh weather for the board (only with Wi-Fi on, FN_WIFI): every 15 minutes HaloClock wakes Wi-Fi, syncs
 // the time and calls wx_fetch — one request to Open-Meteo for all the cities (plain HTTP: no TLS memory; free, no key),
 // the same fields studio.py asks for the editor; the numbers reach the screens in the next frame (wx_poll, in update)
 // and roll there. Without Wi-Fi the weather stays as it was at Flash. The command ntp — now.
 #pragma once
 
-#if FN_WIFI && !defined(__EMSCRIPTEN__)
+// The weather station over Bluetooth (wxble.h — the watch with System → Weather on, no Wi-Fi) brings it the same way:
+// into wx_got, then wx_poll
+#if (FN_WIFI || (defined(FN_WXBLE) && FN_WXBLE)) && !defined(__EMSCRIPTEN__)
+#if FN_WIFI
 #include <HaloHttp.h>
+#endif
 
 static WxCity wx_got[WX_MAX];  // the fetch's (the clock task), taken over by wx_poll
 static volatile bool wx_fresh;
 static portMUX_TYPE wx_mux = portMUX_INITIALIZER_UNLOCKED;
+#if FN_WIFI
 
 static inline int16_t wx_round(JsonVariantConst v) {
   return v.is<float>() ? (int16_t)lroundf(v.as<float>()) : (int16_t)WX_NONE;
@@ -27,13 +32,13 @@ static void wx_fetch() {
            "&current=temperature_2m,apparent_temperature,weather_code,pressure_msl"
            "&hourly=weather_code,temperature_2m,pressure_msl&daily=weather_code,temperature_2m_max,temperature_2m_min"
            "&timezone=auto&forecast_days=%d&forecast_hours=%d&timeformat=unixtime%s",
-           WX_DAYS, WX_AHEAD, WXD_F ? "&temperature_unit=fahrenheit" : "");
+           WX_DAYS, WX_AHEAD, WX_FAHR ? "&temperature_unit=fahrenheit" : "");
 #else
   snprintf(path + k, sizeof(path) - k,
            "&current=temperature_2m,apparent_temperature,weather_code&hourly=weather_code,temperature_2m"
            "&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=2&forecast_hours=%d"
            "&timeformat=unixtime%s",
-           WX_AHEAD, WXD_F ? "&temperature_unit=fahrenheit" : "");
+           WX_AHEAD, WX_FAHR ? "&temperature_unit=fahrenheit" : "");
 #endif
   // Only what the screens use (one city — an object, several — an array of them)
   JsonDocument filter, doc(HaloPsram::instance());
@@ -82,6 +87,7 @@ static void wx_fetch() {
   LOG("weather: %d cities, %s %d (feels %d), %d..%d\n", n, wx_got[0].name, wx_got[0].now, wx_got[0].feels, wx_got[0].lo,
       wx_got[0].hi);
 }
+#endif
 
 // New weather → the screens (in update, the frame task: the layers are laid out there)
 static void wx_poll() {
@@ -90,12 +96,20 @@ static void wx_poll() {
   memcpy(wx_city, wx_got, sizeof(WxCity) * wx_pages);
   wx_fresh = false;
   portEXIT_CRITICAL(&wx_mux);
+#if HAS_STATION
+  st_wx_at = (uint32_t)time(nullptr);
+#endif
   if (wx_demo < 0) face_weather_show(true);
 }
 
+#if FN_WIFI
 static void wx_begin() {
-  halo_clock_online(wx_fetch, 30 * 60);
+  // (every 15 minutes — in Always On too: power.h pw_clock_may; 29 Nov 2026; the station — every 10: it is on USB power)
+  halo_clock_online(wx_fetch, HAS_STATION ? 10 * 60 : 15 * 60);
 }
+#else
+static inline void wx_begin() {}
+#endif
 #else
 static inline void wx_poll() {}
 static inline void wx_begin() {}

@@ -93,6 +93,15 @@ uint8_t halo_pwr_event() {
   return __atomic_exchange_n(&pwr_ev, 0, __ATOMIC_RELAXED);
 }
 
+// A palm over the screen: this touch chip can't tell (Halo.h: halo_touch_palm)
+void halo_palm_listen(bool) {}
+bool halo_touch_palm() {
+  return false;
+}
+bool halo_palm_near() {
+  return false;
+}
+
 // ---------- Touch ----------
 static bool gt_read(uint16_t reg, uint8_t *out, size_t n) {
   const uint8_t r[2] = {(uint8_t)(reg >> 8), (uint8_t)reg};

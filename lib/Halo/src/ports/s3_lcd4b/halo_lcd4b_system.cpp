@@ -35,6 +35,9 @@ bool halo_asleep() {
 }
 void halo_sleep_on_usb(bool) {}
 void halo_stay_awake(bool) {}
+uint64_t halo_sleep_us() {
+  return 0;
+}
 
 // Once a frame, after it is on the screen
 void hp_frame_end() {

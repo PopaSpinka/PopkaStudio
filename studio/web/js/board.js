@@ -16,8 +16,8 @@
 // port, kept with the board (the next time shown at once). A firmware not ours — "Save its firmware": a copy into
 // studio/backups (only what it needs: ~11 KB/s over the S3's USB). The first Load onto other firmware can save it
 // first (a box in its question). A Load that couldn't reach the board's loader — the BOOT help: hold BOOT, plug in.
-import { BOARD, screenIcon } from './screen.js';
-import { state, emit } from './state.js';
+import { BOARD, WAY, screenIcon } from './screen.js';
+import { state, emit, on, change, saveAndRemember } from './state.js';
 
 const $ = (id) => document.getElementById(id);
 let ports = [], boards = [];
@@ -53,9 +53,23 @@ async function refresh() {
   if (checked && p && checked.mac !== (p.mac || '').toUpperCase()) checked = null, saved = '';  // (another board)
   if (p?.model && !picked.has(key) && boards.some((b) => b.id === p.model)) picked.add(key), ($('board-model').value = p.model);
   mark();
+  // The quick settings panel edited on the watch (shade_watch.h: qsedit) — this project's watch: take it into the project?
+  if (p?.qsedit && p.project === state.pid && !qsAsked.has(key)) {
+    qsAsked.add(key);
+    ask($('board-btn').closest('.card-head'), 'The quick settings panel was changed on the watch. Take it into the project?', 'Take', () => qsPull('take'),
+      { no: 'Keep mine', onNo: () => qsPull('forget') });
+  }
+}
+const qsAsked = new Set();
+async function qsPull(act) {
+  const r = await fetch('/api/shade/pull', { method: 'POST', body: JSON.stringify({ act }) }).then((x) => x.json()).catch(() => ({}));
+  if (act === 'take' && r.lines?.length) window.dispatchEvent(new CustomEvent('qs-pulled', { detail: r.lines }));
 }
 
 const current = () => ports.find((p) => p.port === $('board-port').value) || ports[0] || null;
+// The board button's icon: the board (USB) or the waves (Wi-Fi)
+const CHIP = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.2"/><path d="M5.6 4.7 6.2 1.6h3.6l.6 3.1M5.6 11.3l.6 3.1h3.6l.6-3.1"/></svg>';
+const WAVES = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 6.2a9.2 9.2 0 0 1 12.8 0M3.7 8.4a6.2 6.2 0 0 1 8.6 0M5.8 10.6a3.2 3.2 0 0 1 4.4 0"/><circle cx="8" cy="12.9" r=".6"/></svg>';
 
 // What is on the board, for Live and the dot: none | wait | ours (this project) | project (ours, another one or made
 // before hello) | other
@@ -88,28 +102,37 @@ function mark() {
   }[st.state];
   $('board-btn').title = (b ? b.name : 'Board') + (ports.length ? ` · ${port} · ${what}` : ' · not connected');
   $('board-name').textContent = b ? b.short || b.name : 'Board';
-  const btn = $('board-btn');
-  btn.classList.toggle('on', st.state !== 'none');
-  for (const k of ['ours', 'project', 'other', 'wait']) btn.classList.toggle('st-' + k, st.state === k);
+  const btn = $('board-btn'), p = current();
+  // Over Wi-Fi (web/mockups/ota206.html 1A): the waves instead of the board's icon; asleep — the gray dot, Load still on
+  const air = !!p?.wifi, icon = btn.querySelector('svg');
+  if (icon.dataset.air !== String(air)) icon.outerHTML = air ? WAVES : CHIP;
+  btn.querySelector('svg').dataset.air = String(air);
+  if (air && !p.awake) btn.title = `${b ? b.name : 'Board'} · Wi-Fi · not listening — charge it or turn Studio on, or Load and it waits`;
+  const nap = air && !p.awake;  // (a watch asleep: the gray dot)
+  btn.classList.toggle('on', st.state !== 'none' && !nap);
+  for (const k of ['ours', 'project', 'other', 'wait']) btn.classList.toggle('st-' + k, st.state === k && !nap);
   const now = `${st.state}|${st.project}|${st.port}`;
   if (now !== shown) shown = now, emit('board');  // (Live: locked or not)
   if (st.state === 'other' && st.mac && (offered[st.mac] ?? -1) < (current()?.since || 0) && phase !== 'running') offer(st.mac);
   if (phase === 'running') return;
   $('flash').disabled = !ports.length || BOARD.load === false;
-  if (phase === 'idle') $('flash').title = ports.length ? 'Load the watch onto the board' : 'Connect the board by USB';
+  if (phase === 'idle') $('flash').title = !ports.length ? 'Connect the board by USB' : air ? 'Load over Wi-Fi' : 'Load the watch onto the board';
 }
 
 // A small question under its button: a line and two buttons (Live's too: live.js)
-export function ask(where, text, yes, onYes, { box = '', pic = '' } = {}) {
+// (no — the other button's word, onNo — what it does besides closing; yes '' — that button alone)
+export function ask(where, text, yes, onYes, { box = '', pic = '', no = 'Not now', onNo = null } = {}) {
   closeAsk();
   const pop = document.createElement('div');
   pop.className = 'ask-pop';
   pop.innerHTML = `${pic}<p></p>${box ? '<label class="ask-box"><input type="checkbox"><span></span></label>' : ''}
-    <div class="ask-btns"><button class="ghost">Not now</button><button class="primary"></button></div>`;
+    <div class="ask-btns"><button class="ghost"></button>${yes ? '<button class="primary"></button>' : ''}</div>`;
   pop.querySelector('p').textContent = text;
   if (box) pop.querySelector('.ask-box span').textContent = box;
+  pop.querySelector('.ghost').textContent = no;
+  pop.querySelector('.ghost').onclick = () => { closeAsk(); onNo?.(); };
+  if (!yes) return where.append(pop), pop;
   pop.querySelector('.primary').textContent = yes;
-  pop.querySelector('.ghost').onclick = closeAsk;
   pop.querySelector('.primary').onclick = () => {
     const checked = !!pop.querySelector('.ask-box input')?.checked;
     closeAsk();
@@ -185,10 +208,23 @@ function follow(done) {
       return finish('error', 'PopkaStudio is not running');
     }
     from = j.lines;
+    asleep(j.state === 'running' && j.hint === 'asleep');
     if (j.state === 'running') return show('running', j.progress, j.step), setTimeout(poll, 400);
     done(j);
   };
   poll();
+}
+
+// A Load over Wi-Fi to a watch not listening (web/mockups/ota206.html 3A; on battery it listens only in Studio — ota.h):
+// it is built, and waits — ask to charge it or turn Studio on
+let asking = null;
+function asleep(on) {
+  if (on && !asking) {
+    asking = ask($('board-btn').closest('.card-head'), 'The watch isn\'t listening. Put it on charge or turn on Studio in its shade — the Load goes on by itself.', '', null,
+      { no: 'Cancel', onNo: () => fetch('/api/flash/cancel', { method: 'POST', body: '{}' }) });
+  } else if (!on && asking) {
+    asking.remove(), asking = null;
+  }
 }
 
 function finish(kind, tip, hint = '') {
@@ -271,7 +307,38 @@ function toggle(pop) {
   pop.hidden = !open;
 }
 
+// A PopkaWatch project (2 Dec 2026: the 2.06 worn as a watch): its screen turned 180° — the way up it was made in
+// (Vertical, Horizontal: the passport's "popkawatch" ways) and the one that way is "turned" to swap. The page serves one
+// way up: the project saved with the other one, then the page reloaded for it (as for another board's project). The
+// watch gets it with the next Load
+function turnedWay() {
+  const ways = BOARD.popkawatch?.ways;
+  if (!ways || state.project?.kind !== 'popkawatch') return null;
+  for (const [made, w] of Object.entries(ways)) {
+    if (WAY === made) return w.turned;
+    if (WAY === w.turned) return made;
+  }
+  return null;
+}
+function showTurn() {
+  const to = turnedWay(), btn = $('turn-btn');
+  btn.hidden = !to;
+  const turned = !!to && !BOARD.popkawatch.ways[WAY];  // (now the turned one: the button is on)
+  btn.classList.toggle('on', turned), btn.setAttribute('aria-pressed', String(turned));
+}
+async function turn() {
+  const to = turnedWay();
+  if (!to || phase === 'running') return;
+  change((p) => { p.orientation = to; }, { history: false });
+  await saveAndRemember(state.pid);
+  try { sessionStorage.setItem('popka.opening', 'open'); } catch (e) { /* the start window then */ }
+  location.reload();
+}
+
 export function initBoard() {
+  $('turn-btn').onclick = turn;
+  on((what) => { if (what === 'project') showTurn(); });
+  showTurn();
   if (BOARD.shape !== 'round') $('board-btn').querySelector('svg').innerHTML = screenIcon();  // (the screen's own shape)
   $('flash').onclick = () => (phase !== 'running' ? loadNow() : null);
   $('board-btn').onclick = () => { toggle($('board-pop')); showCheck(); };

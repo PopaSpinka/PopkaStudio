@@ -82,7 +82,7 @@ def bring_old_data():
             os.rmdir(src)
 
 
-VERSION = "2.10"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.0"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -126,7 +126,8 @@ KINDS = {"date": 0, "clock": 1, "weather": 2,                                   
          "rtime": 45, "rname": 46, "rsong": 47, "rbtn": 48, "rline": 49, "rrays": 50, "rplay": 51,
          "rbrowse": 52, "rfolder": 53, "rvolume": 54,
          "wxdigits": 55, "wxcurve": 56, "wxbaro": 57, "wxwear": 58, "wxbuddy": 59, "wxpixel": 60, "wxweek": 61,
-         "pomodoro": 62, "agent": 63}
+         "pomodoro": 62, "agent": 63, "morph": 64, "flow": 65, "shift": 66, "fpart": 67, "vacuum": 68,
+         "vpart": 69, "phone": 70}
 # The weather widgets (wxwidgets.h; web/mockups/weather-widgets.html, the variants the user kept on 14 Nov 2026): the
 # round board's; only those a project has go into its firmware (FN_WXW: a bit a widget, from wxdigits)
 WXW = ("wxdigits", "wxcurve", "wxbaro", "wxwear", "wxbuddy", "wxpixel", "wxweek")
@@ -154,7 +155,7 @@ RADIO_SCREEN = [("rrays", {}), ("rtime", {}), ("rname", {"dy": -2}), ("rsong", {
 WHATS = {"curve": CURVES, "devcard": DEVS, "device": DEVS, "rbtn": RADIO_WHAT}  # what a layer may show, by its kind
 # The quick settings panel's looks (shade_rect.h SH_*; web/mockups/rect-quick.html variants 1, 3, 7, 8): the whole
 # screen (Android 16), two cards (left and right), a card in the corner, one row that pushes the home down; the round
-# board's one — Wear OS 6 (shade_round.h; web/mockups/round-quick3.html variant 23)
+# board's one — Wear OS 6 (now shade_watch.h's default there; web/mockups/round-quick3.html variant 23)
 SHADE_LOOKS = ("full", "dual", "corner", "strip", "wear")
 # The clocks of sixteen looks (sclock.h SC_*; web/mockups/clocks.html, the variants the user picked on 11 Nov 2026): a
 # look's fonts — (file, size on the round watch, on a rectangle, letters, axes, effect baked in: glow, long shadow — its
@@ -190,6 +191,15 @@ SC_LOOKS = {
 }
 SC_NAMES = tuple(SC_LOOKS)  # (their order: SC_* in sclock.h)
 LOOKS = {"shade": SHADE_LOOKS, "sclock": SC_NAMES}  # what a layer's look may be, by its kind
+# A gallery screen's look on the watch held wide (gallery_wide.h; web/mockups/watch206-gallery.html — the user kept 9
+# Bento and 2 Drum of the looks tried on 26 Nov 2026; the Drum's kin from web/mockups/watch206-drum.html: the Drum
+# bigger (1), Letters (8), Clock (9) — to try by hand; Band and the Grow transition removed 1 Dec 2026): the screen's
+# "look", sent in its cards' p3 (its index; none — 4, the way's own: held wide Bento, held tall the pills). Offered only
+# where the board's way's passport says "gallooks": true — Bento first (the default), a list — those, the first the default
+# (the 2.06 held tall since 1 Dec 2026: "list" — its pills — then the wide ones). A card opens its screen one way: Material's
+# shared axis (Slide)
+GAL_LOOKS = ("bento", "drum", "letters", "clock")
+GAL_OWN = len(GAL_LOOKS)  # (p3 of a gallery with no look of its own: the way's own)
 # The weather widgets' layouts on the 7-inch board (wxwidgets.h: p3 — the index; web/mockups/weather-widgets-rect.html:
 # 1A; 2A, 2B; 3A, 3B; 4A, 4B; 5A, 5B; 6A, 6B; 7A, 7B); the round watch has one and ignores it. The digits' "band" is the
 # WT32-SC01 Plus held wide's own (wt32-widgets.html 1B): the page offers a layout only where the passport's "wxlooks"
@@ -203,6 +213,101 @@ AGENT_LOOKS = ("face", "orb")
 AGENT_MOODS = {"face": ("idle", "happy", "laugh", "angry", "sad", "surprised", "love", "confused", "wink", "bored", "scared", "done"),
                "orb": ("idle", "listen", "think", "search", "speak", "happy", "angry", "sad", "surprised", "done", "error", "sleep")}
 LOOKS["agent"] = AGENT_LOOKS
+# Vacuum's looks (vacuum.h VC_LOOK_*; web/mockups/watch206-vacuum2.html 6A and 9A, picked 30 Nov 2026): p2, its index
+VACUUM_LOOKS = ("popka", "pages")
+LOOKS["vacuum"] = VACUUM_LOOKS
+# Vacuum's parts (kind "vpart", vacuum.h VP_* — the same order; state.js VACUUM_PARTS; 1 Dec 2026, the user's word): each
+# element of Pages' three pages a layer of its own — dragged, sized, its colors; a text's font its size × the scale.
+# (name, page, its font: size, weight, the letters — None: no text; the second font: size — the rooms' area)
+VACUUM_TEXT = 'latin punct "·²"'
+VACUUM_PARTS = {"robot": ("Robot", 0, None, None), "title": ("Status", 0, (32, 620, VACUUM_TEXT), None),
+                "sub": ("Status line", 0, (18, 620, VACUUM_TEXT), None),
+                "stats": ("Area and time", 0, (24, 660, 'digits " ·²min"'), None), "slider": ("Slider", 0, None, None),
+                "wmop": ("Mop word", 0, (18, 620, VACUUM_TEXT), None), "wdock": ("Dock word", 0, (18, 620, VACUUM_TEXT), None),
+                "wvac": ("Vacuum word", 0, (18, 620, VACUUM_TEXT), None), "dots": ("Page dots", -1, None, None),
+                "lsuct": ("Suction caption", 1, (18, 620, VACUUM_TEXT), None), "suct": ("Suction", 1, (20, 620, VACUUM_TEXT), None),
+                "lwater": ("Water caption", 1, (18, 620, VACUUM_TEXT), None), "water": ("Water", 1, (20, 620, VACUUM_TEXT), None),
+                "room0": ("Living room", 2, (20, 620, VACUUM_TEXT), 18), "room1": ("Kitchen", 2, (20, 620, VACUUM_TEXT), 18),
+                "room2": ("Bedroom", 2, (20, 620, VACUUM_TEXT), 18), "room3": ("Hall", 2, (20, 620, VACUUM_TEXT), 18),
+                # a page's block: all of that page moved and sized together (on top of each part's own)
+                "block0": ("Status block", 0, None, None), "block1": ("Mode block", 1, None, None),
+                "block2": ("Rooms block", 2, None, None),
+                "info": ("Info", 0, None, None)}  # (the status, its line, area and time together)
+VACUUM_PART_KEYS = tuple(VACUUM_PARTS)
+# The pages' order, left to right (vacuum.h VC_ORDERS, state.js VACUUM_ORDERS — the same; the Vacuum layer's p3): by
+# default the mode left, the status in the middle (it opens there), the rooms right
+VACUUM_ORDERS = ("mode,status,rooms", "status,mode,rooms", "status,rooms,mode", "mode,rooms,status", "rooms,status,mode",
+                 "rooms,mode,status")
+# Dot morph (morph.h; the page "Живые точки 2.06", web/mockups/watch206-morph.html, 27 Nov 2026): one pool of dots that
+# flows between pictures — the same order as morph.h's MO_ORB …, MO_SWIRL …, its palettes; the text up to 60 letters
+MORPH_PICS = ("orb", "clock", "date", "weather", "text", "tour", "face")  # (face — Dot watch face: its own pages)
+MORPH_WX = ("rain", "sun", "snow", "storm")
+MORPH_FLY = ("wave", "swarm", "burst")  # (the swirl went, 27 Nov 2026: the user kept the wave)
+MORPH_PALS = ("solid", "mint", "lavender", "sunset", "ocean", "rainbow", "meaning", "gradient")
+MORPH_DENS = ("sparse", "normal", "dense")
+MORPH_TEXT = 60
+# Its fonts: the letters (Cyrillic from Nunito, as the Radio's words) and the digits — big masks the board samples its
+# dots from at any size. Not seen as letters, only as dots: bolder than the house's 620 — a thin stroke had two dots
+# across at a long text's size, and "н" read as "м" on the board (27 Nov 2026)
+MORPH_FONT = 'GoogleSansFlex.ttf  64  digits latin cyrillic punct  @wght=760,wdth=104,ROND=100  +else=Nunito.ttf:900'
+MORPH_DIGITS = 'GoogleSansFlex.ttf  112  digits latin ":°−- "  @wght=660,ROND=100'  # (latin: the date's words, lighter)
+# Dot watch face's smart-home icons (morph.h MO_HOME_LINES — the same order): Material Symbols, filled — alarm, vacuum,
+# ac_unit, doorbell, lightbulb, lock, local_laundry_service, kettle, curtains, thermostat
+MORPH_ICONS = "MaterialSymbolsRounded.ttf  120  0xe855 0xefc5 0xeb3b 0xefff 0xe90f 0xe899 0xe54a 0xe2b9 0xec1e 0xf076  @FILL=1,wght=500"
+MORPH_LANGS = ("ru", "en")  # (the face's lines)
+# Dot flow (flow.h; Layers → Development; the stand "Точки под пальцем", web/mockups/watch206-flow.html, 27 Nov 2026):
+# the 2.06 wide's watch face and its notifications out of one set of dots — the same order as flow.h's FW_FACE_NAMES,
+# FB_*, FM_*, FP_*. Its letters are Dot morph's (Cyrillic); the digits with %; the icons it shows; thin digits (Minimal)
+FLOW_FACES = ("classic", "big", "minimal")  # (the user kept three, 27 Nov 2026)
+FLOW_BGS = ("motes", "flies")  # (the two the user kept, 28 Nov 2026)
+FLOW_FLY = ("swarm",)  # (the user kept only Swarm, 27 Nov 2026; the watch flies it always — flow.h ignores the number)
+FLOW_PAIRS = ("elems", "elemsShort")  # (word to word, word short: the two the user kept, 28 Nov 2026)
+# Its letters and dots (the stand "Пиксельные точки", 29 Nov 2026; flow.h fw_pixels): vector — the sampled letters as
+# before, else a pixel font (pixelfonts.h PX_FONTS, the same order) — a pixel a dot; the dot's kind (FD_*); a big pixel —
+# a grid of small dots or one big dot; the dot's size, % — in the layer's color: font + 8 × dot + 64 × one + 128 × size
+FLOW_PFONTS = ("vector", "x5x8", "x6x13", "x7x13b", "ps2p", "dotgothic", "handjet")
+FLOW_PDOTS = ("square", "disc", "smooth", "dense", "glow")
+FLOW_PBIG = ("grid", "one")
+# Its weather screen (the stand "Погода из точек", 29 Nov 2026; flow.h WV_*, WS_* — the same order): which of ten, which
+# sky — in the layer's color2: screen + 16 × sky
+FLOW_WVIEWS = ("big", "stack", "scene", "precip", "curve", "hours", "say", "range", "wind", "radar")
+FLOW_WSKIES = ("sun", "partly", "cloud", "rain", "storm", "snow", "wind", "fog", "hurricane", "hail")
+# Its panel (the stand "Шторка из точек", 30 Nov 2026; flow.h PL_* — the same order): its look, which edge opens it (the
+# top — then the notifications from the left edge, or the left) — color2 + 256 × look + 4096 × (top)
+FLOW_PLOOKS = ("ours", "board", "terminal", "vfd", "eq", "hybrid", "ind")
+FLOW_PTOPS = ("notes", "panel")
+# Its agent (the stand "Агент из точек" v3, 30 Nov 2026; flow.h AV_*, AT_* — the same order): its look, how its words
+# come, its voice (the microphones or a demo's) — color2 + 8192 × look + 131072 × words + 524288 × (demo)
+FLOW_AVARS = ("below", "above", "side", "rim", "horizon", "ribbon", "breath", "tide")
+FLOW_ATEXTS = ("fade", "rise", "cursor", "condense")
+FLOW_AVOICES = ("mic", "demo")
+# its words' sizes (30 Nov 2026; flow.h FW_AGZ — the same order): × 1 … 2.5, the question's and the answer's each —
+# color2 + 1048576 × the question's + 8388608 × the answer's
+FLOW_ASIZES = ("100", "125", "150", "175", "200", "250")
+# Dot flow's parts (kind "fpart", flow.h FPT_*: the same order): each a layer of its own — the editor drags it and sizes
+# it, Dot flow builds it of its dots (28 Nov 2026); a face's own — FLOW_FACE_PARTS (state.js FLOW_FACE_PARTS, the same)
+FLOW_PARTS = ("clock", "date", "weather", "battery", "steps", "heart", "next", "run")
+FLOW_PART_NAMES = {"clock": "Clock", "date": "Date", "weather": "Weather", "battery": "Battery", "steps": "Steps",
+                   "heart": "Heart", "next": "Next event", "run": "On battery"}
+FLOW_FACE_PARTS = {"classic": ("clock", "date", "weather", "steps", "heart", "battery"),
+                   "big": ("clock", "date", "weather", "battery", "run"), "minimal": ("clock", "next")}
+FLOW_DIGITS = 'GoogleSansFlex.ttf  112  digits ":°−-% "  @wght=660,ROND=100'
+FLOW_THIN = 'GoogleSansFlex.ttf  112  digits ":"  @wght=380,ROND=100'
+# rainy, notifications, event, shopping_cart, directions_car, check_circle, directions_walk, favorite, music_note; the
+# sky: sunny, partly_cloudy_day, cloud, weather_snowy; the battery: its bars 0..6, full, charging; on battery:
+# hourglass_bottom, power (the plug) (flow.h IC_*)
+FLOW_ICONS = ("MaterialSymbolsRounded.ttf  120  0xf176 0xe7f4 0xe24f 0xe547 0xe531 0xe86c 0xe536 0xe87d 0xe3a1"
+              " 0xe81a 0xf172 0xf15c 0xe2cd 0xebdc 0xebd9 0xebe0 0xebdd 0xebe2 0xebd4 0xebd2 0xe1a4 0xe1a3 0xea5c 0xe63c"
+              "  @FILL=1,wght=500")
+# Liquid and Focus (shift.h; Layers → Development; the stand "Перетекание", web/mockups/watch206-shift.html — the variants
+# 1 and 2 the user kept, 27 Nov 2026): Dot flow's screens, each element one piece that flows into the next — the same
+# order as shift.h's SL_* and its tempos. Letters — Dot morph's (Cyrillic), icons — Dot flow's; the digits big (the
+# clock is 158 px: made from a font that size it stays crisp)
+SHIFT_LOOKS = ("liquid", "focus", "glow", "land", "focus2")  # (+ Glow and Landing — the stand "Focus + Dot flow", 28 Nov 2026:
+# Focus's look, Dot flow's rebuild; their carriers in shift.h; Focus 2.0 — Focus with Dot flow's pairing, letter by letter)
+SHIFT_TEMPOS = ("calm", "normal", "fast")
+LOOKS["shift"] = SHIFT_LOOKS  # (clean_layer keeps a look only its kind has: without this every Focus became Mercury)
+SHIFT_DIGITS = 'GoogleSansFlex.ttf  160  digits ":°−-% "  @wght=660,ROND=100'
 
 
 def sc_font(layer, i, rect=False):
@@ -231,15 +336,23 @@ MAX_SCREENS, MAX_LAYERS = 24, 32  # what the page's engine has room for (engine/
 # (after idle s, the panel at bright of 255), what BOOT and PWR do (on: False — nothing) — act: "off" (the screen off),
 # "aod" (Always On at once; the button again — back) or "lock" (Always On, locked; a long press of that button unlocks)
 # Waking up (power.h: FN_WAKE_*): a touch (tap), picking it up (raise), a button (btn) — at least one is on; home —
-# out of Always On on the watch face (power.h: FN_AOD_HOME), else where it was
+# out of Always On on the watch face (power.h: FN_AOD_HOME), else where it was; palm — a palm over the screen puts the
+# watch into Always On, or dark with it off (power.h: FN_AOD_PALM; only a board whose passport has "palm"); still —
+# minutes lying still, then Always On goes dark, moved — Always On again (power.h: FN_AOD_STILL; 0 — never; only a
+# board whose passport has "still", not with the Steps layer: its pedometer takes the motion sensor)
 # A new project starts with Always On, the buttons and Wi-Fi off — each is switched on when wanted (Wi-Fi: picked for a
 # clock's time or with the weather — the editor's Wi-Fi window; without it the time comes from the computer) (6 Nov 2026, the user's
 # word: the first firmware is a base, the rest is added like Lego); Always On's burn-in shift (a few pixels every
 # minute) is on with it
 FUNCTIONS = {"aod": {"on": False, "idle": 15, "bright": 24, "tap": True, "raise": True, "btn": True, "home": False,
-                     "shift": True},
+                     "shift": True, "palm": True, "still": 5},
              "boot": {"on": False, "act": "off"},
-             "pwr": {"on": False, "act": "lock"}, "wifi": {"on": False}, "bt": {"on": False}}
+             "pwr": {"on": False, "act": "lock"}, "wifi": {"on": False}, "bt": {"on": False},
+             # The passport's "wxble": "client" — a watch (System → App: the iPhone app brings the weather and the
+             # time over Bluetooth, takes the battery and the steps — wxble.h; every > 0 — visits by time too, the
+             # firmware's own 15 min worn / 1 h dark, 0 — only when woken); "station" — the C6 keeps and shows the
+             # weather (System → Weather: station.h)
+             "wx": {"on": False, "every": 15}}
 # Wi-Fi (HaloClock: the time from the internet) and Bluetooth (bt.h) — off: not in the firmware at all. The time (the
 # page: state.js ZONES, TIME): the zone (POSIX TZ for the board) and 12 or 24 hours; without Wi-Fi the board gets the
 # computer's time over USB after Flash (the command time)
@@ -277,6 +390,11 @@ DEFAULTS = {
     # this many focus intervals; the alert, Auto-start — the watch's starting settings (its own Settings change them)
     "pomodoro": {"name": "Pomodoro", "pm_focus": 25, "pm_short": 5, "pm_long": 15, "pm_after": 4, "pm_sound": True,
                  "pm_auto": False},
+    # Vacuum (vacuum.h), the 2.06 held wide's: a robot vacuum's screen — Popka on the vacuum or three pages (its look)
+    "vacuum": {"name": "Vacuum", "look": "pages", "order": "mode,status,rooms", "color": "#FFB547", "color2": "#7CC4FF", "color3": "#6DD58C"},
+    # Phone (phone.h): pairing with the phone app — the boards with System → App (the 2.06, the round 1.75C / 1.75G)
+    "phone": {"name": "Phone"},
+    "vpart": {"name": "Vacuum part", "part": "title", "scale": 1, "color": "#FFF8EE", "color2": "#6B6E74", "color3": "#D9C7A6"},
     "video": {"name": "Video"},  # tiles and a player, clips from the microSD card (video.h): a board with a passport listing it
     # The Radio (radio.h, the round board's): the favourites — the tuner's scale at first — and Browse's folders of the
     # Radio Browser catalog. The defaults are only stations whose broadcasters publish these links for other players
@@ -366,6 +484,27 @@ DEFAULTS = {
                "color3": "#5E5F64"},
     # The agent's moods (agent.h; Layers → Agent): its look (a dot face or a dot orb), a mood of the look or "all", size, dots
     "agent": {"name": "Agent", "look": "face", "mood": "happy", "scale": 1, "color": "#FFA630"},
+    # Dot morph (morph.h; Layers → Agent): what it shows, the weather's look, how the dots fly, their colors, how alive
+    # they are (0..100), how fast they fly (%), how dense; its text; a replay count (the same picture flows again)
+    "morph": {"name": "Dot morph", "picture": "orb", "weather": "rain", "flight": "wave", "palette": "solid", "life": 60,
+              "speed": 100, "density": "normal", "text": "Привет, как дела?", "replay": 0, "lang": "ru", "scale": 1,
+              "color": "#FFF8EE", "color2": "#8FB6FF"},
+    # Dot flow (flow.h; Layers → Development): the face, the background, how the dots fly, who goes where, the finger's
+    # touch, Move (a finger drags a widget); two counters — a press of "bring the notifications back" / "reset the
+    # arrangement" adds one (Live: the board does it)
+    # the motion's sliders: speed %, start (a push at the start) and end (0 — a long soft landing, 100 — fast, stopping
+    # short), dots % (the sampling grid: fewer — bigger dots). The defaults — the user's own Load of 27 Nov 2026 (Project 3
+    # rev 84, 17:48: "сделай по умолчанию"): Big, fireflies, 112 %, word to word, 200 / 41 / 69 / 42
+    "flow": {"name": "Dot flow", "face": "big", "bg": "flies", "flight": "swarm", "pairing": "elems", "parts": False,
+             "refill": 0, "scale": 1.12, "speed": 200, "ease_in": 41, "ease_out": 69, "dots": 42,
+             "pfont": "vector", "pdot": "smooth", "pfill": 84, "pbig": "grid", "wview": "big", "wsky": "rain",
+             "plook": "ours", "ptop": "notes",
+             "avar": "below", "atext": "fade", "avoice": "mic", "aqsize": "100", "aasize": "100"},
+    # Liquid / Focus (shift.h; Layers → Development): its look, its tempo; a counter — a press of "bring the
+    # notifications back" adds one (Live: the board does it)
+    "shift": {"name": "Mercury", "look": "liquid", "tempo": "normal", "refill": 0, "scale": 1, "grain": 35},  # (grain: Glow's, 0..100)
+    # A part of Dot flow's face (flow.h FPT_*): which; where it stands and its size — as any layer (dx, dy, scale)
+    "fpart": {"name": "Dot flow part", "part": "clock", "scale": 1},
     # The weather widgets (wxwidgets.h): the main font (size …) and a second one for the small words (size2); scale —
     # the icons' size (Curve, Week), the picture's (Wear, Buddy, Pixels)
     "wxdigits": {"look": "side", "name": "Weather digits", "size": 214, "weight": 760, "width": 100, "spacing": -6, "size2": 16,
@@ -517,27 +656,206 @@ WATCH_FONTS = [
     "font  gl_w_n30    GoogleSansFlex.ttf  30  digits \" .%°V—−-KBdg\"  @wght=660,ROND=100   # About's tiles, Power's pills: the values"]
 
 
+# The watch held wide's gallery (gallery_wide.h): Bento's small lines and numbers, its tall tiles' numbers; the Drum's
+# and its kin's titles, numbers and icons — in every firmware of the watch held wide (a look can be picked by Live: no Load)
+WATCH_WIDE_FONTS = [
+    "font  gl_gw_t46   GoogleSansFlex.ttf  46  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # the Drum, Clock: a row's title",
+    "font  gl_gw_t52   GoogleSansFlex.ttf  52  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # Band, Letters: a row's title",
+    "font  gl_gw_n40   GoogleSansFlex.ttf  40  digits \" .,%°:V\u2014\u2212-\"  @wght=660,ROND=100   # the Drum and its kin: a row's number",
+    "font  gl_gw_ic38  fa-solid-900.ttf    38  " + " ".join(f"0x{c:04x}" for c in ICONS.values()) + " 0xf6c4 0xf73d   # the Drum: a row's icon, the sky",
+    "font  gl_gw_t17   GoogleSansFlex.ttf  17  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # the gallery's looks: small lines",
+    "font  gl_gw_n22   GoogleSansFlex.ttf  22  digits \" .,%°:V\u2014\u2212-\"  @wght=660,ROND=100   # the gallery's looks: small numbers",
+    "font  gl_gw_n60   GoogleSansFlex.ttf  60  digits \" .,%°:V\u2014\u2212-\"  @wght=660,ROND=100   # the gallery's Bento: a tall tile's number",
+]
+
+
 # A rectangular watch's own fonts of an app (only with its layer): the Recorder's timer, Pomodoro's time — the square's
 # (recorder_rect.h, pomodoro_rect.h)
 WATCH_APP_FONTS = {
     "recorder": ["font  gl_q_n64    GoogleSansFlex.ttf  64  digits \":\"  @wght=660,ROND=100   # Recorder: the timer"],
     "pomodoro": ["font  gl_q_pm_n104  GoogleSansFlex.ttf  104  digits \":\" @wght=660,ROND=100   # Pomodoro: the time"],
+    "display": ["font  gl_w_n76    GoogleSansFlex.ttf  76  digits \"%\" @wght=660,ROND=100   # Settings held wide: the percent"],
+    # Vacuum (vacuum.h, the 2.06 held wide): the status, the lines under it and the slider's words, the pages' words, a
+    # caption, the battery, the numbers; Font Awesome's couch, kitchen-set, bed, door-open — and check, bolt, angle-down
+    "vacuum": ["font  gl_vc_t32   GoogleSansFlex.ttf  32  latin punct  @wght=620,wdth=104,ROND=100   # Vacuum: the status",
+               "font  gl_vc_t18   GoogleSansFlex.ttf  18  latin punct \"·²\"  @wght=620,wdth=104,ROND=100   # Vacuum: lines, the slider's words",
+               "font  gl_vc_t20   GoogleSansFlex.ttf  20  latin punct  @wght=620,wdth=104,ROND=100   # Vacuum: the mode's and the rooms' words",
+               "font  gl_vc_t14   GoogleSansFlex.ttf  14  latin  @wght=620,wdth=104,ROND=100   # Vacuum: a caption",
+               "font  gl_vc_n26   GoogleSansFlex.ttf  26  digits \"%\"  @wght=660,ROND=100   # Vacuum: the battery",
+               "font  gl_vc_n24   GoogleSansFlex.ttf  24  digits \" ·²min\"  @wght=660,ROND=100   # Vacuum: area and time",
+               "font  gl_vc_ic28  fa-solid-900.ttf    28  0xf4b8 0xe51a 0xf236 0xf52b   # Vacuum: the rooms' icons",
+               "font  gl_vc_ic16  fa-solid-900.ttf    16  0xf00c 0xf0e7 0xf107   # Vacuum: check, bolt, angle-down",
+               "font  gl_vc_ic30  fa-solid-900.ttf    30  0xf015 0xf043   # Vacuum: the knob's house (Dock) and drop (Mop)"],
 }
+
+
+# The rectangular watch's own quick settings panel (shade_watch.h; web/mockups/watch206-shade.html, picked 26 Nov 2026):
+# built in the studio — the icons a button may have (Font Awesome; the studio's picker: state.js QS_ICONS, the same list
+# and order), baked at two sizes (a size between — the bigger one scaled down); the status line's own icons; the names'
+# letters at three sizes, the status line's digits at two
+QS_ICONS = {
+    "wifi": 0xf1eb, "bluetooth": 0xf294, "volume-high": 0xf028, "volume-low": 0xf027, "volume-xmark": 0xf6a9, "bell": 0xf0f3,
+    "bell-slash": 0xf1f6, "moon": 0xf186, "sun": 0xf185, "clock": 0xf017, "power-off": 0xf011, "lock": 0xf023,
+    "lock-open": 0xf3c1, "lightbulb": 0xf0eb, "house": 0xf015, "music": 0xf001, "play": 0xf04b, "pause": 0xf04c,
+    "forward": 0xf04e, "backward": 0xf04a, "microphone": 0xf130, "radio": 0xf8d7, "stopwatch": 0xf2f2, "hourglass": 0xf254,
+    "person-walking": 0xf554, "heart": 0xf004, "bolt": 0xf0e7, "plane": 0xf072, "gear": 0xf013, "fan": 0xf863, "plug": 0xf1e6,
+    "tv": 0xf26c, "door-open": 0xf52b, "key": 0xf084, "star": 0xf005, "eye": 0xf06e, "eye-slash": 0xf070,
+    "circle-half-stroke": 0xf042, "hand": 0xf256, "gamepad": 0xf11b, "robot": 0xf544, "calendar": 0xf133, "phone": 0xf095,
+    "envelope": 0xf0e0, "headphones": 0xf025, "camera": 0xf030, "location-dot": 0xf3c5, "cloud-sun": 0xf6c4,
+    "temperature-half": 0xf2c9, "droplet": 0xf043, "fire": 0xf06d, "mug-hot": 0xf7b6, "car": 0xf1b9, "mobile-screen": 0xf3cf,
+    "arrows-rotate": 0xf021, "sliders": 0xf1de, "battery-full": 0xf240, "shoe-prints": 0xf54b, "laptop-code": 0xf5fc,
+}
+RADIO_LETTERS = 'latin cyrillic punct "àáâãäåæçèéêëìíîïñòóôõöøùúûüýÿÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝßœŒšŠžŽłŁńśźżąęćőűĞğİıŞşŢţ’‘€£¥©®™"'  # (the Radio's words; the shade's names)
+QS_BRANDS = {"bluetooth"}  # (in Font Awesome's brands: their own small fonts)
+_QS_SOLID = " ".join(f"0x{c:04x}" for c in sorted({c for k, c in QS_ICONS.items() if k not in QS_BRANDS}
+                                                  | {0xf240, 0xf241, 0xf242, 0xf243, 0xf244, 0xf068, 0xf067}))
+WATCH_SHADE_FONTS = [
+    f"font  gl_qs_ic32  fa-solid-900.ttf    32  {_QS_SOLID}   # Shade: the icons",
+    f"font  gl_qs_ic48  fa-solid-900.ttf    48  {_QS_SOLID}   # Shade: the big icons",
+    "font  gl_qs_br32  fa-brands-400.ttf   32  0xf294   # Shade: Bluetooth",
+    "font  gl_qs_br48  fa-brands-400.ttf   48  0xf294   # Shade: Bluetooth, big",
+    f"font  gl_qs_t16   GoogleSansFlex.ttf  16  digits {RADIO_LETTERS} \"°·\" @wght=620,wdth=104,ROND=100 +else=Nunito.ttf:700   # Shade: small names",
+    f"font  gl_qs_t20   GoogleSansFlex.ttf  20  digits {RADIO_LETTERS} \"°·\" @wght=620,wdth=104,ROND=100 +else=Nunito.ttf:700   # Shade: the names",
+    f"font  gl_qs_t26   GoogleSansFlex.ttf  26  digits {RADIO_LETTERS} \"°·\" @wght=620,wdth=104,ROND=100 +else=Nunito.ttf:700   # Shade: big names",
+    "font  gl_qs_n18   GoogleSansFlex.ttf  18  digits \":%°- \" @wght=660,ROND=100   # Shade: the status line's numbers",
+    "font  gl_qs_n24   GoogleSansFlex.ttf  24  digits \":%°- \" @wght=660,ROND=100   # Shade: the big numbers",
+]
+QS_ACTIONS = ("wifi", "mute", "aod", "off", "lock", "vol", "studio")
+QS_PIECES = ("time", "date", "bat", "pct", "wifi", "bt", "steps", "wx", "mute", "chg", "aod")
+
+
+def qs_default_items(side):
+    """Today's panel (3A) as items — shade_watch.h's qs_default, the same numbers: the brightness the whole width, six
+    buttons 3 x 2 (state.js shadeDefault)."""
+    if side == "round":  # (the round boards' old Wear OS panel, as it was)
+        sx, sy, sw, sh, bx, by, bw, bh, dx, dy = 73, 52, 320, 78, 42, 140, 122, 102, 130, 110
+    elif side == "wide":
+        sx, sy, sw, sh, bx, by, bw, bh, dx, dy = 22, 34, 458, 84, 22, 130, 146, 100, 156, 110
+    else:
+        sx, sy, sw, sh, bx, by, bw, bh, dx, dy = 14, 58, 382, 90, 14, 168, 122, 108, 130, 120
+    items = [{"k": "s", "x": sx, "y": sy, "w": sw, "h": sh, "look": "seg", "what": "b"}]
+    for k, (icon, act) in enumerate((("wifi", "wifi"), ("volume-xmark", "mute"), ("clock", "aod"), ("power-off", "off"),
+                                     ("lock", "lock"), ("volume-high", "vol"))):
+        items.append({"k": "b", "x": bx + (k % 3) * dx, "y": by + (k // 3) * dy, "w": bw, "h": bh, "shape": "p", "icon": icon,
+                      "isize": 30, "tsize": 19, "label": "n", "tap": act, "morph": True})
+    return items
+
+
+def qs_lines(layer, index):
+    """The shade layer's lines for shade_watch.h (the command qs; layers.h's QS_LINES): its items and status line; index —
+    a screen's id → its number (a button's link). Without items — none: the firmware's own today's panel (state.js
+    shadeLines makes the same for the page)."""
+    if "items" not in layer:
+        return []
+    col = lambda v: (v or "-").lstrip("#").upper() if v else "-"
+    clean = lambda t, n: "".join(c for c in (t or "") if c not in "|\n\r")[:n]
+    def act(a):
+        if not a:
+            return "-"
+        if a.startswith("s:"):
+            i = index.get(a[2:], -1)
+            return f"s{i}" if i > 0 else "-"
+        return a if a in QS_ACTIONS else "-"
+    st = layer.get("status") or {}
+    pieces = lambda ps: ",".join(p for p in ps if p in QS_PIECES) or "-"
+    lines = ["reset", f"st {st.get('where', 'b')} {st.get('bat', 'i')} {int(st.get('size', 18))} {col(st.get('ink'))} "
+                      f"{col(st.get('chip'))} {pieces(st.get('left', []))} {pieces(st.get('right', []))}"]
+    pages = [pg for pg in (layer.get("pages") or []) if isinstance(pg, dict)][:6] or [{"id": "main"}]
+    pindex = {pg.get("id"): k for k, pg in enumerate(pages)}
+    main = pindex.get("main", 0)
+    if len(pages) > 1:  # (sideways pages, the main one comes out first: shade.js — the same)
+        lines.append(f"pg {len(pages)} {main}" + "".join("|" + clean(pg.get("name"), 15) for pg in pages))
+    page = lambda it: pindex.get(it.get("pg") or "main", main)
+    own = [o for o in (layer.get("own") or []) if isinstance(o, dict) and len(o.get("hex") or []) == 48][:12]
+    oindex = {o.get("id"): k for k, o in enumerate(own)}
+    for k, o in enumerate(own):  # (own icons: 48 x 48 masks, three rows a line — shade.js, the same)
+        lines.append(f"ic {k}")
+        lines += [f"ib {k} {r} {''.join(o['hex'][r:r + 3])}" for r in range(0, 48, 3)]
+    def icon(it):
+        name = str(it.get("icon") or "")
+        if name.startswith("own:"):
+            return f"o{oindex[name[4:]]}" if name[4:] in oindex else "0"
+        return f"{QS_ICONS.get(name, 0):x}"
+    for i, it in enumerate(layer["items"][:24]):
+        box = " ".join(str(int(round(float(it.get(k) or 0)))) for k in ("x", "y", "w", "h"))
+        if it["k"] == "m":  # (the player: its colours, its page)
+            lines.append(f"m {i} {box} {col(it.get('color'))} {col(it.get('on'))} {col(it.get('ink'))} {page(it)}")
+        elif it["k"] == "s":
+            lines.append(f"s {i} {box} {it.get('look', 'seg')} {it.get('what', 'b')} {col(it.get('color'))} {col(it.get('on'))} {col(it.get('ink'))} {page(it)}")
+        else:
+            text, sub = clean(it.get("text"), 23), clean(it.get("sub"), 23)
+            while len(text.encode()) > 23: text = text[:-1]
+            while len(sub.encode()) > 23: sub = sub[:-1]
+            lines.append(f"b {i} {box} {it.get('shape', 'p')} {icon(it)} {col(it.get('color'))} "
+                         f"{col(it.get('on'))} {col(it.get('ink'))} {col(it.get('onink'))} {int(float(it.get('isize') or 30))} "
+                         f"{int(float(it.get('tsize') or 19))} {it.get('label', 'n')} {act(it.get('tap'))} {act(it.get('hold'))} "
+                         f"{1 if it.get('morph', True) else 0} {page(it)}|{text}|{sub}")
+    lines.append(f"n {min(24, len(layer['items']))}")
+    return lines
+
+
+# Load over Wi-Fi (ota.h; web/mockups/ota206.html 4B): the watch's "Updating", the percent, "Restarting" — only in a
+# firmware that listens
+OTA_FONTS = [
+    "font  gl_ota_t28   GoogleSansFlex.ttf  28  \"Updating\"  @wght=620,wdth=104,ROND=100   # Load over Wi-Fi: Updating",
+    "font  gl_ota_t40   GoogleSansFlex.ttf  40  \"Restarting\"  @wght=620,wdth=104,ROND=100   # Load over Wi-Fi: Restarting",
+    "font  gl_ota_n128  GoogleSansFlex.ttf  128  digits \"%\"  @wght=660,ROND=100   # Load over Wi-Fi: the percent"]
+# The weather station's screen (station.h — the C6 with System → Weather): the date, the time, the weather, the watch
+STATION_FONTS = [
+    "font  gl_st_n56   GoogleSansFlex.ttf  56  digits \":-\"  @wght=620,ROND=100   # the weather station: the time",
+    "font  gl_st_n38   GoogleSansFlex.ttf  38  digits \"°-\"  @wght=620,ROND=100   # the weather station: the temperature",
+    "font  gl_st_n24   GoogleSansFlex.ttf  24  digits \"%-\"  @wght=640,ROND=100   # the weather station: the watch's battery",
+    "font  gl_st_n20   GoogleSansFlex.ttf  20  digits \"dhm -ready\"  @wght=600,ROND=100   # the weather station: the watch's run (2d 4h)",
+    "font  gl_st_t14   GoogleSansFlex.ttf  14  latin \"°·\"  @wght=580,ROND=100   # the weather station: the date, the city",
+    "font  gl_st_t11   GoogleSansFlex.ttf  11  latin \"°·\"  @wght=540,ROND=100   # the weather station: small words",
+    "font  gl_st_ic30  fa-solid-900.ttf    30  0xf185 0xf6c4 0xf0c2 0xf73d 0xf2dc   # the weather station: the sky",
+    "font  gl_st_ic13  fa-solid-900.ttf    13  0xf0e7   # the weather station: charging"]
+OTA_KEY_FILE = os.path.join(HERE, "secrets/ota_key")  # (this Mac's key: only its studio may load its watches over Wi-Fi)
+OTA_PORT, OTA_HELLO = 3232, 3233  # (ota.h: TCP — a firmware, UDP — who is here)
+
+
+def ota_key():
+    """This studio's key for the Load over Wi-Fi (made once; secrets/ — never in git, never in the public copy)."""
+    try:
+        with open(OTA_KEY_FILE, encoding="utf-8") as f:
+            key = f.read().strip()
+        if re.fullmatch(r"[0-9a-f]{32}", key):
+            return key
+    except OSError:
+        pass
+    import secrets as pysecrets
+    key = pysecrets.token_hex(16)
+    os.makedirs(os.path.dirname(OTA_KEY_FILE), exist_ok=True)
+    with open(os.open(OTA_KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        f.write(key + "\n")
+    return key
+
+
+def ota_in(project, folder, meta, wifi):
+    """Does this build listen for a Load over Wi-Fi (ota.h): a Load (not the page's engine, not the folder in git) of a
+    project with Wi-Fi on a board whose passport says "ota" (web/mockups/ota206.html 5A: no switch of its own)."""
+    return (bool(wifi) and meta is not None and os.path.abspath(folder) != os.path.abspath(FIRMWARE)
+            and bool(passport(project.get("board")).get("ota")))
 
 
 def is_watch(board):
     return bool(passport(board).get("watch"))
 
 
-# The round board's apps of its own (shade_round.h): only in a firmware with them; the page's engine — always (build.sh)
+def shade_own(board):
+    """A board whose quick settings panel is built in the studio (shade_watch.h): the 2.06, and since 2 Dec 2026 the round
+    boards (their old Wear OS panel is its default)."""
+    return is_watch(board) or passport(board).get("shape") == "round"
+
+
+# The round board's apps of its own: only in a firmware with them; the page's engine — always (build.sh)
 ROUND_APP_FONTS = {
-    # The quick settings panel (Wear OS 6): Font Awesome's wifi, volume-xmark, clock, power-off, lock, volume-high, minus,
-    # plus at the buttons' size; the chip's battery-full and wifi; the battery's percent
-    "shade": ["font  gl_shr_ic30  fa-solid-900.ttf    30  0xf1eb 0xf6a9 0xf017 0xf011 0xf023 0xf028 0xf068 0xf067   # Shade: the buttons' icons",
-              "font  gl_shr_ic20  fa-solid-900.ttf    20  0xf240 0xf1eb   # Shade: the chip's icons",
-              "font  gl_shr_n18   GoogleSansFlex.ttf  18  digits \"%\" @wght=660,ROND=100   # Shade: the battery's percent"],
+    # The quick settings panel — the watch's, built in the studio (shade_watch.h, since 2 Dec 2026): its fonts, and the
+    # status line along the top arc's icons at their own size (an arc mask isn't scaled)
+    "shade": WATCH_SHADE_FONTS + [
+        "font  gl_qs_ic20  fa-solid-900.ttf    20  0xf1eb 0xf6a9 0xf017 0xf0e7 0xf54b 0xf6c4 0xf240 0xf241 0xf242 0xf243 0xf244   # Shade: the arc's icons",
+        "font  gl_qs_br20  fa-brands-400.ttf   20  0xf294   # Shade: the arc's Bluetooth"],
 }
-RADIO_LETTERS = 'latin cyrillic punct "àáâãäåæçèéêëìíîïñòóôõöøùúûüýÿÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝßœŒšŠžŽłŁńśźżąęćőűĞğİıŞşŢţ’‘€£¥©®™"'
 # Pomodoro (pomodoro.h): the time and the −/+ value, the settings' values; Font Awesome's eye, mug-hot, umbrella-beach,
 # forward-step, rotate-left, gear, xmark, chevron-right, chevron-left, minus, plus
 ROUND_APP_FONTS["pomodoro"] = [
@@ -545,6 +863,14 @@ ROUND_APP_FONTS["pomodoro"] = [
     "font  gl_pm_n40   GoogleSansFlex.ttf  40  digits @wght=660,ROND=100   # Pomodoro: the settings' values",
     "font  gl_pm_ic30  fa-solid-900.ttf    30  0xf06e 0xf7b6 0xf5ca 0xf051 0xf0e2 0xf013 0xf00d 0xf054 0xf053 0xf068 0xf067"
     "   # Pomodoro: the modes' icons, the buttons'"]
+# Vacuum (vacuum.h, the round boards' since 2 Dec 2026 — VC_ROUND): the watch's own fonts, the same
+ROUND_APP_FONTS["vacuum"] = WATCH_APP_FONTS["vacuum"]
+# Phone (phone.h): the button's and the paired line's words, Font Awesome's check for the steps and the big one — the
+# 2.06's and the round boards', the same
+PHONE_FONTS = ["font  gl_ph_t28   GoogleSansFlex.ttf  28  latin punct  @wght=660,wdth=104,ROND=100   # Phone: the button, the paired line",
+               "font  gl_ph_ic22  fa-solid-900.ttf    22  0xf00c   # Phone: a step done",
+               "font  gl_ph_ic60  fa-solid-900.ttf    60  0xf00c   # Phone: paired"]
+WATCH_APP_FONTS["phone"] = ROUND_APP_FONTS["phone"] = PHONE_FONTS
 ROUND_APP_FONTS["radio"] = [  # the Radio (radio.h): names and songs from anywhere in the world
     f"font  gl_ra_n52   GoogleSansFlex.ttf  52  {RADIO_LETTERS} @wght=620,wdth=104,ROND=100 +else=Nunito.ttf:700   # Radio: the station (big)",
     f"font  gl_ra_n32   GoogleSansFlex.ttf  32  {RADIO_LETTERS} @wght=620,wdth=104,ROND=100 +else=Nunito.ttf:700   # Radio: a long station, the lists' heads",
@@ -699,8 +1025,58 @@ def clean_layer(raw):
             layer[key] = DEFAULTS[kind][key]
     if kind == "forecast" and re.fullmatch(r"#[0-9a-fA-F]{6}", str(raw.get("color3", ""))):  # (a rectangle's: its line)
         layer["color3"] = raw["color3"]
+    if kind == "morph":  # (its own fonts have Cyrillic: up to 60 letters, one line of them)
+        layer["text"] = utf8_cut("".join(c for c in " ".join(str(layer["text"]).split()) if c >= " ")[:MORPH_TEXT], 180)
+        for key, names in (("picture", MORPH_PICS), ("weather", MORPH_WX), ("flight", MORPH_FLY), ("palette", MORPH_PALS),
+                           ("density", MORPH_DENS), ("lang", MORPH_LANGS)):
+            if layer[key] not in names:
+                layer[key] = DEFAULTS["morph"][key]
+        for key, lo, hi in (("life", 0, 100), ("speed", 50, 200), ("replay", 0, 63)):
+            try:
+                layer[key] = int(min(max(float(layer[key]), lo), hi))
+            except (TypeError, ValueError):
+                layer[key] = DEFAULTS["morph"][key]
+    if kind == "flow":
+        for key, names in (("face", FLOW_FACES), ("bg", FLOW_BGS), ("flight", FLOW_FLY), ("pairing", FLOW_PAIRS),
+                           ("pfont", FLOW_PFONTS), ("pdot", FLOW_PDOTS), ("pbig", FLOW_PBIG), ("wview", FLOW_WVIEWS),
+                           ("wsky", FLOW_WSKIES), ("plook", FLOW_PLOOKS), ("ptop", FLOW_PTOPS), ("avar", FLOW_AVARS),
+                           ("atext", FLOW_ATEXTS), ("avoice", FLOW_AVOICES), ("aqsize", FLOW_ASIZES), ("aasize", FLOW_ASIZES)):
+            if layer[key] not in names:
+                layer[key] = DEFAULTS["flow"][key]
+        for key, lo, hi in (("speed", 50, 200), ("ease_in", 0, 100), ("ease_out", 0, 100), ("dots", 30, 120), ("pfill", 30, 100)):
+            try:
+                layer[key] = int(min(max(float(layer[key]), lo), hi))
+            except (TypeError, ValueError):
+                layer[key] = DEFAULTS["flow"][key]
+        for key in ("refill",):
+            try:
+                layer[key] = int(float(layer[key])) % 16
+            except (TypeError, ValueError):
+                layer[key] = 0
+        try:  # (the parts' version: 0 — none, 1 — made, 2 — with On battery: state.js flowParts)
+            layer["parts"] = int(min(max(int(layer["parts"]), 0), 9))
+        except (TypeError, ValueError):
+            layer["parts"] = 0
+    if kind == "fpart" and layer["part"] not in FLOW_PARTS:
+        layer["part"] = "clock"
+    if kind == "vacuum" and layer.get("order") not in VACUUM_ORDERS:
+        layer["order"] = VACUUM_ORDERS[0]
+    if kind == "vpart" and layer["part"] not in VACUUM_PARTS:
+        layer["part"] = "title"
+    if kind == "shift":
+        for key, names in (("look", SHIFT_LOOKS), ("tempo", SHIFT_TEMPOS)):
+            if layer[key] not in names:
+                layer[key] = DEFAULTS["shift"][key]
+        try:
+            layer["refill"] = int(float(layer["refill"])) % 16
+        except (TypeError, ValueError):
+            layer["refill"] = 0
+        try:
+            layer["grain"] = min(100, max(0, int(round(float(layer["grain"])))))
+        except (TypeError, ValueError):
+            layer["grain"] = DEFAULTS["shift"]["grain"]
     for key in ("text", "subtitle"):  # the gallery's fonts have Latin letters (and punctuation)
-        if key in layer:
+        if key in layer and kind != "morph":
             layer[key] = "".join(c for c in str(layer[key]) if " " <= c <= "~")[:TEXT_LEN - 1]
     if "sparkles" in layer:  # (before: on or off — on was "around")
         v = layer["sparkles"]
@@ -720,6 +1096,14 @@ def clean_layer(raw):
     for key in ("lines", "clock", "pm_sound", "pm_auto"):  # (the weather widgets' switches; Pomodoro's)
         if key in layer:
             layer[key] = bool(layer[key])
+    if kind == "shade" and isinstance(raw.get("items"), list):  # (the watch's own panel, as built: shade_watch.h)
+        p = shade_clean({"items": raw["items"], "status": raw.get("status"), "side": raw.get("side"), "pages": raw.get("pages"),
+                         "own": raw.get("own")}, "")
+        layer["items"], layer["status"], layer["side"] = p["items"], p["status"], p["side"]
+        if "pages" in p:
+            layer["pages"] = p["pages"]
+        if "own" in p:
+            layer["own"] = p["own"]
     if kind == "radio":
         layer["stations"], layer["folders"] = clean_stations(raw.get("stations")), clean_folders(raw.get("folders"))
     tap = layer["tap"]
@@ -799,9 +1183,41 @@ def clean_screens(project):
     out = []
     for raw in migrate(dict(project)).get("screens", [])[:MAX_SCREENS]:
         layers = [layer for layer in map(clean_layer, raw.get("layers", [])[:MAX_LAYERS]) if layer]
+        look = raw.get("look") if raw.get("look") in GAL_LOOKS else None  # (none — the way's own)
+        for layer in layers:  # (a gallery's look: in its cards' p3 — layer_numbers; Live sends it too)
+            if layer["type"] == "card":
+                layer["glook"] = look
         out.append({"id": str(raw.get("id", f"screen{len(out)}")), "name": str(raw.get("name", "Screen")),
-                    "layers": layers})
+                    "layers": layers, **({"look": look} if look else {})})
     return out or [{"id": "face", "name": "Watch face", "layers": []}]
+
+
+# System → App / Weather over Bluetooth (the passport's "wxble"): (the watch takes it from the phone, this board is the
+# station) — the Radio keeps the watch's Wi-Fi (both don't fit with Bluetooth)
+def wx_roles(project, fn=None, radio=False):
+    fn = fn or clean_functions(project)
+    role = passport(project.get("board")).get("wxble") if fn["wx"]["on"] else None
+    return role == "client" and not radio, role == "station"
+
+
+# What on the home screen shows the weather (the watch: then Always On keeps it fresh — FN_WX_FACE)
+WX_FACE_KINDS = {"weather", "city", "wxicon", "wxtemp", "wxhilo", "hourly", "feels", "forecast", "infoline", "morph", *WXW}
+
+
+def face_shows_weather(project):
+    scrs = project.get("screens") or []
+    face = next((s for s in scrs if s.get("id") == "face"), scrs[0] if scrs else None)
+    layers = [layer for layer in (face or {}).get("layers", []) if not layer.get("hidden")]
+    parts = [layer for layer in layers if layer["type"] == "fpart"]
+    for layer in layers:
+        kind = layer["type"]
+        if kind in WX_FACE_KINDS or (kind == "curve" and "weather" in str(layer.get("what", ""))):
+            return True
+        if kind == "fpart" and layer.get("part") == "weather":
+            return True
+        if kind in ("flow", "shift") and not parts:  # (Dot flow's own face has the weather)
+            return True
+    return False
 
 
 def clean_functions(project):
@@ -814,14 +1230,18 @@ def clean_functions(project):
         if "idle" in f:
             f["idle"] = int(min(max(float(got.get("idle", f["idle"])), 5), 600))
             f["bright"] = int(min(max(float(got.get("bright", f["bright"])), 1), 255))
-            for way in ("tap", "raise", "btn", "home", "shift"):
+            for way in ("tap", "raise", "btn", "home", "shift", "palm"):
                 f[way] = bool(got.get(way, f[way]))
+            f["still"] = int(min(max(float(got.get("still", f["still"])), 0), 60))
         elif "act" in f:
             f["act"] = got.get("act") if got.get("act") in ("off", "aod", "lock") else f["act"]
+        elif "every" in f:
+            f["every"] = int(min(max(float(got.get("every", f["every"])), 0), 180))
     if not (out["aod"]["tap"] or out["aod"]["raise"] or out["aod"]["btn"]):  # (no way to wake: buttons do)
         out["aod"]["btn"] = True
-    if out["wifi"]["on"] and out["bt"]["on"]:  # one at a time (internal memory: bt.h) — Wi-Fi keeps the time right
-        out["bt"]["on"] = False
+    if out["wifi"]["on"] and out["bt"]["on"] and not passport(project.get("board")).get("coex"):
+        out["bt"]["on"] = False  # one at a time (internal memory: bt.h) — Wi-Fi keeps the time right; a board whose
+        # radio takes both (its passport's "coex": the C6) — together, Wi-Fi in, Bluetooth out (bridge.h)
     return out
 
 
@@ -1014,13 +1434,18 @@ def wifi_info():
 board_lock = threading.Lock()
 
 
+COM_SEEN = {"at": 0.0, "ports": set()}  # (Windows: the COM ports, asked at most every 0.5 s — Live asks every 30 ms)
+
+
 def port_present(port):
-    """The board's port is back (after a restart): a file on Mac and Linux (/dev/…), a COM name on Windows."""
+    """The board's port is there (after a restart: back): a file on Mac and Linux (/dev/…), a COM name on Windows."""
     if not WINDOWS:
         return os.path.exists(port)
     try:
-        from serial.tools import list_ports
-        return any(p.device.upper() == port.upper() for p in list_ports.comports())
+        if time.time() - COM_SEEN["at"] > 0.5:
+            from serial.tools import list_ports
+            COM_SEEN["ports"], COM_SEEN["at"] = {p.device.upper() for p in list_ports.comports()}, time.time()
+        return port.upper() in COM_SEEN["ports"]
     except Exception:  # noqa: BLE001 — no pyserial: just try to open it
         return True
 
@@ -1044,23 +1469,146 @@ def board_read(s, seconds, until=None):
     return buf.decode("utf-8", "replace")
 
 
-# ---------- Live (the page: the box in Edit): the layers' numbers onto the board at once, over USB (live.h) ----------
+# ---------- The quick settings panel's presets (the 2.06's own panel: shade.js; App → Shade) ----------
+# Saved ones — everyone's projects share them, per board: projects/.shades.json (private, as projects). Built-in ones
+# beyond the studio's own (shade.js builtinPresets) — studio/presets/shades.json: in the repository, they go out with a
+# release ("To the release" on a saved card moves one there)
+SHADES_BUILTIN = os.path.join(HERE, "presets", "shades.json")
+
+
+def shades_file(builtin=False):
+    return SHADES_BUILTIN if builtin else os.path.join(PROJECTS, ".shades.json")
+
+
+def shades_load(builtin=False):
+    try:
+        with open(shades_file(builtin), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def shades_store(items, builtin=False):
+    path = shades_file(builtin)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(items, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+def shade_clean(p, board):
+    """A preset as sent by the page, kept to what a preset is (nothing else gets into the files)."""
+    if not isinstance(p, dict) or not isinstance(p.get("items"), list):
+        raise ValueError("not a preset")
+    keep = ("k", "x", "y", "w", "h", "shape", "icon", "color", "on", "ink", "onink", "isize", "tsize", "label", "text", "sub",
+            "tap", "hold", "morph", "look", "what", "pg")
+    def item(it):
+        out = {k: v for k, v in it.items() if k in keep}
+        for k, lo, hi in (("x", -200, 1200), ("y", -200, 1200), ("w", 8, 1200), ("h", 8, 1200), ("isize", 12, 64), ("tsize", 10, 36)):
+            if k in out:
+                try:
+                    out[k] = round(min(max(float(out[k]), lo), hi))
+                except (TypeError, ValueError):
+                    del out[k]
+        for k in ("color", "on", "ink", "onink"):
+            if k in out and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(out[k])):
+                out[k] = ""
+        for k in ("text", "sub", "icon", "tap", "hold", "shape", "label", "look", "what", "k", "pg"):
+            if k in out:
+                out[k] = str(out[k])[:40]
+        return out
+    items = [item(it) for it in p["items"][:24] if isinstance(it, dict) and it.get("k") in ("b", "s", "m")]
+    st = p.get("status") if isinstance(p.get("status"), dict) else {}
+    st = {k: st[k] for k in ("where", "bat", "size", "ink", "chip", "left", "right") if k in st}
+    pages = [{"id": str(pg.get("id"))[:20], "name": str(pg.get("name") or "")[:15]} for pg in (p.get("pages") or [])[:6]
+             if isinstance(pg, dict) and pg.get("id")]
+    own = [{"id": str(o.get("id"))[:20], "hex": [str(r) for r in o["hex"]]} for o in (p.get("own") or [])[:12]
+           if isinstance(o, dict) and isinstance(o.get("hex"), list) and len(o["hex"]) == 48
+           and all(re.fullmatch(r"[0-9a-f]{48}", str(r)) for r in o["hex"])]
+    return {"id": str(p.get("id") or f"sh{int(time.time() * 1000):x}")[:40], "name": str(p.get("name") or "Shade")[:40],
+            "board": board, "side": p.get("side") if p.get("side") in ("wide", "round") else "tall", "color": str(p.get("color") or "#A8C7FA")[:7],
+            "items": items, "status": st, **({"pages": pages} if len(pages) > 1 else {}), **({"own": own} if own else {})}
+
+
+# ---------- Live (the page: the box in Edit): the layers' numbers onto the board at once, over USB (live.h) or ----------
+# ---------- Wi-Fi (a watch that loads over Wi-Fi: ota.h) ----------
+class LiveAir:
+    """Live without a cable (ota.h): one TCP connection to the watch (OTA_PORT), opened with this studio's key — the
+    proof of a Load ("LIVE <sha256 of key:nonce>"); on it the watch takes only Live's lines (live …, qs …, live ?, ping,
+    bye) and says its map at once, "pong", "SLEEP" going to sleep (Wi-Fi off on battery). For LiveLink.run it is as the
+    serial port: read() — what came (b"" — nothing yet; closed — OSError), write(), close().
+    LookupError("old") — a watch from before 26 Nov 2026 (its "POPKA-OTA 1": a Load only)."""
+
+    def __init__(self, ip):
+        import hashlib
+        self.sock = socket.create_connection((ip, OTA_PORT), timeout=4)
+        try:
+            hello = b""
+            while not hello.endswith(b"\n") and len(hello) < 120:  # (it says it and waits: nothing after it yet)
+                got = self.sock.recv(120 - len(hello))
+                if not got:
+                    raise OSError("the watch closed it")
+                hello += got
+            parts = hello.decode("utf-8", "replace").split()
+            if len(parts) != 3 or parts[0] != "POPKA-OTA":
+                raise LookupError("other")
+            if parts[1] == "1":
+                raise LookupError("old")
+            proof = hashlib.sha256(f"{ota_key()}:{parts[2]}".encode()).hexdigest()
+            self.sock.sendall(f"LIVE {proof}\n".encode())
+            self.sock.settimeout(0)
+        except BaseException:
+            self.sock.close()
+            raise
+
+    def read(self, n=4096):
+        try:
+            data = self.sock.recv(n)
+        except (BlockingIOError, InterruptedError):
+            return b""
+        if not data:
+            raise OSError("the watch closed it")
+        return data
+
+    def write(self, data):
+        self.sock.settimeout(3)  # (a few lines: never long — a watch gone stops it here)
+        try:
+            self.sock.sendall(data)
+        finally:
+            self.sock.settimeout(0)
+
+    def close(self):
+        with contextlib.suppress(OSError):
+            self.write(b"bye\n")  # (it lets go now — not after its 10 s of quiet)
+        self.sock.close()
+
+
 class LiveLink:
-    """One connection to the board while Live is on (opening the port again and again can hang the chip). The page sends
-    its project as it changes; each layer the board has (its map — "live ?") gets a line when its numbers change: every
-    30 ms at most, 6 lines at a time, and once more when the editing stops (a line lost on the way is put right). What
-    the board doesn't have as it is (a new layer, another font, a text, a link…) goes to `needs` — the page shows it until
-    a Load. Load, the time and Wi-Fi scan take the port for a while (pause); a page silent for 6 s turns Live off."""
+    """One connection to the board while Live is on (opening the port again and again can hang the chip): its USB port,
+    or — the page's board is a watch on Wi-Fi ("wifi:<MAC>", as a Load) — LiveAir. The page sends its project as it
+    changes; each layer the board has (its map — "live ?") gets a line when its numbers change: every 30 ms at most, 6
+    lines at a time, and once more when the editing stops (a line lost on the way is put right). What the board doesn't
+    have as it is (a new layer, another font, a text, a link…) goes to `needs` — the page shows it until a Load. Load,
+    the time and Wi-Fi scan take the port for a while (pause); a page silent for 6 s turns Live off. A watch on Wi-Fi
+    asleep (Wi-Fi off on battery): "asleep" — Live waits, and once it answers again it gets all of it."""
 
     def __init__(self):
         self.cv = threading.Condition()
         self.on, self.port, self.project, self.version = False, "", None, 0
-        self.state, self.needs = "off", []  # off | connecting | live | noboard | old (a firmware without Live)
+        # off | connecting | live | noboard | old (a firmware without Live) | asleep (a watch on Wi-Fi, Wi-Fi off) |
+        # key (a watch with another studio's key)
+        self.state, self.needs = "off", []
         self.paused, self.holding, self.seen, self.thread = 0, False, 0.0, None
+
+    def holds_usb(self):
+        """Live on over USB: the port is its (BoardWatch doesn't ask it)."""
+        return self.on and not self.port.startswith("wifi:")
 
     def status(self):
         with self.cv:
-            return {"on": self.on, "state": self.state, "needs": list(self.needs)}
+            return {"on": self.on, "state": self.state, "needs": list(self.needs), "air": self.port.startswith("wifi:")}
 
     def set(self, on, port="", project=None):
         with self.cv:
@@ -1129,6 +1677,8 @@ class LiveLink:
                     needs.append(layer["name"])
                 else:
                     n = layer_numbers(layer)
+                    if layer["type"] == "morph":  # (its text first: a picture of text that comes with it shows this one)
+                        lines[(si, li, "T")] = LiveLink.line(f"T {si} {li} {kind} {layer['text']}")
                     lines[(si, li)] = LiveLink.line(
                         f"{si} {li} {kind} {n['dx']:.6g} {n['dy']:.6g} {n['k']:.6g} {n['c']:x} {n['c2']:x} {int(n['sp'])} "
                         f"{n['p']:.6g} {n['c3']:x} {n['p2']:.6g} {n['p3']:.6g} 0")
@@ -1138,6 +1688,19 @@ class LiveLink:
                 needs.append(f"the order on {by_id[sid]['name']}")
         for scr in screens:
             needs += [layer["name"] for layer in scr["layers"] if not layer["hidden"] and (scr["id"], layer["id"]) not in have]
+        # The watch's own quick settings panel (shade_watch.h): its items and status line — the whole panel at once (the
+        # board takes it on its last line), each line with its sum
+        home_id = board["screens"][0][0] if board["screens"] else None
+        shade = next((layer for layer in by_id[home_id]["layers"] if layer["type"] == "shade" and not layer["hidden"]), None) \
+            if home_id in by_id else None
+        if shade and shade_own(project.get("board")):
+            ql = qs_lines(shade, {scr["id"]: i for i, scr in enumerate(screens)})
+            if ql:  # (each own icon apart, before the panel: only a changed one goes again — 17 lines each)
+                sent = lambda xs: "\n".join(f"qs {x} #{sum(x.encode()) & 255:02x}" for x in xs)
+                icons = [x for x in ql if x.startswith(("ic ", "ib "))]
+                for k in sorted({x.split()[1] for x in icons}, key=int):
+                    lines[("qsic", k)] = sent([x for x in icons if x.split()[1] == k])
+                lines[("qs",)] = sent([x for x in ql if not x.startswith(("ic ", "ib "))])
         if live_shape(project, screens) != board["shape"]:
             needs.append("Functions, cities or screens")
         return lines, list(dict.fromkeys(needs))
@@ -1147,49 +1710,80 @@ class LiveLink:
         """A line for the board's live command: its last word — the sum of the bytes before it (live.h checks it)."""
         return f"live {body} {sum(body.encode()) & 255:02x}"
 
+    def target(self):
+        """Where Live goes now: the page's board — a watch on Wi-Fi as it is, a USB port while it is there, else the
+        first USB board."""
+        if self.port.startswith("wifi:"):
+            return self.port
+        return self.port if self.port and port_present(self.port) else next((p["port"] for p in usb_ports()), "")
+
+    def connect(self, port, slept):
+        """The link to port: serial (USB) or LiveAir (Wi-Fi) -> (link, air); not there — the seconds to wait (marked why)."""
+        if not port.startswith("wifi:"):
+            try:
+                if not port:
+                    raise OSError("no board")
+                ser = board_open(port)
+                ser.timeout = 0
+                return ser, False
+            except Exception:  # noqa: BLE001 — not connected (or busy): again in a moment
+                self.mark("noboard", [])
+                return 1.5
+        w = wifiwatch.find(port)  # (heard in the last few seconds: awake, listening)
+        if not w or w["at"] <= slept:  # (it said SLEEP: not before it answers again)
+            self.mark("asleep", [])
+            return 1.0
+        try:
+            return LiveAir(w["ip"]), True
+        except LookupError as e:  # (a firmware without Live over Wi-Fi: a Load brings it — not every moment)
+            self.mark("old" if str(e) == "old" else "noboard", [])
+            return 10.0
+        except Exception:  # noqa: BLE001 — gone to sleep just now, the network: again in a moment
+            self.mark("asleep", [])
+            return 1.5
+
     def run(self):
-        ser, board, buf, sent, queue, burst, again = None, None, b"", {}, {}, {}, {}
-        asked, changed, done, tries = 0.0, 0.0, -1, 0
+        link, air, link_port, board, buf, sent, queue, burst, again = None, False, "", None, b"", {}, {}, {}, {}
+        asked, changed, done, tries, heard, pinged, slept, said, retry = 0.0, 0.0, -1, 0, 0.0, 0.0, 0.0, False, 0.0
         while True:
             with self.cv:
                 if self.on and time.time() - self.seen > 6:  # (the page is gone)
                     self.on, self.state, self.needs = False, "off", []
                 stop = not self.on or self.paused
-                if stop and ser:
-                    ser.close()
-                    ser, self.holding = None, False
+                port = self.target() if not stop else link_port
+                if link and (stop or port != link_port):  # (off, paused, or the page picked another board)
+                    with contextlib.suppress(Exception):
+                        link.close()
+                    link, self.holding = None, False
                     self.cv.notify_all()
                 if not self.on:
                     self.thread = None
                     return
-                if stop:
-                    self.cv.wait(0.2)
+                if stop or (link is None and port == link_port and time.time() < retry):
+                    self.cv.wait(0.2)  # (paused, or not there a moment ago: Live off meanwhile — at once)
                     continue
-                if ser is None:  # (the port it was given, while it is there — asked only to connect: on Windows that's the port list)
-                    port = self.port if self.port and port_present(self.port) else next((p["port"] for p in usb_ports()), "")
                 project, version = self.project, self.version
-            if ser is None:
-                try:
-                    if not port:
-                        raise OSError("no board")
-                    ser = board_open(port)
-                    ser.timeout = 0
-                except Exception:  # noqa: BLE001 — not connected (or busy): again in a moment
-                    self.mark("noboard", [])
-                    time.sleep(1.5)
+            if link is None:
+                got = self.connect(port, slept if port == link_port else 0.0)
+                link_port = port
+                if not isinstance(got, tuple):
+                    retry = time.time() + got
                     continue
+                link, air = got
                 with self.cv:
                     self.holding = True
-                board, buf, sent, queue, burst, again, asked, tries = None, b"", {}, {}, {}, {}, 0.0, 0
+                board, buf, sent, queue, burst, again, tries = None, b"", {}, {}, {}, {}, 0
+                asked = heard = pinged = time.time() if air else 0.0  # (over Wi-Fi its map comes by itself)
                 said = False  # (it answered hello: ours, or "unknown command" — ours, older)
                 self.mark("connecting")
             try:
-                buf += ser.read(4096)
+                buf += link.read(4096)
                 now = time.time()
                 while b"\n" in buf:
                     raw, buf = buf.split(b"\n", 1)
                     line = raw.decode("utf-8", "replace").strip()
-                    if line.startswith("POPKA "):  # (hello: who it is — for the board's button)
+                    heard = now
+                    if line.startswith("POPKA ") and not air:  # (hello: who it is — for the board's button)
                         boards.heard(port, BoardWatch.parse(line) or "other")
                         said = True
                     elif "unknown command: hello" in line:
@@ -1199,16 +1793,30 @@ class LiveLink:
                         board, done, sent, queue = self.parse(line), -1, {}, {}  # (all of it once: the editor moved on)
                     elif "unknown command: live" in line:
                         self.mark("old", [])
+                    elif line == "QSEDIT 1":  # (the quick settings panel edited on the watch: shade_watch.h — the page offers to take it)
+                        with boards.lock:
+                            if isinstance(boards.ports.get(port), dict):
+                                boards.ports[port]["qsedit"] = True
+                    elif line == "NO key" and air:  # (Loaded by another studio: its key — a Load by USB once)
+                        raise LookupError("key")
+                    elif line == "SLEEP" and air:  # (on battery, asleep: Wi-Fi off — until it answers again)
+                        slept = now
+                        raise LookupError("asleep")
                     elif line.endswith(" start") or line == "setup done":  # it started again: ask it again
                         board, asked, tries, said = None, 0.0, 0, False
                 buf = buf[-4096:]
+                if air and now - pinged > 2:  # (the watch: "pong"; nothing for 6 s — it's gone, asleep)
+                    link.write(b"ping\n")
+                    pinged = now
+                if air and now - heard > 6:
+                    raise LookupError("asleep")
                 if board is None:
                     if now - asked > 2:
-                        ser.write(b"hello\nlive ?\n" if tries == 0 else b"live ?\n")
+                        link.write(b"hello\nlive ?\n" if tries == 0 and not air else b"live ?\n")
                         asked, tries = now, tries + 1
                         if tries > 3:
                             self.mark("old", [])
-                            if tries == 4 and not said:  # (not a word to hello either: other firmware — once)
+                            if tries == 4 and not said and not air:  # (not a word to hello either: other firmware — once)
                                 boards.heard(port, "other")
                 else:
                     if version != done and project is not None:
@@ -1218,19 +1826,23 @@ class LiveLink:
                         queue.update({k: v for k, v in lines.items() if sent.get(k) != v})
                     if not queue and burst and now - changed > 0.4:  # the editing stopped: the last lines once more
                         again, burst = dict(burst), {}
+                    out = []
                     for key in list(queue)[:6]:
                         line = queue.pop(key)
-                        ser.write(line.encode() + b"\n")
+                        out.append(line)
                         sent[key] = burst[key] = line
-                    for key in list(again)[:6] if not queue else []:
-                        ser.write(again.pop(key).encode() + b"\n")
-            except Exception:  # noqa: BLE001 — unplugged: again when it is back
+                    out += [again.pop(key) for key in (list(again)[:6] if not queue else [])]
+                    if out:
+                        link.write("".join(x + "\n" for x in out).encode())
+            except Exception as e:  # noqa: BLE001 — unplugged, asleep, the network: again when it is back
                 with self.cv:
-                    ser.close()
-                    ser, self.holding = None, False
+                    with contextlib.suppress(Exception):
+                        link.close()
+                    link, self.holding = None, False
                     self.cv.notify_all()
-                self.mark("noboard", [])
-                time.sleep(1)
+                self.mark(str(e) if isinstance(e, LookupError) and str(e) in ("key", "asleep") else "asleep" if air else "noboard",
+                          [])
+                retry = time.time() + (10 if str(e) == "key" else 1)
                 continue
             with self.cv:
                 self.cv.wait(0.03)
@@ -1391,6 +2003,14 @@ def font_spec(layer, rect=False):
     kind = layer["type"]
     if kind == "sclock":
         return sc_font(layer, 0, rect)
+    if kind in ("morph", "flow", "shift"):  # (its letters: the board samples its dots from them; Liquid's masks)
+        return MORPH_FONT
+    if kind == "vpart":  # (Vacuum's part with words: its size × the scale)
+        f = VACUUM_PARTS.get(layer.get("part"), (0, 0, None, None))[2]
+        if not f:
+            return None
+        size = max(8, int(f[0] * float(layer.get("fscale", layer.get("scale", 1))) + 0.5))  # (fscale: × its block's)
+        return f"GoogleSansFlex.ttf  {size}  {f[2]}  @wght={f[1]}" + (",wdth=104" if f[1] == 620 else "") + ",ROND=100"
     chars = CHARS_RECT if rect else CHARS
     if kind not in chars:
         return None
@@ -1406,6 +2026,17 @@ def font2_spec(layer, rect=False):
     """A layer's second font (the Steps pill's shoe) as a halo.conf line without the name; None — it has none."""
     if layer["type"] == "sclock":
         return sc_font(layer, 1, rect)
+    if layer["type"] == "vpart":  # (a room's area)
+        f2 = VACUUM_PARTS.get(layer.get("part"), (0, 0, None, None))[3]
+        if not f2:
+            return None
+        return f"GoogleSansFlex.ttf  {max(8, int(f2 * float(layer.get('fscale', layer.get('scale', 1))) + 0.5))}  {VACUUM_TEXT}  @wght=620,wdth=104,ROND=100"
+    if layer["type"] == "morph":  # (its digits)
+        return MORPH_DIGITS
+    if layer["type"] == "flow":
+        return FLOW_DIGITS
+    if layer["type"] == "shift":
+        return SHIFT_DIGITS
     if rect and layer["type"] == "weekarc":  # (widgets_rect.h: the days' numbers under the letters)
         return f"GoogleSansFlex.ttf  {round(layer['size'] * 54 / 28)}  digits  @wght=660,ROND=100"
     if rect and layer["type"] == "forecast":  # (its hours)
@@ -1425,7 +2056,13 @@ def font2_spec(layer, rect=False):
 
 
 def more_fonts(layer, rect=False):
-    """A clock of sclock.h: its third and fourth fonts (None — none)."""
+    """A clock of sclock.h: its third and fourth fonts; Dot morph: its icons (Dot watch face) (None — none)."""
+    if layer["type"] == "morph":
+        return [MORPH_ICONS, None]
+    if layer["type"] == "flow":  # (its icons; Minimal's thin digits)
+        return [FLOW_ICONS, FLOW_THIN]
+    if layer["type"] == "shift":  # (Dot flow's icons)
+        return [FLOW_ICONS, None]
     if layer["type"] != "sclock":
         return [None, None]
     return [sc_font(layer, 2, rect), sc_font(layer, 3, rect)]
@@ -1547,7 +2184,7 @@ def cached(key, make):
 
 
 # ---------- A layer's numbers on the board: what Load writes into layers.h and Live sends (live.h) ----------
-C3_KINDS = ("steps", "weekarc", "dotclock", "infoline", "stchart", "sclock", "rrays", "wxbaro", "wxpixel", "wxweek")  # those that have a third color (FaceLayer.color3)
+C3_KINDS = ("vacuum", "vpart", "steps", "weekarc", "dotclock", "infoline", "stchart", "sclock", "rrays", "wxbaro", "wxpixel", "wxweek")  # those that have a third color (FaceLayer.color3)
 
 
 def layer_numbers(layer):
@@ -1557,8 +2194,9 @@ def layer_numbers(layer):
     p2 = p3 = 0
     if kind in ("steps", "weather"):  # (p2: 1 — no pill behind)
         p2 = 0 if layer.get("pill", True) else 1
-    elif kind == "card":  # (a rectangle's live weather card: gallery_rect.h)
+    elif kind == "card":  # (a rectangle's live weather card: gallery_rect.h; the watch held wide's look — gallery_wide.h)
         p2 = 1 if layer.get("live") else 0
+        p3 = GAL_LOOKS.index(layer["glook"]) if layer.get("glook") in GAL_LOOKS else GAL_OWN
     elif kind == "curve":  # what it says, where (degrees from 12 o'clock); the radius goes in p
         p2, p3 = CURVES.index(layer["what"]), layer["angle"]
     elif kind == "stepring":  # the radius; the goal goes in p
@@ -1580,6 +2218,26 @@ def layer_numbers(layer):
     elif kind == "agent":  # the agent (agent.h): its look, its mood (12 — all in turn)
         p2 = AGENT_LOOKS.index(layer["look"])
         p3 = 12 if layer["mood"] == "all" else AGENT_MOODS[layer["look"]].index(layer["mood"])
+    elif kind == "vacuum":  # Vacuum (vacuum.h): its look
+        p2 = VACUUM_LOOKS.index(layer.get("look", "pages")) if layer.get("look", "pages") in VACUUM_LOOKS else 1
+        p3 = VACUUM_ORDERS.index(layer["order"]) if layer.get("order") in VACUUM_ORDERS else 0  # (the pages' order)
+    elif kind == "morph":  # Dot morph (morph.h): the picture; the weather + 8 × the flight + 32 × the density + 128 × replays
+        p2 = MORPH_PICS.index(layer["picture"])
+        p3 = (MORPH_WX.index(layer["weather"]) + 8 * MORPH_FLY.index(layer["flight"]) + 32 * MORPH_DENS.index(layer["density"])
+              + 128 * (int(layer.get("replay", 0)) % 64) + 8192 * MORPH_LANGS.index(layer.get("lang", "ru")))
+    elif kind == "flow":  # Dot flow (flow.h): p2 — the face + 16 × the background; p3 — the flight + 16 × the pairing +
+        # 512 × the face of parts + 1024 × the notifications' count (under a million: Live)
+        p2 = FLOW_FACES.index(layer["face"]) + 16 * FLOW_BGS.index(layer["bg"])
+        p3 = (FLOW_FLY.index(layer["flight"]) + 16 * FLOW_PAIRS.index(layer["pairing"]) + 512 * int(bool(layer.get("parts")))
+              + 1024 * (int(layer["refill"]) % 16))  # (512: the face of its screen's part layers)
+    elif kind == "fpart":  # Dot flow's part (flow.h FPT_*): which
+        p2 = FLOW_PARTS.index(layer["part"])
+    elif kind == "vpart":  # Vacuum's part (vacuum.h VP_*): which; p3 1 — hidden (it stays on the board: else at its place)
+        p2 = VACUUM_PART_KEYS.index(layer["part"])
+        p3 = 1 if layer.get("hidden") else 0
+    elif kind == "shift":  # Liquid / Focus / Glow / Landing (shift.h): p2 — the look + 4 × the tempo; p3 — "bring the
+        p2 = SHIFT_LOOKS.index(layer["look"]) + 8 * SHIFT_TEMPOS.index(layer["tempo"])  # notifications back" + 16 × (Glow's grain + 1)
+        p3 = int(layer["refill"]) % 16 + 16 * (int(layer.get("grain", 35)) + 1)
     elif kind == "rname":  # the station's top line: its width (a word that doesn't fit there goes down)
         p2 = layer["span2"]
     elif kind == "rbtn":  # what the Radio's button opens
@@ -1594,6 +2252,19 @@ def layer_numbers(layer):
         p3 = WXLOOKS[kind].index(layer["look"]) if layer.get("look") in WXLOOKS[kind] else 0
     color = lambda key: int(layer.get(key, "#000000")[1:], 16)
     p = next((layer[key] for key in ("goal", "count", "radius", "angle", "gap", "span") if key in layer), 0)
+    if kind == "flow":  # (the speed in p; start + 256 × end + 65536 × dots in color3 — flow.h fw_motion)
+        pix = (FLOW_PFONTS.index(layer.get("pfont", "vector")) + 8 * FLOW_PDOTS.index(layer.get("pdot", "smooth"))
+               + 64 * FLOW_PBIG.index(layer.get("pbig", "grid")) + 128 * int(layer.get("pfill", 84)))  # (flow.h fw_pixels)
+        wxv = (FLOW_WVIEWS.index(layer.get("wview", "big")) + 16 * FLOW_WSKIES.index(layer.get("wsky", "rain"))
+               + 256 * FLOW_PLOOKS.index(layer.get("plook", "ours")) + 4096 * FLOW_PTOPS.index(layer.get("ptop", "notes"))
+               + 8192 * FLOW_AVARS.index(layer.get("avar", "below")) + 131072 * FLOW_ATEXTS.index(layer.get("atext", "fade"))
+               + 524288 * FLOW_AVOICES.index(layer.get("avoice", "mic"))
+               + 1048576 * FLOW_ASIZES.index(layer.get("aqsize", "100")) + 8388608 * FLOW_ASIZES.index(layer.get("aasize", "100")))  # (fw_wxset)
+        return {"dx": layer["dx"], "dy": layer["dy"], "k": layer.get("scale", 1), "c": pix, "c2": wxv, "sp": 0,
+                "p": layer["speed"], "c3": layer["ease_in"] + 256 * layer["ease_out"] + 65536 * layer["dots"], "p2": p2, "p3": p3}
+    if kind == "morph":  # (the palette in p, life in the spacing, the speed in color3)
+        return {"dx": layer["dx"], "dy": layer["dy"], "k": layer.get("scale", 1), "c": color("color"), "c2": color("color2"),
+                "sp": layer["life"], "p": MORPH_PALS.index(layer["palette"]), "c3": layer["speed"], "p2": p2, "p3": p3}
     return {"dx": layer["dx"], "dy": layer["dy"], "k": layer.get("scale", 1), "c": color("color"), "c2": color("color2"),
             "sp": layer.get("spacing", 0), "p": p, "c3": color("color3") if kind in C3_KINDS or (kind == "forecast" and "color3" in layer) else 0, "p2": p2, "p3": p3}
 
@@ -1607,7 +2278,8 @@ def live_key(layer, home, rect=False):
     it counts steps — 4 hex digits; the firmware keeps it (LIVE_MAP) and Live compares."""
     kind = layer["type"]
     tap = layer["tap"] if home or kind in TAPS or kind in RADIO_LINKED or kind == "display" else None  # (a rectangle's Settings: its row About)
-    return live_hash([kind, font_spec(layer, rect), font2_spec(layer, rect), *(f for f in more_fonts(layer, rect) if f), icon_set(layer, rect), layer.get("text"),
+    text = None if kind == "morph" else layer.get("text")  # (Dot morph's text: Live sends it — live.h "live T")
+    return live_hash([kind, font_spec(layer, rect), font2_spec(layer, rect), *(f for f in more_fonts(layer, rect) if f), icon_set(layer, rect), text,
                       layer.get("subtitle"), layer.get("icon"), tap, uses_steps(layer, rect)], 4)
 
 
@@ -1634,19 +2306,35 @@ def write_sketch(project, folder, meta=None):
     screens = clean_screens(project)
     lacks = set(passport(project.get("board")).get("without", []))  # (the round board: no Video — it needs the P4)
     for scr in screens:
-        scr["layers"] = [layer for layer in scr["layers"] if not layer["hidden"] and layer["type"] not in lacks]
+        scr["layers"] = [layer for layer in scr["layers"] if (not layer["hidden"] or layer["type"] == "vpart") and layer["type"] not in lacks]
+    if not any(layer["type"] == "flow" for scr in screens for layer in scr["layers"]):  # (Dot flow's parts: only with it,
+        for scr in screens:                                                            # face.h HAS_FLOW)
+            scr["layers"] = [layer for layer in scr["layers"] if layer["type"] != "fpart"]
+    if not any(layer["type"] == "vacuum" for scr in screens for layer in scr["layers"]):  # (Vacuum's parts: only with it)
+        for scr in screens:
+            scr["layers"] = [layer for layer in scr["layers"] if layer["type"] != "vpart"]
+    for scr in screens:  # (a Vacuum part's font: its size × its page's block's — vacuum.h VP_BLOCK0)
+        blocks = {layer["part"]: float(layer.get("scale", 1)) for layer in scr["layers"]
+                  if layer["type"] == "vpart" and (layer["part"].startswith("block") or layer["part"] == "info") and not layer["hidden"]}
+        for layer in scr["layers"]:
+            if layer["type"] == "vpart" and not layer["part"].startswith("block") and layer["part"] != "info":
+                pg = VACUUM_PARTS[layer["part"]][1]
+                layer["fscale"] = float(layer.get("scale", 1)) * blocks.get(f"block{pg}", 1) * (
+                    blocks.get("info", 1) if layer["part"] in ("title", "sub", "stats") else 1)
     index = {scr["id"]: i for i, scr in enumerate(screens)}
     main = main_index(project, screens)
     os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
     if os.path.abspath(folder) != os.path.abspath(FIRMWARE):
-        for name in ("PopkaWatch.ino", "face.h", "weather.h", "wxscreen.h", "gallery.h", "wxscreen_rect.h", "gallery_rect.h", "player_rect.h", "recorder_rect.h", "settings_rect.h", "device_rect.h", "game_dots_rect.h", "power.h", "steps.h", "stars.h",
-                     "pixelart.h", "parrot.h", "bt.h", "wxfetch.h", "settings.h", "stepscreen.h", "widgets.h", "widgets_rect.h", "wxwidgets.h",
-                     "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
-                     "game_space.h", "game_iso.h", "live.h", "device.h", "hello.h", "wifiscan.h", "shade_rect.h", "shade_round.h",
-                     "sclock.h", "agent.h"):
+        for name in ("PopkaWatch.ino", "face.h", "weather.h", "wxble.h", "station.h", "station_proto.h", "wxscreen.h", "gallery.h", "wxscreen_rect.h", "gallery_rect.h", "player_rect.h", "recorder_rect.h", "settings_rect.h", "device_rect.h", "game_dots_rect.h", "power.h", "steps.h", "stars.h",
+                     "pixelart.h", "parrot.h", "bt.h", "bridge.h", "wxfetch.h", "settings.h", "stepscreen.h", "widgets.h", "widgets_rect.h", "wxwidgets.h",
+                     "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "phone.h", "vacuum.h", "vacuum_px.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
+                     "game_space.h", "game_iso.h", "live.h", "device.h", "hello.h", "ota.h", "energy.h", "gallery_wide.h", "gallery_value.h", "wifiscan.h", "shade_rect.h", "shade_watch.h",
+                     "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h"):
             shutil.copy(os.path.join(FIRMWARE, name), os.path.join(folder, name))
     fonts, icons = {}, {}  # spec -> name, (set, scale) -> name
     all_layers = [layer for scr in screens for layer in scr["layers"]]
+    radio = any(layer["type"] == "radio" or layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS) for layer in all_layers)
+    ota = ota_in(project, folder, meta, clean_functions(project)["wifi"]["on"] or radio)  # (Load over Wi-Fi: ota.h)
     pomo = next((layer for layer in all_layers if layer["type"] == "pomodoro" and not layer["hidden"]), None)  # (pomodoro.h)
     rect = is_rect(project.get("board"))
     for layer in all_layers:
@@ -1672,13 +2360,17 @@ def write_sketch(project, folder, meta=None):
         fit = compact_fonts if small else (lambda lines: lines)
         conf += fit(RECT_FONTS) + (COMPACT_FONTS if small else [])
         square = is_square(project.get("board"))
-        conf += SQUARE_FONTS if square else []
-        conf += WATCH_FONTS if is_watch(project.get("board")) else []
-        if is_watch(project.get("board")) and any(layer["type"] == "shade" for layer in all_layers):
-            conf += ROUND_APP_FONTS["shade"]  # (a rectangular watch's panel is the round one: shade_round.h)
-        if is_watch(project.get("board")) and any(layer["type"] == "radio" for layer in all_layers):
+        # (a watch held its own way: its way's passport says — the 2.06 held wide lays out as a small wide rectangle,
+        # its gallery as the square's launcher)
+        way_watch = variant(project.get("board"), orientation_of(project)).get("watch")
+        watch = bool(way_watch)
+        conf += SQUARE_FONTS if square or way_watch == "wide" else []
+        conf += WATCH_FONTS if watch else []
+        conf += WATCH_WIDE_FONTS if way_watch == "wide" or variant(project.get("board"), orientation_of(project)).get("gallooks") else []
+        if watch and any(layer["type"] == "shade" for layer in all_layers):
+            conf += WATCH_SHADE_FONTS  # (a rectangular watch's own panel: shade_watch.h)
+        if watch and any(layer["type"] == "radio" for layer in all_layers):
             conf += ROUND_APP_FONTS["radio"]  # (a rectangular watch's radio poster: the round one's words — radio_rect.h)
-        watch = is_watch(project.get("board"))
         for key, lines in [*RECT_APP_FONTS.items(), *(SQUARE_APP_FONTS.items() if square else []),
                            *(WATCH_APP_FONTS.items() if watch else [])]:
             kinds = key if isinstance(key, tuple) else (key,)
@@ -1693,6 +2385,8 @@ def write_sketch(project, folder, meta=None):
         kinds = kinds if isinstance(kinds, tuple) else (kinds,)
         if os.path.abspath(folder) == os.path.abspath(FIRMWARE) or any(layer["type"] in kinds for layer in all_layers):
             conf += lines
+    conf += OTA_FONTS if ota else []
+    conf += STATION_FONTS if wx_roles(project)[1] else []  # (the weather station's screen: station.h)
     for old in glob.glob(os.path.join(folder, "assets/icons*_*.png")):
         os.remove(old)
     for (iset, scale), name in icons.items():
@@ -1712,6 +2406,11 @@ def write_sketch(project, folder, meta=None):
     fn = clean_functions(project)
     radio = any(layer["type"] == "radio" or layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS) for layer in all_layers)
     wifi = fn["wifi"]["on"] or radio  # (the Radio brings Wi-Fi along — and Bluetooth goes: both don't fit)
+    wxble, station = wx_roles(project, fn, radio)
+    if wxble:  # (the watch's weather and time over Bluetooth from the station: no Wi-Fi at all)
+        wifi = False
+    if station:  # (the station's own weather and time come from the internet)
+        wifi = True
     stscreen = any(layer["type"] in STEPS_SCREEN for layer in all_layers)
     steps = any(uses_steps(layer, rect) for layer in all_layers)  # (the pedometer runs)
     act = lambda f: 0 if not f["on"] else {"off": 1, "lock": 2, "aod": 3}[f["act"]]
@@ -1723,6 +2422,8 @@ def write_sketch(project, folder, meta=None):
           f"#define FN_AOD_BRIGHT {fn['aod']['bright']}",
           f"#define FN_AOD_HOME {1 if fn['aod']['home'] else 0} // out of Always On on the watch face (1) or where it was",
           f"#define FN_AOD_SHIFT {1 if fn['aod']['shift'] and 'shift' not in without else 0} // Always On: a few pixels elsewhere every minute (burn-in)",
+          f"#define FN_AOD_PALM {1 if fn['aod']['palm'] and passport(project.get('board')).get('palm') else 0} // a palm over the screen: Always On (or dark)",
+          f"#define FN_AOD_STILL {fn['aod']['still'] if passport(project.get('board')).get('still') and not steps else 0} // minutes lying still: dark; moved — Always On again",
           f"#define FN_BOOT {act(fn['boot'])}",
           f"#define FN_PWR {0 if 'pwr' in without else act(fn['pwr'])}",
           "// Waking up from Always On or dark (power.h): a touch, picking it up (off, or the Steps layer has the motion",
@@ -1736,6 +2437,8 @@ def write_sketch(project, folder, meta=None):
           f"#define FN_MUSIC {1 if any(layer['type'] == 'music' for layer in all_layers) else 0}",
           f"#define FN_RECORDER {1 if any(layer['type'] == 'recorder' for layer in all_layers) else 0}",
           f"#define FN_POMODORO {1 if pomo else 0}",
+          f"#define FN_VACUUM {1 if any(layer['type'] == 'vacuum' and not layer['hidden'] for layer in all_layers) else 0}",
+          f"#define FN_PHONE {1 if any(layer['type'] == 'phone' for layer in all_layers) else 0}",
           *(["// Pomodoro's starting settings (pomodoro.h): minutes, the long break after N, the alert, Auto-start",
              f"#define FN_PM_FOCUS {pomo['pm_focus']}", f"#define FN_PM_SHORT {pomo['pm_short']}",
              f"#define FN_PM_LONG {pomo['pm_long']}", f"#define FN_PM_AFTER {pomo['pm_after']}",
@@ -1744,7 +2447,7 @@ def write_sketch(project, folder, meta=None):
           f"#define FN_VIDEO {1 if any(layer['type'] == 'video' for layer in all_layers) else 0}",
           "// The Radio (radio.h, radio_net.h): only with its layer — it needs Wi-Fi (on with it) and not Bluetooth",
           f"#define FN_RADIO {1 if radio else 0}",
-          "// The quick settings panel of the home (shade_rect.h, shade_round.h): only with its layer",
+          "// The quick settings panel of the home (shade_rect.h, shade_watch.h): only with its layer",
           f"#define FN_SHADE {1 if any(layer['type'] == 'shade' for layer in all_layers) else 0}",
           "// About and Power (device.h): only with their layers (About: the microphones and the motion sensor only while",
           "// something on screen shows them)",
@@ -1768,14 +2471,29 @@ def write_sketch(project, folder, meta=None):
     cfg = ["// Generated by PopkaStudio (studio.py) from the editor's project — do not edit by hand.",
            "// The Functions that decide what is built at all (included first): Wi-Fi (HaloClock: the time from the internet,",
            "// the networks the board sees), Bluetooth (bt.h); the time zone and the clock's 12 or 24 hours.",
-           "#pragma once", f"#define FN_WIFI {1 if wifi else 0}", f"#define FN_BT {1 if fn['bt']['on'] and not radio else 0}",
+           "#pragma once", f"#define FN_WIFI {1 if wifi else 0}",
+           f"#define FN_BT {1 if fn['bt']['on'] and not radio and not (wxble or station) else 0}",
+           "// The phone link (System → App): the watch visits the iPhone app over Bluetooth (wxble.h) — every",
+           "// FN_WX_EVERY minutes in Always On if the home screen shows it (FN_WX_FACE), and when woken if it is that old;",
+           "// the station keeps its watch's weather and shows it (station.h)",
+           f"#define FN_WXBLE {1 if wxble else 0}", f"#define FN_STATION {1 if station else 0}",
+           f"#define FN_WX_EVERY {fn['wx']['every']}", f"#define FN_WX_FACE {1 if wxble and face_shows_weather(project) else 0}",
            f"#define TZ {c_string(ZONES[tm['zone']])}  // {tm['zone']}", f"#define CLOCK_24H {1 if tm['h24'] else 0}",
            "// The clocks of sixteen looks (sclock.h): a bit a look the project has (none — not in the firmware)",
            f"#define FN_SCLOCK 0x{sum(1 << SC_NAMES.index(look) for look in {layer['look'] for layer in all_layers if layer['type'] == 'sclock'}):04X}",
            "// The weather widgets (wxwidgets.h): a bit a widget the project has, from wxdigits (none — not in the firmware)",
            f"#define FN_WXW 0x{sum(1 << WXW.index(k) for k in {layer['type'] for layer in all_layers} if k in WXW):02X}",
            "// The agent's moods (agent.h): a bit a look the project has — 1 the dot face, 2 the dot orb (none — not in the firmware)",
-           f"#define FN_AGENT {sum(1 << AGENT_LOOKS.index(look) for look in {layer['look'] for layer in all_layers if layer['type'] == 'agent'})}"]
+           f"#define FN_AGENT {sum(1 << AGENT_LOOKS.index(look) for look in {layer['look'] for layer in all_layers if layer['type'] == 'agent'})}",
+           "// Dot morph (morph.h): 1 — the project has it (none — not in the firmware)",
+           f"#define FN_MORPH {int(any(layer['type'] == 'morph' for layer in all_layers))}",
+           "// Dot flow (flow.h): 1 — the project has it (none — not in the firmware)",
+           f"#define FN_FLOW {int(any(layer['type'] == 'flow' for layer in all_layers))}",
+           "// Liquid / Focus (shift.h): 1 — the project has them (none — not in the firmware)",
+           f"#define FN_SHIFT {int(any(layer['type'] == 'shift' for layer in all_layers))}"]
+    if ota:  # (Load over Wi-Fi: listening while awake, this studio's key — ota.h)
+        cfg += ["// Load over Wi-Fi (ota.h): the watch listens while awake; only this studio's key loads it",
+                "#define FN_OTA 1", f"#define FN_OTA_KEY {c_string(ota_key())}"]
     if meta is not None:  # (a Load: who this firmware is — the board's answer to hello, hello.h)
         pid = str(meta.get("pid") or "")
         cfg += ["// Who this firmware is: the board's answer to hello (hello.h) — the editor tells its own boards",
@@ -1804,6 +2522,10 @@ def write_sketch(project, folder, meta=None):
                                                    for layer in scr["layers"]) for i, scr in enumerate(screens))
     h += ["// Live (live.h): what this firmware has, for the editor's Live to check its project against",
           f"#define LIVE_SHAPE {c_string(live_shape(project, screens))}", f"#define LIVE_MAP {c_string(live_map)}"]
+    shade = next((layer for layer in screens[0]["layers"] if layer["type"] == "shade"), None) if screens else None
+    if shade and shade_own(project.get("board")) and qs_lines(shade, index):  # (the watch's own panel: shade_watch.h)
+        h += ["// The quick settings panel as built in the editor (shade_watch.h: the command qs)",
+              "#define QS_LINES " + ", ".join(c_string(line) for line in qs_lines(shade, index))]
     for i, scr in enumerate(screens):
         h += ["", f"// {scr['name']}" + (" — the home" if i == 0 else ""), f"static FaceLayer screen{i}_layers[] = {{"]
         for layer in scr["layers"]:
@@ -1822,15 +2544,18 @@ def write_sketch(project, folder, meta=None):
                 icon = chr(ICONS[layer["icon"]]) if "icon" in layer else ""
                 text = ", " + ", ".join(c_string(v) if v is not None else "nullptr"
                                         for v in (layer.get("text"), layer.get("subtitle"), icon or None))
-                if kind == "devcard" or (kind == "card" and n["p2"]):  # (and what it shows: p2; a rectangle's live card)
+                if kind == "devcard" or (kind == "card" and (n["p2"] or n["p3"])):  # (what it shows: p2 — a rectangle's live card; p3 — the look)
                     text += f", 0x000000, nullptr, {cfloat(n['p2'])}, {cfloat(n['p3'])}"
             elif kind == "rbtn":  # (the Radio's button: its word and icon; p2 — what it opens)
                 text = (f", {c_string(layer.get('text') or '')}, nullptr, {c_string(chr(ICONS[layer['icon']]))}, 0x{n['c3']:06X}, "
                         f"nullptr, {cfloat(n['p2'])}, {cfloat(n['p3'])}")
+            elif kind == "morph":  # (Dot morph: its text; the speed in color3, the digits' font, p2, p3)
+                text = (f", {c_string(layer['text'])}, nullptr, nullptr, 0x{n['c3']:06X}, &{fonts[font2_spec(layer, rect)]}, "
+                        f"{cfloat(n['p2'])}, {cfloat(n['p3'])}")
             else:  # no text; the third color, the second font (the Steps pill's shoe, the info line's), p2, p3
                 f2 = f"&{fonts[font2_spec(layer, rect)]}" if font2_spec(layer, rect) else "nullptr"
                 text = f", nullptr, nullptr, nullptr, 0x{n['c3']:06X}, {f2}, {cfloat(n['p2'])}, {cfloat(n['p3'])}"
-            if kind == "sclock":  # (its third and fourth fonts)
+            if kind in ("sclock", "morph", "flow", "shift"):  # (a clock's third and fourth fonts; Dot morph's icons; Dot flow's)
                 text += "".join(f", &{fonts[spec]}" if spec else ", nullptr" for spec in more_fonts(layer, rect))
             h.append(f"    {{FL_{kind.upper()}, {cfloat(n['dx'])}, {cfloat(n['dy'])}, {cfloat(n['k'])}, "
                      f"0x{n['c']:06X}, 0x{n['c2']:06X}, {n['sp']}, {font}, {ic}, {to if to > 0 else -1}, {fx}, "
@@ -1863,6 +2588,7 @@ def engine_sources():
     files = glob.glob(os.path.join(ROOT, "lib/Halo/src/*")) + glob.glob(os.path.join(ROOT, "lib/Halo/src/ports/*/board.h"))
     files += glob.glob(os.path.join(HERE, "engine/**/*"), recursive=True)
     files += glob.glob(os.path.join(FIRMWARE, "**/*"), recursive=True)
+    files.append(os.path.join(ROOT, "tools/halo_assets.py"))  # (the engines' own fonts are baked by it: tabular digits)
     return [f for f in files if os.path.isfile(f)]
 
 
@@ -2219,7 +2945,7 @@ class BoardWatch:
         return {"state": "ours", "board": kv.get("board", ""), "fw": kv.get("fw", ""),
                 "project": "" if kv.get("project", "-") == "-" else kv["project"],
                 "rev": int(rev) if rev.isdigit() else 0, "loaded": "" if kv.get("loaded", "-") == "-" else kv["loaded"],
-                "live": kv.get("live") == "1"}
+                "live": kv.get("live") == "1", "qsedit": kv.get("qsedit") == "1"}
 
     def heard(self, port, check):
         """What the board said (here or through LiveLink): a check, or the state alone ("old", "other", "busy")."""
@@ -2298,8 +3024,8 @@ class BoardWatch:
                 for port in todo:
                     with job_lock:
                         flashing = job["state"] == "running"
-                    if flashing or live.on or port_user["what"]:  # (a Load, the check or a copy holds the port;
-                        continue                                    # Live asks the board itself)
+                    if flashing or live.holds_usb() or port_user["what"]:  # (a Load, the check or a copy holds the
+                        continue                                    # port; Live over USB asks the board itself)
                     self.ask(port)
             except Exception:  # noqa: BLE001 — never let it die: a port gone in the middle of a question
                 pass
@@ -2324,6 +3050,139 @@ class BoardWatch:
 
 
 boards = BoardWatch()
+
+
+# ---------- Who is on Wi-Fi (Load over Wi-Fi, ota.h): our watches answer "POPKA?" on UDP 3233 while awake ----------
+class WifiWatch:
+    """While the page looks (/api/boards) or a Load waits, "POPKA?" goes to the network every 2 s (broadcast); each
+    awake watch that listens (ota.h) answers with its hello line and " ota=1 mac=…". A watch is listed by its MAC (its
+    port: "wifi:<MAC>" — its address may change); not heard for ASLEEP_S — asleep (Wi-Fi off in Always On), still
+    listed: a Load waits for it (web/mockups/ota206.html 3A); not heard for FORGET_S — gone."""
+    ASLEEP_S, FORGET_S = 7, 900
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.seen = {}  # MAC -> {"ip", "at", "check"}
+        self.wanted, self.thread = 0.0, None
+
+    @staticmethod
+    def targets(known):
+        """Where "POPKA?" goes: the broadcast, this Mac's /24 (macOS sends 255.255.255.255 on one interface only) and
+        the watches' last addresses."""
+        out = {"255.255.255.255", *known}
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.connect(("10.255.255.255", 1))  # (no packet: only which interface and address the Mac would use)
+                out.add(probe.getsockname()[0].rsplit(".", 1)[0] + ".255")
+        except OSError:
+            pass
+        return out
+
+    def run(self):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        sock.bind(("", 0))
+        sock.settimeout(0.3)
+        last = 0.0
+        while True:
+            try:
+                now = time.time()
+                if now - self.wanted < 30 and now - last > 2:  # (nobody looks: quiet)
+                    with self.lock:
+                        known = [w["ip"] for w in self.seen.values()]
+                    for addr in self.targets(known):
+                        with contextlib.suppress(OSError):
+                            sock.sendto(b"POPKA?\n", (addr, OTA_HELLO))
+                    last = now
+                try:
+                    data, (ip, _) = sock.recvfrom(1024)
+                except socket.timeout:
+                    continue
+                line = data.decode("utf-8", "replace").strip()
+                check = BoardWatch.parse(line)
+                kv = dict(x.split("=", 1) for x in line.split()[2:] if "=" in x)
+                mac = kv.get("mac", "").upper()
+                if check and mac and kv.get("ota") == "1":
+                    with self.lock:
+                        self.seen[mac] = {"ip": ip, "at": time.time(), "check": check}
+            except Exception:  # noqa: BLE001 — never let it die (no network for a moment)
+                time.sleep(1)
+
+    def look(self):
+        self.wanted = time.time()
+        if self.thread is None:
+            self.thread = threading.Thread(target=self.run, daemon=True)
+            self.thread.start()
+
+    def status(self):
+        """For /api/boards, after the USB ones: each watch heard — awake (answering now) or asleep."""
+        self.look()
+        now, out = time.time(), []
+        with self.lock:
+            seen = sorted(self.seen.items())
+        for mac, w in seen:
+            age = now - w["at"]
+            if age > self.FORGET_S:
+                continue
+            board = w["check"].get("board", "")
+            short = passport(board)["short"] if known_board(board) else "Watch"
+            out.append({"port": "wifi:" + mac, "name": f"{short} · Wi-Fi", "usb": "", "mac": mac, **w["check"],
+                        "model": board if known_board(board) else "", "known": True, "check": None, "since": 0,
+                        "wifi": True, "ip": w["ip"], "awake": age < self.ASLEEP_S})
+        return out
+
+    def find(self, port, seconds=0.0, stop=lambda: False):
+        """The watch on port ("wifi:<MAC>") once it answers — {"ip", "check"}; waits up to seconds (stop() — give up)."""
+        mac, end = port[5:].upper(), time.time() + seconds
+        while True:
+            self.look()
+            with self.lock:
+                w = dict(self.seen.get(mac) or {})
+            if w and time.time() - w["at"] < self.ASLEEP_S:
+                return w
+            if time.time() >= end or stop():
+                return None
+            time.sleep(0.5)
+
+
+wifiwatch = WifiWatch()
+
+
+def port_info(port):
+    """What is known of the board on a port: USB (BoardWatch) or Wi-Fi (WifiWatch)."""
+    return next((p for p in (wifiwatch.status() if port.startswith("wifi:") else boards.status()) if p["port"] == port), {})
+
+
+def ota_send(ip, path, progress):
+    """A firmware to the watch at ip over Wi-Fi (ota.h): the key's proof, the bytes; progress(0..1) as they go."""
+    import hashlib
+    data = open(path, "rb").read()
+    with socket.create_connection((ip, OTA_PORT), timeout=10) as c:
+        f = c.makefile("rb")
+        hello = f.readline().decode("utf-8", "replace").split()
+        if len(hello) != 3 or hello[0] != "POPKA-OTA":
+            raise RuntimeError("The watch didn't answer as PopkaStudio's")
+        proof = hashlib.sha256(f"{ota_key()}:{hello[2]}".encode()).hexdigest()
+        c.sendall(f"LOAD {len(data)} {hashlib.md5(data).hexdigest()} {proof}\n".encode())
+        said = f.readline().decode("utf-8", "replace").strip()
+        if said != "GO":
+            raise RuntimeError("The watch has another studio's key: Load it once by USB" if said == "NO key"
+                               else f"The watch said: {said or 'nothing'}")
+        step, told = 16384, 0
+        c.settimeout(30)  # (a chunk the watch takes slowly — a flash erase, the radio — is not the end)
+        for k in range(0, len(data), step):
+            try:
+                c.sendall(data[k:k + step])
+            except OSError as e:
+                raise RuntimeError(f"The watch stopped taking it at {k * 100 // len(data)}% ({e})") from e
+            progress((k + step) / len(data))
+            if (k + step) * 4 // len(data) > told:
+                told = (k + step) * 4 // len(data)
+                job_log(f"  {min(100, told * 25)}% sent")
+        c.settimeout(60)  # (the last chunk written and checked)
+        said = f.readline().decode("utf-8", "replace").strip()
+        if said != "OK":
+            raise RuntimeError(f"The watch didn't take it: {said[5:] if said.startswith('FAIL ') else said or 'no answer'}")
 
 
 # ---------- The board's check (docs/board-detect.md, step 2): esptool reads, writes nothing ----------
@@ -2437,7 +3296,9 @@ def board_check_once(port):
             loader = True
             grab = lambda rx: (re.search(rx, text) or [None, ""])[1].strip()
             chip = grab(r"Chip type:\s*(.+)")
-            info = {"chip": re.sub(r"\s*\(.*", "", chip), "package": grab(r"Chip type:.*?\((\w+)\)"),
+            # (a chip with its flash inside names that too — the C6 1.47″'s "ESP32-C6FH4": the chip is ESP32-C6)
+            info = {"chip": re.sub(r"^(ESP32-[A-Z]\d+)F[HN]\d+$", r"\1", re.sub(r"\s*\(.*", "", chip)),
+                    "package": grab(r"Chip type:.*?\((\w+)\)"),
                     "rev": grab(r"revision (v[\d.]+)"), "features": grab(r"Features:\s*(.+)"),
                     "psram": int(grab(r"PSRAM (\d+)MB") or 0), "flash": int(grab(r"Detected flash size:\s*(\d+)MB") or 0),
                     "usb": grab(r"USB mode:\s*(.+)"), "mac": grab(r"MAC:\s*([0-9a-f:]+)").upper()}
@@ -2660,7 +3521,7 @@ def load_commands(port, board="amoled175", way=None):
 
 
 # ---------- Flash: one job at a time, the page polls it ----------
-job = {"id": 0, "state": "idle", "step": "", "progress": 0, "log": [], "kind": "", "hint": "", "result": ""}
+job = {"id": 0, "state": "idle", "step": "", "progress": 0, "log": [], "kind": "", "hint": "", "result": "", "cancel": False}
 job_lock = threading.Lock()
 
 
@@ -2820,9 +3681,43 @@ def video_send_job(name, port):
 
 
 def flash_job(project, port, meta=None):
+    if port.startswith("wifi:"):  # (Live holds the USB port, not this one)
+        return flash_steps(project, port, meta)
     with live.pause():  # (Live gives the port back to the upload and the time; takes it again after)
         flash_steps(project, port, meta)
     boards.ask_again(port)  # (who it is now: this project)
+
+
+def ota_steps(port, compile_cmd, t0):
+    """The firmware just compiled to the watch on port over Wi-Fi (ota.h): asleep — the page asks to tap it and this
+    waits (web/mockups/ota206.html 3A; Cancel — /api/flash/cancel); then the bytes, "Restarting", and the watch back."""
+    out = compile_cmd[compile_cmd.index("--build-path") + 1]
+    path = os.path.join(out, os.path.basename(SKETCH) + ".ino.bin")
+    if not os.path.exists(path):
+        raise RuntimeError("The firmware file is missing after the build")
+    w = wifiwatch.find(port)
+    if not w:
+        job_set(step="Waiting for the watch", progress=40, hint="asleep")
+        w = wifiwatch.find(port, 180, stop=lambda: job.get("cancel"))
+        if job.get("cancel"):
+            raise RuntimeError("Cancelled")
+        if not w:
+            raise RuntimeError("The watch didn't wake up: tap its screen and Load again")
+    job_set(step="Sending to the watch", progress=42, hint="")
+    # (the watch's idle timer could put it to sleep, Wi-Fi off, just as the bytes start: "a Load is coming" — it stays
+    # awake 15 s; then the connection itself holds it)
+    with contextlib.suppress(OSError), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
+        u.sendto(b"POPKA? load\n", (w["ip"], OTA_HELLO))
+    job_log(f"Over Wi-Fi to {w['ip']} ({os.path.getsize(path) // 1024} KB)")
+    ota_send(w["ip"], path, lambda k: job_set(step="Sending to the watch", progress=42 + 53 * min(1.0, k)))
+    job_set(step="Restarting", progress=96)
+    rev = w["check"].get("rev")
+    with wifiwatch.lock:
+        wifiwatch.seen.pop(port[5:].upper(), None)  # (heard again only once the new firmware answers)
+    back = wifiwatch.find(port, 40)
+    job_log(f"The watch is back: project rev {back['check'].get('rev')} (was {rev})" if back else
+            "The watch took the firmware; it hasn't answered since (asleep?)")
+    job_set(state="done", step=f"On the watch in {time.time() - t0:.0f} s (over Wi-Fi)", progress=100)
 
 
 def flash_steps(project, port, meta=None):
@@ -2834,7 +3729,7 @@ def flash_steps(project, port, meta=None):
         if not port:
             raise RuntimeError("No board: connect it over USB")
         board = project.get("board") or "amoled175"
-        on = next((p for p in boards.status() if p["port"] == port), {})
+        on = port_info(port)
         there = on.get("model", "")
         fw = on.get("fw") or boards.remembered().get(on.get("mac"), {}).get("fw")
         if fw == "dev":  # (a firmware not made by a Load — a tool's, an experiment's: until 18 Nov 2026 its hello said
@@ -2857,7 +3752,14 @@ def flash_steps(project, port, meta=None):
                 there = board
         if there and there != board:  # (known by its hello or from last time: a minute of compiling saved, the chip stays safe)
             raise RuntimeError(f"This project is for {passport(board)['short']}, the connected board is {passport(there)['short']}")
-        for cmd in load_commands(port, board, orientation_of(project)):
+        air = port.startswith("wifi:")  # (Load over Wi-Fi: compile here, then the firmware goes to the watch — ota.h)
+        if air and not passport(board).get("ota"):
+            raise RuntimeError(f"{passport(board)['short']} loads only by USB")
+        if air and not (clean_functions(project)["wifi"]["on"] or any(
+                layer["type"] == "radio" or layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS)
+                for scr in clean_screens(project) for layer in scr["layers"])):
+            raise RuntimeError("This project has Wi-Fi off: the watch would stop listening — Load it by USB")
+        for cmd in load_commands("/dev/null" if air else port, board, orientation_of(project))[:1 if air else 2]:
             proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
                                     bufsize=1)
             too_big = False
@@ -2873,6 +3775,10 @@ def flash_steps(project, port, meta=None):
             if proc.wait():
                 raise RuntimeError("Too much for this board's memory: take out some clock styles, weather widgets or apps"
                                    if too_big else f"arduino-cli {cmd[1]} failed (the log above)")
+        if air:
+            with live.pause():  # (Live over Wi-Fi lets go of the watch while its firmware comes; after — the new map)
+                ota_steps(port, load_commands("/dev/null", board, orientation_of(project))[0], t0)
+            return
         if any(layer["type"] == "music" for scr in clean_screens(project) for layer in scr["layers"] if not layer["hidden"]):
             job_set(step="Music", progress=97)
             try:
@@ -2959,11 +3865,25 @@ def list_projects():
             continue
         thumb = project_path(pid, ".png")
         out.append({"id": pid, "name": project_name(pid, data), "board": data.get("board", "amoled175"),
-                    "orientation": orientation_of(data), "edited": os.path.getmtime(path), "thumb": os.path.getmtime(thumb) if os.path.exists(thumb) else 0})
+                    "orientation": orientation_of(data), **({"kind": "popkawatch"} if popkawatch(data) else {}),
+                    "edited": os.path.getmtime(path), "thumb": os.path.getmtime(thumb) if os.path.exists(thumb) else 0})
     return sorted(out, key=lambda p: -p["edited"])
 
 
-def new_project(board, name="", way=None):
+def popkawatch(project):
+    """A PopkaWatch project (2 Dec 2026): the watch worn on the wrist, on its battery — a kind of project of its own, made
+    on a board whose passport has "popkawatch" (the 2.06). Its way up is one of the passport's "popkawatch" ways or the
+    one each of them turns to ("turned": the same way, 180°)."""
+    return (project or {}).get("kind") == "popkawatch" and bool(passport(project.get("board")).get("popkawatch"))
+
+
+def popkawatch_ways(board):
+    """The ways up a PopkaWatch project of this board can be: the ones it is made in and the ones they turn to."""
+    ways = (passport(board).get("popkawatch") or {}).get("ways") or {}
+    return [w for k, v in ways.items() for w in (k, v.get("turned")) if w]
+
+
+def new_project(board, name="", way=None, kind=None):
     """A new project for the board: HaloWatch's watch face, under the name given (none — Project 1, 2, …) -> its id:
     the name in small Latin letters and dashes (none of them — project-N), made unique."""
     with project_lock:
@@ -2979,7 +3899,10 @@ def new_project(board, name="", way=None):
         pid, n = base, 2
         while pid in ids or os.path.exists(project_path(pid)):
             pid, n = f"{base}-{n}", n + 1
-        write_project(pid, {**default_project(board, way), "name": name, "rev": 0})
+        watch = kind == "popkawatch" and bool(popkawatch_ways(board))
+        if watch and way not in popkawatch_ways(board):  # (made Vertical or Horizontal: none given — the first)
+            way = popkawatch_ways(board)[0]
+        write_project(pid, {**default_project(board, way), **({"kind": "popkawatch"} if watch else {}), "name": name, "rev": 0})
         return pid
 
 
@@ -3083,9 +4006,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.send(200, {k: v for k, v in upd.items() if k != "log"} | {"log": upd["log"][-12:]})
             return self.send(200, update_info(bool(q.get("now"))))
         if url.path == "/api/boards":
-            return self.send(200, {"boards": BOARDS, "ports": boards.status()})
+            return self.send(200, {"boards": BOARDS, "ports": boards.status() + wifiwatch.status()})
         if url.path == "/api/live":
             return self.send(200, live.status())
+        if url.path == "/api/shades":  # ?board= — its saved presets and the repository's built-in ones
+            board = (q.get("board") or [""])[0]
+            return self.send(200, {"mine": [p for p in shades_load() if p.get("board") == board],
+                                   "builtin": [p for p in shades_load(True) if p.get("board") == board]})
         if url.path == "/api/videos":
             # (card: what is on a board's card in this computer's reader — the clips can be written there with no board
             # at all; None — no such card here)
@@ -3202,7 +4129,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return restart_soon()
             if url.path == "/api/font":  # {"type", sizes…; "part": "icon" — its second font}
                 rect = is_rect(data.get("board"))
-                layer, part = clean_layer(data), data.get("part")
+                layer, part = clean_layer(data | ({"part": data["vpart"]} if data.get("type") == "vpart" and data.get("vpart") else {})), data.get("part")
+                if layer and layer["type"] == "vpart" and part not in ("icon", "font3", "font4"):
+                    part = None  # (its "part" is which part of Vacuum it is, not which of its fonts)
+                if layer and layer["type"] == "vpart" and isinstance(data.get("fscale"), (int, float)):
+                    layer["fscale"] = min(max(float(data["fscale"]), 0.1), 9)  # (its size × its block's)
                 spec = (font2_spec(layer, rect) if part == "icon" else more_fonts(layer, rect)[int(part[4]) - 3]
                         if part in ("font3", "font4") else font_spec(layer, rect))
                 if not spec:
@@ -3224,7 +4155,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     board = data.get("board")
                     if not any(b["id"] == board and not b.get("soon") for b in BOARDS):
                         return self.send(400, {"error": "no such board"})
-                    return self.send(200, {"id": new_project(board, data.get("name", ""), data.get("orientation")),
+                    return self.send(200, {"id": new_project(board, data.get("name", ""), data.get("orientation"), data.get("kind")),
                                            "projects": list_projects()})
                 return self.send(200, {"projects": list_projects()})
             if url.path == "/api/weather":  # {"cities": [{lat, lon, name}], "units"} — what the page's copies show
@@ -3255,9 +4186,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(200, wifi_info())
             if url.path == "/api/live":  # {"on", "port", "project"} — Live on or off; the project as it is now
                 project = data.get("project") if isinstance(data.get("project"), dict) else None
-                return self.send(200, live.set(bool(data.get("on")), str(data.get("port") or ""), project))
+                port = str(data.get("port") or "")  # (a watch on Wi-Fi — "wifi:<MAC>": Live over Wi-Fi, as a Load)
+                return self.send(200, live.set(bool(data.get("on")), port, project))
             if url.path == "/api/check":  # {"port"} — what the board is (it restarts; nothing written)
                 port = data.get("port") or next((p["port"] for p in usb_ports()), "")
+                if port.startswith("wifi:"):
+                    return self.send(409, {"error": "The check needs the board on USB"})
                 with job_lock:
                     busy = job["state"] == "running"
                 if not port or busy or port_user["what"]:
@@ -3269,6 +4203,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.send(500, {"error": msg.replace("BOOT: ", ""), "hint": "boot" if msg.startswith("BOOT: ") else ""})
             if url.path == "/api/backup":  # {"port"} — a copy of the firmware on it (a job: /api/job)
                 port = data.get("port") or next((p["port"] for p in usb_ports()), "")
+                if port.startswith("wifi:"):
+                    return self.send(409, {"error": "A copy needs the board on USB"})
                 if not port or port_user["what"]:
                     return self.send(409, {"error": "No board" if not port else "The board is busy"})
                 with job_lock:
@@ -3278,6 +4214,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                result="")
                 threading.Thread(target=backup_job, args=(port,), daemon=True).start()
                 return self.send(200, {"id": job["id"]})
+            if url.path == "/api/flash/cancel":  # (a Load over Wi-Fi waiting for a sleeping watch: give up)
+                job_set(cancel=True)
+                return self.send(200, {"ok": True})
+            if url.path == "/api/shade/pull":  # {"act": "take" | "forget"} — the panel edited on the watch (USB): its lines
+                act = (data or {}).get("act")
+                try:
+                    if act == "take":
+                        text = board_command("qs dump", b"QS END", 4)
+                        lines = [ln[3:].strip() for ln in text.splitlines() if ln.startswith("QS ") and ln.strip() != "QS END"]
+                        if not lines:
+                            return self.send(409, {"error": "The watch said nothing"})
+                    board_command("qs taken" if act == "take" else "qs forget", b"\n", 0.4)
+                except LookupError as e:
+                    return self.send(409, {"error": str(e)})
+                with boards.lock:
+                    for c in boards.ports.values():
+                        if isinstance(c, dict):
+                            c["qsedit"] = False
+                return self.send(200, {"lines": lines if act == "take" else []})
             if url.path == "/api/flash":  # {"project", "port", "pid", "rev"}
                 if not isinstance(data.get("project"), dict) or not known_board(data["project"].get("board") or "amoled175"):
                     return self.send(400, {"error": "no such board"})
@@ -3290,7 +4245,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     if job["state"] == "running":
                         return self.send(409, {"error": "Already flashing"})
                     job.update(id=job["id"] + 1, state="running", step="Starting", progress=0, log=[], kind="load", hint="",
-                               result="")
+                               result="", cancel=False)
                 meta = {"pid": str(data.get("pid") or ""), "rev": int(data.get("rev") or 0)}
                 threading.Thread(target=flash_job, args=(data.get("project", {}), port, meta), daemon=True).start()
                 return self.send(200, {"id": job["id"]})
@@ -3311,6 +4266,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.send(400, {"error": "not a picture of a project"})
                 with open(project_path(pid, ".png"), "wb") as f:
                     f.write(png)
+                return self.send(200, {"ok": True})
+            if url.path == "/api/shades":  # {"board", "mine": [...]} — this board's saved presets, all of them
+                body = self.body()
+                board = str(body.get("board", ""))
+                if not known_board(board):
+                    return self.send(400, {"error": "no such board"})
+                mine = [shade_clean(p, board) for p in body.get("mine", [])]
+                shades_store([p for p in shades_load() if p.get("board") != board] + mine)
+                return self.send(200, {"ok": True})
+            if url.path == "/api/shades/release":  # {"board", "preset"} — a saved one into the repository's built-in ones
+                body = self.body()
+                board = str(body.get("board", ""))
+                if not known_board(board):
+                    return self.send(400, {"error": "no such board"})
+                p = shade_clean(body.get("preset"), board)
+                shades_store([q for q in shades_load(True) if q.get("id") != p["id"]] + [p], True)
+                shades_store([q for q in shades_load() if q.get("id") != p["id"]])
                 return self.send(200, {"ok": True})
             if url.path != "/api/project":
                 return self.send(404, {"error": "not found"})
@@ -3341,9 +4313,10 @@ def main():
         with open(sys.argv[sys.argv.index("--square-conf") + 1], "w", encoding="utf-8") as f:
             f.write("\n".join(small + SQUARE_FONTS + [line for lines in SQUARE_APP_FONTS.values() for line in lines]) + "\n")
         return
-    if "--watch-conf" in sys.argv:  # (engine/build.sh: a rectangular watch's — the small rectangle's and its own)
+    if "--watch-conf" in sys.argv:  # (engine/build.sh: a rectangular watch's — the small rectangle's and its own; held
+        # wide its gallery is the square's launcher: the square's too)
         with open(sys.argv[sys.argv.index("--watch-conf") + 1], "w", encoding="utf-8") as f:
-            f.write("\n".join(small + WATCH_FONTS + ROUND_APP_FONTS["shade"] + ROUND_APP_FONTS["radio"]
+            f.write("\n".join(small + WATCH_FONTS + SQUARE_FONTS + WATCH_WIDE_FONTS + WATCH_SHADE_FONTS + ROUND_APP_FONTS["radio"]
                                + [line for lines in WATCH_APP_FONTS.values() for line in lines]) + "\n")
         return
     if "--round-conf" in sys.argv:  # (engine/build.sh: the round board's own, beyond the template's)

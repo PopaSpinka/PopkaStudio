@@ -1,0 +1,85 @@
+{
+  "id": "c6lcd147",
+  "order": 9,
+  "name": "Waveshare ESP32-C6-LCD-1.47",
+  "short": "C6 LCD 1.47″",
+  "maker": "Waveshare",
+  "title": "ESP32-C6 LCD 1.47″",
+  "screen": "172 × 320",
+  "spec": "1.47″ · 172 × 320",
+  "about": "A tiny 1.47″ screen on the ESP32-C6: Wi-Fi 6 and Bluetooth 5 at the same time.",
+  "has": ["Wi-Fi 6", "Bluetooth 5", "RGB LED", "microSD"],
+  "drawn": "rect",
+  "usb": [
+    "303A:1001"
+  ],
+  "chip": "ESP32-C6",
+  "psram": 0,
+  "flash": 8,
+  "w": 172,
+  "h": 320,
+  "shape": "rect",
+  "corner": 21,
+  "compact": true,
+  "coex": true,
+  "engine": "build/c6lcd147",
+  "defines": [
+    "HALO_BOARD_C6LCD147"
+  ],
+  "fqbn": "esp32:esp32:esp32c6:FlashSize=4M,PartitionScheme=huge_app,CDCOnBoot=cdc,UploadSpeed=921600",
+  "home": "Home",
+  "faces_name": "Home",
+  "orientation": "portrait",
+  "orientations": {
+    "portrait": {
+      "name": "Tall",
+      "sub": "172 × 320",
+      "art": "img/board-c6lcd147-tall.webp",
+      "art_size": [172, 320]
+    },
+    "landscape": {
+      "name": "Wide",
+      "sub": "320 × 172",
+      "w": 320,
+      "h": 172,
+      "screen": "320 × 172",
+      "engine": "build/c6lcd147-land",
+      "defines": [
+        "HALO_BOARD_C6LCD147",
+        "HALO_LANDSCAPE"
+      ],
+      "looks": {
+        "clock": {
+          "size": 104,
+          "color": "#FFF8EE"
+        }
+      }
+    }
+  },
+  "layers": [
+    "clock"
+  ],
+  "screens": [
+    "blankface"
+  ],
+  "functions": [
+    "wifi",
+    "bt",
+    "wx"
+  ],
+  "wxble": "station",
+  "without": [
+    "raise",
+    "shift",
+    "pwr",
+    "video"
+  ],
+  "looks": {
+    "clock": {
+      "size": 54,
+      "color": "#FFF8EE"
+    }
+  },
+  "art": "img/board-c6lcd147.webp",
+  "art_size": [320, 172]
+}

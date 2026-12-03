@@ -21,6 +21,7 @@ Halo состоит из двух половин.
 | `s3_wt32sc01p` | WT32-SC01 Plus, 320×480 (плата сообщества) | здесь |
 | `s3_lcd4b` | ESP32-S3-Touch-LCD-4B, 480×480 (`-DHALO_BOARD_LCD4B`) | здесь |
 | `s3_guition4848` | GUITION ESP32-4848S040, 480×480 ST7701 + GT911, USB через CH340, без кодека и батареи (`-DHALO_BOARD_GUITION4848`, плата сообщества) | здесь: дисплей — как у 4B, панель и пины свои |
+| `c6_lcd147` | Waveshare ESP32-C6-LCD-1.47, 172 × 320 ST7789 по SPI, без тача; ESP32-C6 — одно ядро RISC-V, без PSRAM (`-DHALO_BOARD_C6LCD147`) | здесь: движок кадров WT32 на одно ядро, кадры по таймеру (TE нет), `HALO_TLS` пустой (`board.h`) |
 | браузер | превью в PopkaStudio | `studio/engine/halo_web.cpp` |
 
 `esp32_common/` — не порт, а то, что одинаково у всех ESP32 и от платы не зависит: журнал, команды, трасса (`halo_core.cpp`).
@@ -40,7 +41,7 @@ Halo состоит из двух половин.
    `hb` (текущая пачка), `hf_finger_t`, `halo_touch_samples`, `halo_damage_f`, `halo_damage_all`, `halo_heavy`,
    `halo_display_is_on`, `halo_us`, `halo_ms`, `halo_command`, `halo_trace_put`, `halo_trace_name`, `halo_trace_on`.
 
-Обратно порт зовёт из общей половины: `hu_begin`, `hu_swallow_touch`, `halo_rrect`, `halo_ring`, `halo_subpixel`, `hp_on`,
+Обратно порт зовёт из общей половины: `hu_begin`, `hu_swallow_touch`, `hu_cancel_touch`, `halo_rrect`, `halo_ring`, `halo_subpixel`, `hp_on`,
 `hp_cyc` (список в `../halo_internal.h`). Всё остальное у порта — его личное (`halo_s3.h`).
 
 Границу можно пересмотреть в любой момент:

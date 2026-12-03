@@ -28,12 +28,32 @@ static void dot_make(DotGame &g, int cols, int rows, float pitch, float w, float
   g.ox = (w - (cols - 1) * pitch) / 2, g.oy = (h - (rows - 1) * pitch) / 2;
   sn_init_rect(*g.s, cols, rows, tick, cap, seed);
   gm_make_rrect(g.dot[0], mw0, pitch * 0.62f, pitch * 0.62f * 0.3f), gm_make_rrect(g.dot[1], mw1, pitch * 0.74f, pitch * 0.74f * 0.3f);
+#ifdef HALO_GLASS_R  // the watch's glass hides the screen's corners (R114, 27 Nov 2026): on the whole-screen board a dot
+                     // not wholly inside it is no cell — the snake turns there as at a wall, the food never falls there,
+                     // it is not drawn (as the round watch's circle: sn_init). The food had fallen under the glass
+  if (w == HALO_W && h == HALO_H) {
+    const float q = pitch * 0.37f, R = HALO_GLASS_R;  // (the bigger dot's half)
+    auto in = [R](float x, float y) {
+      const float cx = x < R ? R : x > HALO_W - R ? HALO_W - R : x, cy = y < R ? R : y > HALO_H - R ? HALO_H - R : y;
+      return (x - cx) * (x - cx) + (y - cy) * (y - cy) <= R * R;
+    };
+    for (int c = 0; c < cols * rows; c++) {
+      const float x = g.ox + (c % cols) * pitch, y = g.oy + (c / cols) * pitch;
+      g.s->valid[c] = in(x - q, y - q) && in(x + q, y - q) && in(x - q, y + q) && in(x + q, y + q);
+    }
+    sn_spawn(*g.s), sn_place_food(*g.s);
+  }
+#endif
 }
 
 static void dots_build() {
-#if defined(HALO_WATCH)  // a rectangular watch: the small rectangle's whole screen; in a pill's round window — 9 px apart
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)  // a rectangular watch: the small rectangle's whole screen; in a pill's round window — 9 px apart
   dot_make(dt_full, HALO_W / 24, HALO_H / 24, 24, HALO_W, HALO_H, 0.12f, 40, 11, 18, 21);
+#ifdef HALO_WATCH_WIDE  // (an 80 px window: ten dots 8 px apart — the snake starts in more than 8 columns, sn_spawn)
+  dot_make(dt_mini, 10, 10, 8, RG_WIN, RG_WIN, 0.1f, 18, 7, 6, 8);
+#else
   dot_make(dt_mini, (int)(RG_WIN / 9), (int)(RG_WIN / 9), 9, RG_WIN, RG_WIN, 0.1f, 18, 7, 7, 9);
+#endif
 #elif defined(HALO_COMPACT)  // a small rectangle: dots 24 px apart over the whole screen; in a card — 10 px
   dot_make(dt_full, HALO_W / 24, HALO_H / 24, 24, HALO_W, HALO_H, 0.12f, 40, 11, 18, 21);
   dot_make(dt_mini, (int)(RG_GAME_W / 10), (int)(RG_SCENE_H / 10), 10, RG_GAME_W, RG_SCENE_H, 0.1f, 24, 7, 8, 10);
@@ -69,6 +89,7 @@ static void dot_layout(DotGame &g, const HaloView &v, float x0, float y0, bool r
   const bool blink = sinf(dt_t * 9) > -0.3f;
   const int fx = S.food % g.cols, fy = S.food / g.cols, N = g.cols * g.rows;
   for (int c = 0; c < N; c++) {
+    if (!S.valid[c]) continue;  // (under the glass: no cell)
     int col = 0, a = 1, big = 0;
     const int h = (int)(g.heat[c] * 15 + 0.5f);
     if (h > a) a = h;
@@ -93,6 +114,7 @@ static void dot_draw(const DotGame &g, const HaloView &v, float x0, float y0) {
     const float py = halo_view_y(v, y0 + g.oy + cy * g.pitch), half = g.pitch * 0.44f * s;
     if (py + half < hb.y || py - half >= hb.y + hb.rows) continue;
     for (int cx = 0; cx < g.cols; cx++) {
+      if (!g.s->valid[cy * g.cols + cx]) continue;  // (under the glass: no cell, not drawn)
       const uint8_t L = g.look[cy * g.cols + cx];
       const HaloMask &m = g.dot[L >> 4 & 1];
       const float px = halo_view_x(v, x0 + g.ox + cx * g.pitch), hw = m.w * s / 2;

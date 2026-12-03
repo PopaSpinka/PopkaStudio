@@ -1,9 +1,11 @@
 // live.h — Live (the editor: the box in Edit): the looks of the layers this firmware has, from the editor over USB, at
-// once — no Load. studio.py (LiveLink) sends a line per layer that changed, its last word — the sum of the bytes
-// before it (hex, of 256: a line garbled on the way is dropped; the last state comes again when the editing stops):
+// once — no Load (a watch that loads over Wi-Fi takes the same lines over Wi-Fi too: ota.h, with the studio's key).
+// studio.py (LiveLink) sends a line per layer that changed, its last word — the sum of the bytes before it (hex, of
+// 256: a line garbled on the way is dropped; the last state comes again when the editing stops):
 //   live S I K dx dy k color color2 spacing p color3 p2 p3 hidden SUM — screen S, its layer I of kind K (colors in
 //                                                                     hex; the numbers as layers.h has them: FaceLayer)
 //   live S I K - SUM                                                — hide it (gone from the project or hidden there)
+//   live T S I K text… SUM                                          — a Dot morph's text (morph.h): the rest of the line
 //   live ?   — what this firmware has: "LIVE 1 <shape> <map>" (layers.h: LIVE_SHAPE, LIVE_MAP) — studio.py sends each
 //              layer to its place by it and tells what needs a Load (a new layer, another font, a text, a link)
 // Only numbers change here: where a layer is, its size, colors, angle, radius, hidden or not. The line comes in loop()
@@ -27,6 +29,13 @@ struct LiveSet {
 #define LIVE_Q 24  // layers waiting for the next frame (a layer sent again before it — one place, the newest)
 static LiveSet live_q[LIVE_Q], live_take[LIVE_Q];
 static int live_n;
+#if HAS_MORPH
+static struct {
+  uint8_t s, i;
+  bool on;
+  char t[MO_TXT];
+} live_txt, live_txt_take;  // (a Dot morph's text: the newest one, for the next frame)
+#endif
 static portMUX_TYPE live_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static void live_cmd(const char *a) {
@@ -41,6 +50,19 @@ static void live_cmd(const char *a) {
   for (const char *c = a; c < sum_at; c++) sum += (uint8_t)*c;
   if ((sum & 255) != strtoul(sum_at + 1, nullptr, 16)) return;  // (garbled)
   char *e;
+#if HAS_MORPH
+  if (a[0] == 'T' && a[1] == ' ') {  // a Dot morph's text: the rest of the line before its sum
+    const long s = strtol(a + 2, &e, 10), i = strtol(e, &e, 10), kind = strtol(e, &e, 10);
+    if (s < 0 || s >= face_scr_n || i < 0 || i >= face_scr[s].n || face_scr[s].layers[i].kind != kind || kind != FL_MORPH) return;
+    if (*e == ' ') e++;
+    const int n = sum_at - e < MO_TXT - 1 ? sum_at - e : MO_TXT - 1;
+    portENTER_CRITICAL(&live_mux);
+    live_txt.s = s, live_txt.i = i, live_txt.on = true;
+    memcpy(live_txt.t, e, n > 0 ? n : 0), live_txt.t[n > 0 ? n : 0] = 0;
+    portEXIT_CRITICAL(&live_mux);
+    return;
+  }
+#endif
   const long s = strtol(a, &e, 10), i = strtol(e, &e, 10), kind = strtol(e, &e, 10);
   if (s < 0 || s >= face_scr_n || i < 0 || i >= face_scr[s].n || face_scr[s].layers[i].kind != kind) return;
   LiveSet q{};
@@ -70,6 +92,17 @@ static void live_cmd(const char *a) {
 // First in update(): the layers sent since the last frame. Built again only when the change needs it (a size, a
 // radius, an angle of curved text: face_layer_rebuild); a move or a color — the next layout draws only what changed
 static void live_tick() {
+#if HAS_MORPH
+  if (live_txt.on) {
+    portENTER_CRITICAL(&live_mux);
+    live_txt_take = live_txt, live_txt.on = false;
+    portEXIT_CRITICAL(&live_mux);
+    if (live_txt_take.s < face_scr_n && live_txt_take.i < face_scr[live_txt_take.s].n) {
+      MoRun *M = face_scr[live_txt_take.s].run[live_txt_take.i].mo;
+      if (M) mo_set_text(*M, live_txt_take.t), pw_cmd_wake = true;
+    }
+  }
+#endif
   if (!live_n) return;
   portENTER_CRITICAL(&live_mux);
   const int n = live_n;

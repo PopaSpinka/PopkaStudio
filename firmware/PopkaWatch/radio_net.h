@@ -9,7 +9,7 @@
 //
 // ~17 % of core 0 for 128 kbps; internal memory: ~3 KB for the decoder, Wi-Fi's own. HTTPS costs ~47 KB of internal
 // memory, so an https address is first tried as http (most stream servers serve both); HTTPS only with RN_TLS_MIN free
-// (no certificate check: a radio stream carries nothing secret). Wi-Fi: the radio holds it (hclk_hold — the clock's
+// (no certificate check: a radio stream carries nothing secret). Wi-Fi: the radio holds it (hclk_holds — the clock's
 // task leaves it on) from the first play or Browse fetch until RN_IDLE_OFF_MS after the last; a router that refuses a
 // quick rejoin (208, "come back later") gets a fresh begin. A dropped stream reconnects while the ring plays on.
 //
@@ -107,13 +107,13 @@ static void rn_title_copy(char *out, size_t n) {
 
 // ---------- Wi-Fi: held while the radio needs it ----------
 static bool rn_wifi_join() {
-  if (!rn_wifi_held) rn_wifi_held = true, hclk_hold = true, halo_stay_awake(true);
+  if (!rn_wifi_held) rn_wifi_held = true, hclk_holds |= HCLK_HOLD_RADIO, halo_stay_awake(true);
   if (WiFi.status() == WL_CONNECTED) return true;
   rn_net = RN_JOINING;
   for (int attempt = 0; attempt < 3 && (rn_on || rn_fetch_want || rn_fetching); attempt++) {
     if (attempt) WiFi.disconnect(), vTaskDelay(pdMS_TO_TICKS(500));  // (a refused rejoin needs a fresh begin)
     WiFi.mode(WIFI_STA);
-    WiFi.begin(hclk_ssid, hclk_pass);
+    halo_clock_join(attempt == 0);  // (first straight to the access point that answered last: HaloClock.h)
     for (int i = 0; i < 40 && (rn_on || rn_fetch_want || rn_fetching); i++) {  // 10 s
       if (WiFi.status() == WL_CONNECTED) return LOG("radio: wifi joined, %d dBm\n", (int)WiFi.RSSI()), true;
       vTaskDelay(pdMS_TO_TICKS(250));
@@ -122,8 +122,9 @@ static bool rn_wifi_join() {
   return WiFi.status() == WL_CONNECTED;
 }
 static void rn_wifi_release() {
-  rn_wifi_held = false, hclk_hold = false;
-  if (!hclk_busy) WiFi.disconnect(true), WiFi.mode(WIFI_OFF);  // (the clock syncing: it turns Wi-Fi off itself)
+  rn_wifi_held = false, hclk_holds &= ~HCLK_HOLD_RADIO;
+  // (the clock syncing: it turns Wi-Fi off itself; another holder — the Load over Wi-Fi: it stays on)
+  if (!hclk_busy && !hclk_holds) WiFi.disconnect(true), WiFi.mode(WIFI_OFF);
   halo_stay_awake(false);
   LOG("radio: wifi off, free internal %u KB\n", (unsigned)(rn_free_int() / 1024));
 }

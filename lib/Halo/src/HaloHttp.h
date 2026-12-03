@@ -14,11 +14,20 @@
 // Who asks (some services want a speaking name: the Radio — "PopkaStudio/2.0" for Radio Browser)
 static const char *halo_http_agent = "Halo";
 
+// The answers' memory: PSRAM; a chip without it (the C6) — internal memory, and smaller answers (HHTTP_MAX)
+#if CONFIG_SPIRAM
+#define HHTTP_CAPS MALLOC_CAP_SPIRAM
+#define HHTTP_MAX (512 * 1024)
+#else
+#define HHTTP_CAPS (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)
+#define HHTTP_MAX (64 * 1024)
+#endif
+
 // ArduinoJson's memory in PSRAM
 struct HaloPsram : ArduinoJson::Allocator {
-  void *allocate(size_t n) override { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM); }
+  void *allocate(size_t n) override { return heap_caps_malloc(n, HHTTP_CAPS); }
   void deallocate(void *p) override { heap_caps_free(p); }
-  void *reallocate(void *p, size_t n) override { return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM); }
+  void *reallocate(void *p, size_t n) override { return heap_caps_realloc(p, n, HHTTP_CAPS); }
   static HaloPsram *instance() {
     static HaloPsram a;
     return &a;
@@ -43,6 +52,10 @@ static bool halo_http_get_json(const char *host, const char *path, JsonDocument 
   }
   client.setTimeout(10000);
   client.printf("GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: %s\r\nConnection: close\r\n\r\n", path, host, halo_http_agent);
+  // The answer's first bytes — waited for with pauses: Stream's own wait (readStringUntil) spins without one, and a slow
+  // server held core 0 past the task watchdog's 5 s — IDLE0 starved, the board restarted (the weather, 26 Nov 2026,
+  // with Wi-Fi kept on for the Load over Wi-Fi: the backtrace ended in wx_fetch → readStringUntil)
+  for (const uint32_t t0 = millis(); !client.available() && client.connected() && millis() - t0 < 10000;) delay(10);
   String status = client.readStringUntil('\n');  // "HTTP/1.1 200 OK"
   if (status.indexOf(" 200 ") < 0) {
     LOG("http: %s from %s\n", status.c_str(), host);
@@ -53,12 +66,12 @@ static bool halo_http_get_json(const char *host, const char *path, JsonDocument 
   // The body into PSRAM first, in big reads: ArduinoJson reading the socket a letter at a time took seconds for a
   // few dozen KB (the Radio's catalog: 38 KB). HTTP/1.0 — the body ends where the connection closes
   size_t cap = 16384, n = 0;
-  char *body = (char *)heap_caps_malloc(cap, MALLOC_CAP_SPIRAM);
+  char *body = (char *)heap_caps_malloc(cap, HHTTP_CAPS);
   uint32_t last = millis();
   while (body && millis() - last < 10000) {
     if (n + 4096 > cap) {
-      if (cap >= 512 * 1024) break;  // (more than any answer here: the rest is cut)
-      char *more = (char *)heap_caps_realloc(body, cap * 2, MALLOC_CAP_SPIRAM);
+      if (cap >= HHTTP_MAX) break;  // (more than any answer here: the rest is cut)
+      char *more = (char *)heap_caps_realloc(body, cap * 2, HHTTP_CAPS);
       if (!more) break;
       body = more, cap *= 2;
     }

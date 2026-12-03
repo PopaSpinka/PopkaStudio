@@ -45,6 +45,19 @@ export const KINDS = {
   pomodoro: { group: 'section', fixed: true, round: true, name: 'Pomodoro', sub: 'Focus intervals and breaks: a ring, Skip, Reset and its own settings',
     pm_focus: 25, pm_short: 5, pm_long: 15, pm_after: 4, pm_sound: true, pm_auto: false,
     by: { name: 'YKatrechko', url: 'https://github.com/YKatrechko' } },
+  // Phone (phone.h; web/mockups/watch206-connect.html take E, 2 Dec 2026): pairing with the phone app — the boards with
+  // System → App; its card comes to the gallery when App is turned on (panels.js)
+  phone: { group: 'section', fixed: true, round: true, name: 'Phone', sub: 'Pair the watch with the PopkaWatch app, see whether the phone is linked, Unpair' },
+  // Vacuum (vacuum.h; web/mockups/watch206-vacuum2.html 6A and 9A, 30 Nov 2026): the 2.06's — wide, and upright since 2 Dec
+  // (watch206-vacuum-tall.html layout 4; Pages only); the round boards' since 2 Dec (round-vacuum.html layout 3)
+  vacuum: { group: 'section', fixed: true, name: 'Vacuum', sub: 'A robot vacuum: its status and a slider Mop · Dock · Vacuum', look: 'pages',
+    color: '#FFB547', color2: '#7CC4FF', color3: '#6DD58C', order: 'mode,status,rooms' },  // (the modes' colors: Vacuum, Mop,
+  // Dock; the pages' order, left to right — VACUUM_ORDERS)
+  // A part of Vacuum's Pages (1 Dec 2026, the user's word: every element of the three pages his to move, size and color):
+  // a layer of its own — dragged, sized by its corners (a text's font: its size × the scale), its colors; made with the
+  // look, not on the shelf (VACUUM_PARTS below; vacuum.h VP_*)
+  vpart: { group: 'section', name: 'Vacuum part', sub: 'A part of Vacuum’s screen', part: 'title', scale: 1,
+    color: '#FFF8EE', color2: '#6B6E74', color3: '#D9C7A6' },
   video: { group: 'section', fixed: true, round: true, name: 'Video', sub: 'Tiles of the clips on the microSD card and a player' },
   radio: { group: 'section', fixed: true, round: true, name: 'Radio', sub: 'Internet radio: a tuner of your stations and the Radio Browser catalog' },
   // The Radio's main screen, a layer a part (radio.h FL_RTIME …; web/mockups/radio7.html variant 8, 13 Nov 2026): over
@@ -112,9 +125,198 @@ export const KINDS = {
   // dot orb, round on every board (a rectangle: a circle in the middle); a mood of its look (AGENT_MOODS) or all in turn;
   // on the board a tap shows the next mood, the command "agent <mood>" sets it
   agent: { group: 'agent', name: 'Agent', sub: 'A voice agent\'s moods: a dot face or a dot orb', look: 'face', mood: 'happy', scale: 1, color: '#FFA630' },
+  // Dot morph (morph.h; the page "Живые точки 2.06", web/mockups/watch206-morph.html, 27 Nov 2026): one pool of dots
+  // flowing between the orb, a clock, the date, the weather and a text; Send — the text out of the orb (over Live too)
+  morph: { group: 'agent', name: 'Dot morph', sub: 'Dots that flow between the orb, a clock, the date, the weather and words',
+    picture: 'orb', weather: 'rain', flight: 'wave', palette: 'solid', life: 60, speed: 100, density: 'normal', replay: 0, lang: 'ru',
+    text: 'Привет, как дела?', scale: 1, color: '#FFF8EE', color2: '#8FB6FF' },
+  // Dot flow (flow.h; Layers → Development; the stand "Точки под пальцем", web/mockups/watch206-flow.html, 27 Nov
+  // 2026): the 2.06 wide's watch face and notifications out of one set of dots; the panel has the stand's buttons, Live
+  // sends each of them; the swipes, taps and holds are the watch's own
+  flow: { group: 'agent', name: 'Dot flow', sub: 'A watch face and notifications out of one set of dots that rebuilds itself',
+    // (the defaults — the user's own Load, Project 3 rev 84: Big, fireflies, 112 %, word to word, 200 / 41 / 69 / 42)
+    face: 'big', bg: 'flies', flight: 'swarm', pairing: 'elems', parts: false, refill: 0, scale: 1.12,
+    speed: 200, ease_in: 41, ease_out: 69, dots: 42,
+    // (its letters and dots — the stand "Пиксельные точки", 29 Nov 2026: vector — as before)
+    pfont: 'vector', pdot: 'smooth', pfill: 84, pbig: 'grid',
+    // (its weather screen — the stand "Погода из точек": which of ten, which sky; from the right edge on the watch)
+    wview: 'big', wsky: 'rain',
+    // (its panel — the stand "Шторка из точек": which of seven; the top edge opens the notifications or it)
+    plook: 'ours', ptop: 'notes',
+    // (its agent — the stand "Агент из точек" v3: its look, how its words come, its voice)
+    avar: 'below', atext: 'fade', avoice: 'mic', aqsize: '100', aasize: '100' },
+  // Dot flow's face of parts (28 Nov 2026, the user's word): the clock, the date, the weather, the battery… each a layer
+  // of its own — dragged, sized by its corners; Dot flow builds it of its dots (flow.h FPT_*). Made with the face
+  // (FLOW_FACE_PARTS), not on the shelf
+  fpart: { group: 'agent', name: 'Dot flow part', sub: 'A part of Dot flow’s watch face', part: 'clock', scale: 1 },
+  // Liquid and Focus (shift.h; Layers → Development; the stand "Перетекание", web/mockups/watch206-shift.html — the
+  // variants 1 and 2 the user kept, 27 Nov 2026): Dot flow's screens, each element one piece that flows into the next;
+  // a tile a look (FACE_PRESETS below)
+  shift: { group: 'agent', name: 'Mercury', sub: 'A watch face and notifications whose elements flow into one another',
+    look: 'liquid', tempo: 'normal', refill: 0, scale: 1, grain: 35 },  // (grain: Glow's — haze 0 … dust 100)
 };
+// Dot morph's choices (studio.py MORPH_* and morph.h — the same order)
+export const MORPH_PICS = [['orb', 'Orb'], ['clock', 'Clock'], ['date', 'Date'], ['weather', 'Weather'], ['text', 'Text'], ['tour', 'Tour'], ['face', 'Face']];
+export const MORPH_LANGS = [['ru', 'Русский'], ['en', 'English']];  // (Dot watch face's lines: words, not the studio's)
+export const MORPH_WX = [['rain', 'Rain'], ['sun', 'Sun'], ['snow', 'Snow'], ['storm', 'Storm']];
+export const MORPH_FLY = [['wave', 'Wave'], ['swarm', 'Swarm'], ['burst', 'Burst']];  // (the swirl went: the user kept the wave)
+export const MORPH_PALS = [['solid', 'Solid'], ['mint', 'Mint'], ['lavender', 'Lavender'], ['sunset', 'Sunset'], ['ocean', 'Ocean'],
+  ['rainbow', 'Rainbow'], ['meaning', 'Meaning'], ['gradient', 'Gradient']];
+export const MORPH_DENS = [['sparse', 'Sparse'], ['normal', 'Normal'], ['dense', 'Dense']];
+const mIndex = (list, v) => Math.max(0, list.findIndex(([k]) => k === v));
+// Its numbers as layers.h has them (studio.py layer_numbers): the palette in p, life in the spacing, the speed in color3;
+// p2 — the picture; p3 — the weather + 8 × the flight + 32 × the density + 128 × replays
+export const morphNumbers = (l) => ({
+  p: mIndex(MORPH_PALS, l.palette), sp: Math.round(l.life ?? 60), c3: Math.round(l.speed ?? 100), p2: mIndex(MORPH_PICS, l.picture),
+  p3: mIndex(MORPH_WX, l.weather) + 8 * mIndex(MORPH_FLY, l.flight) + 32 * mIndex(MORPH_DENS, l.density) + 128 * ((l.replay ?? 0) % 64)
+    + 8192 * mIndex(MORPH_LANGS, l.lang),
+});
+// Dot flow's choices (studio.py FLOW_* and flow.h — the same order)
+export const FLOW_FACES = [['classic', 'Classic'], ['big', 'Big'], ['minimal', 'Minimal']];  // (the three kept)
+export const FLOW_BGS = [['motes', 'Motes'], ['flies', 'Fireflies']];  // (the two kept, 28 Nov 2026)
+export const FLOW_FLY = [['swarm', 'Swarm']];  // (the one kept: flow.h flies it always)
+export const FLOW_PAIRS = [['elems', 'Word to word'], ['elemsShort', 'Word, short']];  // (the two kept, 28 Nov 2026)
+// Its letters (flow.h fw_pixels, pixelfonts.h PX_FONTS — the same order after Vector): a pixel of the font — a dot; its
+// dot (FD_*); a big pixel (≥ 8 px) — a grid of small dots or one big dot (the stand watch206-pixel.html, 29 Nov 2026)
+export const FLOW_PFONTS = [['vector', 'Vector'], ['x5x8', 'X11 5×8'], ['x6x13', 'X11 6×13'], ['x7x13b', 'X11 7×13 Bold'],
+  ['ps2p', 'Press Start 2P'], ['dotgothic', 'DotGothic16'], ['handjet', 'Handjet']];
+export const FLOW_PDOTS = [['square', 'Square'], ['disc', 'Disc'], ['smooth', 'Smooth'], ['dense', 'Dense'], ['glow', 'Glow']];
+export const FLOW_PBIG = [['grid', 'Grid'], ['one', 'One dot']];
+// Its weather screen (flow.h WV_*, WS_* — the same order; the stand watch206-weather.html, 29 Nov 2026)
+export const FLOW_WVIEWS = [['big', 'Big'], ['stack', 'Stack'], ['scene', 'Scene'], ['precip', 'Rain, 4 h'], ['curve', 'Temperature, 4 h'],
+  ['hours', 'Hourly'], ['say', 'Phrase'], ['range', 'Day'], ['wind', 'Wind'], ['radar', 'Rain ribbon']];
+export const FLOW_WSKIES = [['sun', 'Clear'], ['partly', 'Partly cloudy'], ['cloud', 'Cloudy'], ['rain', 'Rain'], ['storm', 'Storm'],
+  ['snow', 'Snow'], ['wind', 'Windy'], ['fog', 'Fog'], ['hurricane', 'Hurricane'], ['hail', 'Hail']];
+// Its panel (flow.h PL_* — the same order; the stand watch206-dotshade.html, 30 Nov 2026) and the edge that opens it
+export const FLOW_PLOOKS = [['ours', 'Ours'], ['board', 'LED board'], ['terminal', 'Terminal'], ['vfd', 'VFD'], ['eq', 'Equalizer'],
+  ['hybrid', 'Hybrid'], ['ind', 'Indicators']];
+export const FLOW_PTOPS = [['notes', 'Notes'], ['panel', 'Panel']];
+// Its agent (flow.h AV_*, AT_* — the same order; the stand watch206-agent.html v3, 30 Nov 2026)
+export const FLOW_AVARS = [['below', 'Light from below'], ['above', 'Light from above'], ['side', 'Light from the left'], ['rim', 'Soft rim'],
+  ['horizon', 'Horizon'], ['ribbon', 'Soft ribbon'], ['breath', 'Breathing face'], ['tide', 'Tide']];
+export const FLOW_ATEXTS = [['fade', 'Fade'], ['rise', 'Rise'], ['cursor', 'Cursor'], ['condense', 'Condense']];
+export const FLOW_AVOICES = [['mic', 'Microphones'], ['demo', 'Demo']];
+// its words' sizes (flow.h FW_AGZ — the same order, 30 Nov 2026): the question's and the answer's each
+export const FLOW_ASIZES = [['100', '1×'], ['125', '1.25×'], ['150', '1.5×'], ['175', '1.75×'], ['200', '2×'], ['250', '2.5×']];
+// Its parts (studio.py FLOW_PARTS, flow.h FPT_* — the same order) and each face's own, in the order they are made
+export const FLOW_PARTS = [['clock', 'Clock'], ['date', 'Date'], ['weather', 'Weather'], ['battery', 'Battery'], ['steps', 'Steps'],
+  ['heart', 'Heart'], ['next', 'Next event'], ['run', 'On battery']];  // (run: how long since unplugged, 29 Nov 2026)
+export const FLOW_FACE_PARTS = { classic: ['clock', 'date', 'weather', 'steps', 'heart', 'battery'], big: ['clock', 'date', 'weather', 'battery', 'run'],
+  minimal: ['clock', 'next'] };
+export const FLOW_PARTS_V = 2;  // (a flow layer's parts: 1 — made, 2 — Big has On battery too)
+export const fpartNumbers = (l) => ({ p2: mIndex(FLOW_PARTS, l.part) });
+// A face's parts as new layers of screen s (where its face has them: dx, dy 0, size 1)
+export function flowPartLayers(face, s) {
+  const tmp = { id: '', layers: [...s.layers] };  // (each new one counted: its own id)
+  return (FLOW_FACE_PARTS[face] || FLOW_FACE_PARTS.big).map((part) => {
+    const l = newLayer('fpart', { part, name: FLOW_PARTS.find(([k]) => k === part)[1] }, tmp);
+    return tmp.layers.push(l), l;
+  });
+}
+// Dot flow l of screen s gets its face's parts (the ones it had go: another face — its own, at their places)
+export function setFlowParts(s, l) {
+  s.layers = s.layers.filter((q) => q.type !== 'fpart');
+  s.layers.splice(s.layers.indexOf(l) + 1, 0, ...flowPartLayers(l.face, s));
+  l.parts = FLOW_PARTS_V;
+}
+// Its numbers as layers.h has them (studio.py layer_numbers): p2 — the face + 16 × the background; p3 — the flight + 16 ×
+// the pairing + 512 × the face of parts + 1024 × the notifications' count
+export const flowNumbers = (l) => ({
+  // (color: the letters + 8 × the dot + 64 × one big dot + 128 × the dot's size, %)
+  c: mIndex(FLOW_PFONTS, l.pfont) + 8 * mIndex(FLOW_PDOTS, l.pdot ?? 'smooth') + 64 * (l.pbig === 'one' ? 1 : 0) + 128 * Math.round(l.pfill ?? 84),
+  // (color2: the weather screen + 16 × the sky + 256 × the panel + 4096 × the top edge opens the panel)
+  c2: mIndex(FLOW_WVIEWS, l.wview ?? 'big') + 16 * mIndex(FLOW_WSKIES, l.wsky ?? 'rain') + 256 * mIndex(FLOW_PLOOKS, l.plook ?? 'ours')
+    + 4096 * mIndex(FLOW_PTOPS, l.ptop ?? 'notes') + 8192 * mIndex(FLOW_AVARS, l.avar ?? 'below') + 131072 * mIndex(FLOW_ATEXTS, l.atext ?? 'fade')
+    + 524288 * mIndex(FLOW_AVOICES, l.avoice ?? 'mic')  // (+ 8192 × the agent's look + 131072 × its words + 524288 × the demo's voice)
+    + 1048576 * mIndex(FLOW_ASIZES, l.aqsize ?? '100') + 8388608 * mIndex(FLOW_ASIZES, l.aasize ?? '100'),  // (+ its words' sizes)
+  p: l.speed ?? 200, c3: (l.ease_in ?? 41) + 256 * (l.ease_out ?? 69) + 65536 * (l.dots ?? 42),  // (flow.h fw_motion)
+  p2: mIndex(FLOW_FACES, l.face) + 16 * mIndex(FLOW_BGS, l.bg),
+  p3: mIndex(FLOW_FLY, l.flight) + 16 * mIndex(FLOW_PAIRS, l.pairing) + 512 * (l.parts ? 1 : 0) + 1024 * ((l.refill ?? 0) % 16),
+});
+// Liquid and Focus: their choices (studio.py SHIFT_* and shift.h — the same order); the numbers as layers.h has them:
+// p2 — the look + 4 × the tempo; p3 — "bring the notifications back" (a count)
+export const SHIFT_LOOKS = [['liquid', 'Mercury'], ['focus', 'Focus'], ['glow', 'Glow'], ['land', 'Landing'], ['focus2', 'Focus 2.0']];  // (Mercury — "Ртуть":
+// the Clock shelf has a Liquid; Glow and Landing — the stand "Focus + Dot flow": Focus's look, Dot flow's rebuild)
+export const SHIFT_TEMPOS = [['calm', 'Calm'], ['normal', 'Normal'], ['fast', 'Fast']];
+export const shiftNumbers = (l) => ({ p2: mIndex(SHIFT_LOOKS, l.look) + 8 * mIndex(SHIFT_TEMPOS, l.tempo),  // (5 looks: × 8)
+  p3: (l.refill ?? 0) % 16 + 16 * (Math.round(l.grain ?? 35) + 1) });  // (+ 16 × (Glow's grain + 1): 0 — the board's default)
 // The agent's looks and moods (studio.py AGENT_MOODS, agent.h AG_NAMES — the same order); 'all' — all of them in turn
 export const AGENT_LOOKS = [['face', 'Dot face'], ['orb', 'Dot orb']];
+export const VACUUM_LOOKS = [['popka', 'Popka'], ['pages', 'Pages']];  // (studio.py VACUUM_LOOKS — the same order)
+// Vacuum's parts (studio.py VACUUM_PARTS, vacuum.h VP_* — the same order): key, name, page (-1 — every page), whether it
+// has words (its font: the size × the scale), its colors — [label, default] each; where it stands by default — the
+// user's tuning saved as App's default (1 Dec 2026; vacuum.h VP_DEF — the same)
+export const VACUUM_PAGES = ['Status', 'Mode', 'Rooms'];
+// The pages' order, left to right (studio.py VACUUM_ORDERS, vacuum.h VC_ORDERS — the same): by default the mode left, the
+// status in the middle (it opens there), the rooms right — the user's word, 1 Dec 2026; his to change, as the cities
+export const VACUUM_ORDERS = ['mode,status,rooms', 'status,mode,rooms', 'status,rooms,mode', 'mode,rooms,status', 'rooms,status,mode', 'rooms,mode,status'];
+const VAC_KEYS = ['status', 'mode', 'rooms'];
+export const orderName = (o) => o.split(',').map((k) => VACUUM_PAGES[VAC_KEYS.indexOf(k)]).join(' · ');
+// What stands in each place of screen s (0 the status, 1 the mode, 2 the rooms)
+export function vacuumOrder(s) {
+  const v = s?.layers.find((l) => l.type === 'vacuum');
+  const o = VACUUM_ORDERS.includes(v?.order) ? v.order : VACUUM_ORDERS[0];
+  return o.split(',').map((k) => VAC_KEYS.indexOf(k));
+}
+export const VACUUM_PARTS = [
+  ['robot', 'Robot', 0, false, [['Body', '#1B1D21'], ['Brushes', '#6B6E74'], ['Crumbs', '#D9C7A6']]],
+  ['title', 'Status', 0, true, [['Text', '#FFF8EE']]],
+  ['sub', 'Status line', 0, true, [['Text', '#9A9A9F']]],
+  ['stats', 'Area and time', 0, true, [['Text', '#C9CACF']]],
+  ['slider', 'Slider', 0, false, [['Track', '#191B1E'], ['Marks', '#3A3D43']], { dy: 2 }],
+  ['wmop', 'Mop word', 0, true, [['Text', '#7CC4FF']]],
+  ['wdock', 'Dock word', 0, true, [['Text', '#C9CACF']]],
+  ['wvac', 'Vacuum word', 0, true, [['Text', '#FFB547']]],
+  ['dots', 'Page dots', -1, false, [['This page', '#FFF8EE'], ['Others', '#5E5F64']], { dy: -6 }],
+  ['lsuct', 'Suction caption', 1, true, [['Text', '#9A9A9F']]],
+  ['suct', 'Suction', 1, true, [['Buttons', '#26292D']]],
+  ['lwater', 'Water caption', 1, true, [['Text', '#9A9A9F']]],
+  ['water', 'Water', 1, true, [['Buttons', '#26292D']]],
+  ['room0', 'Living room', 2, true, [['Tile', '#26292D']]],
+  ['room1', 'Kitchen', 2, true, [['Tile', '#26292D']]],
+  ['room2', 'Bedroom', 2, true, [['Tile', '#26292D']]],
+  ['room3', 'Hall', 2, true, [['Tile', '#26292D']]],
+  // a page's block: all of that page moved and sized together (on top of each part's own; vacuum.h VP_BLOCK0)
+  ['block0', 'Status block', 0, false, [], { dy: -24.75 }],
+  ['block1', 'Mode block', 1, false, []],
+  ['block2', 'Rooms block', 2, false, []],
+  // the status, its line, area and time together (on top of each one's own; vacuum.h VP_INFO)
+  ['info', 'Info', 0, false, [], { dy: 15, scale: 1.08 }],
+];
+// A Vacuum part's size × its page's block's (its font is made at that: studio.py write_sketch)
+export function vpartFontScale(l) {
+  const s = screenOf(l.id), pg = vpartContent(l);
+  if (!s || pg < 0 || /^block|^info$/.test(l.part)) return l.scale;
+  const by = (part) => s.layers.find((q) => q.type === 'vpart' && q.part === part && !q.hidden)?.scale ?? 1;
+  const info = ['title', 'sub', 'stats'].includes(l.part) ? by('info') : 1;
+  return Math.round(l.scale * by(`block${pg}`) * info * 1000) / 1000;
+}
+export const vpartOf = (l) => VACUUM_PARTS.find(([k]) => k === l.part) || VACUUM_PARTS[1];
+export const vpartContent = (l) => vpartOf(l)[2];  // (its page: 0 the status, 1 the mode, 2 the rooms; -1 — every one)
+export const vpartPage = (l) => { const c = vpartContent(l); return c < 0 ? c : vacuumOrder(screenOf(l.id)).indexOf(c); };  // (its place)
+// Vacuum l of screen s (look Pages) gets every part it lacks, after its last part (or right after it), each at its place
+export function setVacuumParts(s, l) {
+  const tmp = { id: '', layers: [...s.layers] }, add = [];
+  for (const [part, name, , , cols, place] of VACUUM_PARTS) {
+    if (s.layers.some((q) => q.type === 'vpart' && q.part === part)) continue;
+    const at = { part, name, scale: 1, ...(BOARD.way === 'landscape' ? place || {} : {}) };  // (the user's tuning: the wide's; upright — the mockup's places)
+    ['color', 'color2', 'color3'].forEach((key, i) => { if (cols[i]) at[key] = cols[i][1]; });
+    const q = newLayer('vpart', at, tmp);
+    tmp.layers.push(q), add.push(q);
+  }
+  // (the blocks right after Vacuum, under its parts: a click on a part takes the part, on the rest — the block)
+  // (the info over its three lines — right after them: a click on any of them takes all three; one alone — the list)
+  const blocks = add.filter((q) => /^block/.test(q.part)), info = add.filter((q) => q.part === 'info');
+  const parts = add.filter((q) => !/^block/.test(q.part) && q.part !== 'info');
+  const last = s.layers.reduce((at, q, i) => (q.type === 'vpart' ? i : at), s.layers.indexOf(l));
+  s.layers.splice(last + 1, 0, ...parts);
+  s.layers.splice(s.layers.indexOf(l) + 1, 0, ...blocks);
+  if (info.length) {
+    const after = s.layers.reduce((at, q, i) => (q.type === 'vpart' && ['title', 'sub', 'stats'].includes(q.part) ? i : at), -1);
+    s.layers.splice(after >= 0 ? after + 1 : s.layers.length, 0, ...info);
+  }
+  return add.length;
+}
 export const AGENT_MOODS = {
   face: [['idle', 'Idle'], ['happy', 'Happy'], ['laugh', 'Laughing'], ['angry', 'Angry'], ['sad', 'Sad'], ['surprised', 'Surprised'],
     ['love', 'In love'], ['confused', 'Confused'], ['wink', 'Winking'], ['bored', 'Bored'], ['scared', 'Scared'], ['done', 'Done']],
@@ -152,7 +354,7 @@ export const clockLook = (l) => CLOCK_LOOKS.find(([k]) => k === l.look) || CLOCK
 export const DEVS = [['cpu', 'Processor'], ['mem', 'Memory'], ['bat', 'Battery'], ['temp', 'Temperature'], ['snd', 'Sound'], ['mot', 'Motion']];
 export const KIND_INDEX = { date: 0, clock: 1, weather: 2, arc: 3, city: 4, wxicon: 5, wxtemp: 6, wxhilo: 7, hourly: 8, dots: 9, title: 10, card: 11, edge: 12, scroll: 13, steps: 14, stars: 15, feels: 17, display: 18, battery: 19, stnum: 20, stcap: 21, stfoot: 22, stchart: 23, curve: 24, stepring: 25, weekarc: 26, infoline: 27, forecast: 28, dateframe: 29, dotclock: 30, music: 31, recorder: 32, snkdots: 33, snkspace: 34, snkiso: 35, batring: 36, parrot: 37, devcard: 38, device: 39, charge: 40, video: 41, shade: 42, sclock: 43, radio: 44,
   rtime: 45, rname: 46, rsong: 47, rbtn: 48, rline: 49, rrays: 50, rplay: 51, rbrowse: 52, rfolder: 53, rvolume: 54,
-  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63 };
+  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, morph: 64, flow: 65, shift: 66, fpart: 67, vacuum: 68, vpart: 69, phone: 70 };
 export const WXW = ['wxdigits', 'wxcurve', 'wxbaro', 'wxwear', 'wxbuddy', 'wxpixel', 'wxweek'];  // the weather widgets
 // Their layouts on the 7-inch board (studio.py WXLOOKS — the same names, in the same order: wxwidgets.h p3;
 // web/mockups/weather-widgets-rect.html 1A; 2A, 2B; 3A, 3B; 4A, 4B; 5A, 5B; 6A, 6B; 7A, 7B). A third element true — a
@@ -202,6 +404,40 @@ export const FACE_PRESETS = {
 // The agent: a piece a look (Layers → Agent)
 FACE_PRESETS.pAgentFace = { name: 'Dot face', icon: 'agent', parts: [['agent', { name: 'Dot face', look: 'face', mood: 'happy' }]] };
 FACE_PRESETS.pAgentOrb = { name: 'Dot orb', icon: 'agent', parts: [['agent', { name: 'Dot orb', look: 'orb', mood: 'think' }]] };
+FACE_PRESETS.pAgentMorph = { name: 'Dot morph', icon: 'morph', parts: [['morph', {}]] };
+// Dot watch face (morph.h MO_FACE; web/mockups/watch206-face.html): the clock, the date, the weather and the orb by
+// swipes, the orb's smart-home lines; colors by meaning
+FACE_PRESETS.pAgentMorphFace = { name: 'Dot watch face', icon: 'morph', parts: [['morph', { name: 'Dot watch face', picture: 'face', palette: 'meaning' }]] };
+// Liquid and Focus (shift.h; Layers → Development): a tile a look
+FACE_PRESETS.pShiftLiquid = { name: 'Mercury', icon: 'liquid', parts: [['shift', { name: 'Mercury', look: 'liquid' }]] };
+FACE_PRESETS.pShiftFocus = { name: 'Focus', icon: 'focus', parts: [['shift', { name: 'Focus', look: 'focus' }]] };
+// (28 Nov 2026, the stand "Focus + Dot flow": the user kept two ways to try on the board)
+FACE_PRESETS.pShiftGlow = { name: 'Glow', icon: 'glow', parts: [['shift', { name: 'Glow', look: 'glow' }]] };
+FACE_PRESETS.pShiftLand = { name: 'Landing', icon: 'land', parts: [['shift', { name: 'Landing', look: 'land' }]] };
+// Dot flow with its face's parts (Big): the clock, the date, the weather, the battery — each its own layer
+FACE_PRESETS.pFlow = { name: 'Dot flow', icon: 'flow', parts: [['flow', { parts: FLOW_PARTS_V }], ...FLOW_FACE_PARTS.big.map((part) => ['fpart', { part, name: FLOW_PARTS.find(([k]) => k === part)[1] }])] };
+// Pixel flow (29 Nov 2026, the stand "Пиксельные точки"): Dot flow of pixel letters — the user's own Minimal, motes, 178 /
+// 76 / 79, at its size 100 % (each dot on a pixel's middle: a size between whole pixels would blur them)
+FACE_PRESETS.pFlowPixel = { name: 'Pixel flow', icon: 'flow', parts: [['flow', { name: 'Pixel flow', parts: FLOW_PARTS_V, face: 'minimal', bg: 'motes',
+  scale: 1, speed: 178, ease_in: 76, ease_out: 79, pfont: 'x7x13b', pdot: 'dense', pfill: 84, pbig: 'grid' }],
+  ...FLOW_FACE_PARTS.minimal.map((part) => ['fpart', { part, name: FLOW_PARTS.find(([k]) => k === part)[1] }])] };
+// Weather flow (29 Nov 2026, the stand "Погода из точек"): Pixel flow with its weather screen — from the right edge
+FACE_PRESETS.pFlowWeather = { name: 'Weather flow', icon: 'weather', parts: [['flow', { name: 'Weather flow', parts: FLOW_PARTS_V, face: 'minimal', bg: 'motes',
+  scale: 1, speed: 178, ease_in: 76, ease_out: 79, pfont: 'x7x13b', pdot: 'dense', pfill: 84, pbig: 'grid', wview: 'big', wsky: 'rain' }],
+  ...FLOW_FACE_PARTS.minimal.map((part) => ['fpart', { part, name: FLOW_PARTS.find(([k]) => k === part)[1] }])] };
+// Panel flow (30 Nov 2026, the stand "Шторка из точек"): Weather flow with its quick settings — down from the top edge
+// (the notifications — from the left edge)
+FACE_PRESETS.pFlowPanel = { name: 'Panel flow', icon: 'shade', parts: [['flow', { name: 'Panel flow', parts: FLOW_PARTS_V, face: 'minimal', bg: 'motes',
+  scale: 1, speed: 178, ease_in: 76, ease_out: 79, pfont: 'x7x13b', pdot: 'dense', pfill: 84, pbig: 'grid', wview: 'big', wsky: 'rain',
+  plook: 'ours', ptop: 'panel' }],
+  ...FLOW_FACE_PARTS.minimal.map((part) => ['fpart', { part, name: FLOW_PARTS.find(([k]) => k === part)[1] }])] };
+// Agent flow (30 Nov 2026, the stand "Агент из точек" v3): Panel flow with its agent — a finger held on the face
+FACE_PRESETS.pFlowAgent = { name: 'Agent flow', icon: 'agent', parts: [['flow', { name: 'Agent flow', parts: FLOW_PARTS_V, face: 'minimal', bg: 'motes',
+  scale: 1, speed: 178, ease_in: 76, ease_out: 79, pfont: 'x7x13b', pdot: 'dense', pfill: 84, pbig: 'grid', wview: 'big', wsky: 'rain',
+  plook: 'ours', ptop: 'panel', avar: 'below', atext: 'fade', avoice: 'mic', aqsize: '100', aasize: '100' }],
+  ...FLOW_FACE_PARTS.minimal.map((part) => ['fpart', { part, name: FLOW_PARTS.find(([k]) => k === part)[1] }])] };
+// (28 Nov 2026: Focus as it is, its rebuild Dot flow's — letter by letter, no particles; Focus stays the reference)
+FACE_PRESETS.pShiftFocus2 = { name: 'Focus 2.0', icon: 'focus2', parts: [['shift', { name: 'Focus 2.0', look: 'focus2' }]] };
 // The clocks of sixteen looks: a piece each (Layers → Clock)
 for (const [look, name, [color, color2, color3]] of CLOCK_LOOKS)
   FACE_PRESETS['pc' + look[0].toUpperCase() + look.slice(1)] = { name, icon: 'clock', parts: [['sclock', { name, look, color, color2, color3 }]] };
@@ -242,7 +478,10 @@ export const FOUR_SIDES = ROUND ? [
   ['curve', { own: true, name: 'City line', what: 'city', angle: 100, size: FS.text, spacing: FS.gap, color: CORAL }],
 ];
 export const LOOK = ['size', 'weight', 'width', 'scale', 'spacing', 'radius', 'color', 'color2', 'color3', 'goal', 'count', 'twinkle', 'meteors', 'angle', 'sparkles', 'rainbow', 'pill', 'what', 'format', 'gap', 'look', 'span', 'span2', 'sides', 'size2', 'lines', 'clock',
-  'pm_focus', 'pm_short', 'pm_long', 'pm_after', 'pm_sound', 'pm_auto'];  // what a layer copies from its kind (Pomodoro's settings too)
+  'pm_focus', 'pm_short', 'pm_long', 'pm_after', 'pm_sound', 'pm_auto',
+  'picture', 'weather', 'flight', 'palette', 'life', 'speed', 'density', 'replay', 'lang',  // (Dot morph's)
+  'face', 'bg', 'pairing', 'parts', 'refill', 'ease_in', 'ease_out', 'dots', 'part', 'pfont', 'pdot', 'pfill', 'pbig', 'wview', 'wsky', 'plook', 'ptop', 'avar', 'atext', 'avoice', 'aqsize', 'aasize',
+  'tempo'];  // (Liquid and Focus')  // (Dot flow's; speed — Dot morph's too)  // what a layer copies from its kind (Pomodoro's settings too)
 export const TEXTS = ['text', 'subtitle', 'icon'];  // and its text (a new layer only: "HaloWatch look" keeps it)
 // The gallery: a screen with any of these is a list, in the order of its layers (gallery.h); a tap on these opens
 export const LISTED = new Set(['title', 'card', 'devcard']);
@@ -277,11 +516,15 @@ export const FX = {
 // The Functions, as power.h has them by default (studio.py: FUNCTIONS — the same)
 export const FUNCTIONS = {
   // (a new project: Always On and the buttons off — switched on when wanted; the burn-in shift on with Always On)
-  aod: { name: 'Always On', on: false, idle: 15, bright: 24, tap: true, raise: true, btn: true, home: false, shift: true },  // + how it wakes, on the face or not
+  aod: { name: 'Always On', on: false, idle: 15, bright: 24, tap: true, raise: true, btn: true, home: false, shift: true, palm: true, still: 5 },  // + how it wakes, on the face or not; a palm over the screen
   boot: { name: 'BOOT button', on: false, act: 'off' },
   pwr: { name: 'PWR button', on: false, act: 'lock' },
   wifi: { name: 'Wi-Fi', on: false },      // the time from the internet; the network — kept by studio.py, not here (wifi.js)
   bt: { name: 'Bluetooth', on: false },    // the watch shows itself over Bluetooth (bt.h)
+  // The passport's "wxble". "client" — a watch (the 2.06): System → App, the PopkaWatch app on the iPhone brings the
+  // weather, its cities and the time over Bluetooth and takes the battery and the steps (wxble.h); every > 0 — visits
+  // by time too (the firmware's own 15 min worn / 1 h dark), 0 — only when woken. "station" — the C6: System → Weather
+  wx: { name: 'Weather', on: false, every: 15 },
 };
 // The time (studio.py: ZONES, TIME): the zone the board keeps (iana — for the page's copies of the board) and 12 or
 // 24 hours. From Wi-Fi (the Wi-Fi function on) or from the computer (over USB after Flash)
@@ -296,6 +539,13 @@ export const TIME = { zone: 'New York', h24: false };
 // on it, back to the right from the left edge (as every screen's back), and a screen opened by a tap on the home screen
 // closes that way too (lib/Halo's halo_nav_side). The firmware gets it from layers.h (MAIN_SIDE): a Load, not Live
 export const SWIPES = [['up', 'Up'], ['side', 'Left']];
+// A gallery screen's look on the rectangular watch (studio.py GAL_LOOKS — the same names, in the same order: its cards'
+// p3; none — 4, the way's own; gallery_wide.h): offered where the board's way's passport says "gallooks" — true: these,
+// Bento the default; a list: those, the first the default ("list" — the pills held tall)
+export const GAL_LOOKS = [['bento', 'Bento'], ['drum', 'Drum'], ['letters', 'Drum Letters'], ['clock', 'Drum Clock']];
+export const GAL_LOOK_NAMES = { list: 'List', ...Object.fromEntries(GAL_LOOKS) };
+export const galLooks = (gl) => (Array.isArray(gl) ? gl.filter((k) => GAL_LOOK_NAMES[k]).map((k) => [k, GAL_LOOK_NAMES[k]]) : GAL_LOOKS);
+export const galLook = (s) => { const i = GAL_LOOKS.findIndex(([k]) => k === s?.look); return i < 0 ? GAL_LOOKS.length : i; };
 export const swipeOf = () => (state.project?.swipe === 'side' ? 'side' : 'up');
 export const swipeSide = () => (swipeOf() === 'side' ? 1 : 0);
 export const swipeWords = () => (swipeOf() === 'side' ? 'a swipe to the left' : 'a swipe up');
@@ -338,7 +588,8 @@ const ALONE = { wifi: 'bt', bt: 'wifi' };
 export function setFn(id, values, opts) {
   change((p) => {
     p.functions ??= {}, p.functions[id] = { ...p.functions[id], ...values };
-    if (values.on && ALONE[id]) p.functions[ALONE[id]] = { ...p.functions[ALONE[id]], on: false };
+    // (one at a time — but a board whose radio takes both: its passport's "coex", the C6 — Wi-Fi in, Bluetooth out)
+    if (values.on && ALONE[id] && !BOARD.coex) p.functions[ALONE[id]] = { ...p.functions[ALONE[id]], on: false };
   }, opts);
 }
 
@@ -352,9 +603,10 @@ export const weatherPaged = (s) => !!s && s.layers.some((l) => PAGED.has(l.type)
 export const STEPS_PARTS = new Set(['stnum', 'stcap', 'stfoot', 'stchart']);  // the Steps screen's (stepscreen.h)
 export const STEPS_SCREEN = ['stchart', 'stnum', 'stcap', 'stfoot', 'dots', 'arc'];  // a new one, bottom to top
 export const stepsPaged = (s) => !!s && s.layers.some((l) => STEPS_PARTS.has(l.type));
-export const paged = (s) => weatherPaged(s) || stepsPaged(s);
-export const pagesOf = (s) => (weatherPaged(s) ? PAGES : stepsPaged(s) ? STEP_PAGES.length : 1);
-export const pageName = (s, k) => (weatherPaged(s) ? citiesOf()[k]?.name : stepsPaged(s) ? STEP_PAGES[k] : '') || `Page ${k + 1}`;
+export const vacuumPaged = (s) => !!s && s.layers.some((l) => l.type === 'vacuum' && l.look === 'pages' && !l.hidden);  // (vacuum.h: its own pager)
+export const paged = (s) => weatherPaged(s) || stepsPaged(s) || vacuumPaged(s);
+export const pagesOf = (s) => (weatherPaged(s) ? PAGES : stepsPaged(s) ? STEP_PAGES.length : vacuumPaged(s) ? VACUUM_PAGES.length : 1);
+export const pageName = (s, k) => (weatherPaged(s) ? citiesOf()[k]?.name : stepsPaged(s) ? STEP_PAGES[k] : vacuumPaged(s) ? VACUUM_PAGES[vacuumOrder(s)[k]] : '') || `Page ${k + 1}`;
 export const span = (s) => (paged(s) ? TW + (pagesOf(s) - 1) * PAGE_STEP : TW);  // how wide a screen is on the map
 
 // sel: {type: 'layer' | 'screen' | 'link' | 'main' | 'fn', id} — a layer, a screen, a link (by its layer), the swipe up
@@ -701,6 +953,8 @@ export const SECTIONS = {
   music: { text: 'Music', subtitle: 'piano classics', icon: 'music', color: '#F6B5EA' },
   recorder: { text: 'Recorder', subtitle: 'record and play back', icon: 'mic', color: '#F28B82' },
   pomodoro: { text: 'Pomodoro', subtitle: 'focus timer', icon: 'stopwatch', color: '#FF6B4A' },
+  vacuum: { text: 'Vacuum', subtitle: 'robot vacuum', icon: 'house', color: '#FFB547' },
+  phone: { text: 'Phone', subtitle: 'pair and status', icon: 'phone', color: '#7FD49B' },
   video: { text: 'Video', subtitle: 'clips from the card', icon: 'play', color: '#8FB6FF' },
   radio: { text: 'Radio', subtitle: 'stations of the world', icon: 'radio', color: '#FF8A3D' },
   snkdots: { text: 'Dot Snake', subtitle: 'LED matrix', icon: 'gamepad', color: '#FFF8EE' },
@@ -770,7 +1024,7 @@ export const sectionPart = partOf;
 // Settings as on a phone: Battery and Display go into General — the gallery behind the card "General" (all settings);
 // Display one deeper: General › Display › Brightness (its slider's screen). The looks — as the user made them by hand
 // (5 Nov 2026: Project 1)
-export const SECTION_PATH = ROUND ? { battery: ['General'], display: ['General', 'Display'], charge: ['General'], about: ['General'] } : {};
+export const SECTION_PATH = ROUND ? { battery: ['General'], display: ['General', 'Display'], charge: ['General'], about: ['General'], phone: ['General'] } : {};
 const SUB_GALLERIES = {
   General: { text: 'General', subtitle: 'all settings', icon: 'gear', color: '#A8C7FA' },
   Display: { text: 'Display', subtitle: 'brightness', icon: 'tv', color: '#A4A7F9' },
@@ -841,6 +1095,8 @@ export function addSection(g, kind, key = null) {
     const [x, y] = freeSpot(g, p.screens);
     const scr = { id: nextId('screen'), name, x, y, layers: [] };
     for (const [type, look] of sectionParts(kind).map(partOf)) scr.layers.push(newLayer(type, look, scr));
+    const vac = scr.layers.find((l) => l.type === 'vacuum');
+    if (vac) setVacuumParts(scr, vac);  // (Vacuum: its three pages, each element a part layer)
     p.screens.push(scr);
     if (kind === 'radio' && ROUND) {  // (its other screens to the right of it on the map, linked: STATIONS, a folder, VOLUME; a rectangle's — one screen)
       const made = {};
@@ -1023,7 +1279,12 @@ export function select(sel) {
   let scr = null;
   if (sel && sel.type === 'layer') scr = screenOf(sel.id);
   if (sel && (sel.type === 'screen' || sel.type === 'back' || sel.type === 'main')) scr = screenById(sel.id);
-  const page = sel && sel.type === 'screen' && sel.page !== undefined ? sel.page : null;  // (a page of it: {…, page})
+  let page = sel && sel.type === 'screen' && sel.page !== undefined ? sel.page : null;  // (a page of it: {…, page})
+  if (sel && sel.type === 'layer') {  // (Vacuum's part: its page shows)
+    const l = layerById(sel.id);
+    if (l?.type === 'vpart' && vpartPage(l) >= 0) page = vpartPage(l);
+  }
+  if (scr && page === null && scr.id !== state.screen && vacuumPaged(scr)) page = vacuumOrder(scr).indexOf(0);  // (Vacuum: on its status)
   if (scr && scr.id !== state.screen) state.screen = scr.id, state.page = page ?? 0, emit('screen');
   else if (page !== null) state.page = page;
   if (!same) emit('select');
@@ -1108,6 +1369,40 @@ function radioParts(p) {
   return n;
 }
 
+// A Dot flow made before its parts (28 Nov 2026): its face's parts after it, each a layer; made before On battery (29
+// Nov 2026): Big gets it after its last part — how many changed
+function flowParts(p) {
+  let n = 0;
+  for (const s of p.screens)
+    for (const l of s.layers.filter((q) => q.type === 'flow' && (q.parts || 0) < FLOW_PARTS_V)) {
+      if (!l.parts) setFlowParts(s, l);
+      else {
+        if (l.face === 'big' && !s.layers.some((q) => q.type === 'fpart' && q.part === 'run')) {
+          const bat = s.layers.find((q) => q.type === 'fpart' && q.part === 'battery');  // (its row's height, as moved)
+          const tmp = { id: '', layers: [...s.layers] }, run = newLayer('fpart', { part: 'run', name: 'On battery', dy: bat?.dy ?? 0 }, tmp);
+          const last = s.layers.reduce((at, q, i) => (q.type === 'fpart' ? i : at), s.layers.indexOf(l));
+          s.layers.splice(last + 1, 0, run);
+        }
+        l.parts = FLOW_PARTS_V;
+      }
+      n++;
+    }
+  return n;
+}
+
+// A Vacuum made before its parts (1 Dec 2026): Pages — the only look now (the user's word: Popka replaced), its parts
+// after it, each a layer — how many screens changed
+function vacuumParts(p) {
+  let n = 0;
+  for (const s of p.screens)
+    for (const l of s.layers.filter((q) => q.type === 'vacuum')) {
+      const was = l.look;
+      l.look = 'pages';
+      n += setVacuumParts(s, l) || was !== 'pages' ? 1 : 0;
+    }
+  return n;
+}
+
 // The project pid (false — there is no such project)
 async function fetchProject(pid) {
   const r = await fetch(`/api/project?p=${pid}`, { cache: 'no-store' });
@@ -1123,7 +1418,7 @@ async function fetchProject(pid) {
     }
   }
   state.screen = p.screens[0].id;
-  if (dropUnknown(p) + dropPlaceholders(p) + splitSteps(p) + headFirst(p) + radioParts(p)) save();
+  if (dropUnknown(p) + dropPlaceholders(p) + splitSteps(p) + headFirst(p) + radioParts(p) + flowParts(p) + vacuumParts(p)) save();
   try { localStorage.setItem('popka.project', pid); } catch (e) { /* not kept: the newest one next time */ }
   return true;
 }

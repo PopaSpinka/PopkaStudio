@@ -6,6 +6,7 @@
 
 // Касание, которым разбудили: его зовёт порт, живёт оно в общей половине
 void hu_swallow_touch();  // касание, которое разбудило: не нажатие, пока палец не отпустят (halo_ui.cpp)
+void hu_cancel_touch();   // a palm (the port): the touch it began is no press — no tap, let go without speed
 
 // ---------- Интерфейс (halo_ui.cpp) ----------
 void hu_begin();  // пружины по умолчанию, команды искусственного пальца

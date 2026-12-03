@@ -42,7 +42,7 @@
 #define MS_ROOM 3400         // room the ring keeps for one piece: 1152 WAV frames at 8 kHz make 3176 samples
 #define MS_SPI_HZ 20000000
 
-enum { MS_NONE, MS_MP3, MS_WAV };
+enum { MSF_NONE, MSF_MP3, MSF_WAV };  // (MSF_: morph.h has its own MS_NONE)
 struct MsFile {
   char path[MS_PATH];
   uint8_t kind, ch;
@@ -199,7 +199,7 @@ static bool ms_mp3_probe(File &f, MsFile &m, MuTrack &t, uint8_t *buf, int cap) 
     const uint8_t *v = buf + i + 36;
     if (!frames && v + 18 <= buf + n && !memcmp(v, "VBRI", 4)) frames = ms_be32(v + 14);
     const double secs = frames ? (double)frames * spf / rate : (double)(size - at - i) * 8 / (kbps * 1000.0);
-    m.kind = MS_MP3, m.at = at + i, m.end = size, m.rate = rate;
+    m.kind = MSF_MP3, m.at = at + i, m.end = size, m.rate = rate;
     t.samples = (uint32_t)(secs * mu_rate);
     return true;
   }
@@ -218,7 +218,7 @@ static bool ms_wav_probe(File &f, MsFile &m, MuTrack &t) {
       fmt = h[8] | h[9] << 8, ch = h[10] | h[11] << 8, rate = ms_le32(h + 12), bits = h[22] | h[23] << 8;
     } else if (!memcmp(h, "data", 4)) {
       if ((fmt != 1 && fmt != 0xFFFE) || bits != 16 || ch < 1 || ch > 2 || rate < 8000) return false;
-      m.kind = MS_WAV, m.ch = ch, m.rate = rate, m.at = pos, m.end = min((uint32_t)f.size(), pos + len);
+      m.kind = MSF_WAV, m.ch = ch, m.rate = rate, m.at = pos, m.end = min((uint32_t)f.size(), pos + len);
       t.samples = (uint32_t)((uint64_t)(m.end - m.at) / (2 * ch) * mu_rate / rate);
       return true;
     }
@@ -336,7 +336,7 @@ static void ms_dec_loop(void *) {
       vTaskDelay(pdMS_TO_TICKS(m && !ms_eof ? 8 : 20));
       continue;
     }
-    if (m->kind == MS_WAV) {
+    if (m->kind == MSF_WAV) {
       const int fr = min((uint32_t)1152, left_in_file / (2 * m->ch));
       const int got = fr > 0 ? f.read((uint8_t *)pcm, fr * 2 * m->ch) : 0;
       if (got < 2 * m->ch) {
@@ -412,7 +412,7 @@ static void ms_status() {
       (unsigned)ms_card_mb, mu_sd ? mu_n : 0, mu_sd ? "" : " (the player plays the flash's)", (unsigned)ms_st_frames,
       ms_st_frames ? ms_st_us / 1000.0f / ms_st_frames : 0, (unsigned)ms_st_errs);
   for (int i = 0; mu_sd && i < mu_n; i++)
-    LOG("  %2d  %s  %s — %s, %u s\n", i + 1, ms_files[i].kind == MS_MP3 ? "mp3" : "wav", mu_tracks[i].title,
+    LOG("  %2d  %s  %s — %s, %u s\n", i + 1, ms_files[i].kind == MSF_MP3 ? "mp3" : "wav", mu_tracks[i].title,
         mu_tracks[i].artist, (unsigned)(mu_tracks[i].samples / mu_rate));
 }
 

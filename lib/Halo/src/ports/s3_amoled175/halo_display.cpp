@@ -56,6 +56,30 @@ static DRAM_ATTR int resends;  // пачка в полёте: сколько р�
 static DRAM_ATTR SemaphoreHandle_t free_sem;
 static portMUX_TYPE q_mux = portMUX_INITIALIZER_UNLOCKED;
 static int last_x = -1, last_w, last_y;  // окно прошлой пачки
+#ifdef HALO_LANDSCAPE
+// The 2.06 held wide: a band is drawn in our rows (w × rows from x0, y), the panel's rows run across them. hd_send turns
+// it into the spare buffer and swaps the two: the slot sends the turned band, the drawn one is the next spare. Our
+// rows are the panel's columns, our columns its rows: turned left — x → its row x, y → its column 409 − y; turned right
+// (HALO_FLIP) — x → its row 501 − x, y → its column y. A piece of a band is up to 64 of our columns, ~100 of our rows
+// (HALO_TALL_BANDS, halo_frame.cpp): the panel's rows — its pass is chased as on the round watch
+static uint16_t *spare;
+// Columns r0..r1, rows k0..k1 − 1 of a band (w × rows, ours) into dst, the panel's way: two of our rows at a time — two
+// pixels side by side in the panel's row, one 32-bit store (rows and k0 are even: the damage is even — odd)
+static void IRAM_ATTR turn_cols(const uint16_t *src, uint16_t *dst, int w, int rows, int r0, int r1, int k0, int k1) {
+  for (int k = k0; k + 1 < k1; k += 2) {
+    const uint16_t *s0 = src + k * w, *s1 = s0 + w;
+#ifdef HALO_FLIP  // (our row k → its column k; our column r → its row w − 1 − r)
+    uint32_t *d = (uint32_t *)(dst + (w - 1 - r0) * rows + k);
+    const int step = -rows / 2;
+    for (int r = r0; r <= r1; r++, d += step) *d = s0[r] | (uint32_t)s1[r] << 16;
+#else  // (our row k → its column rows − 1 − k; our column r → its row r)
+    uint32_t *d = (uint32_t *)(dst + r0 * rows + (rows - 2 - k));
+    const int step = rows / 2;
+    for (int r = r0; r <= r1; r++, d += step) *d = s1[r] | (uint32_t)s0[r] << 16;
+#endif
+  }
+}
+#endif
 
 // ---------- Свои передачи (IRAM) ----------
 static inline void IRAM_ATTR cs_low() {
@@ -204,7 +228,15 @@ static void take_free() {
     if (again) continue;
     stall_lost++;
     xSemaphoreGive(free_sem);
-    halo_damage(0, y, HALO_W - 1, y + HALO_ROWS - 1);
+#ifdef HALO_LANDSCAPE  // (held wide: y — the panel's first row of the band, our column x or 501 − x)
+#ifdef HALO_FLIP
+    halo_damage(HALO_W - HALO_BAND_COLS - y, 0, HALO_W - 1 - y, HALO_H - 1);
+#else
+    halo_damage(y, 0, y + HALO_BAND_COLS - 1, HALO_H - 1);
+#endif
+#else
+    halo_damage(0, y, HALO_W - 1, y + HALO_ROWS - 1);  // (turned 180° too: y — our row, Job's)
+#endif
   }
 }
 
@@ -228,6 +260,65 @@ void hd_buffer2(uint16_t **a, uint16_t **b) {
   *b = bufs[(next_buf + 1) % nbufs];
 }
 
+#ifdef HALO_LANDSCAPE
+void hd_turn_rows(const uint16_t *src, int w, int rows, int k0, int k1) {
+  turn_cols(src, spare, w, rows, 0, w - 1, k0, k1);
+}
+void hd_send(int x0, int y, int w, int rows) {
+  turn_cols(bufs[next_buf], spare, w, rows, 0, w - 1, 0, rows);
+  hd_send_turned(x0, y, w, rows);
+}
+void hd_send_turned(int x0, int y, int w, int rows) {
+  uint16_t *drawn = bufs[next_buf];
+  bufs[next_buf] = spare, spare = drawn;
+#ifdef HALO_FLIP
+  const int c0 = y, c1 = y + rows - 1, r0 = HALO_W - x0 - w, r1 = HALO_W - 1 - x0;
+#else
+  const int c0 = HALO_H - y - rows, c1 = HALO_H - 1 - y, r0 = x0, r1 = x0 + w - 1;
+#endif
+  const int x1 = c0 + X_OFFSET, x2 = c1 + X_OFFSET;
+  const uint8_t win[2][4] = {{(uint8_t)(x1 >> 8), (uint8_t)x1, (uint8_t)(x2 >> 8), (uint8_t)x2},
+                             {(uint8_t)(r0 >> 8), (uint8_t)r0, (uint8_t)(r1 >> 8), (uint8_t)r1}};
+  Job j = {bufs[next_buf], w * rows * 2, true, 0, 0, (uint16_t)r0};  // (its first row: the trace's, a lost band's)
+  memcpy(&j.caset, win[0], 4);
+  memcpy(&j.paset, win[1], 4);
+  portENTER_CRITICAL(&q_mux);
+  jobs[(q_head + q_count) % nbufs] = j;
+  q_count++;
+  kick();
+  portEXIT_CRITICAL(&q_mux);
+  next_buf = (next_buf + 1) % nbufs;
+}
+#elif defined(HALO_UPSIDE)
+// Turned 180° (board.h): a band of w × rows from (x0, y) turned is the same pixels backwards — reversed in place, two at
+// a time (w is even: a span is even — odd), and sent to the panel's columns W − x0 − w …, rows H − y − rows … (even
+// starts, odd ends, as the panel wants). Every band with its window: the next one is above this on the panel, not under
+static inline uint32_t IRAM_ATTR swap_px(uint32_t v) {
+  return v << 16 | v >> 16;
+}
+void hd_send(int x0, int y, int w, int rows) {
+  uint32_t *a = (uint32_t *)bufs[next_buf], *b = a + w * rows / 2 - 1;
+  for (; a < b; a++, b--) {
+    const uint32_t t = *a;
+    *a = swap_px(*b), *b = swap_px(t);
+  }
+  if (a == b) *a = swap_px(*a);
+  const int c0 = HALO_W - x0 - w, r0 = HALO_H - y - rows;
+  const int x1 = c0 + X_OFFSET, x2 = x1 + w - 1, y2 = r0 + rows - 1;
+  const uint8_t win[2][4] = {{(uint8_t)(x1 >> 8), (uint8_t)x1, (uint8_t)(x2 >> 8), (uint8_t)x2},
+                             {(uint8_t)(r0 >> 8), (uint8_t)r0, (uint8_t)(y2 >> 8), (uint8_t)y2}};
+  last_x = -1;
+  Job j = {bufs[next_buf], w * rows * 2, true, 0, 0, (uint16_t)y};  // (its row: ours — a lost band's damage)
+  memcpy(&j.caset, win[0], 4);
+  memcpy(&j.paset, win[1], 4);
+  portENTER_CRITICAL(&q_mux);
+  jobs[(q_head + q_count) % nbufs] = j;
+  q_count++;
+  kick();
+  portEXIT_CRITICAL(&q_mux);
+  next_buf = (next_buf + 1) % nbufs;
+}
+#else
 void hd_send(int x0, int y, int w, int rows) {
   const bool cont = x0 == last_x && w == last_w && y == last_y;
   const int x1 = x0 + X_OFFSET, x2 = x1 + w - 1, y2 = HALO_H - 1;  // окно — до низа экрана
@@ -244,6 +335,7 @@ void hd_send(int x0, int y, int w, int rows) {
   portEXIT_CRITICAL(&q_mux);
   next_buf = (next_buf + 1) % nbufs;
 }
+#endif
 
 void hd_wait_idle() {
   for (int i = 0; i < nbufs; i++) take_free();
@@ -251,18 +343,84 @@ void hd_wait_idle() {
   last_x = -1;  // первая пачка следующего кадра — всегда с командами окна
 }
 
+#ifdef HALO_BOARD_AMOLED206
+static void panel_regs();
+static volatile uint8_t hd_level = 0xFF;  // the brightness the engine set last (pbench puts it back after its own)
+uint8_t hd_brightness() {
+  return hd_level;
+}
+#endif
 void hd_set_brightness(uint8_t level) {  // шина свободна (между кадрами)
   own_cmd(0x51, level, 1);
+#ifdef HALO_BOARD_AMOLED206
+  hd_level = level;
+#endif
 }
 
+void hd_raw_cmd(uint8_t cmd, int data) {  // (debug: the command lcdcmd — the panel's power modes tried by hand)
+  own_cmd(cmd, data >= 0 ? (uint32_t)data : 0, data >= 0 ? 1 : 0);
+}
+#ifdef HALO_BOARD_AMOLED206
+void hd_raw_cmdn(uint8_t cmd, uint32_t data, int n) {  // (debug: lcdcmd, pbench) 0…4 bytes, the first in the lowest
+  own_cmd(cmd, data, n < 0 ? 0 : n > 4 ? 4 : n);
+  if (cmd == 0x11) delay(6), panel_regs();  // (Sleep Out: its defaults back — below)
+}
+#endif
+
+#ifdef HALO_BOARD_AMOLED206
+// Idle (0x39): the panel's own scan 60 → 15 Hz, its colours as set in its OTP (all of them: the eye sees no change) —
+// the panel's current ~2.5 → ~2.0 mA (pbench, 30 Nov 2026); 0x38 — back to 60
+static DRAM_ATTR volatile bool hd_idle_on;
+void hd_set_idle(bool on) {
+  own_cmd(on ? 0x39 : 0x38, 0, 0);
+  hd_idle_on = on;
+}
+bool hd_idle() {
+  return hd_idle_on;
+}
+// After Sleep Out the panel has its defaults again ("CO5300 loads all default values … during this 5 msec": the datasheet;
+// seen 30 Nov 2026 — its TE stayed off, the frames ran on the wait's timeouts at 16 fps): what the start set, once more
+static void panel_regs() {
+  own_cmd(0xFE, 0x00, 1), own_cmd(0xC4, 0x80, 1), own_cmd(0x3A, 0x55, 1), own_cmd(0x53, 0x20, 1);
+  own_cmd(0x63, 0xFF, 1), own_cmd(0x36, 0x00, 1), own_cmd(0x20, 0, 0), own_cmd(0x58, 0x00, 1);
+  own_cmd(0x35, 0x00, 1);  // TE
+  if (hd_level != 0xFF) own_cmd(0x51, hd_level, 1);
+  if (hd_idle_on) own_cmd(0x39, 0, 0);
+}
+// Dark: Sleep In — the panel's DC/DC, oscillator and scan stop (0x28 alone left it ~2.5 mA: pbench, 30 Nov 2026); its
+// memory keeps the picture. Back: Sleep Out no sooner than 120 ms after Sleep In, 5 ms before the next command (the
+// datasheet), Display On
+static uint32_t hd_slpin_ms;
+bool hd_dark() {
+  return hd_slpin_ms != 0;
+}
+void hd_set_power(bool on) {
+  if (!on) {
+    own_cmd(0x28, 0, 0), own_cmd(0x10, 0, 0);
+    hd_slpin_ms = millis() | 1;
+    return;
+  }
+  if (hd_slpin_ms) {
+    const uint32_t gone = millis() - hd_slpin_ms;
+    if (gone < 125) delay(125 - gone);
+    own_cmd(0x11, 0, 0);
+    delay(6);
+    panel_regs();
+    hd_slpin_ms = 0;
+  }
+  own_cmd(0x29, 0, 0);
+}
+#else
 void hd_set_power(bool on) {  // 0x28 — панель гаснет (картинка в её памяти остаётся), 0x29 — снова видна
   own_cmd(on ? 0x29 : 0x28, 0, 0);
 }
+#endif
 
 int hd_buffers() {
   return nbufs;
 }
 
+static DRAM_ATTR volatile uint32_t te_glitches;  // TE rises too soon after the last one: not taken (te_isr)
 void hd_regs(char *out, int n) {
   if (dma_ch < 0) return (void)snprintf(out, n, "no dma");
   snprintf(out, n, "gdma ch%d: peri %lu, int raw %02lx ena %02lx, fifo %08lx, link %08lx, state %08lx; spi2 usr %d",
@@ -270,8 +428,8 @@ void hd_regs(char *out, int n) {
            (unsigned long)GDMA.channel[dma_ch].out.int_raw.val, (unsigned long)GDMA.channel[dma_ch].out.int_ena.val,
            (unsigned long)GDMA.channel[dma_ch].out.outfifo_status.val, (unsigned long)GDMA.channel[dma_ch].out.link.val,
            (unsigned long)GDMA.channel[dma_ch].out.state.val, (int)GPSPI2.cmd.usr);
-  snprintf(out + strlen(out), n - strlen(out), "; stalls %lu (lost %lu)", (unsigned long)stalls,
-           (unsigned long)stall_lost);
+  snprintf(out + strlen(out), n - strlen(out), "; stalls %lu (lost %lu); TE glitches %lu", (unsigned long)stalls,
+           (unsigned long)stall_lost, (unsigned long)te_glitches);
 }
 
 void hd_state(int *f, int *queued, int *free_bufs) {
@@ -286,6 +444,13 @@ static portMUX_TYPE te_mux = portMUX_INITIALIZER_UNLOCKED;  // номер сиг
 static void IRAM_ATTR te_isr(void *) {
   const uint32_t now = (uint32_t)esp_timer_get_time();
   if ((REG_READ(GPIO_IN_REG) >> HALO_PIN_TE) & 1) {  // начало паузы между проходами
+    // A rise a few ms after the last one is not a pass (they are 16-17 ms apart): a glitch on the line. Taken as one,
+    // it gave a "period" shorter than the pause — period - pause wrapped round, a pass "lasted" 9 minutes, and the frame
+    // task waited that long for it: the 2.06 frozen after fast taps and palms (29 Nov 2026, read with a debugger)
+    if (te_rise && now - te_rise < 5000) {
+      te_glitches++;
+      return;
+    }
     if (halo_trace_on) halo_trace_put(TR_TE, now, 0, 0);
     portENTER_CRITICAL_ISR(&te_mux);
     // Период — только между соседними сигналами: после сна или паузы панели «период» был бы длиной в сон, и движок
@@ -441,9 +606,20 @@ bool hd_begin(uint32_t hz, int buffers, uint8_t brightness) {
   panel_cmd(0x63, 0xFF);  // яркость HBM
   panel_cmd(0x36, 0x00);  // MADCTL: без поворота, RGB
   panel_cmd(0x20);        // без инверсии
+#ifdef HALO_BOARD_AMOLED206
+  // Idle off (60 Hz): a restart in Always On (a Load from the studio) left the panel in Idle — its reset above does not
+  // clear it — and the engine, which starts with hd_idle_on false, never sent 0x38: 15 Hz and torn frames until the
+  // first way out of Always On (2 Dec 2026). Always On still sends 0x39 itself (power.h)
+  panel_cmd(0x38);
+#endif
 
   // Буферы и первая передача пикселей через драйвер — чёрный экран и заодно регистры видов передачи
   nbufs = constrain(buffers, 2, MAX_BUFS);
+#ifdef HALO_LANDSCAPE  // (one of them is the spare the bands are turned into: at least two in the queue)
+  nbufs = max(2, nbufs - 1);
+  spare = (uint16_t *)heap_caps_aligned_alloc(16, MAX_PX * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+  if (!spare) return LOG("display: no DMA memory\n"), false;
+#endif
   for (int i = 0; i < nbufs; i++) {
     bufs[i] = (uint16_t *)heap_caps_aligned_alloc(16, MAX_PX * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     if (!bufs[i]) {
@@ -452,13 +628,14 @@ bool hd_begin(uint32_t hz, int buffers, uint8_t brightness) {
     }
     memset(bufs[i], 0, MAX_PX * 2);
   }
-  const uint8_t caset[4] = {0, X_OFFSET, (uint8_t)((X_OFFSET + HALO_W - 1) >> 8), (uint8_t)(X_OFFSET + HALO_W - 1)};
-  const uint8_t paset[4] = {0, 0, (uint8_t)((HALO_H - 1) >> 8), (uint8_t)(HALO_H - 1)};
+  // (the panel's whole memory black: its own columns and rows — held wide, ours are turned)
+  const uint8_t caset[4] = {0, X_OFFSET, (uint8_t)((X_OFFSET + HALO_PANEL_W - 1) >> 8), (uint8_t)(X_OFFSET + HALO_PANEL_W - 1)};
+  const uint8_t paset[4] = {0, 0, (uint8_t)((HALO_PANEL_H - 1) >> 8), (uint8_t)(HALO_PANEL_H - 1)};
   idf_tx(dev_fast, 0x2A, caset, 4, false, SHAPE_CMD4);
   idf_tx(dev_fast, 0x2B, paset, 4, false);
   idf_tx(dev_fast, 0x2C, nullptr, 0, false, SHAPE_CMD0);
-  for (int y = 0; y < HALO_H; y += HALO_ROWS)
-    idf_tx(dev_fast, 0, bufs[0], min(HALO_ROWS, HALO_H - y) * HALO_W * 2, true, SHAPE_PX);
+  for (int y = 0; y < HALO_PANEL_H; y += HALO_ROWS)
+    idf_tx(dev_fast, 0, bufs[0], min(HALO_ROWS, HALO_PANEL_H - y) * HALO_PANEL_W * 2, true, SHAPE_PX);
 
   hc_stage(3);
   // Канал GDMA, который драйвер подключил к SPI2, и своё прерывание «всё ушло»

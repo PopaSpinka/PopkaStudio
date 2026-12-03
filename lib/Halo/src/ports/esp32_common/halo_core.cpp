@@ -10,9 +10,11 @@
 //     движок — раз в кадр, halo_loop — каждый проход;
 //   * trace dump выдаёт большой буфер в порт: заголовок с именами событий и команд, события, контрольная сумма.
 #include <sdkconfig.h>
-#if CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32P4  // nothing here depends on the board: the ESP32 family shares it
+#if CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32P4 || CONFIG_IDF_TARGET_ESP32C6  // nothing here depends on the board: the ESP32 family shares it
 #if defined(HALO_BOARD_WT32SC01P)
 #include "../s3_wt32sc01p/halo_wt32.h"
+#elif defined(HALO_BOARD_C6LCD147)
+#include "../c6_lcd147/halo_c6.h"
 #elif defined(HALO_BOARD_LCD4B)
 #include "../s3_lcd4b/halo_lcd4b.h"
 #elif defined(HALO_BOARD_GUITION4848)
@@ -27,6 +29,17 @@
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <freertos/task.h>
+
+// The log's ring and the trace's archive live in PSRAM; a chip without it (the C6) keeps smaller ones in internal memory
+#if CONFIG_SPIRAM
+#define HC_BIG MALLOC_CAP_SPIRAM
+#define HC_LOG_SIZE 32768
+#define HC_ARCH_N 65536
+#else
+#define HC_BIG (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)
+#define HC_LOG_SIZE 8192
+#define HC_ARCH_N 2048
+#endif
 
 volatile bool halo_quiet = false;
 
@@ -81,8 +94,8 @@ void halo_serial_binary(bool on) {
   halo_quiet = false;
 }
 
-// ---------- Журнал: печать в порт и последние 8 КБ строк в PSRAM (команда log) ----------
-#define LOG_SIZE 8192
+// ---------- Журнал: печать в порт и последние 32 КБ строк в PSRAM (команда log) ----------
+#define LOG_SIZE HC_LOG_SIZE  // (32 KB with PSRAM: 8 KB was a minute of fast taps — what came before them, lost)
 static char *log_ring;
 static size_t log_pos;
 static bool log_wrapped;
@@ -96,7 +109,7 @@ void halo_logf(const char *fmt, ...) {
   vsnprintf(line + n, sizeof(line) - n, fmt, ap);
   va_end(ap);
   if (!log_ring) {
-    char *r = (char *)heap_caps_malloc(LOG_SIZE, MALLOC_CAP_SPIRAM);
+    char *r = (char *)heap_caps_malloc(LOG_SIZE, HC_BIG);
     if (!log_ring) log_ring = r;
     else free(r);
   }
@@ -109,8 +122,26 @@ void halo_logf(const char *fmt, ...) {
   if (!halo_quiet) Serial.print(line + n);
 }
 
+// The log's last n − 1 bytes from a line's start, 0-ended (the phone's developer report — firmware wxble.h; every
+// board with the app: the 2.06, the round 1.75C/G — unused elsewhere, the linker drops it)
+int halo_log_tail(char *out, int n) {
+  if (!out || n < 2) return 0;
+  if (!log_ring) return out[0] = 0, 0;
+  portENTER_CRITICAL(&log_mux);
+  const size_t have = log_wrapped ? LOG_SIZE : log_pos, k = have < (size_t)n - 1 ? have : (size_t)n - 1;
+  const size_t start = (log_pos + LOG_SIZE - k) % LOG_SIZE;
+  for (size_t i = 0; i < k; i++) out[i] = log_ring[(start + i) % LOG_SIZE];
+  portEXIT_CRITICAL(&log_mux);
+  size_t s = 0;
+  if (k < have)
+    while (s < k && out[s++] != '\n') {}  // (from the first whole line)
+  memmove(out, out + s, k - s);
+  out[k - s] = 0;
+  return (int)(k - s);
+}
+
 static void print_log(const char *) {
-  char *copy = (char *)heap_caps_malloc(LOG_SIZE, MALLOC_CAP_SPIRAM);
+  char *copy = (char *)heap_caps_malloc(LOG_SIZE, HC_BIG);
   if (!copy || !log_ring) return free(copy);
   size_t len;
   portENTER_CRITICAL(&log_mux);
@@ -152,7 +183,9 @@ struct Command {
   const char *name;
   void (*fn)(const char *args);
 };
-static Command commands[48];
+// Room for the commands (the 2.06 with every function had 49 by 26 Nov 2026: one past 48 — dropped without a word)
+#define HC_COMMANDS 80
+static Command commands[HC_COMMANDS];
 static int command_count;
 
 void halo_command(const char *name, void (*fn)(const char *args)) {
@@ -161,7 +194,8 @@ void halo_command(const char *name, void (*fn)(const char *args)) {
       commands[i].fn = fn;
       return;
     }
-  if (command_count < 48) commands[command_count++] = {name, fn};
+  if (command_count < HC_COMMANDS) commands[command_count++] = {name, fn};
+  else LOG("halo: no room for the command %s (HC_COMMANDS)\n", name);
 }
 
 static int hc_command_names(const char **out, int max) {
@@ -246,7 +280,7 @@ struct TraceRec {
 };
 
 #define HOT_N 256  // степень двойки
-#define ARCH_N 65536
+#define ARCH_N HC_ARCH_N
 struct HotRing {
   volatile uint32_t head, tail, dropped;
   TraceRec *rec;
@@ -304,7 +338,7 @@ void halo_trace_name(uint8_t ev, const char *name, char kind) {
 static bool trace_alloc() {
   for (int c = 0; c < 2; c++)
     if (!hot[c].rec) hot[c].rec = (TraceRec *)heap_caps_malloc(HOT_N * sizeof(TraceRec), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-  if (!arch) arch = (TraceRec *)heap_caps_malloc(ARCH_N * sizeof(TraceRec), MALLOC_CAP_SPIRAM);
+  if (!arch) arch = (TraceRec *)heap_caps_malloc(ARCH_N * sizeof(TraceRec), HC_BIG);
   return hot[0].rec && hot[1].rec && arch;
 }
 
@@ -336,7 +370,7 @@ static void sample_counters() {
   if (now - load_at >= 250) {  // время задачи простоя каждого ядра (мкс) против прошедшего
     load_at = now;
     const uint32_t t = (uint32_t)esp_timer_get_time();
-    for (int c = 0; c < 2; c++) {
+    for (int c = 0; c < portNUM_PROCESSORS; c++) {  // (the C6: one core)
       const uint32_t idle = ulTaskGetIdleRunTimeCounterForCore(c);
       if (load_t_prev) {
         const float busy = 1 - (float)(idle - idle_prev[c]) / (float)(t - load_t_prev);
@@ -386,8 +420,8 @@ static void trace_dump() {
   for (int i = 0; i < 64; i++)
     if (tr_names[i]) Serial.printf(" %d:%c:%s", i, tr_kinds[i], tr_names[i]);
   Serial.println();
-  const char *cmds[48];
-  const int nc = hc_command_names(cmds, 48);
+  const char *cmds[HC_COMMANDS];
+  const int nc = hc_command_names(cmds, HC_COMMANDS);
   Serial.print("CMDS");
   for (int i = 0; i < nc; i++) Serial.printf(" %s", cmds[i]);
   Serial.println();
