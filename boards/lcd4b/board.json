@@ -54,7 +54,7 @@
     "batring",
     "music",
     "recorder",
-    "pomodoro", "agent", "morph",
+    "pomodoro", "agent", "morph", "flow", "fpart", "shift", "vacuum", "vpart", "presence",
     "radio",
     "snkdots",
     "snkspace",
@@ -91,11 +91,12 @@
     "aod",
     "buttons",
     "wifi",
-    "bt"
+    "bt",
+    "rx"
   ],
   "without": [
     "raise",
-    "shift",
+    "burnin",
     "video"
   ],
   "looks": {
@@ -331,5 +332,6 @@
   "art_size": [
     480,
     480
-  ]
+  ],
+  "receiver": true
 }

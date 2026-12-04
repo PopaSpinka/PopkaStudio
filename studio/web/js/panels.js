@@ -11,13 +11,14 @@ import {
   setWeather, WX_MAX, moveCity, isGallery, galleryFor, SECTIONS, sectionParts, sectionPart, addSection, addAbout, DEVS, SECTION_PATH, titleOf, subGallery, keepHead, gamesGallery, newList, stepsSet, STEP_FAMILY,
   savedFaces, saveFace, removeFace, faceLayers, SWIPES, swipeOf, setSwipe, swipeWords, GAL_LOOKS, galLooks,
   roomFor, relayClock, relaySizes, WXW, wxLooksOf, FACE_PRESETS, FOUR_SIDES, CURVES, INFOS, PIXEL_ART, SHADE_LOOKS, CLOCK_LOOKS, clockLook,
-  RADIO_PARTS, isRadio, allowedOn, RADIO_LINKED, radioTarget, AGENT_LOOKS, AGENT_MOODS, vpartOf, VACUUM_ORDERS, orderName,
+  RADIO_PARTS, isRadio, allowedOn, RADIO_LINKED, radioTarget, AGENT_LOOKS, AGENT_MOODS, PRESENCE_LOOKS, vpartOf, VACUUM_ORDERS, orderName,
   MORPH_PICS, MORPH_WX, MORPH_FLY, MORPH_PALS, MORPH_DENS, MORPH_LANGS, FLOW_FACES, FLOW_BGS, FLOW_PAIRS, FLOW_PARTS, FLOW_PFONTS, FLOW_PDOTS, FLOW_PBIG, FLOW_WVIEWS, FLOW_WSKIES, FLOW_PLOOKS, FLOW_PTOPS, FLOW_AVARS, FLOW_ATEXTS, FLOW_AVOICES, FLOW_ASIZES, setFlowParts, SHIFT_LOOKS, SHIFT_TEMPOS,
 } from './state.js';
 import { thumb } from './previews.js';
 import {
   SHADE_OWN, shadeItems, shadeStatus, ownItems, applyPreset, builtinPresets, presetOf, convertItems, sideNow, freeSpot, glyph, QS_ICONS, arcBox, intoGlass,
   QS_ACTIONS, QS_PIECES, PIECE_ICON, SHAPES, SLIDER_LOOKS, BRANDS, pagesOf as qsPagesOf, editPage, setEditPage, onPage, fromLines, iconFromFile, ownPicture,
+  marksOf, MARK_SIZE,
 } from './shade.js';
 import { openWifi, needWifi } from './wifi.js';
 import { clipsGroup, streamGroup } from './video.js';
@@ -76,6 +77,7 @@ const ICON = {
   forecast: '<svg viewBox="0 0 16 16"><path d="M3 11a2 2 0 0 1 .4-4 3 3 0 0 1 5.8.9A1.6 1.6 0 1 1 9.6 11z"/><path d="M11.5 3.5v1M14 6h-1M13.3 4.2l-.7.7"/></svg>',
   dateframe: '<svg viewBox="0 0 16 16"><path d="M4 4.5h8M4 11.5h8M6 2.5h4M6 13.5h4"/></svg>',
   dotclock: '<svg viewBox="0 0 16 16"><path d="M3 5h.01M3 8h.01M3 11h.01M6 5h.01M6 11h.01M8 6.5h.01M8 9.5h.01M10 5h.01M10 8h.01M10 11h.01M13 5h.01M13 8h.01M13 11h.01"/></svg>',
+  presence: '<svg viewBox="0 0 16 16"><path d="M2.5 7.5 8 3l5.5 4.5V13h-11z"/><circle cx="6.2" cy="9.6" r="1.1"/><circle cx="9.8" cy="9.6" r="1.1"/></svg>',  // (Presence: a house, two people)
   agent: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.8 7h.01M10.2 7h.01M5.9 10c1.2 1 3 1 4.2 0"/></svg>',
   dev: '<svg viewBox="0 0 16 16"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5M9.2 3 6.8 13"/></svg>',  // (Development: what is being tried)
   flow: '<svg viewBox="0 0 16 16"><path d="M2.5 5.5h.01M4.5 4h.01M6.5 5h.01M3.5 8h.01M5.5 7.2h.01M8 8h.01M10 9h.01M12 7.5h.01M13.5 9.5h.01M11.5 11h.01M9.5 12h.01M7.5 11.2h.01"/><path d="M5 10.5c1.5-.8 3-.8 4.5 0" opacity=".5"/></svg>',
@@ -157,6 +159,7 @@ const ICON = {
   raise: '<svg viewBox="0 0 16 16"><path d="M3.5 12.5c0-4.6 3-7.6 7.4-7.6M8.8 2.8l2.4 2.1-2.4 2.1"/></svg>',
   wifi: '<svg viewBox="0 0 16 16"><path d="M1.6 6.2a9.2 9.2 0 0 1 12.8 0M3.7 8.4a6.2 6.2 0 0 1 8.6 0M5.8 10.6a3.2 3.2 0 0 1 4.4 0"/><circle cx="8" cy="12.9" r=".6"/></svg>',
   bt: '<svg viewBox="0 0 16 16"><path d="M4.8 5.2l6 5.6L8 13.3V2.7l2.8 2.5-6 5.6"/></svg>',
+  rx: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="1.4"/><path d="M4.9 11.1a4.4 4.4 0 0 1 0-6.2M11.1 4.9a4.4 4.4 0 0 1 0 6.2M2.9 13.1a7.2 7.2 0 0 1 0-10.2M13.1 2.9a7.2 7.2 0 0 1 0 10.2"/></svg>',
   app: '<svg viewBox="0 0 16 16"><rect x="4.4" y="1.8" width="7.2" height="12.4" rx="1.8"/><path d="M7.2 12h1.6"/></svg>',
   // Phone (the pairing screen): a phone and the link's two waves
   phone: '<svg viewBox="0 0 16 16"><rect x="2.6" y="2.2" width="6.4" height="11.6" rx="1.6"/><path d="M5.2 11.8h1.2M11 6a2.8 2.8 0 0 1 0 4M12.8 4.4a5 5 0 0 1 0 7.2"/></svg>',
@@ -223,6 +226,7 @@ const SHELVES = {
     { name: 'Battery', icon: 'battery', items: ['pBatRing', 'pBatArc'] },
     { name: 'Combined', icon: 'infoline', items: ['pDateSteps', 'pInfoWords', 'pInfoShort', 'pInfoIcons'] },  // (several at once)
     { name: 'Backgrounds', icon: 'stars', items: ['stars', 'parrot'] },
+    { name: 'Presence', icon: 'presence', items: ['pPresList', 'pPresRails', 'pPresTable'] },  // (presence.h: who is home, a look each)
     { name: 'Agent', icon: 'agent', items: ['pAgentFace', 'pAgentOrb', 'pAgentMorph', 'pAgentMorphFace'] },  // (agent.h: a look each, its moods in the panel; morph.h)
     // the Radio's main screen's parts: onto its screen only (state.js allowedOn)
     { name: 'Radio', icon: 'radio', items: ['rtime', 'rname', 'rsong', 'rbtn', 'rline', 'rrays', 'rplay'] },
@@ -265,7 +269,7 @@ const SHADES = Object.fromEntries(SHADE_LOOKS.map(([look, name]) => ['sh' + look
 // the layers of its kind; a ready piece (Curved date…) — the layers of its kind with its "what" / "format"; an app —
 // the screens with its own layer (Weather — a city, Steps — the number…); a watch face — when the home is that one
 // (Empty — only while the home has nothing on it)
-const sig = (l) => `${l.type}|${l.what ?? ''}|${l.format ?? ''}|${l.type === 'sclock' || l.type === 'agent' || l.type === 'shift' ? l.look : ''}${l.type === 'morph' && l.picture === 'face' ? 'face' : ''}`;
+const sig = (l) => `${l.type}|${l.what ?? ''}|${l.format ?? ''}|${l.type === 'sclock' || l.type === 'agent' || l.type === 'shift' || l.type === 'presence' ? l.look : ''}${l.type === 'morph' && l.picture === 'face' ? 'face' : ''}`;
 const presetSigs = new Map();
 const presetSig = (key) => presetSigs.get(key) ?? presetSigs.set(key, sig(apart([FACE_PRESETS[key].parts[0]])()[0])).get(key);
 function placesOf(key) {
@@ -359,7 +363,7 @@ export function renderPalette(stage) {
 // row each: its icon, its name over how it is set, On / Off; a click — its settings in the right card (its switch in
 // their head). The menu stays while they are set there; a click anywhere else, Esc or the tile again close it ----------
 const SYSTEM = 'system';
-const sysRows = () => FN_ROWS.filter((id) => allowed('functions', id) && (id !== 'wx' || BOARD.wxble));
+const sysRows = () => FN_ROWS.filter((id) => allowed('functions', id) && (id !== 'wx' || BOARD.wxble) && (id !== 'rx' || BOARD.receiver));
 const sysCount = () => { const r = sysRows(); return `${r.filter((id) => fnRow(id).on).length}/${r.length}`; };
 function sysSub(id) {
   const f = fnRow(id);
@@ -368,6 +372,7 @@ function sysSub(id) {
   if (id === 'buttons') return ['pwr', 'boot'].filter((b) => fnOf(b).on && !(b === 'pwr' && lacks('pwr'))).map((b) => b.toUpperCase()).join(' · ');
   if (id === 'wifi') return wifi.current || 'No network';
   if (id === 'wx') return BOARD.wxble === 'station' ? 'The station' : f.every ? 'iPhone · weather, time' : 'iPhone · when woken';
+  if (id === 'rx') return (RX_ROOMS.find(([v]) => v === f.room) || [])[1] || '';
   return 'Visible';
 }
 function sysMenu() {
@@ -697,12 +702,22 @@ export function renderFunctions() {
 }
 
 // The rows: the buttons are one row — Buttons (both on its switch, each its own action in Properties)
-const FN_ROWS = ['aod', 'buttons', 'wifi', 'bt', 'wx'];
+const FN_ROWS = ['aod', 'buttons', 'wifi', 'bt', 'wx', 'rx'];
+// Receiver (the passport's "receiver" — the 4B; receiver.h): the board's room, as the Presence layer names them
+const RX_ROOMS = [['bed', 'Bedroom'], ['kitchen', 'Kitchen'], ['living', 'Living room']];
 // System → App (the passport's "wxble": "client" — a watch): the PopkaWatch app on the iPhone is the watch's one gate
 // to the phone — the weather, its cities and the time come, the battery and the steps go (wxble.h). The function's id
 // stays "wx" (the projects have it); every > 0 — visits by time too (the firmware's own 15 min worn / 1 h dark; the
 // app's Developer screen may change them), 0 — only when woken. The C6 ("station") keeps its Weather row
 const APP_VISITS = [[15, 'Auto'], [0, 'When woken']];
+// Presence (the passport's "beacon" — the 2.06; beacon.h): the watch says "I am here" over Bluetooth all the time, for
+// trackers in the rooms. The user, 3 Dec 2026: "a real switch to pick the mode for the task, with a short clear
+// description in it" — so each position has its line under the switch
+const PRESENCE = [[0, 'Off'], [1, 'Saver']];
+const PRESENCE_NOTE = {
+  0: 'The watch is silent between visits to the phone. Room trackers can\'t see it. Longest battery.',
+  1: 'Always visible to room trackers (ESPresense): 4 signals a second while you move, 1 lying still. The phone still syncs by visits. About 2 hours less on a full charge.',
+};
 const isApp = () => BOARD.wxble === 'client';
 const fnRowOf = (id) => (id === 'boot' || id === 'pwr' ? 'buttons' : id);
 const fnRow = (id) => (id === 'buttons' ? { name: 'Buttons', on: fnOf('boot').on || (fnOf('pwr').on && !lacks('pwr')) }
@@ -1505,6 +1520,14 @@ function layerProps(stage, l) {
     const [, , , names] = clockLook(l), keys = ['color', 'color2', 'color3'];
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Clock'), scale('Size'),
       ...names.map((name, j) => (name ? color(name, () => l[keys[j]], upd(keys[j]), keys[j]) : null))));
+  } else if (l.type === 'presence') {  // who is home (presence.h): its look, the two people, the demo
+    const name = (key) => textField(key === 'text' ? 'First' : 'Second', () => l[key], (v, k) => upd(key)(v.slice(0, 12), k), key);
+    groups.push(h('div', { class: 'group' }, h('h3', {}, 'Presence'),
+      segmented('Look', () => l.look, PRESENCE_LOOKS, (v) => change(() => { l.look = v; }, { structure: true })),
+      segmented('Demo', () => (l.demo ? 'on' : 'off'), [['on', 'On'], ['off', 'Off']], (v) => change(() => { l.demo = v === 'on'; }))),
+    h('div', { class: 'group' }, h('h3', {}, 'People'),
+      name('text'), color('Color', () => l.color, upd('color'), 'color'),
+      name('subtitle'), color('Color', () => l.color2, upd('color2'), 'color2')));
   } else if (l.type === 'agent') {  // (its look: Dot face or Dot orb; a mood of that look, or all of them in turn)
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Agent'),
       segmented('Look', () => l.look, AGENT_LOOKS, (v) => change(() => {
@@ -1971,6 +1994,8 @@ function fnProps(id) {
             line('Always On', fnOf('wx').every ? 'every 15 min' : '—'),
             line('Dark, lying still', fnOf('wx').every ? 'every hour' : '—'),
             line('Phone away', 'waits longer each time')),
+          ...(BOARD.beacon ? [segmented('Presence', () => fnOf('wx').beacon || 0, PRESENCE, (v) => set({ beacon: v })),
+            h('div', { class: 'wifi-note' }, PRESENCE_NOTE[fnOf('wx').beacon || 0])] : []),
           h('div', { class: 'wifi-note' }, 'To pair: Load the watch, open the app, then on the watch open Phone and tap Pair. Keep the app in the background — a swiped-away app can\'t be reached.'),
           !f.on || !fits('phone') ? null : hasPhone()
             ? h('div', { class: 'wifi-note' }, 'The Phone screen (Pair, Unpair, the link\'s state) is in the watch\'s gallery.')
@@ -1979,6 +2004,12 @@ function fnProps(id) {
     return [head(ICON.wx, 'Weather', 'Function', toggle(f.on, turn, 'Weather')),
       h('div', { class: 'group' + (f.on ? '' : ' dim-off') },
         h('div', { class: 'wifi-note' }, 'This board is the weather station: it keeps your watch\'s weather fresh over Wi-Fi (its cities come from the watch), shares it over Bluetooth and shows it — with the watch\'s battery.'))];
+  }
+  if (id === 'rx') {
+    return [head(ICON.rx, 'Receiver', 'Function', toggle(f.on, (on) => set({ on }), 'Receiver')),
+      h('div', { class: 'group' + (f.on ? '' : ' dim-off') },
+        segmented('Room', () => fnOf('rx').room, RX_ROOMS, (v) => set({ room: v })),
+        h('div', { class: 'wifi-note' }, 'This board listens for your PopkaWatch (its Presence set to Saver). While it hears the watch, the first person of the Presence layer is home, in this room; silent for 40 seconds — Away. Nothing to pair.'))];
   }
   const parts = [head(ICON[id], f.name, 'Function', toggle(f.on, (on) => set({ on }), f.name))];
   if (id === 'wifi' && f.on) parts.push(wifiBox());
@@ -1993,7 +2024,7 @@ function fnProps(id) {
       BOARD.still ? segmented('Dark if still', () => fnOf(id).still ?? 5, AOD_STILL, (v) => set({ still: v })) : null,
       h('div', { class: 'switch-row' }, h('label', {}, BOARD.home ? 'Back to home screen' : 'Back to watch face'),
         toggle(f.home, (v) => set({ home: v }), BOARD.home ? 'Back to home screen' : 'Back to watch face')),
-      lacks('shift') ? null : h('div', { class: 'switch-row' }, h('label', {}, 'Burn-in shift'),  // (a few pixels elsewhere every minute: AMOLED)
+      lacks('burnin') ? null : h('div', { class: 'switch-row' }, h('label', {}, 'Burn-in shift'),  // (a few pixels elsewhere every minute: AMOLED)
         toggle(f.shift !== false, (v) => set({ shift: v }), 'Burn-in shift'))),
       // A palm over the screen: Always On, or dark with it off — so not dimmed with Always On (the passport's "palm")
       BOARD.palm ? h('div', { class: 'group' }, h('div', { class: 'switch-row' }, h('label', {}, 'Cover to sleep'),
@@ -2172,7 +2203,10 @@ function qsText(label, get, set) {
 const qsGroup = (title, ...kids) => h('div', { class: 'group' }, h('h3', {}, title), ...kids);
 // What a tap or a hold may do: the actions, and opening a screen of the project (not the home, not the gallery)
 const qsActions = () => [...QS_ACTIONS, ...screens().slice(1).filter((s) => s.id !== state.project.main).map((s) => ['s:' + s.id, 'Open: ' + s.name])];
-const qsItemName = (it) => it.k === 'm' ? 'Music' : it.k === 's' ? (it.what === 'v' ? 'Volume' : 'Brightness')
+// The vacuum's bar in the shade: the Vacuum app's slider, its size fixed (shade_watch.h QV_BAR)
+const VAC_BAR = () => (TW > TH ? [458, 84] : [382, 80]);  // (as wide as the panel's sliders)
+const VAC_BOX = (look) => (look === 'b' ? VAC_BAR() : look === 't' ? [TW - (TW > TH ? 44 : 28), 96] : TW > TH ? [146, 100] : [122, 108]);
+const qsItemName = (it) => it.k === 'v' ? 'Vacuum' : it.k === 'm' ? 'Music' : it.k === 's' ? (it.what === 'v' ? 'Volume' : 'Brightness')
   : it.text || (QS_ACTIONS.find(([v]) => v && v === it.tap)?.[1].replace(': sync now', '')) || (it.tap?.startsWith('s:') ? screenById(it.tap.slice(2))?.name : '') || 'Button';
 
 function shadeProps(stage, l) {
@@ -2181,9 +2215,10 @@ function shadeProps(stage, l) {
   const edit = (fn, key) => change(() => { ownItems(l); fn(); }, key ? { key: l.id + key } : { structure: true });
   const items = shadeItems(l);
   if (sel?.item != null && items[sel.item]) return shadeItemProps(l, sel.item, edit);
-  if (sel?.part === 'status') return shadeStatusProps(l, edit);
-  const addItem = (k) => {
-    const [w, hgt] = ROUND ? (k === 's' ? [320, 78] : k === 'm' ? [300, 160] : [122, 102])  // (the round board: inside the glass)
+  if (sel?.part === 'status' && ROUND) return shadeStatusProps(l, edit);  // (the 2.06's is the firmware's own: nothing to set)
+  const vacBox = (look) => VAC_BOX(look);  // (the vacuum: a cell, the slider, the taffy)
+  const addItem = (k, look) => {
+    const [w, hgt] = k === 'v' ? vacBox(look) : ROUND ? (k === 's' ? [320, 78] : k === 'm' ? [300, 160] : [122, 102])  // (the round board: inside the glass)
       : k === 's' ? [TW - (TW > TH ? 44 : 28), TW > TH ? 84 : 90] : k === 'm' ? [TW - (TW > TH ? 44 : 28), TW > TH ? 150 : 168]
         : TW > TH ? [146, 100] : [122, 108];
     let at = 0;
@@ -2191,7 +2226,7 @@ function shadeProps(stage, l) {
     edit(() => {
       const [x, y] = freeSpot(l.items.filter((o) => onPage(o, pg)), w, hgt);
       at = l.items.length;
-      l.items.push({ ...(k === 'm' ? { k: 'm', x, y, w, h: hgt } : k === 's' ? { k: 's', x, y, w, h: hgt, look: 'fill', what: 'v' }
+      l.items.push({ ...(k === 'v' ? { k: 'v', x, y, w, h: hgt, look } : k === 'm' ? { k: 'm', x, y, w, h: hgt } : k === 's' ? { k: 's', x, y, w, h: hgt, look: 'fill', what: 'v' }
         : { k: 'b', x, y, w, h: hgt, shape: 'p', icon: 'star', isize: 30, tsize: 19, label: 'n', text: '', sub: '', tap: '', hold: '', morph: true }),
       ...(pg !== 'main' ? { pg } : {}) });
     });
@@ -2208,7 +2243,10 @@ function shadeProps(stage, l) {
   return [
     head(ICON.shade, 'Quick settings', `Quick settings · ${scr.name}`, { title: 'Delete', fn: () => remove(l.id) }),
     qsPagesGroup(stage, l, edit),
-    qsGroup('Add', row(btn('Button', ICON.plus, () => addItem('b')), btn('Slider', ICON.plus, () => addItem('s')), btn('Music', ICON.plus, () => addItem('m')))),
+    qsGroup('Add', row(btn('Button', ICON.plus, () => addItem('b')),  // (the 2.06 since 3 Dec 2026: buttons only)
+      ...(ROUND ? [btn('Slider', ICON.plus, () => addItem('s')), btn('Music', ICON.plus, () => addItem('m'))] : []))),
+    // the robot vacuum (3 Dec 2026, web/mockups/watch206-shade-vacuum5.html): the board has Vacuum — the project needn't
+    ...(!ROUND && allowed('layers', 'vacuum') ? [qsGroup('Vacuum', row(btn('Cell', ICON.plus, () => addItem('v', 'c')), btn('Slider', ICON.plus, () => addItem('v', 'b')), btn('Taffy', ICON.plus, () => addItem('v', 't'))))] : []),
     qsGroup('Panel', color('Accent', () => l.color, (v, key) => change(() => { l.color = v; }, { key: l.id + 'color' }), 'color')),
     qsGroup('Preset', row(btn('Export', '', () => qsExport(l), 'Save this panel as a file'), btn('Import', '', () => qsImport(l), 'Open a panel saved as a file'),
       btn('Reset', '', () => edit(() => applyPreset(l, builtinPresets()[0])), 'Back to the default panel'))),
@@ -2253,6 +2291,16 @@ function qsPagesGroup(stage, l, edit) {
       });
       rows.push(del);
     }
+    if (!ROUND) {  // (the 2.06: where the dots and the name are, their sizes — dragged on the screen too)
+      const get = (part, k) => () => marksOf(l)[part][k];
+      const set = (part, k) => (v) => edit(() => { l.marks = { ...(l.marks || {}), [part]: { ...(l.marks?.[part] || {}), [k]: Math.round(v) } }; }, 'qsmk' + part + k);
+      const mark = (part, title, unit) => [
+        h('div', { style: 'color: var(--dim); font-size: 12px; margin: 12px 0 6px' }, title),
+        h('div', { class: 'row' }, num('X', get(part, 'x'), set(part, 'x'), { min: 0, max: TW, key: 'qm' + part + 'x' }),
+          num('Y', get(part, 'y'), set(part, 'y'), { min: 0, max: TH, key: 'qm' + part + 'y' })),
+        slider('Size', get(part, 's'), set(part, 's'), { min: MARK_SIZE[part][0], max: MARK_SIZE[part][1], unit, key: 'qm' + part + 's' })];
+      rows.push(...mark('name', 'Title', 'px'), ...mark('dots', 'Dots', '%'));
+    }
   }
   return qsGroup('Pages', ...rows);
 }
@@ -2273,6 +2321,18 @@ function shadeItemProps(l, i, edit) {
   const auto = () => qsAuto(l.color || '#A8C7FA');
   const col = (label, key, dflt) => color(label, () => it()[key] || dflt(), (v) => set(key, true)(v), 'q' + key);
   const icon = (name) => h('span', { style: `${QS_FA(name)}; font-size: 15px; line-height: 1` }, glyph(name));
+  if (it().k === 'v') {  // the robot vacuum: the cell or the bar (the other look takes its size)
+    return [
+      head(icon('robot').outerHTML, 'Vacuum', 'Vacuum · Quick settings', { title: 'Delete', fn: delItem }),
+      qsGroup('Vacuum', segmented('Look', () => it().look || 'c', [['c', 'Cell'], ['b', 'Slider'], ['t', 'Taffy']], (v) => edit(() => {
+        const o = l.items[i];
+        if ((o.look || 'c') === v) return;
+        const [w, hgt] = VAC_BOX(v);
+        Object.assign(o, { look: v, w, h: hgt, x: Math.min(o.x, TW - w) });
+      }))),
+      (it().look || 'c') === 'b' ? (place.children[2].remove(), place) : place,  // (the bar: the app's slider — its size fixed)
+    ];
+  }
   if (it().k === 'm') {  // the player (2nd round's 2A): what plays — the radio while it plays, else the watch's music
     return [
       head(icon('music').outerHTML, 'Music', 'Player · Quick settings', { title: 'Delete', fn: delItem }),
@@ -2499,6 +2559,8 @@ window.addEventListener('qs-pulled', (e) => {
     l.items = got.items, l.status = got.status, l.side = sideNow();
     if (got.pages) l.pages = got.pages;
     else delete l.pages;
+    if (got.marks) l.marks = got.marks;
+    else delete l.marks;
   }, { structure: true });
   setEditPage('main');
   saved.note = 'The quick settings panel: taken from the watch';

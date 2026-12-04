@@ -53,7 +53,7 @@
 #define FN_PARROT 0
 static const HaloImage *const icons0[4] = {&icons0_partly, &icons0_sun, &icons0_cloud, &icons0_rain};
 // Live (live.h): what this firmware has, for the editor's Live to check its project against
-#define LIVE_SHAPE "11d33152"
+#define LIVE_SHAPE "c99c4257"
 #define LIVE_MAP "face=date1:0:6145,clock1:1:858e,weather1:2:0fd8"
 
 // Watch face — the home

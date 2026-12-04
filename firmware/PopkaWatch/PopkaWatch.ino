@@ -54,12 +54,14 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #include "hello.h"    // hello: who this board is — its model, the firmware, the project (the editor asks)
 #include "ota.h"      // Load over Wi-Fi: listening while awake, the "Updating" screen (only with FN_OTA)
 #include "energy.h"   // where the battery goes: the screen's, the sleep's and Wi-Fi's time (the command energy)
+#include "beacon.h"   // "I am here" over Bluetooth all the time, between the visits (System → App → Presence; the 2.06)
 #include "wxble.h"    // the weather from the station over Bluetooth (System → Weather on the watch: no Wi-Fi) — after
                       // energy.h: its battery run goes to the station
 #include "power.h"    // the Functions: Always On, the BOOT and PWR buttons
 #include "steps.h"    // today's steps (only with a Steps layer)
 #include "bt.h"       // Bluetooth (only when it is on)
 #include "station.h"  // the weather station: the watch's weather over Bluetooth, its screen (System → Weather on the C6)
+#include "receiver.h" // a room's receiver: hears the watch's beacon — who is home (System → Receiver; the square 4B)
 #include "live.h"     // Live: the layers' looks from the editor over USB, at once (no Load)
 
 static void update(float dt) {
@@ -134,8 +136,10 @@ void setup() {
   ota_build();  // (Load over Wi-Fi: after the clock — its network)
 #endif
   bt_begin();
+  bcn_begin();  // the beacon (beacon.h)
   wxb_begin();  // the weather from the station over Bluetooth (wxble.h)
   st_begin(), st_build();  // the weather station (station.h)
+  rx_begin();  // the room's receiver (receiver.h)
 #if !FN_WIFI
   wifiscan_build();  // (the editor's Wi-Fi window: the networks around, before the first Load with Wi-Fi)
 #endif
@@ -146,8 +150,10 @@ void loop() {
   halo_loop();
   steps_write();  // flash: here, not in the frame task
   bt_tick();      // Bluetooth starts a moment after the first frames
+  bcn_tick();     // the beacon: its start, its rate by motion
   wxb_tick();     // the weather from the station: the start's exchange
   st_tick();      // the weather station: its Bluetooth, the watch's requests
+  rx_tick();      // the room's receiver: its start, who is home
   settings_poll();  // Display's brightness and the battery's history into flash
 #if HAS_SHADE
   shade_poll();  // (the panel's own brightness, without Display)

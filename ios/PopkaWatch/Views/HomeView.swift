@@ -2,7 +2,8 @@
 // Settings is — the user, 1 Dec 2026, after trying the gear inside the card and two rounds of custom headers), then
 // the watch card (mockups iphone-watchcard.html, card 18): the drawn watch, its name and link, the percent, the chart of
 // the charge since the cable came out with the forecast to empty dashed, the time on battery and the time left; then
-// the steps full width, the week, the weather. Pull down — sync.
+// the steps full width, the vacuum (3 Dec 2026, the user: "take the week out, put the vacuum's status there" — the
+// watch's Vacuum screen tells each change at once), the weather. Pull down — sync.
 import Charts
 import SwiftUI
 
@@ -16,6 +17,7 @@ struct HomeView: View {
         BatteryCard(now: now)
         StepsCard()
         WeekCard(now: now)
+        if model.report?.vacuum != nil { VacuumCard(now: now) }  // (a watch with the Vacuum screen)
         WeatherCard(now: now)
       }
       .padding(.horizontal, 16)
@@ -327,6 +329,50 @@ private struct WeekCard: View {
       }
       .frame(height: 104)
       .opacity(s == nil ? 0.35 : 1)
+    }
+    .card()
+  }
+}
+
+// The vacuum as the watch last told it: Vacuum, Mop or Dock on the watch — and its visit brings the status here at once
+// (the watch's own colors: amber vacuums, blue mops, green on the dock, lavender on its way home)
+private struct VacuumCard: View {
+  @Environment(AppModel.self) private var model
+  var now: Date
+
+  private static let titles = ["Docked", "Vacuuming", "Mopping", "Returning"]
+  private static let symbols = ["house.fill", "tornado", "drop.fill", "arrow.uturn.backward"]
+  private static let colors = [Color(hex: 0x6DD58C), Color(hex: 0xFFB547), Color(hex: 0x7CC4FF), Color(hex: 0xC6B6FF)]
+
+  var body: some View {
+    let v = model.report?.vacuum
+    let k = min(max(v?.state ?? 0, 0), 3)
+    VStack(alignment: .leading, spacing: 0) {
+      HStack {
+        Label("Vacuum", systemImage: "fan.fill").foregroundStyle(v == nil ? Color.secondary : Self.colors[k])
+        Spacer()
+        if let v { Text("\(v.battery) %").foregroundStyle(.secondary).fontWeight(.regular).monospacedDigit() }
+      }
+      .font(.subheadline.weight(.semibold))
+      .padding(.bottom, 8)
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
+        if v != nil { Image(systemName: Self.symbols[k]).font(.title2).foregroundStyle(Self.colors[k]) }
+        Text(v == nil ? "--" : Self.titles[k]).font(.num(34)).foregroundStyle(Palette.warm).lineLimit(1).minimumScaleFactor(0.6)
+        Spacer()
+      }
+      Group {
+        if let v {
+          HStack {
+            Text("Since \(v.since.formatted(date: .omitted, time: .standard)) · \(Fmt.ago(v.since, now: now))")
+            Spacer()
+            if v.state != 0 { Text("\(v.area) m² · \(v.minutes) min").monospacedDigit() }
+          }
+        } else {
+          Text(model.report == nil ? "Waiting for the watch" : "Tap Vacuum or Mop on the watch")
+        }
+      }
+      .font(.footnote).foregroundStyle(.secondary)
+      .padding(.top, 6)
     }
     .card()
   }

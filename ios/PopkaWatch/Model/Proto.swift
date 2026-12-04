@@ -63,6 +63,7 @@ struct WatchReport: Codable, Equatable {
   var board: String?
   var linkState: Int?     // 'L': 0 open, 1 paired, 2 pairing now, 3 goodbye (nil — a watch without the Phone screen)
   var linkPhone: UInt32?  // … and the phone it keeps (0 — none)
+  var vacuum: Vacuum?     // 'X': the robot vacuum as the watch has it (nil — a watch without the Vacuum screen)
   // The watch is another phone's: paired, and not with this one
   var othersWatch: Bool { linkState == 1 && (linkPhone ?? 0) != 0 && linkPhone != Link.phoneID }
 
@@ -71,6 +72,18 @@ struct WatchReport: Codable, Equatable {
     var goal: Int
     var hours: [Int]  // today, from local midnight
     var days: [Int]   // the last 7 days, oldest first, today last
+  }
+
+  // The vacuum (the watch's Vacuum screen; made up there for now — 3 Dec 2026, the user: "I tap Mop on the watch and
+  // see the status on the phone"): each change on the watch comes with a visit of its own, at once
+  struct Vacuum: Codable, Equatable {
+    var state: Int    // 0 docked, 1 vacuuming, 2 mopping, 3 returning
+    var mode: Int     // this run's: 1 vacuum, 2 mop
+    var seq: Int      // the changes' counter since the watch started
+    var battery: Int
+    var area: Int     // m² of this run
+    var minutes: Int
+    var since: Date   // the last change
   }
 
   struct Malformed: Error {}
@@ -117,6 +130,11 @@ struct WatchReport: Codable, Equatable {
       case UInt8(ascii: "L") where len >= 5:
         rep.linkState = Int(try block.u8())
         rep.linkPhone = try block.u32()
+      case UInt8(ascii: "X") where len >= 9:
+        let st = Int(try block.u8()), mode = Int(try block.u8()), seq = Int(try block.u16())
+        let bat = Int(try block.u8()), area = Int(try block.u8()), mins = Int(try block.u8()), age = Int(try block.u16())
+        rep.vacuum = Vacuum(state: st, mode: mode, seq: seq, battery: bat, area: area, minutes: mins,
+                            since: Date().addingTimeInterval(-TimeInterval(age)))
       case UInt8(ascii: "D"):
         dev = try (dev ?? []) + block.bytes(len)
       default:

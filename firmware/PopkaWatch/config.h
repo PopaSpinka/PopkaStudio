@@ -9,6 +9,7 @@
 // the station keeps its watch's weather and shows it (station.h)
 #define FN_WXBLE 0
 #define FN_STATION 0
+#define FN_BEACON 0  // the beacon between the visits (beacon.h): 1 — Saver
 #define FN_WX_EVERY 15
 #define FN_WX_FACE 0
 #define TZ "EST5EDT,M3.2.0,M11.1.0"  // New York
@@ -25,3 +26,7 @@
 #define FN_FLOW 0
 // Liquid / Focus (shift.h): 1 — the project has them (none — not in the firmware)
 #define FN_SHIFT 0
+// Who is home (presence.h): the project has it
+#define FN_PRESENCE 0
+// A room's receiver (receiver.h): 0 — not one; 1 bedroom, 2 kitchen, 3 living room
+#define FN_RECEIVER 0

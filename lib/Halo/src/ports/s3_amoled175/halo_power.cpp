@@ -549,6 +549,125 @@ void hp_cpu_pd_release() {}
 #endif
 #endif
 
+#ifdef HALO_BOARD_AMOLED206
+// ---------- the radio alive through the sleep (3 Dec 2026, experiments/BeaconLab) ----------
+// A Bluetooth controller that advertises all the time ("I am here" for the phone and for the trackers in the rooms)
+// must keep its clock and wake the chip for every packet. The sketch starts the controller in its modem sleep on the
+// main crystal and says so (hp_radio_alive); the sleep then keeps the crystal powered, lets the controller's own timer
+// wake the chip (the Bluetooth wake-up), waits the few ms the controller works (halo_radio_busy — the sketch's: "not
+// asleep yet") and sleeps on. A pin or the sleep's own timer end it as always. Nothing of it runs without the sketch's
+// halo_radio_busy (a weak reference: the firmware has none)
+extern "C" bool halo_radio_busy() __attribute__((weak));
+extern "C" void halo_radio_state(int variant, bool on) __attribute__((weak));  // (sbench's states 1000…F000)
+// A connection (experiments/LinkLab): the controller wakes the chip ~2.5 ms before its event, and the chip's way out of
+// the sleep takes longer — advertising does not care, a connection event is missed (3 Dec 2026: the link was lost 6 s
+// into the sleep, every time). The sketch knows the beat: µs till the chip must be up for the next event (<= 0 — stay
+// up now; INT64_MAX — no beat, the controller's own wake-up does). The sleep's timer then ends before the event
+extern "C" int64_t halo_radio_next_us() __attribute__((weak));
+// The sketch's word after every sleep of the radio's kind, from the same task that asked halo_radio_busy: what the
+// sketch held from "not busy" on — its lock on the controller — is let go here. (4 Dec 2026, the core dump of a watch
+// reset by the task watchdog: loop() on core 1 sent the controller a command in the very moment the chip went to sleep
+// on core 0 — the controller's task then span for ever in its clock's sync, IDLE0 starved. Twice in 4 hours on a wrist)
+extern "C" void halo_radio_slept() __attribute__((weak));
+static volatile bool radio_on, radio_xtal = true;  // radio_xtal: the controller's sleep clock is the main crystal
+static bool rs_xtal, rs_timer;
+static volatile uint32_t rs_wakes, rs_rejects, rs_spins, rs_beats;
+// A controller that sleeps on the chip's slow clock (no main crystal in the sleep) takes the slow RC oscillator itself
+// and measures it once, at its start. The port's sleep clock — the fast oscillator / 256 — is not it: started before the
+// port's first sleep the controller ran 2.4 times slow; started after the change of the source the chip hung at once,
+// deaf even to a reset over USB (3 Dec 2026). So for such a controller the sleep's clock is the slow RC oscillator too
+// (as sbench's state 008): on — before it starts, off — after it stops
+void hp_radio_clock(bool rc) {
+  if (rc) {
+    clock_prepare();
+    rtc_clk_slow_src_set(SOC_RTC_SLOW_CLK_SRC_RC_SLOW);
+    esp_rom_delay_us(1000);
+    esp_clk_slowclk_cal_set(rtc_clk_cal(RTC_CAL_RTC_MUX, 1024));
+    esp_sleep_pd_config(ESP_PD_DOMAIN_RC_FAST, ESP_PD_OPTION_OFF);
+    rtc_clk_8m_enable(true, false);
+    sb_rc_slow = true;
+  } else {
+    sb_rc_slow = false, clock_ready = false;  // (the next sleep sets the fast one up again)
+  }
+}
+void hp_radio_alive(bool on, bool xtal) {  // xtal — keep the main crystal on in the sleep (the controller's clock)
+  radio_xtal = xtal, radio_on = on;
+}
+uint32_t hp_radio_beats() {  // the sleeps ended by the sketch's beat (halo_radio_next_us)
+  return rs_beats;
+}
+void hp_radio_stats(uint32_t *wakes, uint32_t *rejects, uint32_t *spins) {
+  *wakes = rs_wakes, *rejects = rs_rejects, *spins = rs_spins;
+}
+// The sleep itself goes from a task of core 0, the controller's core, below its task: the controller is then never in
+// the middle of its work when the chip is put to sleep. (3 Dec 2026: put to sleep from core 1 — the frame task — while
+// core 0 was just waking the radio for a packet, the chip hung in the sleep and the sleep's watchdog reset it: every
+// third try of a few seconds)
+static SemaphoreHandle_t rs_go, rs_done;
+static volatile int rs_result;  // 0 — slept, 1 — the radio is at work, 2 — the chip refused
+static void rs_task(void *) {
+  for (;;) {
+    xSemaphoreTake(rs_go, portMAX_DELAY);
+    if (halo_radio_busy()) {
+      rs_result = 1;
+    } else {
+      esp_sleep_enable_bt_wakeup();
+      const int64_t a = esp_timer_get_time();
+      const esp_err_t e = esp_light_sleep_start();
+      slept_us += esp_timer_get_time() - a;
+      if (halo_radio_slept) halo_radio_slept();
+      rs_result = e == ESP_OK ? 0 : 2;
+    }
+    xSemaphoreGive(rs_done);
+  }
+}
+// true — the sleep is done here (the caller reads who woke it); rs_timer — its time ran out between two radio wake-ups
+static bool radio_sleep(uint32_t ms, int64_t t0, gpio_num_t tp, gpio_num_t boot, bool motion, gpio_num_t mo, int mo_was) {
+  rs_timer = false;
+  const bool on = radio_on && halo_radio_busy;
+  const bool xt = on && radio_xtal;
+  if (xt != rs_xtal) esp_sleep_pd_config(ESP_PD_DOMAIN_XTAL, xt ? ESP_PD_OPTION_ON : ESP_PD_OPTION_AUTO), rs_xtal = xt;
+  if (!on) return false;
+  if (!rs_go) {
+    rs_go = xSemaphoreCreateBinary(), rs_done = xSemaphoreCreateBinary();
+    xTaskCreatePinnedToCore(rs_task, "radio_sleep", 4096, nullptr, 2, nullptr, 0);
+  }
+  for (bool first = true;; first = false) {
+    // (a pin while the radio worked: its level wakes nothing when nobody sleeps)
+    if (!first && (!gpio_get_level(tp) || !gpio_get_level(boot) || (motion && gpio_get_level(mo) != mo_was))) return true;
+    int64_t left = ms ? (int64_t)ms * 1000 - (esp_timer_get_time() - t0) : INT64_MAX;
+    if (ms && left < 3000) return rs_timer = true;
+    bool beat = false;
+    if (halo_radio_next_us) {
+      const int64_t n = halo_radio_next_us();
+      if (n < 3000) {  // (the event is about to come: up through it)
+        rs_spins = rs_spins + 1;
+        vTaskDelay(1);
+        continue;
+      }
+      if (n < left) left = n, beat = true;
+    }
+    if (left != INT64_MAX) esp_sleep_enable_timer_wakeup(left);
+    else if (halo_radio_next_us) esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
+    xSemaphoreGive(rs_go);
+    xSemaphoreTake(rs_done, portMAX_DELAY);
+    if (rs_result) {  // (the radio at work, or the chip refused: it is about to be)
+      if (rs_result == 1) rs_spins = rs_spins + 1;
+      else rs_rejects = rs_rejects + 1;
+      vTaskDelay(1);
+      continue;
+    }
+    if (beat && esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER) {  // (up before the radio's event: not the sleep's end)
+      rs_beats = rs_beats + 1;
+      continue;
+    }
+    if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_BT) return true;
+    rs_wakes = rs_wakes + 1;
+    vTaskDelay(1);
+  }
+}
+#endif
+
 static bool wake_tp_low;
 static int sleep_palm_skips;  // touches that came while a palm lay: asleep again (the log)
 static uint8_t sleep_now(uint32_t ms, bool motion) {
@@ -583,12 +702,21 @@ static uint8_t sleep_now(uint32_t ms, bool motion) {
   if (ms) esp_sleep_enable_timer_wakeup(ms * 1000ull);
   const uint32_t e0 = imu_edges;
   const int64_t t0 = esp_timer_get_time();
-  esp_light_sleep_start();
-  slept_us += esp_timer_get_time() - t0;  // (esp_timer counts the sleep: the slow clock's time is added on waking)
+#ifdef HALO_BOARD_AMOLED206
+  if (!radio_sleep(ms, t0, tp, boot, motion, mo, mo_was))
+#endif
+  {
+    esp_light_sleep_start();
+    slept_us += esp_timer_get_time() - t0;  // (esp_timer counts the sleep: the slow clock's time is added on waking)
+  }
   // Who woke us — at once (a touch pulse is short; INT1 may be back where it was, its interrupt has counted it)
   const int lb = gpio_get_level(boot), lm = motion ? gpio_get_level(mo) : mo_was;
   wake_tp_low = !gpio_get_level(tp);  // (the log: the touch's pulse still on when the board was up — or already over)
+#ifdef HALO_BOARD_AMOLED206
+  const esp_sleep_wakeup_cause_t c = rs_timer ? ESP_SLEEP_WAKEUP_TIMER : esp_sleep_get_wakeup_cause();
+#else
   const esp_sleep_wakeup_cause_t c = esp_sleep_get_wakeup_cause();
+#endif
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
   // gpio_wakeup_disable also switches the pin interrupt off: give the touch and the sensor back their edges
   gpio_wakeup_disable(tp), gpio_set_intr_type(tp, GPIO_INTR_NEGEDGE), gpio_intr_enable(tp);
@@ -637,6 +765,7 @@ static uint8_t sleep_now(uint32_t ms, bool motion) {
 //   100 the panel on (as Always On keeps it)                  200 the USB pads off
 //   400 the audio left on after the microphone (the bus and both codecs up — as in the night of 1 Dec 2026)
 //   800 the microphones' ES7210 as its reset leaves it (all four channels powered; the start powers it down)
+//   1000…F000 the sketch's radio, variant 1…15 (halo_radio_state — experiments/BeaconLab: a beacon alive in the sleep)
 // The cable back (or BOOT) ends it; sbench — the result: each state's voltage over the first state's
 #include <soc/rtc_cntl_reg.h>
 enum { SB_AWAKE = 1, SB_BUSY = 2, SB_NOCPUPD = 4, SB_RCSLOW = 8, SB_BARE = 0x10, SB_IMUOFF = 0x20, SB_TOUCHOFF = 0x40,
@@ -676,6 +805,10 @@ static void sb_apply(uint16_t f, bool on) {
     if (on) halo_audio_keep(true), halo_mic_begin(16000), vTaskDelay(pdMS_TO_TICKS(600)), halo_mic_end();
     else halo_audio_keep(false), halo_audio_park();
     vTaskDelay(pdMS_TO_TICKS(100));
+  }
+  if ((f >> 12) && halo_radio_state) {  // (the sketch's beacon, variant 1…15: BeaconLab)
+    halo_radio_state(f >> 12, on);
+    vTaskDelay(pdMS_TO_TICKS(on ? 400 : 100));
   }
   if (f & SB_MICRAW) ht_mic_chip_down(!on);
   if (f & SB_TOUCHOFF) ht_touch_hibernate(on);
@@ -1058,6 +1191,9 @@ static void vl_note(bool woke) {
   if (!ht_vbat_burst(&mv, &at, 1, esp_timer_get_time()) || mv < 2500) return;
   if (vl_n == VL_MAX) memmove(vl, vl + VL_MAX / 4, sizeof(VlOne) * (VL_MAX - VL_MAX / 4)), vl_n -= VL_MAX / 4;
   vl[vl_n++] = {(uint32_t)(esp_timer_get_time() / 1000000), mv, (uint8_t)((hd_dark() ? 1 : 0) | (woke ? 2 : 0))};
+}
+uint16_t hp_vlog_last() {  // (the last note's voltage, 0 — none yet: BeaconLab's packet)
+  return vl && vl_n ? vl[vl_n - 1].mv : 0;
 }
 void hp_vlog_cmd(const char *a) {
   if (strstr(a, "clear")) return (void)(vl_n = 0, LOG("vlog: cleared\n"));

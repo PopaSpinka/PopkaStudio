@@ -124,18 +124,39 @@
         <!-- Step 1 (start.js: renderBoards, renderProjects): the boards on the left, the picked one and its projects on the right -->
         <div class="start-pane start-home">
           <nav class="start-rail" aria-label="Boards">
-            <div class="start-lab">Boards<span id="start-nboards"></span></div>
-            <div class="start-rows" id="start-rail"></div>
-            <a class="start-howto" href="https://github.com/PopaSpinka/PopkaStudio/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">How to add your board<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5"/></svg></a>
+            <!-- Two tabs, only when there are ready projects (start.js: setTab, renderYt; web/mockups/start-youtube.html,
+                 variant 1): Boards — the window as it was; YouTube — PopaSpinka's projects from the videos (studio/youtube) -->
+            <div class="start-tabs" id="start-tabs" role="tablist" hidden>
+              <button role="tab" data-tab="boards" class="on">Boards</button>
+              <button role="tab" data-tab="yt"><i class="yt-mark" aria-hidden="true"></i>YouTube</button>
+            </div>
+            <div class="start-lab b-only">Boards<span id="start-nboards"></span></div>
+            <div class="start-rows b-only" id="start-rail"></div>
+            <div class="start-lab yt-only">For the board</div>
+            <div class="start-rows yt-only" id="yt-rail"></div>
+            <div class="start-howto yt-only">Each one is checked on the real board</div>
+            <a class="start-howto b-only" href="https://github.com/PopaSpinka/PopkaStudio/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">How to add your board<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5"/></svg></a>
           </nav>
           <div class="start-main">
             <!-- A newer PopkaStudio (update.js: badge): the editor's heart with its number, in the corner — only then
                  (web/mockups/start-update.html, variant 1) -->
             <button class="sq-btn heart-btn start-heart" id="start-heart" hidden aria-label="What's new"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.6S2.4 10.3 2.4 6.3A2.9 2.9 0 0 1 8 4.9a2.9 2.9 0 0 1 5.6 1.4c0 4-5.6 7.3-5.6 7.3z"/></svg></button>
-            <div class="start-board" id="start-board"></div>
+            <div class="start-board b-only" id="start-board"></div>
+            <!-- The YouTube tab: who made them and the links (YouTube, GitHub, the coin — About's own menu of the three
+                 services), then a card a project: the video's cover, its name, date and board -->
+            <div class="yt-pane yt-only">
+              <div class="yt-hd"><div class="yt-ttl"><b>PopaSpinka projects</b><span>From the videos. Open one, press Load — it just works.</span></div>
+                <div class="yt-links" id="yt-links">
+                  <a class="sq-btn" title="YouTube" aria-label="YouTube" href="https://www.youtube.com/@PopaSpinka" target="_blank" rel="noopener"><svg class="yt-m" viewBox="0 0 18 13" aria-hidden="true"><rect width="18" height="13" rx="3.6" fill="#ff0033"/><path d="M7.2 3.6v5.8L12 6.5z" fill="#fff"/></svg></a>
+                  <a class="sq-btn" title="GitHub" aria-label="GitHub" href="https://github.com/PopaSpinka/PopkaStudio" target="_blank" rel="noopener"><svg class="yt-gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+                  <button class="sq-btn" id="yt-chip" title="Chip in" aria-label="Chip in" aria-haspopup="menu" aria-expanded="false"><svg class="yt-coin" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#f5c542"/><circle cx="10" cy="10" r="6.4" fill="none" stroke="#c9952a" stroke-width="1.4"/><path d="M7.4 7.6h5.2M10 7.6v5.2" stroke="#9a6d14" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+                  <div class="ab-menu" id="yt-menu" role="menu" hidden></div>
+                </div></div>
+              <div class="yt-grid" id="yt-grid"></div>
+            </div>
             <!-- The board's projects; a board whose passport has "popkawatch" (the 2.06) — below them a section of its own:
                  the PopkaWatch projects, the watch worn on the wrist (web/mockups/popkawatch-project.html, variant A) -->
-            <div class="start-lists">
+            <div class="start-lists b-only">
               <div class="start-lab" id="start-plab">Projects<span id="start-nproj"></span></div>
               <div class="start-grid" id="start-grid"></div>
               <div class="start-lab" id="start-wlab" hidden>PopkaWatch<span id="start-nwatch"></span></div>

@@ -12,8 +12,11 @@
 
 static TaskHandle_t ws_task;
 
+static void bcn_pause();   // (beacon.h: the beacon's Bluetooth holds the memory Wi-Fi needs — aside for the scan)
+static void bcn_resume();
 static void ws_scan(void *) {
   halo_stay_awake(true);
+  bcn_pause();
   LOG("wifi: status off\n");
   int n = -1;
   if (WiFi.mode(WIFI_STA)) {
@@ -26,6 +29,7 @@ static void ws_scan(void *) {
 #ifndef HALO_WIFI_KEEP
   WiFi.mode(WIFI_OFF);  // (its memory back: the screen's buffers need it)
 #endif
+  bcn_resume();
   halo_stay_awake(false);
   LOG("wifi: scan done %d\n", n < 0 ? 0 : n);
   ws_task = nullptr;

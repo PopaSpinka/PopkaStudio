@@ -81,7 +81,7 @@
 #define WXB_NEED_BLOCK_KB 30  // the largest piece of it
 #define WXB_STUCK_S 40        // a visit still busy this long after its window: Bluetooth stuck — the watch restarts
 #define WXB_DEV_MAX 3600      // the developer's text: the energy and its hours, memory, this link, the log's tail
-#define WXB_REP_MAX (ST_REQ_MAX + 2 + 84 + 2 + 16 + 3 + 16 + WXB_DEV_MAX + (WXB_DEV_MAX / 250 + 1) * 2)
+#define WXB_REP_MAX (ST_REQ_MAX + 2 + 84 + 2 + 16 + 3 + 16 + 11 + WXB_DEV_MAX + (WXB_DEV_MAX / 250 + 1) * 2)
 #define WXB_ANS_MAX (ST_ANS_MAX + 2 + WX_MAX * 32 + 2 + 4 + 32)
 
 extern int halo_log_tail(char *out, int n);  // (lib/Halo, the 2.06's port: the log's last bytes from a line's start)
@@ -237,6 +237,13 @@ static int wxb_report(uint8_t *buf) {
   st_put8(p, 'B'), st_put8(p, 1 + bl), st_put8(p, 0);
 #endif
   memcpy(p, POPKA_BOARD, bl), p += bl;
+#if HAS_VACUUM
+  // 'X': the vacuum (vacuum.h — made up for now): its status (0 docked, 1 vacuuming, 2 mopping, 3 returning), the mode
+  // of this run, the changes' counter, its battery, m² and minutes of the run, seconds since the last change
+  st_put8(p, 'X'), st_put8(p, 9), st_put8(p, vs.st), st_put8(p, vs.mode), st_put16(p, vs.seq);
+  st_put8(p, (int)vs.bat), st_put8(p, (int)min(255.0f, vs.area)), st_put8(p, (int)min(255.0f, vs.mins));
+  st_put16(p, (int)min(65535.0f, vs.t));
+#endif
   // 'L': the link's state on the watch's side (0 — open, 1 — paired, 2 — pairing now, 3 — goodbye) and its phone's id
   st_put8(p, 'L'), st_put8(p, 5);
   st_put8(p, wxb_mode == WXB_BYE ? 3 : wxb_mode == WXB_PAIRING ? 2 : wxb_pst == WXB_PAIRED ? 1 : 0), st_put32(p, wxb_pid);
@@ -459,11 +466,27 @@ static void wxb_task(void *) {
   const uint32_t t0 = millis();
   const unsigned before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024;
   wxb_link_ms = wxb_sub_ms = 0;
+  const bool aside = bcn_kb() > 0;
+  bcn_pause();  // (the beacon steps aside: the visit's own Bluetooth — beacon.h)
+  // The one piece is measured only now, the beacon's memory back. 4 Dec 2026, a night lying in Saver: from the 9th hour
+  // "no visit — 116 KB free, 26 KB in one piece; needs 92 / 30" every time, the morning's cable included — the beacon's
+  // controller sat in the middle of the free room, and wxb_start counted its KB but not the piece it would give back
+  if (aside && heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024 < WXB_NEED_BLOCK_KB) {
+    LOG("wxble: no visit (%s) — the beacon aside, still %u KB in one piece of %u; needs %d\n", wxb_why,
+        (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
+        (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), WXB_NEED_BLOCK_KB);
+    bcn_resume();
+    wxb_next_us = esp_timer_get_time() + 120000000ll;
+    wxb_mode = WXB_USUAL, wxb_cancel = false, wxb_busy = false;
+    halo_stay_awake(false);
+    vTaskDelete(nullptr);
+  }
   const bool ok = wxb_visit();
   const uint32_t t5 = millis();
   BLEDevice::deinit(false);  // (Bluetooth off — its memory back; it starts again for the next visit)
   delete wxb_rep_ch, delete wxb_ans_ch, delete wxb_svc;  // (what deinit leaves — see the includes)
   wxb_srv = nullptr, wxb_svc = nullptr, wxb_rep_ch = wxb_ans_ch = nullptr;
+  bcn_resume();
   wxb_ms[5] = (uint16_t)(millis() - t5);
   wxb_last_ms = millis() - t0, wxb_count++;
   const int64_t now = esp_timer_get_time();
@@ -501,9 +524,10 @@ static void wxb_start(const char *why, int window_s = WXB_WINDOW_S, bool force =
 #ifdef HALO_BOARD_AMOLED206
   hp_cpu_pd_release();  // (the CPU's sleep copy — not needed while awake; counted free by the check below)
 #endif
-  const unsigned fr = heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024,
+  const unsigned fr = heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024 + bcn_kb(),  // (the beacon's comes back)
                  big = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024;
-  if (fr < (unsigned)wxb_need_kb || big < WXB_NEED_BLOCK_KB) {  // (no room for Bluetooth now — again in 2 minutes)
+  // (the beacon on the air: its piece is measured by the visit's task, once the beacon stepped aside)
+  if (fr < (unsigned)wxb_need_kb || (!bcn_kb() && big < WXB_NEED_BLOCK_KB)) {  // (no room for Bluetooth now — again in 2 minutes)
     if (!force) wxb_next_us = now + 120000000ll;
     static int64_t told;
     if (!told || now - told > 600000000) told = now, LOG("wxble: no visit (%s) — internal %u KB free, %u KB in one piece; needs %d / %d\n",
@@ -648,6 +672,15 @@ static void wxb_tick() {  // loop() — not while the board really sleeps
   } else if (b.ok && b.usb) {
     low = 100;
   }
+#if HAS_VACUUM
+  // (the vacuum's status changed — Vacuum, Mop, Dock on the watch: the phone learns it now; a visit going on — after it)
+  // (with the beacon on the air — 0.7 s later: the beacon carries the new status to the room's hub first, the visit
+  // takes the air after)
+  if (vc_tell && !wxb_busy && (!bcn_kb() || millis() - vc_tell_ms > 700)) {
+    wxb_start("vacuum", WXB_WINDOW_S, true);
+    if (wxb_busy) vc_tell = false;
+  }
+#endif
 #if HAS_STEPS
   static uint32_t steps_was;
   if (steps_was < 10000 && fc_steps >= 10000 && steps_was) wxb_start("steps 10000", WXB_WINDOW_S, true);

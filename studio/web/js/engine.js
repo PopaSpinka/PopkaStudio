@@ -33,7 +33,7 @@ function fetchBlob(kind, key, body) {
 // A layer's font (null — it has none: the icon, the dots, the Steps chart — its letters are the board's own) and icons
 // (the face's pill, the big icon, the hourly pill's)
 const PILLS = new Set(['weather', 'hourly', 'steps']), WX_ICONS = new Set(['weather', 'wxicon', 'hourly']);
-const NO_FONT = new Set(['wxicon', 'dots', 'parrot', 'stchart', 'stepring', 'batring', 'dotclock', 'rline', 'fpart']);  // (Dot flow's parts: its fonts)
+const NO_FONT = new Set(['wxicon', 'dots', 'parrot', 'stchart', 'stepring', 'batring', 'dotclock', 'rline', 'fpart', 'presence']);  // (Dot flow's parts: its fonts)
 // A clock of sclock.h: font n of its look (studio.py SC_LOOKS), at its size
 const scKey = (l, n) => (clockLook(l)[4] > n ? `font${n + 1}|sclock|${l.look}|${l.scale}` : null);
 export const fontKey = (l) => (l.type === 'vpart' ? (vpartOf(l)[3] ? `font|vpart|${l.part}|${vpartFontScale(l)}` : null) : l.type === 'sclock' ? scKey(l, 0) : l.type === 'morph' ? 'font|morph' : l.type === 'flow' ? 'font|flow' : l.type === 'shift' ? 'font|shift' : NO_FONT.has(l.type) || KINDS[l.type].fixed ? null
@@ -57,10 +57,11 @@ const P2 = { curve: (l) => CURVE_I.indexOf(l.what), stepring: (l) => l.radius, i
   rname: (l) => l.span2 ?? l.span ?? 0,  // (the station's top line: its width)
   rbtn: (l) => (l.what === 'volume' ? 1 : 0), rrays: (l) => Math.max(0, ['both', 'left', 'right'].indexOf(l.sides)),  // (radio.h)
   wxdigits: (l) => (l.lines === false ? 1 : 0), wxpixel: (l) => (l.clock === false ? 0 : 1),  // (wxwidgets.h)
+  presence: (l) => Math.max(0, ['list', 'rails', 'table'].indexOf(l.look)),  // (presence.h: its look)
   agent: (l) => (l.look === 'orb' ? 1 : 0),  // (agent.h: its look)
   vacuum: (l) => (l.look === 'popka' ? 0 : 1),  // (vacuum.h: its look)
   vpart: (l) => Math.max(0, VACUUM_PARTS.findIndex(([k]) => k === l.part)) };  // (Vacuum's part: which — vacuum.h VP_*)
-const P3 = { vacuum: (l) => Math.max(0, VACUUM_ORDERS.indexOf(l.order)), curve: (l) => l.angle, weekarc: (l) => l.angle ?? 0, forecast: (l) => l.angle ?? 0,
+const P3 = { vacuum: (l) => Math.max(0, VACUUM_ORDERS.indexOf(l.order)), presence: (l) => (l.demo === false ? 0 : 1), curve: (l) => l.angle, weekarc: (l) => l.angle ?? 0, forecast: (l) => l.angle ?? 0,
   agent: (l) => (l.mood === 'all' ? 12 : Math.max(0, (AGENT_MOODS[l.look] || []).findIndex(([m]) => m === l.mood))) };  // (agent.h: its mood, 12 — all in turn)
 for (const k of Object.keys(WXLOOKS)) P3[k] = (l) => Math.max(0, WXLOOKS[k].findIndex(([v]) => v === l.look));  // (wxwidgets.h: the layout)
 
@@ -364,6 +365,9 @@ export class Engine {
       const ql = sh?.items ? shadeLines(sh, screens) : ['default'];
       const q = ql.join('\n');
       if (q !== this.qs) this.qs = q, ql.forEach((x) => this.command('qs ' + x));
+      // the 2.06's phone chip beside the battery's: System → App (the board's own firmware knows it from FN_WXBLE)
+      const app = WATCH && BOARD.wxble === 'client' && !!fnOf('wx').on ? 1 : 0;
+      if (app !== this.qsApp) this.qsApp = app, this.command('qs app ' + app);
       // the page shown: the one being edited (a preview — its main one)
       const pages = sh ? pagesOf(sh) : [], show = Math.max(0, pages.findIndex((p) => p.id === (sh === screens[0]?.layers.find((l) => l.type === 'shade') && sh.id !== 'qsp' ? editPage(sh) : 'main')));
       if (show !== this.qshow || q !== this.qsShown) this.qshow = show, this.qsShown = q, this.command('qs show ' + show);
@@ -378,7 +382,7 @@ export class Engine {
       const steps = state.project.screens.some((s) => s.layers.some((l) => l.type === 'steps'));  // (the sensor is the pedometer's)
       const raise = a.raise && !steps && !lacks('raise');
       const fn = [a.on ? 1 : 0, a.idle, a.bright, act(b), lacks('pwr') ? 0 : act(p), a.tap ? 1 : 0, raise ? 1 : 0, a.btn || !(a.tap || raise) ? 1 : 0, a.home ? 1 : 0,
-        a.shift === false || lacks('shift') ? 0 : 1];
+        a.shift === false || lacks('burnin') ? 0 : 1];
       if (fn.join() !== this.fn) this.fn = fn.join(), this.M._studio_fn(...fn);
     }
   }

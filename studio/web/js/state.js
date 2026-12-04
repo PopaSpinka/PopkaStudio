@@ -240,6 +240,12 @@ export const SHIFT_LOOKS = [['liquid', 'Mercury'], ['focus', 'Focus'], ['glow', 
 export const SHIFT_TEMPOS = [['calm', 'Calm'], ['normal', 'Normal'], ['fast', 'Fast']];
 export const shiftNumbers = (l) => ({ p2: mIndex(SHIFT_LOOKS, l.look) + 8 * mIndex(SHIFT_TEMPOS, l.tempo),  // (5 looks: × 8)
   p3: (l.refill ?? 0) % 16 + 16 * (Math.round(l.grain ?? 35) + 1) });  // (+ 16 × (Glow's grain + 1): 0 — the board's default)
+// Who is home (presence.h; Layers → Presence; web/mockups/square-presence.html 3, 4, 9 — the user's picks, 3 Dec 2026):
+// two people (text, subtitle — their names; color, color2 — theirs), Bedroom / Kitchen / Living room / Away; its look —
+// List, Rails or Table; the demo moves them by itself (no real source yet; on the board: the command "who")
+KINDS.presence = { group: 'presence', name: 'Presence', sub: 'Who is home and in which room: two people, animated moves', look: 'list',
+  text: 'Slava', subtitle: 'Nastya', color: '#7CC4FF', color2: '#FF9EC4', demo: true };
+export const PRESENCE_LOOKS = [['list', 'List'], ['rails', 'Rails'], ['table', 'Table']];  // (studio.py PRESENCE_LOOKS — the same order)
 // The agent's looks and moods (studio.py AGENT_MOODS, agent.h AG_NAMES — the same order); 'all' — all of them in turn
 export const AGENT_LOOKS = [['face', 'Dot face'], ['orb', 'Dot orb']];
 export const VACUUM_LOOKS = [['popka', 'Popka'], ['pages', 'Pages']];  // (studio.py VACUUM_LOOKS — the same order)
@@ -354,7 +360,7 @@ export const clockLook = (l) => CLOCK_LOOKS.find(([k]) => k === l.look) || CLOCK
 export const DEVS = [['cpu', 'Processor'], ['mem', 'Memory'], ['bat', 'Battery'], ['temp', 'Temperature'], ['snd', 'Sound'], ['mot', 'Motion']];
 export const KIND_INDEX = { date: 0, clock: 1, weather: 2, arc: 3, city: 4, wxicon: 5, wxtemp: 6, wxhilo: 7, hourly: 8, dots: 9, title: 10, card: 11, edge: 12, scroll: 13, steps: 14, stars: 15, feels: 17, display: 18, battery: 19, stnum: 20, stcap: 21, stfoot: 22, stchart: 23, curve: 24, stepring: 25, weekarc: 26, infoline: 27, forecast: 28, dateframe: 29, dotclock: 30, music: 31, recorder: 32, snkdots: 33, snkspace: 34, snkiso: 35, batring: 36, parrot: 37, devcard: 38, device: 39, charge: 40, video: 41, shade: 42, sclock: 43, radio: 44,
   rtime: 45, rname: 46, rsong: 47, rbtn: 48, rline: 49, rrays: 50, rplay: 51, rbrowse: 52, rfolder: 53, rvolume: 54,
-  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, morph: 64, flow: 65, shift: 66, fpart: 67, vacuum: 68, vpart: 69, phone: 70 };
+  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, morph: 64, flow: 65, shift: 66, fpart: 67, vacuum: 68, vpart: 69, phone: 70, presence: 71 };
 export const WXW = ['wxdigits', 'wxcurve', 'wxbaro', 'wxwear', 'wxbuddy', 'wxpixel', 'wxweek'];  // the weather widgets
 // Their layouts on the 7-inch board (studio.py WXLOOKS — the same names, in the same order: wxwidgets.h p3;
 // web/mockups/weather-widgets-rect.html 1A; 2A, 2B; 3A, 3B; 4A, 4B; 5A, 5B; 6A, 6B; 7A, 7B). A third element true — a
@@ -404,6 +410,10 @@ export const FACE_PRESETS = {
 // The agent: a piece a look (Layers → Agent)
 FACE_PRESETS.pAgentFace = { name: 'Dot face', icon: 'agent', parts: [['agent', { name: 'Dot face', look: 'face', mood: 'happy' }]] };
 FACE_PRESETS.pAgentOrb = { name: 'Dot orb', icon: 'agent', parts: [['agent', { name: 'Dot orb', look: 'orb', mood: 'think' }]] };
+// Who is home: a piece a look (Layers → Presence)
+FACE_PRESETS.pPresList = { name: 'Presence list', icon: 'presence', parts: [['presence', { name: 'Presence list', look: 'list' }]] };
+FACE_PRESETS.pPresRails = { name: 'Presence rails', icon: 'presence', parts: [['presence', { name: 'Presence rails', look: 'rails' }]] };
+FACE_PRESETS.pPresTable = { name: 'Presence table', icon: 'presence', parts: [['presence', { name: 'Presence table', look: 'table' }]] };
 FACE_PRESETS.pAgentMorph = { name: 'Dot morph', icon: 'morph', parts: [['morph', {}]] };
 // Dot watch face (morph.h MO_FACE; web/mockups/watch206-face.html): the clock, the date, the weather and the orb by
 // swipes, the orb's smart-home lines; colors by meaning
@@ -524,7 +534,9 @@ export const FUNCTIONS = {
   // The passport's "wxble". "client" — a watch (the 2.06): System → App, the PopkaWatch app on the iPhone brings the
   // weather, its cities and the time over Bluetooth and takes the battery and the steps (wxble.h); every > 0 — visits
   // by time too (the firmware's own 15 min worn / 1 h dark), 0 — only when woken. "station" — the C6: System → Weather
-  wx: { name: 'Weather', on: false, every: 15 },
+  wx: { name: 'Weather', on: false, every: 15, beacon: 0 },  // beacon — Presence (the passport's "beacon": the 2.06)
+  // A room's receiver (the passport's "receiver": the 4B; receiver.h): hears the watch's beacon — who is home
+  rx: { name: 'Receiver', on: false, room: 'living' },
 };
 // The time (studio.py: ZONES, TIME): the zone the board keeps (iana — for the page's copies of the board) and 12 or
 // 24 hours. From Wi-Fi (the Wi-Fi function on) or from the computer (over USB after Flash)

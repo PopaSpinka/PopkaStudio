@@ -82,7 +82,7 @@ def bring_old_data():
             os.rmdir(src)
 
 
-VERSION = "3.0"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.1"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -127,7 +127,7 @@ KINDS = {"date": 0, "clock": 1, "weather": 2,                                   
          "rbrowse": 52, "rfolder": 53, "rvolume": 54,
          "wxdigits": 55, "wxcurve": 56, "wxbaro": 57, "wxwear": 58, "wxbuddy": 59, "wxpixel": 60, "wxweek": 61,
          "pomodoro": 62, "agent": 63, "morph": 64, "flow": 65, "shift": 66, "fpart": 67, "vacuum": 68,
-         "vpart": 69, "phone": 70}
+         "vpart": 69, "phone": 70, "presence": 71}
 # The weather widgets (wxwidgets.h; web/mockups/weather-widgets.html, the variants the user kept on 14 Nov 2026): the
 # round board's; only those a project has go into its firmware (FN_WXW: a bit a widget, from wxdigits)
 WXW = ("wxdigits", "wxcurve", "wxbaro", "wxwear", "wxbuddy", "wxpixel", "wxweek")
@@ -213,6 +213,10 @@ AGENT_LOOKS = ("face", "orb")
 AGENT_MOODS = {"face": ("idle", "happy", "laugh", "angry", "sad", "surprised", "love", "confused", "wink", "bored", "scared", "done"),
                "orb": ("idle", "listen", "think", "search", "speak", "happy", "angry", "sad", "surprised", "done", "error", "sleep")}
 LOOKS["agent"] = AGENT_LOOKS
+# Who is home (presence.h PR_LIST, PR_RAILS, PR_TABLE — the same order; web/mockups/square-presence.html 3, 4, 9, the
+# user's picks of 3 Dec 2026): its look — p2
+PRESENCE_LOOKS = ("list", "rails", "table")
+LOOKS["presence"] = PRESENCE_LOOKS
 # Vacuum's looks (vacuum.h VC_LOOK_*; web/mockups/watch206-vacuum2.html 6A and 9A, picked 30 Nov 2026): p2, its index
 VACUUM_LOOKS = ("popka", "pages")
 LOOKS["vacuum"] = VACUUM_LOOKS
@@ -352,7 +356,13 @@ FUNCTIONS = {"aod": {"on": False, "idle": 15, "bright": 24, "tap": True, "raise"
              # time over Bluetooth, takes the battery and the steps — wxble.h; every > 0 — visits by time too, the
              # firmware's own 15 min worn / 1 h dark, 0 — only when woken); "station" — the C6 keeps and shows the
              # weather (System → Weather: station.h)
-             "wx": {"on": False, "every": 15}}
+             # beacon (the passport's "beacon" — the 2.06; System → App → Presence): the watch advertises all the time
+             # for room trackers — 0 off, 1 Saver (beacon.h: between the visits, on the slow clock)
+             "wx": {"on": False, "every": 15, "beacon": 0},
+             # A room's receiver (the passport's "receiver" — the 4B; System → Receiver; receiver.h): the board hears
+             # the watch's beacon — the watch's owner is home, in this board's room (the Presence layer's first person)
+             "rx": {"on": False, "room": "living"}}
+RX_ROOMS = ("bed", "kitchen", "living")  # (presence.h PR_KEYS — the same order)
 # Wi-Fi (HaloClock: the time from the internet) and Bluetooth (bt.h) — off: not in the firmware at all. The time (the
 # page: state.js ZONES, TIME): the zone (POSIX TZ for the board) and 12 or 24 hours; without Wi-Fi the board gets the
 # computer's time over USB after Flash (the command time)
@@ -394,6 +404,9 @@ DEFAULTS = {
     "vacuum": {"name": "Vacuum", "look": "pages", "order": "mode,status,rooms", "color": "#FFB547", "color2": "#7CC4FF", "color3": "#6DD58C"},
     # Phone (phone.h): pairing with the phone app — the boards with System → App (the 2.06, the round 1.75C / 1.75G)
     "phone": {"name": "Phone"},
+    # Who is home (presence.h; Layers → Presence, the square's): its look, the two people's names and colors, the demo
+    "presence": {"name": "Presence", "look": "list", "text": "Slava", "subtitle": "Nastya", "color": "#7CC4FF",
+                 "color2": "#FF9EC4", "demo": True},
     "vpart": {"name": "Vacuum part", "part": "title", "scale": 1, "color": "#FFF8EE", "color2": "#6B6E74", "color3": "#D9C7A6"},
     "video": {"name": "Video"},  # tiles and a player, clips from the microSD card (video.h): a board with a passport listing it
     # The Radio (radio.h, the round board's): the favourites — the tuner's scale at first — and Browse's folders of the
@@ -638,6 +651,13 @@ SQUARE_APP_FONTS = {
     "charge": ["font  gl_q_n34    GoogleSansFlex.ttf  34  digits \". °V—\"  @wght=660,ROND=100   # Power: the tiles' numbers"],
     "recorder": ["font  gl_q_n64    GoogleSansFlex.ttf  64  digits \":\"  @wght=660,ROND=100   # Recorder: the timer"],
     "pomodoro": ["font  gl_q_pm_n104  GoogleSansFlex.ttf  104  digits \":\" @wght=660,ROND=100   # Pomodoro: the time"],
+    # Who is home (presence.h): names, the rooms' words, "since 21:54"; Font Awesome's bed, kitchen-set, couch, door-open
+    "presence": ["font  gl_pr_t24   GoogleSansFlex.ttf  24  latin  @wght=620,wdth=104,ROND=100   # Presence: List's names",
+                 "font  gl_pr_t22   GoogleSansFlex.ttf  22  latin  @wght=620,wdth=104,ROND=100   # Presence: List's rooms, Table's names",
+                 "font  gl_pr_t17   GoogleSansFlex.ttf  17  latin  @wght=620,wdth=104,ROND=100   # Presence: Rails' names and rooms",
+                 "font  gl_pr_t15   GoogleSansFlex.ttf  15  latin \"·\"  @wght=620,wdth=104,ROND=100   # Presence: since, Table's rooms",
+                 "font  gl_pr_ic26  fa-solid-900.ttf    26  0xf236 0xe51a 0xf4b8 0xf52b   # Presence: List's icons",
+                 "font  gl_pr_ic22  fa-solid-900.ttf    22  0xf236 0xe51a 0xf4b8 0xf52b   # Presence: Rails' and Table's icons"],
 }
 
 
@@ -708,7 +728,8 @@ QS_ICONS = {
 RADIO_LETTERS = 'latin cyrillic punct "àáâãäåæçèéêëìíîïñòóôõöøùúûüýÿÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝßœŒšŠžŽłŁńśźżąęćőűĞğİıŞşŢţ’‘€£¥©®™"'  # (the Radio's words; the shade's names)
 QS_BRANDS = {"bluetooth"}  # (in Font Awesome's brands: their own small fonts)
 _QS_SOLID = " ".join(f"0x{c:04x}" for c in sorted({c for k, c in QS_ICONS.items() if k not in QS_BRANDS}
-                                                  | {0xf240, 0xf241, 0xf242, 0xf243, 0xf244, 0xf068, 0xf067}))
+                                                  | {0xf240, 0xf241, 0xf242, 0xf243, 0xf244, 0xf068, 0xf067, 0xf715,  # (+ the slash: the phone's chip;
+                                                     0xf00d, 0xf104, 0xf105, 0xf107}))  # the vacuum's xmark and chevrons)
 WATCH_SHADE_FONTS = [
     f"font  gl_qs_ic32  fa-solid-900.ttf    32  {_QS_SOLID}   # Shade: the icons",
     f"font  gl_qs_ic48  fa-solid-900.ttf    48  {_QS_SOLID}   # Shade: the big icons",
@@ -734,6 +755,8 @@ def qs_default_items(side):
     else:
         sx, sy, sw, sh, bx, by, bw, bh, dx, dy = 14, 58, 382, 90, 14, 168, 122, 108, 130, 120
     items = [{"k": "s", "x": sx, "y": sy, "w": sw, "h": sh, "look": "seg", "what": "b"}]
+    if side != "round":  # (the 2.06 since 3 Dec 2026: the brightness alone)
+        return items
     for k, (icon, act) in enumerate((("wifi", "wifi"), ("volume-xmark", "mute"), ("clock", "aod"), ("power-off", "off"),
                                      ("lock", "lock"), ("volume-high", "vol"))):
         items.append({"k": "b", "x": bx + (k % 3) * dx, "y": by + (k // 3) * dy, "w": bw, "h": bh, "shape": "p", "icon": icon,
@@ -765,6 +788,10 @@ def qs_lines(layer, index):
     main = pindex.get("main", 0)
     if len(pages) > 1:  # (sideways pages, the main one comes out first: shade.js — the same)
         lines.append(f"pg {len(pages)} {main}" + "".join("|" + clean(pg.get("name"), 15) for pg in pages))
+        mk = layer.get("marks") or {}  # (the 2.06: where the dots and the name are, their sizes — shade.js, the same)
+        d, n = mk.get("dots") or {}, mk.get("name") or {}
+        v = lambda o, k: str(int(round(float(o[k])))) if isinstance(o.get(k), (int, float)) else "-"
+        lines.append(f"pl {v(d, 'x')} {v(d, 'y')} {v(d, 's')} {v(n, 'x')} {v(n, 'y')} {v(n, 's')}")
     page = lambda it: pindex.get(it.get("pg") or "main", main)
     own = [o for o in (layer.get("own") or []) if isinstance(o, dict) and len(o.get("hex") or []) == 48][:12]
     oindex = {o.get("id"): k for k, o in enumerate(own)}
@@ -778,7 +805,9 @@ def qs_lines(layer, index):
         return f"{QS_ICONS.get(name, 0):x}"
     for i, it in enumerate(layer["items"][:24]):
         box = " ".join(str(int(round(float(it.get(k) or 0)))) for k in ("x", "y", "w", "h"))
-        if it["k"] == "m":  # (the player: its colours, its page)
+        if it["k"] == "v":  # (the robot vacuum: c — the cell, b — the bar; its page)
+            lines.append(f"v {i} {box} {it.get('look') if it.get('look') in ('b', 't') else 'c'} {page(it)}")
+        elif it["k"] == "m":  # (the player: its colours, its page)
             lines.append(f"m {i} {box} {col(it.get('color'))} {col(it.get('on'))} {col(it.get('ink'))} {page(it)}")
         elif it["k"] == "s":
             lines.append(f"s {i} {box} {it.get('look', 'seg')} {it.get('what', 'b')} {col(it.get('color'))} {col(it.get('on'))} {col(it.get('ink'))} {page(it)}")
@@ -865,6 +894,7 @@ ROUND_APP_FONTS["pomodoro"] = [
     "   # Pomodoro: the modes' icons, the buttons'"]
 # Vacuum (vacuum.h, the round boards' since 2 Dec 2026 — VC_ROUND): the watch's own fonts, the same
 ROUND_APP_FONTS["vacuum"] = WATCH_APP_FONTS["vacuum"]
+SQUARE_APP_FONTS["vacuum"] = WATCH_APP_FONTS["vacuum"]  # (the square 4B's since 3 Dec 2026 — VC_SQ: the same fonts)
 # Phone (phone.h): the button's and the paired line's words, Font Awesome's check for the steps and the big one — the
 # 2.06's and the round boards', the same
 PHONE_FONTS = ["font  gl_ph_t28   GoogleSansFlex.ttf  28  latin punct  @wght=660,wdth=104,ROND=100   # Phone: the button, the paired line",
@@ -1025,6 +1055,11 @@ def clean_layer(raw):
             layer[key] = DEFAULTS[kind][key]
     if kind == "forecast" and re.fullmatch(r"#[0-9a-fA-F]{6}", str(raw.get("color3", ""))):  # (a rectangle's: its line)
         layer["color3"] = raw["color3"]
+    if kind == "presence":  # (its names: Latin, up to 12 letters — the square's fonts gl_pr_*)
+        for key in ("text", "subtitle"):
+            name = "".join(c for c in str(layer[key]) if " " <= c <= "~").strip()[:12]
+            layer[key] = name or DEFAULTS["presence"][key]
+        layer["demo"] = bool(layer["demo"])
     if kind == "morph":  # (its own fonts have Cyrillic: up to 60 letters, one line of them)
         layer["text"] = utf8_cut("".join(c for c in " ".join(str(layer["text"]).split()) if c >= " ")[:MORPH_TEXT], 180)
         for key, names in (("picture", MORPH_PICS), ("weather", MORPH_WX), ("flight", MORPH_FLY), ("palette", MORPH_PALS),
@@ -1237,6 +1272,10 @@ def clean_functions(project):
             f["act"] = got.get("act") if got.get("act") in ("off", "aod", "lock") else f["act"]
         elif "every" in f:
             f["every"] = int(min(max(float(got.get("every", f["every"])), 0), 180))
+            f["beacon"] = int(min(max(float(got.get("beacon", 0) or 0), 0), 1)) if passport(project.get("board")).get("beacon") else 0
+        elif "room" in f:
+            f["room"] = got.get("room") if got.get("room") in RX_ROOMS else f["room"]
+            f["on"] = f["on"] and bool(passport(project.get("board")).get("receiver"))
     if not (out["aod"]["tap"] or out["aod"]["raise"] or out["aod"]["btn"]):  # (no way to wake: buttons do)
         out["aod"]["btn"] = True
     if out["wifi"]["on"] and out["bt"]["on"] and not passport(project.get("board")).get("coex"):
@@ -1519,7 +1558,7 @@ def shade_clean(p, board):
             if k in out:
                 out[k] = str(out[k])[:40]
         return out
-    items = [item(it) for it in p["items"][:24] if isinstance(it, dict) and it.get("k") in ("b", "s", "m")]
+    items = [item(it) for it in p["items"][:24] if isinstance(it, dict) and it.get("k") in ("b", "s", "m", "v")]
     st = p.get("status") if isinstance(p.get("status"), dict) else {}
     st = {k: st[k] for k in ("where", "bat", "size", "ink", "chip", "left", "right") if k in st}
     pages = [{"id": str(pg.get("id"))[:20], "name": str(pg.get("name") or "")[:15]} for pg in (p.get("pages") or [])[:6]
@@ -2215,6 +2254,8 @@ def layer_numbers(layer):
         p2 = SHADE_LOOKS.index(layer["look"])
     elif kind == "sclock":  # a clock of sclock.h: its look
         p2 = SC_NAMES.index(layer["look"])
+    elif kind == "presence":  # who is home (presence.h): its look; p3 1 — the demo
+        p2, p3 = PRESENCE_LOOKS.index(layer["look"]), 1 if layer.get("demo") else 0
     elif kind == "agent":  # the agent (agent.h): its look, its mood (12 — all in turn)
         p2 = AGENT_LOOKS.index(layer["look"])
         p3 = 12 if layer["mood"] == "all" else AGENT_MOODS[layer["look"]].index(layer["mood"])
@@ -2325,14 +2366,17 @@ def write_sketch(project, folder, meta=None):
     main = main_index(project, screens)
     os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
     if os.path.abspath(folder) != os.path.abspath(FIRMWARE):
-        for name in ("PopkaWatch.ino", "face.h", "weather.h", "wxble.h", "station.h", "station_proto.h", "wxscreen.h", "gallery.h", "wxscreen_rect.h", "gallery_rect.h", "player_rect.h", "recorder_rect.h", "settings_rect.h", "device_rect.h", "game_dots_rect.h", "power.h", "steps.h", "stars.h",
+        for name in ("PopkaWatch.ino", "face.h", "weather.h", "wxble.h", "beacon.h", "station.h", "station_proto.h", "wxscreen.h", "gallery.h", "wxscreen_rect.h", "gallery_rect.h", "player_rect.h", "recorder_rect.h", "settings_rect.h", "device_rect.h", "game_dots_rect.h", "power.h", "steps.h", "stars.h",
                      "pixelart.h", "parrot.h", "bt.h", "bridge.h", "wxfetch.h", "settings.h", "stepscreen.h", "widgets.h", "widgets_rect.h", "wxwidgets.h",
                      "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "phone.h", "vacuum.h", "vacuum_px.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
                      "game_space.h", "game_iso.h", "live.h", "device.h", "hello.h", "ota.h", "energy.h", "gallery_wide.h", "gallery_value.h", "wifiscan.h", "shade_rect.h", "shade_watch.h",
-                     "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h"):
+                     "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h", "presence.h", "receiver.h"):
             shutil.copy(os.path.join(FIRMWARE, name), os.path.join(folder, name))
     fonts, icons = {}, {}  # spec -> name, (set, scale) -> name
     all_layers = [layer for scr in screens for layer in scr["layers"]]
+    # (the shade's robot vacuum — Add → Vacuum, 3 Dec 2026: vacuum.h's robot and its fonts without the Vacuum app)
+    shade_vac = any(layer["type"] == "shade" and not layer["hidden"] and any(it.get("k") == "v" for it in layer.get("items") or [])
+                    for layer in all_layers)
     radio = any(layer["type"] == "radio" or layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS) for layer in all_layers)
     ota = ota_in(project, folder, meta, clean_functions(project)["wifi"]["on"] or radio)  # (Load over Wi-Fi: ota.h)
     pomo = next((layer for layer in all_layers if layer["type"] == "pomodoro" and not layer["hidden"]), None)  # (pomodoro.h)
@@ -2374,7 +2418,7 @@ def write_sketch(project, folder, meta=None):
         for key, lines in [*RECT_APP_FONTS.items(), *(SQUARE_APP_FONTS.items() if square else []),
                            *(WATCH_APP_FONTS.items() if watch else [])]:
             kinds = key if isinstance(key, tuple) else (key,)
-            if any(layer["type"] in kinds for layer in all_layers):
+            if any(layer["type"] in kinds for layer in all_layers) or ("vacuum" in kinds and shade_vac):
                 conf += (lines if lines in SQUARE_APP_FONTS.values() or lines in WATCH_APP_FONTS.values()
                          else COMPACT_APP_FONTS[key] if small and key in COMPACT_APP_FONTS else fit(lines))
     else:  # (the round board's own: only with their layer; not in the template — the page's engine builds them itself)
@@ -2421,7 +2465,7 @@ def write_sketch(project, folder, meta=None):
           f"#define FN_AOD {1 if fn['aod']['on'] else 0}", f"#define FN_AOD_IDLE {fn['aod']['idle']}",
           f"#define FN_AOD_BRIGHT {fn['aod']['bright']}",
           f"#define FN_AOD_HOME {1 if fn['aod']['home'] else 0} // out of Always On on the watch face (1) or where it was",
-          f"#define FN_AOD_SHIFT {1 if fn['aod']['shift'] and 'shift' not in without else 0} // Always On: a few pixels elsewhere every minute (burn-in)",
+          f"#define FN_AOD_SHIFT {1 if fn['aod']['shift'] and 'burnin' not in without else 0} // Always On: a few pixels elsewhere every minute (burn-in)",
           f"#define FN_AOD_PALM {1 if fn['aod']['palm'] and passport(project.get('board')).get('palm') else 0} // a palm over the screen: Always On (or dark)",
           f"#define FN_AOD_STILL {fn['aod']['still'] if passport(project.get('board')).get('still') and not steps else 0} // minutes lying still: dark; moved — Always On again",
           f"#define FN_BOOT {act(fn['boot'])}",
@@ -2437,7 +2481,7 @@ def write_sketch(project, folder, meta=None):
           f"#define FN_MUSIC {1 if any(layer['type'] == 'music' for layer in all_layers) else 0}",
           f"#define FN_RECORDER {1 if any(layer['type'] == 'recorder' for layer in all_layers) else 0}",
           f"#define FN_POMODORO {1 if pomo else 0}",
-          f"#define FN_VACUUM {1 if any(layer['type'] == 'vacuum' and not layer['hidden'] for layer in all_layers) else 0}",
+          f"#define FN_VACUUM {1 if shade_vac or any(layer['type'] == 'vacuum' and not layer['hidden'] for layer in all_layers) else 0}",
           f"#define FN_PHONE {1 if any(layer['type'] == 'phone' for layer in all_layers) else 0}",
           *(["// Pomodoro's starting settings (pomodoro.h): minutes, the long break after N, the alert, Auto-start",
              f"#define FN_PM_FOCUS {pomo['pm_focus']}", f"#define FN_PM_SHORT {pomo['pm_short']}",
@@ -2477,6 +2521,7 @@ def write_sketch(project, folder, meta=None):
            "// FN_WX_EVERY minutes in Always On if the home screen shows it (FN_WX_FACE), and when woken if it is that old;",
            "// the station keeps its watch's weather and shows it (station.h)",
            f"#define FN_WXBLE {1 if wxble else 0}", f"#define FN_STATION {1 if station else 0}",
+           f"#define FN_BEACON {fn['wx']['beacon'] if wxble else 0}  // the beacon between the visits (beacon.h): 1 — Saver",
            f"#define FN_WX_EVERY {fn['wx']['every']}", f"#define FN_WX_FACE {1 if wxble and face_shows_weather(project) else 0}",
            f"#define TZ {c_string(ZONES[tm['zone']])}  // {tm['zone']}", f"#define CLOCK_24H {1 if tm['h24'] else 0}",
            "// The clocks of sixteen looks (sclock.h): a bit a look the project has (none — not in the firmware)",
@@ -2490,7 +2535,11 @@ def write_sketch(project, folder, meta=None):
            "// Dot flow (flow.h): 1 — the project has it (none — not in the firmware)",
            f"#define FN_FLOW {int(any(layer['type'] == 'flow' for layer in all_layers))}",
            "// Liquid / Focus (shift.h): 1 — the project has them (none — not in the firmware)",
-           f"#define FN_SHIFT {int(any(layer['type'] == 'shift' for layer in all_layers))}"]
+           f"#define FN_SHIFT {int(any(layer['type'] == 'shift' for layer in all_layers))}",
+           "// Who is home (presence.h): the project has it",
+           f"#define FN_PRESENCE {int(any(layer['type'] == 'presence' for layer in all_layers))}",
+           "// A room's receiver (receiver.h): 0 — not one; 1 bedroom, 2 kitchen, 3 living room",
+           f"#define FN_RECEIVER {RX_ROOMS.index(fn['rx']['room']) + 1 if fn['rx']['on'] and not (fn['bt']['on'] or wxble or station) else 0}"]
     if ota:  # (Load over Wi-Fi: listening while awake, this studio's key — ota.h)
         cfg += ["// Load over Wi-Fi (ota.h): the watch listens while awake; only this studio's key loads it",
                 "#define FN_OTA 1", f"#define FN_OTA_KEY {c_string(ota_key())}"]
@@ -2549,6 +2598,9 @@ def write_sketch(project, folder, meta=None):
             elif kind == "rbtn":  # (the Radio's button: its word and icon; p2 — what it opens)
                 text = (f", {c_string(layer.get('text') or '')}, nullptr, {c_string(chr(ICONS[layer['icon']]))}, 0x{n['c3']:06X}, "
                         f"nullptr, {cfloat(n['p2'])}, {cfloat(n['p3'])}")
+            elif kind == "presence":  # (who is home: the two names; p2 — the look, p3 — the demo)
+                text = (f", {c_string(layer['text'])}, {c_string(layer['subtitle'])}, nullptr, 0x000000, nullptr, "
+                        f"{cfloat(n['p2'])}, {cfloat(n['p3'])}")
             elif kind == "morph":  # (Dot morph: its text; the speed in color3, the digits' font, p2, p3)
                 text = (f", {c_string(layer['text'])}, nullptr, nullptr, 0x{n['c3']:06X}, &{fonts[font2_spec(layer, rect)]}, "
                         f"{cfloat(n['p2'])}, {cfloat(n['p3'])}")
@@ -3927,6 +3979,80 @@ def delete_project(pid):
                 os.replace(project_path(pid, ext), os.path.join(trash, f"{pid}-{stamp}{ext}"))
 
 
+# ---------- YouTube projects ----------
+# PopaSpinka's ready projects from the videos (the start window's YouTube tab; web/mockups/start-youtube.html variant 1,
+# 4 Dec 2026): studio/youtube/<id>/ — project.json (the project as the studio saved it), info.json (what the card says)
+# and screen.png (its watch face, the project's own picture); cover.jpg / .png / .webp — the video's own cover, if any.
+# They go to the public copy with the studio (demo-* stay here: release_popkastudio.py). A click makes the user's own
+# copy in projects/ ("from": "youtube/<id>") and opens it — the copy made before, if it is still there. How to add one —
+# docs/youtube-projects.md, tools/youtube_project.py.
+YOUTUBE = os.path.join(HERE, "youtube")
+YT_COVERS = (".jpg", ".png", ".webp")
+
+
+def youtube_file(yid, name):
+    if not PROJECT_ID.fullmatch(yid or ""):
+        raise ValueError("no such project")
+    return os.path.join(YOUTUBE, yid, name)
+
+
+def youtube_cover(yid):
+    return next((youtube_file(yid, "cover" + e) for e in YT_COVERS if os.path.exists(youtube_file(yid, "cover" + e))), None)
+
+
+def youtube_list():
+    """The ready projects, the newest video first; one whose board this copy does not have is left out."""
+    out = []
+    for path in glob.glob(os.path.join(YOUTUBE, "*", "info.json")):
+        yid = os.path.basename(os.path.dirname(path))
+        try:
+            with open(path, encoding="utf-8") as f:
+                info = json.load(f)
+            with open(youtube_file(yid, "project.json"), encoding="utf-8") as f:
+                project = json.load(f)
+        except (OSError, ValueError):
+            continue
+        board = project.get("board", "amoled175")
+        if not any(b["id"] == board and not b.get("soon") for b in BOARDS):
+            continue
+        screen, cover = youtube_file(yid, "screen.png"), youtube_cover(yid)
+        out.append({"id": yid, "title": str(info.get("title") or yid), "tagline": str(info.get("tagline") or ""),
+                    "board": board, "orientation": orientation_of(project),
+                    "video": str(info.get("video") or ""), "length": str(info.get("length") or ""),
+                    "date": str(info.get("date") or ""), "color": str(info.get("color") or ""),
+                    "has": [str(h) for h in info.get("has") or []], "demo": bool(info.get("demo")),
+                    "screen": os.path.getmtime(screen) if os.path.exists(screen) else 0,
+                    "cover": os.path.getmtime(cover) if cover else 0})
+    return sorted(out, key=lambda p: (p["date"], p["id"]), reverse=True)
+
+
+def youtube_use(yid):
+    """The user's own copy of a ready project -> (its id, made now): the copy made before if there is one (the last
+    edited), else a new project under the card's title, with the card's picture until the page makes its own."""
+    src = "youtube/" + yid
+    with open(youtube_file(yid, "project.json"), encoding="utf-8") as f:
+        project = json.load(f)
+    with open(youtube_file(yid, "info.json"), encoding="utf-8") as f:
+        title = " ".join(str(json.load(f).get("title") or yid).split())[:40]
+    with project_lock:
+        have = list_projects()
+        for p in have:  # (the last edited first)
+            if (read_project(p["id"]) or {}).get("from") == src:
+                return p["id"], False
+        names, ids = {p["name"] for p in have}, {p["id"] for p in have}
+        name, n = title, 2
+        while name in names:
+            name, n = f"{title} {n}", n + 1
+        base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40].strip("-") or "project"
+        pid, n = base, 2
+        while pid in ids or os.path.exists(project_path(pid)):
+            pid, n = f"{base}-{n}", n + 1
+        write_project(pid, {**project, "name": name, "rev": 0, "from": src})
+        if os.path.exists(youtube_file(yid, "screen.png")):
+            shutil.copyfile(youtube_file(yid, "screen.png"), project_path(pid, ".png"))
+        return pid, True
+
+
 # ---------- HTTP ----------
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css",
          ".wasm": "application/wasm", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png",
@@ -3986,6 +4112,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, data if url.path == "/api/project" else {"rev": data["rev"]})
         if url.path == "/api/projects":
             return self.send(200, {"projects": list_projects()})
+        if url.path == "/api/youtube":
+            return self.send(200, {"projects": youtube_list()})
+        if url.path == "/api/youtube/pic":  # ?p= the ready project, ?f=screen (its watch face) or cover (the video's)
+            try:
+                path = youtube_cover(pid) if q.get("f") == ["cover"] else youtube_file(pid, "screen.png")
+            except ValueError:
+                path = None
+            if not path or not os.path.exists(path):
+                return self.send(404, {"error": "no picture"})
+            with open(path, "rb") as f:
+                return self.send(200, f.read(), TYPES.get(os.path.splitext(path)[1], "image/jpeg"))
         if url.path == "/api/default":
             board = (q.get("board") or ["amoled175"])[0]
             if not known_board(board):
@@ -4146,6 +4283,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.send(400, {"error": "no icons"})
                 native = passport(data.get("board")).get("px") == "le"
                 return self.send(200, cached(("icons", native) + iset, lambda: icons_blob(*iset, native)), "application/octet-stream")
+            if url.path == "/api/youtube":  # {"use": id} — the user's own copy of a ready project (youtube_use)
+                try:
+                    pid, fresh = youtube_use(data.get("use"))
+                except (OSError, ValueError):
+                    return self.send(404, {"error": "no such project"})
+                return self.send(200, {"id": pid, "fresh": fresh, "projects": list_projects()})
             if url.path == "/api/projects":  # {"board", "name"} — a new one; {"rename": id, "name"}; {"delete": id}
                 if data.get("rename"):
                     rename_project(data["rename"], data.get("name", ""))

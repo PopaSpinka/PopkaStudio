@@ -28,7 +28,7 @@ import {
 } from './state.js';
 import { Engine, engines, paints } from './engine.js';
 import { BOARD, TW, TH, CX, CY, ROUND, CORNER } from './screen.js';
-import { SHADE_OWN, shadeItems, shadeStatus, ownItems, editPage, onPage, intoGlass } from './shade.js';
+import { SHADE_OWN, shadeItems, shadeStatus, ownItems, editPage, onPage, intoGlass, marksOf, pagesOf as qsPagesOf } from './shade.js';
 
 const SNAP = 6, HANDLE = 5, SAVE_KEY = ROUND ? 'popka.view' : `popka.view.${BOARD.id}`;  // (each shape its own zoom)
 // Round the screen's middle: curved text, the week, the forecast (they turn: angle) and the rings (radius only). Dragged,
@@ -913,6 +913,7 @@ export class Stage {
       if (d.kind === 'list') return this.dragInList(d, my, mx), (this.viewport.style.cursor = d.moved ? 'grabbing' : 'grab');
       if (d.kind === 'resize') return this.resizeTo(d, mx, my);
       if (d.kind === 'qsmove' || d.kind === 'qssize') return this.shadeDrag(d, mx, my, e.altKey);
+      if (d.kind === 'qsmark') return this.markDrag(d, mx, my, e.altKey);
       return this.moveLayer(d, mx, my, e.altKey);
     }
     // Hover: a name, a corner, a layer, a link
@@ -922,7 +923,7 @@ export class Stage {
     const qh = this.shadeAt(mx, my);
     if (lab) this.hover = { type: 'label', id: lab.id, page: lab.page || 0 }, (cursor = state.mode === 'map' ? 'grab' : 'pointer');
     else if (this.handleAt(mx, my)) cursor = 'nwse-resize';
-    else if (qh) this.hover = { type: 'qs', id: qh.id, i: qh.i, part: qh.part }, (cursor = qh.corner ? 'nwse-resize' : qh.i >= 0 ? 'move' : 'default');
+    else if (qh) this.hover = { type: 'qs', id: qh.id, i: qh.i, part: qh.part }, (cursor = qh.corner ? 'nwse-resize' : qh.i >= 0 || qh.part === 'dots' || qh.part === 'name' ? 'move' : 'default');
     else {
       const s = this.tileAt(mx, my), l = s && state.mode !== 'map' && this.hitLayer(s, ...this.inScreen(s, mx, my));
       if (l) this.hover = { type: 'layer', id: l.id }, (cursor = LISTED.has(l.type) ? 'grab' : KINDS[l.type].fixed ? 'pointer' : 'move');
@@ -959,16 +960,33 @@ export class Stage {
     const items = shadeItems(l), sel = state.sel?.item, r = (HANDLE + 4) / state.view.z;
     if (sel != null && items[sel]) {
       const it = items[sel];
-      if (Math.abs(px - (it.x + it.w)) <= r && Math.abs(py - (it.y + it.h)) <= r) return { id: l.id, i: sel, corner: true };
+      const fixed = it.k === 'v' && it.look === 'b';  // (the vacuum's bar: the app's slider — its size fixed)
+      if (!fixed && Math.abs(px - (it.x + it.w)) <= r && Math.abs(py - (it.y + it.h)) <= r) return { id: l.id, i: sel, corner: true };
     }
     const pg = editPage(l);
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i];
       if (onPage(it, pg) && px >= it.x && px <= it.x + it.w && py >= it.y && py <= it.y + it.h && !offArc(it, px, py)) return { id: l.id, i };
     }
-    const b = this.statusBox(l);
-    if (b && px >= b[0] && px <= b[2] && py >= b[1] && py <= b[3]) return { id: l.id, i: -1, part: 'status' };
+    for (const part of ['dots', 'name', 'status']) {  // (the 2.06: the pages' dots and name — dragged; its status line is the firmware's own)
+      const b = this.partBox(l, part);
+      if (b && px >= b[0] && px <= b[2] && py >= b[1] && py <= b[3]) return { id: l.id, i: -1, part };
+    }
     return { id: l.id, i: -1 };
+  }
+  // A part's box (board px): the status line (the round board's — set in the card), the pages' dots and the page's name
+  // (the 2.06's, with two pages or more — shade_watch.h sh_pages: the same sizes)
+  partBox(l, part) {
+    if (part === 'status') return ROUND ? this.statusBox(l) : null;
+    const pages = qsPagesOf(l);
+    if (ROUND || pages.length < 2) return null;
+    const m = marksOf(l);
+    if (part === 'dots') {
+      const z = m.dots.s / 100, w = ((pages.length - 1) * 18 + 18) * z / 2 + 8, hh = 4 * z + 8;
+      return [m.dots.x - w, m.dots.y - hh, m.dots.x + w, m.dots.y + hh];
+    }
+    const name = pages.find((p) => p.id === editPage(l))?.name || 'Page', w = Math.max(30, name.length * m.name.s * 0.3) + 6, hh = m.name.s * 0.6 + 4;
+    return [m.name.x - w, m.name.y - hh, m.name.x + w, m.name.y + hh];
   }
   // Where the status line is (board px): the chip at the bottom (its width — about its pieces), the line along the top
   statusBox(l) {
@@ -990,9 +1008,30 @@ export class Stage {
       this.drag = { kind: hit.corner ? 'qssize' : 'qsmove', id: l.id, i: hit.i, x0: mx, y0: my, ox: it.x, oy: it.y, ow: it.w, oh: it.h, moved: false };
     } else {
       select(hit.part ? { type: 'layer', id: l.id, part: hit.part } : { type: 'layer', id: l.id });
-      this.drag = { kind: 'still', moved: false };
+      if (hit.part === 'dots' || hit.part === 'name') {
+        const m = marksOf(l)[hit.part];
+        this.drag = { kind: 'qsmark', id: l.id, part: hit.part, x0: mx, y0: my, ox: m.x, oy: m.y, moved: false };
+      } else this.drag = { kind: 'still', moved: false };
     }
     return true;
+  }
+  // The pages' dots or the page's name dragged: their middle snaps to the screen's middle line (Alt — no snapping)
+  markDrag(d, mx, my, free) {
+    const l = layerById(d.id);
+    if (!l) return;
+    if (!d.moved) {
+      if (Math.hypot(mx - d.x0, my - d.y0) < 2 / state.view.z) return;
+      d.moved = true;
+      beginGesture();
+      change(() => { ownItems(l); }, { history: false });
+    }
+    let x = Math.round(d.ox + mx - d.x0), y = Math.round(d.oy + my - d.y0);
+    this.guides = [];
+    if (!free && Math.abs(x - CX) <= SNAP / state.view.z + 1) x = CX, this.guides.push(['v', CX, home()]);
+    x = Math.max(0, Math.min(TW, x)), y = Math.max(0, Math.min(TH, y));
+    const was = marksOf(l)[d.part];
+    if (x === was.x && y === was.y) return;
+    change(() => { l.marks = { ...(l.marks || {}), [d.part]: { ...(l.marks?.[d.part] || {}), x, y } }; }, { history: false });
   }
   // An item dragged or sized: its edges and its middle snap to the other items' edges and middles, to the glass's
   // margins and to the screen's middle (the guides show where); Alt — no snapping
@@ -1355,14 +1394,16 @@ export class Stage {
       const ib = (it) => [it.x, it.y, it.x + it.w, it.y + it.h];
       if (hov?.type === 'qs' && !this.drag) {
         if (hov.i >= 0 && items[hov.i] && hov.i !== sel?.item) box(ib(items[hov.i]), 'rgba(76,141,255,0.7)', 1);
-        if (hov.part === 'status' && sel?.part !== 'status') { const b = this.statusBox(qsl); if (b) box(b, 'rgba(76,141,255,0.7)', 1); }
+        if (hov.part && sel?.part !== hov.part) { const b = this.partBox(qsl, hov.part); if (b) box(b, 'rgba(76,141,255,0.7)', 1); }
       }
       if (sel?.item != null && items[sel.item]) {
         const r = box(ib(items[sel.item]), '#4c8dff', 1.5), hs = HANDLE + 1;
-        c.fillStyle = '#fff', c.fillRect(r[2] - hs / 2, r[3] - hs / 2, hs, hs);
-        c.strokeStyle = '#4c8dff', c.lineWidth = 1, c.strokeRect(r[2] - hs / 2, r[3] - hs / 2, hs, hs);
+        if (!(items[sel.item].k === 'v' && items[sel.item].look === 'b')) {  // (the vacuum's bar: no corner — its size fixed)
+          c.fillStyle = '#fff', c.fillRect(r[2] - hs / 2, r[3] - hs / 2, hs, hs);
+          c.strokeStyle = '#4c8dff', c.lineWidth = 1, c.strokeRect(r[2] - hs / 2, r[3] - hs / 2, hs, hs);
+        }
       }
-      if (sel?.part === 'status') { const b = this.statusBox(qsl); if (b) box(b, '#4c8dff', 1.5); }
+      if (sel?.part) { const b = this.partBox(qsl, sel.part); if (b) box(b, '#4c8dff', 1.5); }
     }
     const l = selected();
     if (l && !l.hidden) {

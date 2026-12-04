@@ -49,9 +49,10 @@
 #else
 #define HAS_PHONE 0
 #endif
-// Vacuum (vacuum.h): the 2.06's, wide and upright, and the round boards' (1.75C / 1.75G), in a firmware with it and in
-// its page (its fonts: studio.py WATCH_APP_FONTS, ROUND_APP_FONTS — only the watch's and the round one's engines build them)
-#if (defined(HALO_WATCH_WIDE) || defined(HALO_WATCH) || defined(HALO_ROUND)) && (defined(__EMSCRIPTEN__) || (defined(FN_VACUUM) && FN_VACUUM))
+// Vacuum (vacuum.h): the 2.06's, wide and upright, the round boards' (1.75C / 1.75G) and the square ones' (the 4B; 3 Dec
+// 2026), in a firmware with it and in its page (its fonts: studio.py WATCH_APP_FONTS, ROUND_APP_FONTS, SQUARE_APP_FONTS —
+// only the watch's, the round one's and the square's engines build them)
+#if (defined(HALO_WATCH_WIDE) || defined(HALO_WATCH) || defined(HALO_ROUND) || defined(HALO_SQUARE)) && (defined(__EMSCRIPTEN__) || (defined(FN_VACUUM) && FN_VACUUM))
 #define HAS_VACUUM 1
 #else
 #define HAS_VACUUM 0

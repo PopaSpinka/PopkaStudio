@@ -28,7 +28,7 @@ static std::vector<const HaloImage *const *> st_icons;
 static char st_text[ST_SCREENS][ST_LAYERS][3][40];  // the gallery's text: the title, the line under it, the icon
 static char st_long[ST_SCREENS][ST_LAYERS][192];     // the title's room: Dot morph's text — 60 letters of Cyrillic (MO_TXT)
 static char st_name[ST_SCREENS][40];                // the screens' names (an empty one shows its name)
-static float st_boxes[ST_LAYERS * 4], st_places[ST_LAYERS * 2], st_bases[FL_PHONE * 2 + 2], st_radii[ST_LAYERS * 2];
+static float st_boxes[ST_LAYERS * 4], st_places[ST_LAYERS * 2], st_bases[FL_PRESENCE * 2 + 2], st_radii[ST_LAYERS * 2];
 static int st_pin = -1, st_page = 0;
 
 void web_loop(HaloUpdate update, HaloDraw draw);  // halo_web.cpp
@@ -361,6 +361,7 @@ EMSCRIPTEN_KEEPALIVE float *studio_bases() {
   st_bases[FL_VACUUM * 2] = CX, st_bases[FL_VACUUM * 2 + 1] = CY;  // (Vacuum, vacuum.h: the whole screen)
   st_bases[FL_VPART * 2] = CX, st_bases[FL_VPART * 2 + 1] = CY;    // (Vacuum's parts: each where Vacuum has it)
   st_bases[FL_PHONE * 2] = CX, st_bases[FL_PHONE * 2 + 1] = CY;    // (Phone, phone.h: the whole screen)
+  st_bases[FL_PRESENCE * 2] = CX, st_bases[FL_PRESENCE * 2 + 1] = HALO_H * 0.75f;  // (who is home, presence.h: PR_Y)
   st_bases[FL_AGENT * 2] = CX, st_bases[FL_AGENT * 2 + 1] = CY;  // (the agent, agent.h: by the screen's middle)
   st_bases[FL_MORPH * 2] = CX, st_bases[FL_MORPH * 2 + 1] = CY;  // (Dot morph, morph.h: by the screen's middle)
   st_bases[FL_FLOW * 2] = CX, st_bases[FL_FLOW * 2 + 1] = CY;  // (Dot flow, flow.h: by the screen's middle)

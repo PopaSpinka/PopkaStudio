@@ -3,7 +3,8 @@
 // lines the engine and the board take (the command qs — studio.py qs_lines makes the same for Load and Live).
 //
 // The layer keeps (once it is edited — before that the firmware's own today's panel):
-//   items  — [{k: 'b' a button | 's' a slider | 'm' the player (2nd round's 2A), x, y, w, h (screen px, free — 2C), …}]: a button's shape (c r p s), icon
+//   items  — [{k: 'b' a button | 's' a slider | 'm' the player (2nd round's 2A) | 'v' the robot vacuum (3 Dec 2026: look c — the cell,
+//             b — the Vacuum app's slider (fixed size), t — the taffy Mop | Dock | Vacuum), x, y, w, h (screen px, free — 2C), …}]: a button's shape (c r p s), icon
 //            (QS_ICONS), colours (color off, on, ink off, onink; '' — the accent's), isize, tsize, label (n i u), text,
 //            sub ('~' — its state), tap and hold (QS_ACTIONS or 's:<screen id>'), morph; a slider's look (seg fill col),
 //            what (b v), color, on, ink
@@ -12,6 +13,10 @@
 //   own    — own icons (2nd round's 4A): [{id, hex: 48 rows of 48 hex digits — a 48 × 48 mask, 4 bits a pixel}]; a button's
 //            icon 'own:<id>' is one of them
 //   pages  — [{id, name}] from the left (2nd round's 1A; none — one page): 'main' comes out first; an item's page — its pg
+//   marks  — the 2.06's (3 Dec 2026): {dots: {x, y, s}, name: {x, y, s}} — where the pages' dots and the page's name are
+//            (their middles, screen px) and their sizes (the dots' %, the name's letters px); none — the board's own
+// The 2.06 (3 Dec 2026, web/mockups/watch206-shade-status.html, B): the status line is the firmware's own — at the bottom
+// the battery's chip, the phone's beside it with System → App — nothing in it to set; its default panel is the brightness
 import { TW, TH, WATCH, ROUND } from './screen.js';
 
 // The 2.06, and since 2 Dec 2026 the round boards (web/mockups/round-shade-custom.html: 1B items anywhere inside the
@@ -55,6 +60,7 @@ export function shadeDefault(side = sideNow()) {
   const [sx, sy, sw, sh, bx, by, bw, bh, dx, dy] = side === 'round' ? [73, 52, 320, 78, 42, 140, 122, 102, 130, 110]
     : side === 'wide' ? [22, 34, 458, 84, 22, 130, 146, 100, 156, 110] : [14, 58, 382, 90, 14, 168, 122, 108, 130, 120];
   const items = [{ k: 's', x: sx, y: sy, w: sw, h: sh, look: 'seg', what: 'b' }];
+  if (side !== 'round') return items;  // (the 2.06 since 3 Dec 2026: the brightness alone — studio.py, shade_watch.h the same)
   [['wifi', 'wifi'], ['volume-xmark', 'mute'], ['clock', 'aod'], ['power-off', 'off'], ['lock', 'lock'], ['volume-high', 'vol']].forEach(([icon, tap], k) =>
     items.push({ k: 'b', x: bx + (k % 3) * dx, y: by + Math.floor(k / 3) * dy, w: bw, h: bh, shape: 'p', icon, isize: 30, tsize: 19, label: 'n', tap, morph: true }));
   return items;
@@ -68,6 +74,14 @@ export const editPage = (l) => (pagesOf(l).some((p) => p.id === pageNow.id) ? pa
 export const setEditPage = (id) => { pageNow.id = id; };
 export const onPage = (it, pg) => (it.pg || 'main') === pg;
 export const shadeStatus = (l) => l.status || statusDefault();
+// The pages' dots and the page's name: where they are and their sizes (the board's own places — shade_watch.h
+// QS_DOTS_Y, QS_LINE_Y; the name's letters as the status line's, 18 px)
+export const MARK_SIZE = { dots: [40, 300, 100], name: [10, 40, 18] };  // [min, max, default]
+export function marksOf(l) {
+  const wide = sideNow() === 'wide', m = l.marks || {};
+  const d = { x: TW / 2, y: wide ? 401 : 489, s: 100, ...(m.dots || {}) }, n = { x: TW / 2, y: wide ? 30 : 32, s: 18, ...(m.name || {}) };
+  return { dots: d, name: n };
+}
 // Inside a change: the layer takes today's panel as its own items before the first edit
 export function ownItems(l) {
   if (!l.items) l.items = shadeDefault(), l.status = statusDefault(), l.side = sideNow();
@@ -90,7 +104,7 @@ export function builtinPresets(side = sideNow()) {
 }
 // What a shade is now, as a preset to save (its accent too)
 export const presetOf = (l, name) => ({ name, color: l.color, items: JSON.parse(JSON.stringify(shadeItems(l))), status: { ...shadeStatus(l) }, side: l.side || sideNow(),
-  ...(l.pages?.length > 1 ? { pages: JSON.parse(JSON.stringify(l.pages)) } : {}), ...(l.own?.length ? { own: JSON.parse(JSON.stringify(l.own)) } : {}) });
+  ...(l.pages?.length > 1 ? { pages: JSON.parse(JSON.stringify(l.pages)), ...(l.marks ? { marks: JSON.parse(JSON.stringify(l.marks)) } : {}) } : {}), ...(l.own?.length ? { own: JSON.parse(JSON.stringify(l.own)) } : {}) });
 // A preset onto the layer (inside a change): its items for this side, its status line, its accent
 export function applyPreset(l, p) {
   l.items = convertItems(p.items, p.side, sideNow());
@@ -98,6 +112,8 @@ export function applyPreset(l, p) {
   l.side = sideNow();
   if (p.pages?.length > 1) l.pages = JSON.parse(JSON.stringify(p.pages));
   else delete l.pages;
+  if (p.pages?.length > 1 && p.marks) l.marks = JSON.parse(JSON.stringify(p.marks));
+  else delete l.marks;
   if (p.own?.length) l.own = JSON.parse(JSON.stringify(p.own));
   else delete l.own;
   if (p.color) l.color = p.color;
@@ -121,7 +137,11 @@ export function shadeLines(l, screens) {
   const st = shadeStatus(l), pieces = (ps) => (ps || []).filter((p) => QS_PIECES.some(([k]) => k === p)).join(',') || '-';
   const out = ['reset', `st ${st.where || 'b'} ${st.bat || 'i'} ${Math.round(st.size || 18)} ${col(st.ink)} ${col(st.chip)} ${pieces(st.left)} ${pieces(st.right)}`];
   const pages = pagesOf(l).slice(0, 6), pi = new Map(pages.map((p, k) => [p.id, k])), main = pi.get('main') ?? 0;
-  if (pages.length > 1) out.push(`pg ${pages.length} ${main}` + pages.map((p) => '|' + clean(p.name).slice(0, 15)).join(''));
+  if (pages.length > 1) {
+    out.push(`pg ${pages.length} ${main}` + pages.map((p) => '|' + clean(p.name).slice(0, 15)).join(''));
+    const d = l.marks?.dots || {}, n = l.marks?.name || {}, v = (o, k) => (typeof o[k] === 'number' ? Math.round(o[k]) : '-');
+    out.push(`pl ${v(d, 'x')} ${v(d, 'y')} ${v(d, 's')} ${v(n, 'x')} ${v(n, 'y')} ${v(n, 's')}`);  // (studio.py qs_lines — the same)
+  }
   const page = (it) => pi.get(it.pg || 'main') ?? main;
   const own = (l.own || []).slice(0, 12), oi = new Map(own.map((o, k) => [o.id, k]));
   own.forEach((o, k) => {  // (the masks first: three rows a line)
@@ -131,7 +151,8 @@ export function shadeLines(l, screens) {
   const iconOf = (it) => (it.icon?.startsWith('own:') ? (oi.has(it.icon.slice(4)) ? 'o' + oi.get(it.icon.slice(4)) : '0') : (ICON_CP[it.icon] || 0).toString(16));
   l.items.slice(0, 24).forEach((it, i) => {
     const box = ['x', 'y', 'w', 'h'].map((k) => Math.round(it[k])).join(' ');
-    if (it.k === 'm') out.push(`m ${i} ${box} ${col(it.color)} ${col(it.on)} ${col(it.ink)} ${page(it)}`);
+    if (it.k === 'v') out.push(`v ${i} ${box} ${it.look === 'b' || it.look === 't' ? it.look : 'c'} ${page(it)}`);  // (studio.py qs_lines — the same)
+    else if (it.k === 'm') out.push(`m ${i} ${box} ${col(it.color)} ${col(it.on)} ${col(it.ink)} ${page(it)}`);
     else if (it.k === 's') out.push(`s ${i} ${box} ${it.look || 'seg'} ${it.what || 'b'} ${col(it.color)} ${col(it.on)} ${col(it.ink)} ${page(it)}`);
     else out.push(`b ${i} ${box} ${it.shape || 'p'} ${iconOf(it)} ${col(it.color)} ${col(it.on)} ${col(it.ink)} ${col(it.onink)} `
       + `${Math.round(it.isize || 30)} ${Math.round(it.tsize || 19)} ${it.label || 'n'} ${act(it.tap)} ${act(it.hold)} ${it.morph === false ? 0 : 1} ${page(it)}|${clean(it.text)}|${clean(it.sub)}`);
@@ -160,12 +181,17 @@ export function fromLines(lines, screens, own = []) {
     if (w[0] === 'st') {
       out.status = { where: w[1], bat: w[2], size: +w[3] || 18, ink: col(w[4]), chip: col(w[5]),
         left: w[6] && w[6] !== '-' ? w[6].split(',') : [], right: w[7] && w[7] !== '-' ? w[7].split(',') : [] };
+    } else if (w[0] === 'pl') {  // (the dots' and the name's places)
+      const v = (k) => (w[k] && w[k] !== '-' ? +w[k] : undefined), d = { x: v(1), y: v(2), s: v(3) }, n = { x: v(4), y: v(5), s: v(6) };
+      const keep = (o) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined));
+      out.marks = { dots: keep(d), name: keep(n) };
     } else if (w[0] === 'pg') {
       const n = +w[1], main = +w[2];
       pages = Array.from({ length: n }, (_, k) => ({ id: k === main ? 'main' : 'p' + k, name: (texts[k] || '').trim() }));
-    } else if (w[0] === 'b' || w[0] === 's' || w[0] === 'm') {
+    } else if (w[0] === 'b' || w[0] === 's' || w[0] === 'm' || w[0] === 'v') {
       const [x, y, wd, ht] = w.slice(2, 6).map(Number), it = { k: w[0], x, y, w: wd, h: ht };
-      if (w[0] === 'm') Object.assign(it, { color: col(w[6]), on: col(w[7]), ink: col(w[8]), pg: +w[9] || 0 });
+      if (w[0] === 'v') Object.assign(it, { look: w[6] === 'b' || w[6] === 't' ? w[6] : 'c', pg: +w[7] || 0 });
+      else if (w[0] === 'm') Object.assign(it, { color: col(w[6]), on: col(w[7]), ink: col(w[8]), pg: +w[9] || 0 });
       else if (w[0] === 's') Object.assign(it, { look: w[6], what: w[7], color: col(w[8]), on: col(w[9]), ink: col(w[10]), pg: +w[11] || 0 });
       else Object.assign(it, { shape: w[6], icon: w[7].startsWith('o') ? (own[+w[7].slice(1)] ? 'own:' + own[+w[7].slice(1)].id : 'star') : CP[parseInt(w[7], 16)] || 'star', color: col(w[8]), on: col(w[9]), ink: col(w[10]), onink: col(w[11]),
         isize: +w[12], tsize: +w[13], label: w[14], tap: act(w[15]), hold: act(w[16]), morph: w[17] !== '0', pg: +w[18] || 0,
@@ -179,6 +205,7 @@ export function fromLines(lines, screens, own = []) {
     if (pages && pages[k] && pages[k].id !== 'main') it.pg = pages[k].id;
   }
   if (pages && pages.length > 1) out.pages = pages;
+  else delete out.marks;
   return out;
 }
 

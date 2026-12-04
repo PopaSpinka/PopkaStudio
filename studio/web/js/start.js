@@ -13,6 +13,7 @@ import { justUpdated } from './update.js';
 
 const $ = (id) => document.getElementById(id);
 let boards = [], projects = [], board = null, way = null, kind = null, opened = false, onOpen = null, ready = null;
+let yt = [], tab = 'boards', ytBoard = null;  // the ready projects (studio/youtube), the tab shown, the YouTube tab's board (null — all)
 
 const ICON = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
@@ -93,6 +94,95 @@ function names(b) {
     t.append(by);
   }
   return t;
+}
+
+// ---------- The YouTube tab: PopaSpinka's ready projects from the videos (studio.py: /api/youtube) ----------
+// The tabs show only when there is something ready. On the left — which board (All, then each board that has one), on
+// the right a card a project: the video's cover (its own picture, or drawn — the name and the project's watch face in
+// its glass), the play mark with the video's length (a link to the video), the name, the date, the board. A click
+// makes the user's own copy (or finds the one made before) and opens it as any project.
+function setTab(t) {
+  tab = t === 'yt' && yt.length ? 'yt' : 'boards';
+  $('start-win').dataset.tab = tab;
+  for (const b of $('start-tabs').children) b.classList.toggle('on', b.dataset.tab === tab), b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+  ytMenu(false);
+}
+
+const ytMenu = (on) => { $('yt-menu').hidden = !on, $('yt-chip').setAttribute('aria-expanded', String(on)); };
+
+function ytDate(iso) {
+  const d = new Date(iso + 'T12:00');
+  if (!iso || isNaN(d)) return '';
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
+}
+
+function ytCard(p) {
+  const b = boards.find((x) => x.id === p.board), o = b.orientations?.[p.orientation], w = o?.w || b.w, h = o?.h || b.h;
+  const el = make('div', 'yt-card');
+  el.tabIndex = 0;
+  const cover = make('span', 'yt-cover');
+  if (/^#[0-9a-f]{6}$/i.test(p.color)) cover.style.setProperty('--c', p.color);
+  if (p.cover) cover.append(Object.assign(new Image(), { className: 'whole', alt: '', draggable: false, src: `/api/youtube/pic?p=${p.id}&f=cover&v=${p.cover}` }));
+  else {
+    cover.append(make('b', '', p.title));
+    if (p.screen) {  // its watch face in its glass: 68 % of the cover's height, no wider than 38 % of it
+      const scr = make('span', 'yt-scr');
+      scr.style.height = `${Math.min(68, 38 * (16 / 9) * h / w).toFixed(1)}%`;
+      scr.style.aspectRatio = `${w} / ${h}`;
+      scr.style.borderRadius = b.shape === 'round' ? '50%' : b.corner ? cornerCss(w, h, b.corner) : '5%';
+      scr.append(Object.assign(new Image(), { alt: '', draggable: false, src: `/api/youtube/pic?p=${p.id}&f=screen&v=${p.screen}` }));
+      cover.append(scr);
+    }
+  }
+  if (p.video) {
+    const play = Object.assign(make('a', 'yt-play'), { href: /^https?:/.test(p.video) ? p.video : `https://youtu.be/${encodeURIComponent(p.video)}`,
+      target: '_blank', rel: 'noopener', title: 'Watch the video' });
+    play.append(make('i', 'yt-mark'), p.length);
+    play.onclick = (e) => e.stopPropagation();
+    cover.append(play);
+  }
+  if (p.demo) cover.append(make('span', 'yt-demo', 'DEMO'));
+  const t = make('div', 't');
+  t.append(make('b', '', p.title), make('span', '', ytDate(p.date)));
+  el.append(cover, t, make('div', 's', b.title || b.name));
+  if (p.tagline) el.title = p.tagline;
+  el.onclick = () => ytUse(p, el);
+  el.onkeydown = (e) => { if (e.key === 'Enter' && e.target === el) ytUse(p, el); };
+  return el;
+}
+
+function renderYt() {
+  $('start-tabs').hidden = !yt.length;
+  if (!yt.length) return setTab('boards');
+  if (!yt.some((p) => p.board === ytBoard)) ytBoard = null;
+  const row = (id, pic, text, n) => {
+    const el = make('button', 'brow' + (id === ytBoard ? ' picked' : ''));
+    el.setAttribute('aria-pressed', String(id === ytBoard));
+    el.append(pic, text, make('span', 'cnt', n));
+    el.onclick = () => { ytBoard = id, renderYt(); };
+    return el;
+  };
+  const all = make('span', 'pic all'), allName = make('span', 'names');
+  all.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg>';
+  allName.append(make('span', 'bname', 'All projects'));
+  $('yt-rail').replaceChildren(row(null, all, allName, yt.length), ...boards.filter((b) => yt.some((p) => p.board === b.id)).map((b) => {
+    const pic = make('span', 'pic');
+    pic.append(picture(b, 'mini'));
+    return row(b.id, pic, names(b), yt.filter((p) => p.board === b.id).length);
+  }));
+  $('yt-grid').replaceChildren(...yt.filter((p) => !ytBoard || p.board === ytBoard).map(ytCard));
+}
+
+async function ytUse(p, el) {
+  el.classList.add('busy');
+  try {
+    const r = await fetch('/api/youtube', { method: 'POST', body: JSON.stringify({ use: p.id }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    projects = j.projects;
+    await pick(j.id, j.fresh);
+  } catch (e) { refresh(); }
+  el.classList.remove('busy');
 }
 
 // ---------- Step 1: the boards on the left, the picked one and its projects on the right ----------
@@ -256,6 +346,7 @@ async function refresh() {
   try {
     if (!boards.length) boards = (await (await fetch('/api/boards', { cache: 'no-store' })).json()).boards;
     projects = (await (await fetch('/api/projects', { cache: 'no-store' })).json()).projects;
+    yt = (await (await fetch('/api/youtube', { cache: 'no-store' })).json()).projects.filter((p) => boards.some((b) => b.id === p.board && !b.soon));
   } catch (e) { /* studio.py is not running: what was there stays */ }
   // A board is always picked: the one picked before, else the open project's, else this page's, else the first
   if (!boards.some((b) => b.id === board)) {
@@ -264,6 +355,7 @@ async function refresh() {
   }
   renderBoards();
   renderProjects();
+  renderYt();
 }
 
 async function create() {
@@ -344,6 +436,12 @@ export function initStart(open, built) {
   onOpen = open, ready = built;
   $('brand').onclick = $('proj-name').onclick = () => showStart();
   $('start-back').onclick = () => go(1);
+  $('start-tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); };
+  // The coin: About's own menu of the three services, under it; a click elsewhere, a pick or Esc closes it
+  $('yt-menu').innerHTML = $('about-menu').innerHTML;
+  $('yt-chip').onclick = () => ytMenu($('yt-menu').hidden);
+  $('yt-menu').onclick = (e) => { if (e.target.closest('a')) ytMenu(false); };
+  $('start').addEventListener('pointerdown', (e) => { if (!$('yt-menu').hidden && !e.target.closest('#yt-chip, #yt-menu')) ytMenu(false); });
   $('start-create').onclick = create;
   $('start-name').onkeydown = (e) => {
     if (e.key === 'Enter') e.preventDefault(), create();
@@ -352,7 +450,7 @@ export function initStart(open, built) {
   $('start').addEventListener('pointerdown', (e) => { if (e.target === $('start')) hideStart(); });
   document.addEventListener('keydown', (e) => {  // (the editor's own keys wait while it is open: startOpen)
     if (!startOpen() || e.target.closest?.('input')) return;
-    if (e.key === 'Escape') step() === 2 ? go(1) : hideStart();
+    if (e.key === 'Escape') !$('yt-menu').hidden ? ytMenu(false) : step() === 2 ? go(1) : hideStart();
   });
   let resumed = null;  // (reloaded for another board's project: straight into it)
   try { resumed = sessionStorage.getItem('popka.opening'), sessionStorage.removeItem('popka.opening'); } catch (e) { /* no storage */ }

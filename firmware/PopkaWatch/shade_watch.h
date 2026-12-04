@@ -26,10 +26,18 @@
 //   qs m I X Y W H C ON INK P               — the player I (2nd round's 2A): a card — the song, the artist, its line,
 //                                             back · play/pause · forward; what plays: the radio while it plays, else
 //                                             the watch's music
+//   qs v I X Y W H LOOK P                   — the robot vacuum I (3 Dec 2026, web/mockups/watch206-shade-vacuum5.html;
+//                                             vacuum.h's robot, in a firmware with Vacuum): LOOK c — one cell (5 "Ribbon":
+//                                             a tap — Mop, Vacuum, Cancel with a countdown along its edge, working — Dock?),
+//                                             b — the bar Mop | Dock | Vacuum (3 "Taffy": a tap on a part does it); its page
 //   qs ic K | qs ib K R HEX…                — own icon K (2nd round's 4A): a 48 × 48 mask, 4 bits a pixel; its rows from R,
 //                                             24 bytes each in hex (a button's icon "oK" — that one)
 //   qs pg N M|NAME0|NAME1…                   — N pages from the left, M — the main one (it comes out first); their names
 //                                             (a button's line ends "… M P|NAME|SUB", a slider's "… INK P": its page P)
+//   qs pl DX DY DS NX NY NS                 — the pages' dots: their middle (px; "-" — where they were), their size (%);
+//                                             the page's name: its middle, its letters (px) — the 2.06's (3 Dec 2026)
+//   qs app A                                — the page's engine: 1 — the project has System → App (the phone's chip
+//                                             beside the battery's; the board knows it from FN_WXBLE)
 //   qs show P                               — page P now (the editor: the page being edited)
 //   qs dump | taken | forget                — the panel as it is now ("QS <line>"… "QS END"); the studio took what was
 //                                             edited on the watch; drop that (the firmware's own panel at the next start)
@@ -100,7 +108,8 @@ static const char *const QP_NAME[QP_N] = {"time", "date", "bat", "pct", "wifi", 
 // battery empty … full; bluetooth-b — the brands' (gl_qs_br*)
 static const char QI_WIFI[] = "\xEF\x87\xAB", QI_MUTE[] = "\xEF\x9A\xA9", QI_CLOCK[] = "\xEF\x80\x97", QI_BOLT[] = "\xEF\x83\xA7",
                   QI_SHOE[] = "\xEF\x95\x8B", QI_CLOUD[] = "\xEF\x9B\x84", QI_MINUS[] = "\xEF\x81\xA8", QI_PLUS[] = "\xEF\x81\xA7",
-                  QI_SUN[] = "\xEF\x86\x85", QI_VOL[] = "\xEF\x80\xA8", QI_BT[] = "\xEF\x8A\x94";
+                  QI_SUN[] = "\xEF\x86\x85", QI_VOL[] = "\xEF\x80\xA8", QI_BT[] = "\xEF\x8A\x94",
+                  QI_PHONE[] = "\xEF\x8F\x8F", QI_SLASH[] = "\xEF\x9C\x95";  // (mobile-screen, slash: the phone's chip)
 static const char *const QI_BAT[5] = {"\xEF\x89\x84", "\xEF\x89\x83", "\xEF\x89\x82", "\xEF\x89\x81", "\xEF\x89\x80"};  // empty … full
 extern const HaloFont gl_qs_ic32, gl_qs_ic48, gl_qs_br32, gl_qs_br48, gl_qs_t16, gl_qs_t20, gl_qs_t26, gl_qs_n18, gl_qs_n24;
 #if QS_ROUND
@@ -124,7 +133,7 @@ static void shade_studio(bool on);
 
 // ---------- The panel as described ----------
 struct QsItem {
-  char kind;                      // 'b' a button, 's' a slider, 'm' the player (0 — none)
+  char kind;                      // 'b' a button, 's' a slider, 'm' the player, 'v' the vacuum (0 — none)
   int16_t x, y, w, h;
   char shape, label, look, what;  // c r p s; n i u; seg: s, fill: f, col: c, arc: a (the round board); brightness b, volume v
   char ic[5];                     // the icon (UTF-8; empty — none)
@@ -143,6 +152,13 @@ struct QsItem {
   // clockwise), at the bottom of the screen — all from its box (qs_arc_fit)
   float arm, at, aa0, aa1;
   bool abot;
+  // the vacuum (look c — the cell: b — the bar): the choice waiting for its countdown, how far it went (s); the icon shown
+  // and the one before it, since when (s); the bar — the Vacuum app's slider: its knob's place (px from the track's left
+  // end) and size, where the finger holds it
+  uint8_t vpend, vkey, vpk;
+  float vcd, vkt, vofs, vlead, vtail;  // (look t — "Taffy": the light's leading and trailing ends, parts 0..2)
+  int8_t vdet;
+  HaloSpring vx, vsc;
 };
 struct QsStatus {
   char where, bat;  // t b n; i d r
@@ -156,6 +172,8 @@ struct QsSpec {
   QsStatus st;
   uint8_t pages, main;             // how many pages, which one comes out first
   char pname[QS_PAGES][16];        // their names
+  int16_t dot_x, dot_y, nm_x, nm_y; // the dots' middle, the name's (−1 — the board's own place: QS_DOTS_Y, QS_LINE_Y)
+  uint16_t dot_s, nm_s;            // the dots' size (%), the name's letters (px)
   float pmid;                      // (run) the names' middle of the letters
 };
 static QsSpec *qs, *qs_in;  // (PSRAM) what is drawn; what the lines build (the frame task takes it: qs_take)
@@ -363,12 +381,17 @@ static void qs_status_default(QsStatus &st) {
   st.left[0] = QP_BAT, st.left[1] = QP_PCT, st.left[2] = QP_WIFI, st.nl = 3;
 }
 static void qs_default(QsSpec &S);
+static void qs_pl_default(QsSpec &S) { S.dot_x = S.dot_y = S.nm_x = S.nm_y = -1, S.dot_s = 100, S.nm_s = 0; }
+#ifdef __EMSCRIPTEN__
+static uint8_t sh_app_on;  // (the page: the project's System → App — qs app 1; 2 — as with the phone away, a check)
+#endif
 static bool qs_line_to(QsSpec &S, const char *a) {
   char w[28];
   const char *p = qs_word(a, w, sizeof(w));
   if (!strcmp(w, "reset")) {
     S.n = 0, S.pages = 1, S.main = 0;
     memset(S.pname, 0, sizeof(S.pname));
+    qs_pl_default(S);
     qs_status_default(S.st);
     return true;
   }
@@ -411,6 +434,16 @@ static bool qs_line_to(QsSpec &S, const char *a) {
     }
     return true;
   }
+  if (!strcmp(w, "pl")) {  // pl DX DY DS NX NY NS
+    int16_t *at[] = {&S.dot_x, &S.dot_y, nullptr, &S.nm_x, &S.nm_y, nullptr};
+    for (int k = 0; k < 6; k++) {
+      p = qs_word(p, w, sizeof(w));
+      if (k == 2) S.dot_s = w[0] == '-' ? 100 : constrain(atoi(w), 40, 300);
+      else if (k == 5) S.nm_s = w[0] == '-' ? 0 : constrain(atoi(w), 10, 40);
+      else *at[k] = w[0] == '-' ? -1 : constrain(atoi(w), 0, 1023);
+    }
+    return true;
+  }
   if (!strcmp(w, "n")) {
     S.n = constrain(atoi(p), 0, QS_MAX);
     return true;
@@ -429,7 +462,7 @@ static bool qs_line_to(QsSpec &S, const char *a) {
     qs_pieces(r[0] == '-' ? "" : r, st.right, st.nr);
     return true;
   }
-  if (strcmp(w, "b") && strcmp(w, "s") && strcmp(w, "m")) return false;
+  if (strcmp(w, "b") && strcmp(w, "s") && strcmp(w, "m") && strcmp(w, "v")) return false;
   const char kind = w[0];
   p = qs_word(p, w, sizeof(w));
   const int i = atoi(w);
@@ -439,7 +472,11 @@ static bool qs_line_to(QsSpec &S, const char *a) {
   int16_t *box[4] = {&q.x, &q.y, &q.w, &q.h};
   for (int k = 0; k < 4; k++) p = qs_word(p, w, sizeof(w)), *box[k] = constrain(atoi(w), -200, 1200);
   if (q.w < 8 || q.h < 8) return false;
-  if (kind == 'm') {
+  if (kind == 'v') {
+    p = qs_word(p, w, sizeof(w)), q.look = w[0] == 'b' || w[0] == 't' ? w[0] : 'c';
+    p = qs_word(p, w, sizeof(w)), q.page = w[0] ? constrain(atoi(w), 0, QS_PAGES - 1) : 0;
+    q.color = q.on = q.ink = q.onink = -1;
+  } else if (kind == 'm') {
     p = qs_word(p, w, sizeof(w)), q.color = qs_color(w);
     p = qs_word(p, w, sizeof(w)), q.on = qs_color(w);
     p = qs_word(p, w, sizeof(w)), q.ink = qs_color(w);
@@ -511,6 +548,11 @@ template <class F> static void qs_write(const QsSpec &S, F put) {
     int k = snprintf(line, sizeof line, "pg %d %d", S.pages, S.main);
     for (int i = 0; i < S.pages; i++) k += snprintf(line + k, sizeof line - k, "|%s", S.pname[i]);
     put(line);
+    auto n = [](int v, char *out) { if (v < 0) strcpy(out, "-"); else sprintf(out, "%d", v); };
+    char e[8], f[8];
+    n(S.dot_x, a), n(S.dot_y, b), n(S.nm_x, c), n(S.nm_y, d), n(S.nm_s ? S.nm_s : -1, e), n(S.dot_s, f);
+    snprintf(line, sizeof line, "pl %s %s %s %s %s %s", a, b, f, c, d, e);
+    put(line);
   }
   static const char *const ACT[SI_N] = {"wifi", "mute", "aod", "off", "lock", "vol", "studio"};
   auto act = [&](uint8_t x, char *out) {
@@ -522,6 +564,7 @@ template <class F> static void qs_write(const QsSpec &S, F put) {
     const QsItem &q = S.it[i];
     qs_colw(q.color, a), qs_colw(q.on, b), qs_colw(q.ink, c), qs_colw(q.onink, d);
     if (q.kind == 'm') snprintf(line, sizeof line, "m %d %d %d %d %d %s %s %s %d", i, q.x, q.y, q.w, q.h, a, b, c, q.page);
+    else if (q.kind == 'v') snprintf(line, sizeof line, "v %d %d %d %d %d %c %d", i, q.x, q.y, q.w, q.h, q.look, q.page);
     else if (q.kind == 's')
       snprintf(line, sizeof line, "s %d %d %d %d %d %s %c %s %s %s %d", i, q.x, q.y, q.w, q.h, q.look == 'f' ? "fill" : q.look == 'c' ? "col" : q.look == 'a' ? "arc" : "seg",
                q.what, a, b, c, q.page);
@@ -574,6 +617,12 @@ static void qs_line(const char *a) {
     memcpy(buf, a, n), buf[n] = 0, a = buf;
   }
   if (!strncmp(a, "show", 4)) return (void)(sh_show = atoi(a + 4));  // (now: the frame task sets it)
+  if (!strncmp(a, "app ", 4)) {  // (the page: System → App — the phone's chip; the board's firmware knows it itself)
+#ifdef __EMSCRIPTEN__
+    sh_app_on = (uint8_t)constrain(atoi(a + 4), 0, 2);
+#endif
+    return;
+  }
   if (!strcmp(a, "dump")) {
     if (qs) qs_write(*qs, [](const char *l) { Serial.printf("QS %s\n", l); });
     return (void)Serial.println("QS END");
@@ -600,6 +649,7 @@ static void qs_line(const char *a) {
 static void qs_default(QsSpec &S) {
   S.n = 0, S.pages = 1, S.main = 0;
   memset(S.pname, 0, sizeof(S.pname));
+  qs_pl_default(S);
   qs_status_default(S.st);
 #if QS_ROUND  // (the old Wear OS panel's numbers — Google's grid: 3 × 122 + 2 × 8, rows of 102 — the panel looks as it did)
   const int sx = 73, sy = 52, sw = 320, sh = 78, bx = 42, by = 140, bw = 122, bh = 102, dx = 130, dy = 110;
@@ -611,6 +661,9 @@ static void qs_default(QsSpec &S) {
   char line[96];
   snprintf(line, sizeof(line), "s 0 %d %d %d %d seg b - - -", sx, sy, sw, sh);
   qs_line_to(S, line);
+#if !QS_ROUND  // (the 2.06 since 3 Dec 2026: the brightness alone — its buttons are the user's to add)
+  return;
+#endif
   static const char *const B[6][2] = {{"f1eb", "wifi"}, {"f6a9", "mute"}, {"f017", "aod"}, {"f011", "off"}, {"f023", "lock"}, {"f028", "vol"}};
   for (int k = 0; k < 6; k++) {
     snprintf(line, sizeof(line), "b %d %d %d %d %d p %s - - - - 30 19 n %s - 1", k + 1, bx + (k % 3) * dx, by + (k / 3) * dy, bw, bh,
@@ -1151,7 +1204,67 @@ static void sh_status_arc(const QsStatus &st, uint32_t ink) {
   }
 }
 #endif
+#if !QS_ROUND
+// The 2.06's status line (3 Dec 2026, web/mockups/watch206-shade-status.html, picked B): nothing to set — at the bottom
+// the battery's chip (its icon, its percent); with System → App in the firmware a round chip beside it, the phone: the
+// accent's while the phone has visited lately, else dark with the phone struck through
+#if !defined(__EMSCRIPTEN__)
+static int wxb_pair_state();  // (wxble.h, included after face.h)
+static int wxb_since_min();
+#endif
+static bool sh_app() {
+#ifdef __EMSCRIPTEN__
+  return sh_app_on != 0;
+#elif defined(FN_WXBLE) && FN_WXBLE
+  return true;
+#else
+  return false;
+#endif
+}
+static bool sh_linked() {  // the phone came within the last visits (woken: every 3 min — wxble.h WXB_WOKE_S)
+#ifdef __EMSCRIPTEN__
+  return sh_app_on != 2;  // (the page: as it looks with the phone near)
+#else
+  const int m = wxb_since_min();
+  return wxb_pair_state() == 2 && m >= 0 && m < 10;
+#endif
+}
+static float sh_link_k = -1;  // (the phone's chip: dark 0 … the accent's 1, eased)
+static void sh_status_206(const QsPal &P) {
+  if (sh_edit) return;  // (editing: Done in the chip's place)
+  if (sh_bat >= 0) snprintf(sh_pct, sizeof(sh_pct), "%d%%", (int)sh_bat);
+  static const uint8_t ks[2] = {QP_BAT, QP_PCT};
+  QsPiece ps[2];
+  int m;
+  const float w = qs_row(ks, 2, 18, 'i', ps, m), cw = fmaxf(w + 44, QS_CHIP_MIN);
+  const bool app = sh_app();
+  const float all = cw + (app ? 8 + 46 : 0), x0 = CX - all * 0.5f;
+  HaloItem *chip = sh_rrect(x0, QS_CHIP_Y - 23, cw, 46, 23, P.box, m ? 1 : 0);
+  float x = x0 + (cw - w) * 0.5f;
+  for (int i = 0; i < m; i++) qs_piece_put(ps[i].kind, 18, 'i', x, QS_CHIP_Y, P.ink, chip), x += ps[i].w + 9;
+  if (!app) return;
+  const float want = sh_linked() ? 1 : 0;
+  sh_link_k = sh_link_k < 0 ? want : sh_link_k + (want - sh_link_k) * 0.2f;
+  if (fabsf(want - sh_link_k) < 0.01f) sh_link_k = want;
+  const float k = sh_link_k, cx = x0 + cw + 8 + 23;
+  const uint32_t fill = sh_mix(P.box, P.acc, k), dim = sh_mix(P.box, P.ink, 0.5f);
+  HaloItem *c = sh_circle(cx, QS_CHIP_Y, 23, fill);
+  float s;
+  const HaloFont &f = qs_icons(QI_PHONE, 20, s);
+  sh_text(f, s, halo_text_mid(f, QI_PHONE), QI_PHONE, cx, QS_CHIP_Y, sh_mix(dim, P.on, k), 1, 1, c);
+  if (k < 0.99f) {  // (no link: struck through — the slash in the chip's colour a hair wider, then its own)
+    const float a = 1 - k;
+    const HaloFont &fs = qs_icons(QI_SLASH, 22, s);
+    const float mid = halo_text_mid(fs, QI_SLASH);
+    sh_text(fs, s, mid, QI_SLASH, cx + 1.6f, QS_CHIP_Y + 1.2f, fill, 1, a, c);
+    sh_text(fs, s, mid, QI_SLASH, cx, QS_CHIP_Y, dim, 1, a, c);
+  }
+}
+#endif
 static void sh_status(const QsStatus &st, const QsPal &P) {
+#if !QS_ROUND
+  return sh_status_206(P);
+#endif
   if (st.where == 'n' || (st.where == 'b' && sh_edit)) return;  // (editing: Done in the chip's place)
   if (sh_bat >= 0) snprintf(sh_pct, sizeof(sh_pct), "%d%%", (int)sh_bat);
 #if HAS_STEPS
@@ -1184,14 +1297,16 @@ static void sh_status(const QsStatus &st, const QsPal &P) {
 static void sh_pages(const QsStatus &st, const QsPal &P) {
   const int k = constrain((int)lroundf(sh_pg.x), 0, qs->pages - 1);
   float s;
-  const HaloFont &f = qs_letters(st.size, s);
+  const HaloFont &f = qs_letters(qs->nm_s ? qs->nm_s : st.size, s);  // (the 2.06: the name and the dots where the editor put them)
+  const float nx = qs->nm_x >= 0 ? qs->nm_x : CX, ny = qs->nm_y >= 0 ? qs->nm_y : QS_LINE_Y + (QS_ROUND ? 8 : 0);
   if (!QS_ROUND || st.where != 't')  // (the round board's top line is the arc: the dots alone)
-    sh_text(f, s, qs->pmid, qs->pname[k], CX, QS_LINE_Y + (QS_ROUND ? 8 : 0), sh_mix(0x000000, qs_c(st.ink, P.ink), 0.62f), 1, 1, &halo_black);
-  const float gap = 18, x0 = CX - (qs->pages - 1) * gap * 0.5f;
+    sh_text(f, s, qs->pmid, qs->pname[k], nx, ny, sh_mix(0x000000, qs_c(st.ink, P.ink), 0.62f), 1, 1, &halo_black);
+  const float z = (qs->dot_s ? qs->dot_s : 100) * 0.01f, gap = 18 * z, dh = 8 * z, x0 = (qs->dot_x >= 0 ? qs->dot_x : CX) - (qs->pages - 1) * gap * 0.5f;
+  const float dy = qs->dot_y >= 0 ? qs->dot_y : QS_DOTS_Y;
   for (int i = 0; i < qs->pages; i++) {
     const float on = 1 - fminf(1, fabsf(sh_pg.x - i));  // (1 — shown)
-    const float w = 8 + 10 * on;
-    if (HaloItem *d = sh_rrect(x0 + i * gap - w * 0.5f, QS_DOTS_Y - 4, w, 8, 4, sh_mix(0x5E5F64, 0xFFF8EE, on))) d->on_black = true;
+    const float w = (8 + 10 * on) * z;
+    if (HaloItem *d = sh_rrect(x0 + i * gap - w * 0.5f, dy - dh * 0.5f, w, dh, dh * 0.5f, sh_mix(0x5E5F64, 0xFFF8EE, on))) d->on_black = true;
   }
 }
 
@@ -1220,6 +1335,313 @@ static float shade_top_fade(int, const FaceScreen &, int) {
   return 1;
 }
 
+#if HAS_VACUUM
+// ---------- The robot vacuum (3 Dec 2026: web/mockups/watch206-shade-vacuum5.html — cell 5, bar 3) ----------
+// vacuum.h's robot, its icons (the spiral of ten arcs — Vacuum, the drop — Mop, the house — Dock, the bolt by it —
+// charging, the chevrons — on its way home) and its colors. The cell ("Ribbon"): on the dock a tap offers Mop, the next
+// Vacuum, the next Cancel — each with a countdown along the cell's edge (2.5 s; it closes — that starts); working, a tap
+// offers Dock? the same way (a tap again — it keeps cleaning). The ring is the countdown, else the cleaning's way, the
+// way home, the charge. A new icon rolls in from below, the old one leaves upwards. The bar (3 Dec 2026, the user: "the
+// app's slider 1:1, its size and animations"): vacuum.h's three-way slider as the app has it — the same track, marks,
+// words, knob (drop, house, spiral), the green pulse on the dock, the lavender ring going home; the knob follows the
+// finger (held from the knob), ticks on every mark, let go — the nearest mark; a tap on the track — the mark nearest it.
+// The taffy (look t, bar 3 of the mockup — kept as a choice, the user's ask the same day): Mop | Dock | Vacuum, a tap on a
+// part does it at once; the light stretches there — its leading end first, the trailing one after; Dock — the light goes
+// there at once too, lavender, a line under "Dock" the way home (3 Dec 2026, watch206-shade-taffy.html).
+#define QV_CD 2.5f  // the cell's countdown, s
+enum : uint8_t { QV_NONE, QV_MOP, QV_VAC, QV_CANCEL, QV_HOME };          // what the cell offers
+enum : uint8_t { QK_DOCK, QK_MOP, QK_VAC, QK_CANCEL, QK_HOME, QK_RET };  // the icon it shows
+static const char QI_DROP[] = "\xEF\x81\x83", QI_HOUSE[] = "\xEF\x80\x95", QI_XMARK[] = "\xEF\x80\x8D", QI_DOWN[] = "\xEF\x84\x87",
+                  QI_LEFT[] = "\xEF\x84\x84", QI_RIGHT[] = "\xEF\x84\x85";
+static uint32_t qv_col(uint8_t k) {
+  switch (k) {
+    case QK_MOP: return VC_COL[VC_MOP];
+    case QK_VAC: return VC_COL[VC_VAC];
+    case QK_CANCEL: return VC_DIM;
+    case QK_RET: return VC_COL[VC_RET];
+  }
+  return VC_COL[VC_DOCK];
+}
+static uint8_t qv_key(const QsItem &q) {
+  switch (q.vpend) {
+    case QV_MOP: return QK_MOP;
+    case QV_VAC: return QK_VAC;
+    case QV_CANCEL: return QK_CANCEL;
+    case QV_HOME: return QK_HOME;
+  }
+  return vs.st == VC_VAC ? QK_VAC : vs.st == VC_MOP ? QK_MOP : vs.st == VC_RET ? QK_RET : QK_DOCK;
+}
+static float qv_ring(const QsItem &q) {  // the cell's ring: the countdown, the cleaning's way (45 m² — vacuum.h's rooms), home, the charge
+  if (q.vpend) return q.vcd * (1 / QV_CD);
+  if (vs.st == VC_DOCK) return vs.bat * 0.01f;
+  if (vs.st == VC_RET) return vs.retp;
+  return halo_clamp01(vs.area * (1.0f / 45));
+}
+// The bar's size and marks — the app's slider (VC_SL_CFG, Pages: its track, knob, the end marks 42 from the ends), as
+// wide as the panel's sliders (edge to edge, 3 Dec 2026): wide 458 × 84, upright 382 × 80 (fixed; centred in its box)
+struct QvBar {
+  float len, th, kr, det[3], lab[3];
+};
+static const QvBar QV_BAR[2] = {{458, 84, 35, {42, 229, 416}, {42, 229, 398}}, {382, 80, 34, {42, 191, 340}, {42, 191, 325}}};
+static inline const QvBar &qv_bar() {
+  return QV_BAR[HALO_W > HALO_H ? 0 : 1];
+}
+static inline float qv_x0(const QsItem &q) {  // the track's left end (an older box of another width: centred in it)
+  return q.x + (q.w - qv_bar().len) * 0.5f;
+}
+static float qv_target() {  // where the taffy's light belongs (parts: 0 Mop, 1 Dock, 2 Vacuum; going home — Dock at once)
+  return vs.st == VC_MOP ? 0 : vs.st == VC_VAC ? 2 : 1;
+}
+static QsItem *sh_vheld;  // the bar whose knob the finger holds
+static int qv_det(float a) {
+  const QvBar &B = qv_bar();
+  int best = VC_D_DOCK;
+  float bd = 1e9f;
+  for (int k = 0; k < 3; k++)
+    if (fabsf(a - B.det[k]) < bd) bd = fabsf(a - B.det[k]), best = k;
+  return best;
+}
+static void sh_arc_at(float cx, float cy, float r, float t, float a0, float a1, uint32_t c, float a = 1) {  // round-ended
+  HaloItem *it = sh_take();
+  if (!it) return;
+  it->kind = HI_ARC, it->x = cx, it->y = cy, it->r = r, it->w = t, it->a0 = a0, it->a1 = a1, it->color = c;
+  it->alpha = a1 > a0 ? a : 0;
+  sh_commit(it);
+}
+// A ring along a rounded box's edge: its middle line's box x, y, w, h, corners r, thickness t; v of it from 12 o'clock,
+// clockwise — straight pieces (round-ended bars) and the corners' quarter arcs
+static void sh_edge(float x, float y, float w, float h, float r, float t, float v, uint32_t c) {
+  if (v <= 0.002f) return;
+  const float sw = w - 2 * r, sv = h - 2 * r, qa = HALO_PI * 0.5f * r;
+  float left = v * (2 * sw + 2 * sv + 4 * qa);
+  auto line = [&](float x0, float y0, float x1, float y1, float len) {
+    if (left <= 0 || len <= 0) return;
+    const float k = len > left ? left / len : 1, ex = x0 + (x1 - x0) * k, ey = y0 + (y1 - y0) * k;
+    left -= len;
+    sh_rrect(fminf(x0, ex) - t * 0.5f, fminf(y0, ey) - t * 0.5f, fabsf(ex - x0) + t, fabsf(ey - y0) + t, t * 0.5f, c);
+  };
+  auto corner = [&](float cx, float cy, float a0) {
+    if (left <= 0) return;
+    const float k = qa > left ? left / qa : 1;
+    left -= qa;
+    sh_arc_at(cx, cy, r, t, a0, a0 + HALO_PI * 0.5f * k, c);
+  };
+  const float mx = x + w * 0.5f;
+  line(mx, y, x + w - r, y, sw * 0.5f), corner(x + w - r, y + r, 0);
+  line(x + w, y + r, x + w, y + h - r, sv), corner(x + w - r, y + h - r, HALO_PI * 0.5f);
+  line(x + w - r, y + h, x + r, y + h, sw), corner(x + r, y + h - r, HALO_PI);
+  line(x, y + h - r, x, y + r, sv), corner(x + r, y + r, HALO_PI * 1.5f);
+  line(x + r, y, mx, y, sw * 0.5f);
+}
+static void qv_icon(const char *ic, float px, float cx, float cy, uint32_t c, float a) {
+  float s;
+  const HaloFont &f = qs_icons(ic, (int)(px + 0.5f), s);
+  sh_text(f, s, halo_text_mid(f, ic), ic, cx, cy, c, 1, a);
+}
+// One state's icon, px across: alive — the spiral turns, the drop bobs, the bolt by the house glows, the chevrons run
+static void qv_glyph(uint8_t k, float cx, float cy, float px, uint32_t c, float a, bool alive, uint32_t bg) {
+  if (a <= 0.01f) return;
+  const float t = (halo_ms() % 600000) * 0.001f;
+  switch (k) {
+    case QK_VAC: {  // (vacuum.h's knob: ten arcs of 0.34 π, each a little nearer the middle)
+      float rot = alive ? t * 5.2f : 0;
+      while (rot > 2 * HALO_PI) rot -= 2 * HALO_PI;
+      const float f = px * 0.52f * (1.0f / 17), span = 1.0681415f;
+      for (int q = 0; q < 10; q++)
+        sh_arc_at(cx, cy, (17 - 14 * (q + 0.5f) * 0.1f) * f, 2.5f * f, q * span - 0.04f + rot, (q + 1) * span + 0.04f + rot, c, a);
+      break;
+    }
+    case QK_MOP: qv_icon(QI_DROP, px * 0.9f, cx, cy + (alive ? sinf(t * 3.85f) * px * 0.06f : 0), c, a); break;
+    case QK_CANCEL: qv_icon(QI_XMARK, px * 0.8f, cx, cy, c, a); break;
+    case QK_HOME: qv_icon(QI_HOUSE, px, cx, cy, c, a); break;
+    case QK_RET:
+      for (int i = 0; i < 3; i++) {
+        float ph = t * 1.11f - i * 0.22f + 1;
+        ph -= (int)ph;
+        qv_icon(QI_DOWN, px * 0.55f, cx, cy + (i - 1) * px * 0.27f, c, a * (0.3f + 0.7f * (1 - ph) * (1 - ph)));
+      }
+      break;
+    default: {  // (on the dock: the house, the bolt at its corner)
+      const float bl = alive ? 0.72f + 0.28f * sinf(t * 2.63f) : 1, bx = cx + px * 0.52f, by = cy - px * 0.44f;
+      qv_icon(QI_HOUSE, px * 0.92f, cx - px * 0.06f, cy + px * 0.04f, c, a);
+      sh_circle(bx, by, px * 0.34f, bg, a);
+      qv_icon(QI_BOLT, px * 0.5f, bx, by, c, a * bl);
+    }
+  }
+}
+// The taffy's movements (web/mockups/watch206-shade-taffy.html, the user's picks 3 Dec 2026): Vacuum — 10 "Trail" (the
+// spiral turns with two fading copies behind it), Mop — 7 (a mop sweeps to and fro over a wet streak), going home —
+// 9 (a line under "Dock": the way home)
+static void qv_spiral(float cx, float cy, float px, float rot, uint32_t c, float a) {
+  while (rot > 2 * HALO_PI) rot -= 2 * HALO_PI;
+  while (rot < 0) rot += 2 * HALO_PI;
+  const float f = px * 0.52f * (1.0f / 17), span = 1.0681415f;
+  for (int q = 0; q < 10; q++)
+    sh_arc_at(cx, cy, (17 - 14 * (q + 0.5f) * 0.1f) * f, 2.5f * f, q * span - 0.04f + rot, (q + 1) * span + 0.04f + rot, c, a);
+}
+static void qv_trail(float cx, float cy, float px, uint32_t c, float a) {
+  const float t = (halo_ms() % 600000) * 0.001f, rot = t * 5.76f;  // (330 °/s)
+  qv_spiral(cx, cy, px, rot - 0.873f, c, a * 0.16f);
+  qv_spiral(cx, cy, px, rot - 0.436f, c, a * 0.36f);
+  qv_spiral(cx, cy, px, rot, c, a);
+}
+static void qv_mop(float cx, float cy, float s, uint32_t c, float a) {
+  const float t = (halo_ms() % 600000) * 0.001f, dx = sinf(t * 4.5f) * s * 0.28f, py = cy + s * 0.18f;
+  sh_rrect(cx - s * 0.55f, cy + s * 0.315f, s * 1.1f, s * 0.09f, s * 0.045f, c, a * 0.35f);  // the wet streak
+  const float x0 = cx + dx * 0.3f, y0 = cy - s * 0.5f, x1 = cx + dx, y1 = py;  // the stick: round dots along it
+  for (int k = 0; k <= 7; k++) sh_circle(x0 + (x1 - x0) * k * (1.0f / 7), y0 + (y1 - y0) * k * (1.0f / 7), s * 0.05f, c, a);
+  sh_rrect(cx + dx - s * 0.32f, py - s * 0.02f, s * 0.64f, s * 0.2f, s * 0.08f, c, a);  // the pad
+}
+// Every frame (shade_anim): the countdown, the icon's change, the bar's light
+static void qv_anim(QsItem &q, float dt) {
+  const bool work = vs.st == VC_VAC || vs.st == VC_MOP;
+  if (q.vpend == QV_HOME && !work) q.vpend = QV_NONE;  // (docked another way: the phone, the app)
+  if (q.vpend) {
+    q.vcd += dt;
+    if (q.vcd >= QV_CD) {
+      const uint8_t p = q.vpend;
+      q.vpend = QV_NONE;
+      if (p == QV_MOP) vc_go(VC_MOP);
+      else if (p == QV_VAC) vc_go(VC_VAC);
+      else if (p == QV_HOME) vc_go(VC_RET);
+    }
+  }
+  const uint8_t k = qv_key(q);
+  if (k != q.vkey) q.vpk = q.vkey, q.vkey = k, q.vkt = 0;
+  else if (q.vkt < 9) q.vkt += dt;
+  if (q.look == 't') {
+    const float to = qv_target();
+    if (sh_px <= 0) q.vlead = q.vtail = to;  // (the panel in: at once)
+    else q.vlead += (to - q.vlead) * (1 - expf(-dt * (1 / 0.07f))), q.vtail += (to - q.vtail) * (1 - expf(-dt * (1 / 0.16f)));
+  }
+  if (q.look != 'b') return;
+  const QvBar &B = qv_bar();
+  if (sh_vheld != &q) {
+    q.vx.target = B.det[vc_det_of(vs.st)];
+    if (sh_px <= 0) halo_spring_set(q.vx, q.vx.target);  // (the panel in: at once)
+    else halo_spring_run(q.vx, K_VC_SNAP, dt);
+  }
+  const int8_t d = qv_det(q.vx.x);
+  if (d != q.vdet) {
+    if (sh_vheld == &q) q.vsc.v += 5;  // (a tick on every mark)
+    q.vdet = d;
+  }
+  halo_spring_run(q.vsc, K_VC_POP, dt);
+}
+static void sh_vac_tap(QsItem &q, float part) {
+  const bool work = vs.st == VC_VAC || vs.st == VC_MOP;
+  if (q.look == 't') {  // the taffy: the part tapped, at once
+    if (part == 1) {
+      if (work) vc_go(VC_RET);
+    } else if (part == 0 || part == 2) vc_go(part == 0 ? VC_MOP : VC_VAC);
+    return;
+  }
+  if (q.look == 'b') {  // the bar: the mark nearest the tap (part — its place along the track, px)
+    q.vsc.v += 4;
+    vc_commit(qv_det(part));
+    return;
+  }
+  if (q.vpend == QV_NONE) {  // the cell: on the dock — Mop first; working — Dock?; on its way home — nothing
+    if (vs.st != VC_RET) q.vpend = work ? QV_HOME : QV_MOP, q.vcd = 0;
+  } else if (q.vpend == QV_HOME) q.vpend = QV_NONE;  // (keep cleaning)
+  else q.vpend = q.vpend == QV_MOP ? QV_VAC : q.vpend == QV_VAC ? QV_CANCEL : QV_MOP, q.vcd = 0;
+}
+static void sh_vac(int i, QsItem &q, const QsPal &P, bool live) {
+  const float x = q.x, y = q.y, w = q.w, h = q.h;
+  if (q.look == 'b') {  // (vacuum.h's vc_slider_layout, its numbers; the box's size is fixed — qv_bar)
+    const QvBar &B = qv_bar();
+    const float x = qv_x0(q);
+    const float hh = B.th * 0.5f, a = q.vx.x, dk = B.det[VC_D_DOCK], cy = y + B.th * 0.5f, da = a - dk;
+    const uint32_t side = VC_COL[da > 0 ? VC_VAC : VC_MOP];
+    const uint32_t kc = vc_mix(VC_TXT, side, fabsf(da) * (1.0f / (B.det[VC_D_VAC] - dk)));
+    if (HaloItem *tr = sh_rrect(x, y, B.len, B.th, hh, VC_TRACK)) tr->on_black = true;
+    const float x0 = (da < 0 ? a : dk) - (hh - 8), x1 = (da < 0 ? dk : a) + (hh - 8), in8 = 8 * B.th * (1.0f / 84);
+    sh_rrect(x + x0, y + in8, x1 - x0, B.th - 2 * in8, hh - in8, side, fabsf(da) > 2 ? 0.26f : 0);
+    for (int k = 0; k < 3; k++) {
+      sh_circle(x + B.det[k], cy, 3, VC_MARK);
+      HaloItem *l = sh_take();
+      if (!l) break;
+      l->kind = HI_TEXT, l->font = &gl_vc_t18, l->text = VC_LAB[k], l->align = 1, l->x = x + B.lab[k], l->y = cy, l->color = VC_LABC[k];
+      l->alpha = halo_clamp01((fabsf(a - B.det[k]) - B.kr * 0.8f) * (1.0f / 60));
+      sh_commit(l);
+    }
+    const float t = (halo_ms() % 600000) * 0.001f, kx = x + a;
+    float ph = t * 0.7f;
+    ph -= (int)ph;
+    if (HaloItem *r = sh_take()) {  // on the dock: the green pulse
+      r->kind = HI_RING, r->x = kx, r->y = cy, r->r = B.kr + 3 + ph * 16, r->w = 2.4f, r->v = 1, r->color = VC_COL[VC_DOCK];
+      r->alpha = vs.w[VC_DOCK] * 0.6f * (1 - ph);
+      sh_commit(r);
+    }
+    if (HaloItem *r = sh_take()) {  // going home: the lavender ring, as far as it went
+      r->kind = HI_RING, r->x = kx, r->y = cy, r->r = B.kr + 7, r->w = 4, r->v = vs.retp < 0.001f ? 0.001f : vs.retp;
+      r->color = VC_COL[VC_RET], r->color2 = 0x2A2C30, r->alpha = vs.w[VC_RET];
+      sh_commit(r);
+    }
+    const float sc = q.vsc.x, f = B.kr * (1.0f / 38) * sc;
+    sh_circle(kx, cy, B.kr * sc, kc);
+    const float u = da * (1.0f / (B.det[VC_D_VAC] - dk));
+    const int mode = u > 0.5f ? 2 : u < -0.5f ? 0 : 1;
+    if (HaloItem *ic = sh_take()) {
+      ic->kind = HI_TEXT, ic->font = &gl_vc_ic30, ic->text = mode == 0 ? VC_IC_DROP : VC_IC_HOUSE, ic->align = 1, ic->x = kx, ic->y = cy;
+      ic->color = VC_INK, ic->alpha = mode == 2 ? 0 : 1, ic->scale = B.kr * sc * (1.0f / 35);
+      sh_commit(ic);
+    }
+    if (mode == 2)
+      for (int k = 0; k < 10; k++) {
+        const float span = 1.0681415f;  // (3.4 π over 10)
+        sh_arc_at(kx, cy, (17 - 14 * (k + 0.5f) * 0.1f) * f, 2 * f, k * span - 0.04f, (k + 1) * span + 0.04f, VC_INK);
+      }
+    sh_hit(x, y, x + B.len, y + B.th, i, 10, live);
+    sh_hit(x, y, x + B.len, y + B.th, i, 0, live);
+    return;
+  }
+  if (q.look == 't') {  // the taffy
+    const float sw = w * (1.0f / 3), m = 6, a = fminf(q.vlead, q.vtail), b = fmaxf(q.vlead, q.vtail), pos = (q.vlead + q.vtail) * 0.5f;
+    const uint32_t col = vc_state_col();
+    sh_rrect(x, y, w, h, h * 0.5f, P.box);
+    sh_rrect(x + sw * a + m, y + m, sw * (b - a) + sw - 2 * m, h - 2 * m, (h - 2 * m) * 0.5f, col);
+    static const char *const NM[3] = {"Mop", "Dock", "Vacuum"};
+    float s;
+    const int ts = w < 400 ? 17 : 19;
+    const HaloFont &f = qs_letters(ts, s);
+    for (int k = 0; k < 3; k++) {
+      const float cx = x + sw * k + sw * 0.5f, cy = y + h * 0.5f, kk = halo_clamp01(1 - fabsf(pos - k));
+      const uint32_t ink = sh_mix(P.ink, VC_INK, kk);
+      const float isz = ts * 1.3f, tw = halo_text_width(f, NM[k]) * s, ix = cx - (isz + 8 + tw) * 0.5f + isz * 0.5f, wx = ix + isz * 0.5f + 8;
+      if (k == 0 && vs.st == VC_MOP) qv_mop(ix, cy, isz * 1.1f, ink, 1);
+      else if (k == 2 && vs.st == VC_VAC) qv_trail(ix, cy, isz, ink, 1);
+      else if (k == 1 && vs.st == VC_RET) {  // going home: the house, the way under the word
+        qv_icon(QI_HOUSE, isz * 0.86f, ix, cy, ink, 1);
+        const float ly = cy + isz * 0.62f, lh = isz * 0.12f;
+        sh_rrect(wx, ly, tw, lh, lh * 0.5f, ink, 0.3f);
+        sh_rrect(wx, ly, tw * halo_clamp01(vs.retp), lh, lh * 0.5f, ink);
+      } else {
+        const bool here = kk > 0.5f;
+        qv_glyph(k == 0 ? QK_MOP : k == 2 ? QK_VAC : here && vs.st == VC_DOCK ? QK_DOCK : QK_HOME, ix, cy, isz, ink, 1,
+                 here && vs.st == VC_DOCK, sh_mix(P.box, col, kk));
+      }
+      sh_text(f, s, halo_text_mid(f, NM[k]), NM[k], wx, cy, ink, 0, 1);
+      sh_hit(x + sw * k, y, x + sw * (k + 1), y + h, i, 11 + k, live);
+    }
+    sh_hit(x, y, x + w, y + h, i, 0, live);
+    return;
+  }
+  // the cell: its tint, the deep band along its edge, the ring on it; the icons rolling
+  const uint32_t col = qv_col(q.vkey), bg = sh_mix(P.box, col, 0.18f), deep = sh_mix(P.box, 0x000000, 0.45f);
+  const float r = fminf(w, h) * 0.5f, t = 6;  // (a pill, as the Pill buttons — the user, 3 Dec 2026)
+  sh_rrect(x, y, w, h, r, bg);
+  sh_rrect(x + 1, y + 1, w - 2, h - 2, r - 1, deep);
+  sh_rrect(x + 1 + t, y + 1 + t, w - 2 - 2 * t, h - 2 - 2 * t, r - 1 - t, bg);
+  sh_edge(x + 1 + t * 0.5f, y + 1 + t * 0.5f, w - 2 - t, h - 2 - t, r - 1 - t * 0.5f, t, qv_ring(q), col);
+  const float cx = x + w * 0.5f, cy = y + h * 0.5f, px = fminf(38, fminf(w, h) * 0.36f), u = halo_clamp01(q.vkt * (1 / 0.34f));
+  const float e = u < 0.5f ? 4 * u * u * u : 1 - 4 * (1 - u) * (1 - u) * (1 - u), d = h * 0.3f;
+  if (e < 1) qv_glyph(q.vpk, cx, cy - e * d, px, qv_col(q.vpk), 1 - e, false, bg);
+  qv_glyph(q.vkey, cx, cy + (1 - e) * d, px, col, e, !q.vpend, bg);
+  sh_hit(x, y, x + w, y + h, i, 0, live);
+}
+#endif
+
 // Take what the lines built (the frame task, before the layout: no item changes in the middle of a frame)
 static void qs_take() {
   if (!qs_new || !qs || !qs_in) return;
@@ -1238,10 +1660,20 @@ static void qs_take() {
     halo_spring_set(q.onspr, sh_state(q) ? 1 : 0);
     int steps;
     halo_spring_set(q.sv, q.kind == 's' ? qs_slider_v(q, steps) : 0);
+#if HAS_VACUUM
+    if (q.kind == 'v') {
+      q.vkey = q.vpk = qv_key(q), q.vkt = 9;
+      halo_spring_set(q.vx, qv_bar().det[vc_det_of(vs.st)]), halo_spring_set(q.vsc, 1), q.vdet = qv_det(q.vx.x);
+      q.vlead = q.vtail = qv_target();
+    }
+#endif
   }
   sh_sv_drag = -1;
+#if HAS_VACUUM
+  sh_vheld = nullptr;
+#endif
   float s;
-  qs->pmid = halo_text_mid(qs_letters(qs->st.size, s), "Hg");
+  qs->pmid = halo_text_mid(qs_letters(qs->nm_s ? qs->nm_s : qs->st.size, s), "Hg");
   if (sh_pg.x > qs->pages - 1 || sh_px < 0.5f) halo_spring_set(sh_pg, qs->main);  // (closed: it comes out on the main one)
   if (qs->n != n_was) halo_damage_all();
 }
@@ -1292,7 +1724,8 @@ static void shade_layout(int s, const FaceScreen &S, int i, const HaloView &v) {
       if (sh_edit && live) {  // (editing on the watch: it wobbles a little, a ground round it as its own corners; its "−" after it)
         const float t = halo_ms() * 0.001f, mn = fminf(q.w, q.h);
         sh_wbx = k == sh_emove ? 0 : 1.3f * sinf(t * 13 + k * 1.9f), sh_wby = k == sh_emove ? 0 : 1.1f * sinf(t * 11 + k * 2.7f);
-        const float r = q.kind == 'm' ? fminf(34, mn * 0.3f) : q.kind == 's' || q.shape == 'c' || q.shape == 'p' ? mn * 0.5f
+        const float r = q.kind == 'm' ? fminf(34, mn * 0.3f) : q.kind == 'v' ? mn * 0.5f
+                        : q.kind == 's' || q.shape == 'c' || q.shape == 'p' ? mn * 0.5f
                         : q.shape == 'r' ? mn * 0.27f : 10;
         if (q.kind == 's' && q.look == 'a') sh_arc(q.arm, q.at + 10, q.aa0, q.aa1, 0x2C2D31);
         else sh_rrect(q.x - 5, q.y - 5, q.w + 10, q.h + 10, r + 5, 0x2C2D31);
@@ -1300,6 +1733,9 @@ static void shade_layout(int s, const FaceScreen &S, int i, const HaloView &v) {
       if (q.kind == 'b') sh_button(k, q, P, live);
       else if (q.kind == 's') sh_slider_put(k, q, P, live);
       else if (q.kind == 'm') sh_music(k, q, P, live);
+#if HAS_VACUUM
+      else if (q.kind == 'v') sh_vac(k, q, P, live);
+#endif
       if (sh_edit && live) {
         float mx = q.x, my = q.y;  // ("−" at its corner; the round board — pulled inside the glass)
 #if QS_ROUND
@@ -1472,6 +1908,12 @@ static void shade_anim(float dt) {
         else halo_spring_run(q.sv, K_SH_SV, dt);
         continue;
       }
+#if HAS_VACUUM
+      if (q.kind == 'v') {
+        qv_anim(q, dt);
+        continue;
+      }
+#endif
       if (q.kind != 'b') continue;
       q.onspr.target = sh_state(q) ? 1 : 0;
       halo_spring_run(q.onspr, K_SH_MORPH, dt);
@@ -1573,6 +2015,9 @@ static void shade_tick(float dt, bool awake) {
       sh_px = 0, sh_tw_to = -1, vol_screen.target = 0;
     }
     sh_drag = false, sh_slider = -1, sh_held = false;
+#if HAS_VACUUM
+    sh_vheld = nullptr;
+#endif
     return shade_anim(dt);
   }
   const float T = SH_TRAVEL;
@@ -1622,6 +2067,30 @@ static void shade_tick(float dt, bool awake) {
     sh_drag = false, sh_slider = -1;
     return shade_anim(dt);
   }
+#if HAS_VACUUM
+  // The vacuum's bar: a touch on its knob holds it (the app's slider) — the finger is the knob's till let go
+  if (f.pressed && open && f.owner == &sh_owner && !sh_vheld)
+    if (const ShHit *m = sh_hit_at(f.x0, f.y0, 10)) {
+      QsItem &q = qs->it[m->item];
+      if (fabsf(f.x0 - qv_x0(q) - q.vx.x) < qv_bar().kr + 18) sh_vheld = &q, q.vofs = f.x0 - qv_x0(q) - q.vx.x, q.vsc.target = 1.1f;
+    }
+  if (sh_vheld) {
+    QsItem &q = *sh_vheld;
+    const QvBar &B = qv_bar();
+    if (f.down && open) {
+      float v = f.x - qv_x0(q) - q.vofs;
+      if (v < B.det[0]) v = B.det[0] - vc_rub((B.det[0] - v) * (1.0f / 60));
+      if (v > B.det[2]) v = B.det[2] + vc_rub((v - B.det[2]) * (1.0f / 60));
+      q.vx.x = q.vx.target = v, q.vx.v = 0;
+    } else {
+      sh_vheld = nullptr, q.vsc.target = 1;
+      vc_commit(qv_det(q.vx.x + f.vx * 0.12f));
+    }
+    sh_drag = false, sh_slider = -1, sh_held = true;
+    if (!f.down) sh_held = false;
+    return shade_anim(dt);
+  }
+#endif
   if (f.pressed && open && f.owner == &sh_owner) {  // a slider under the finger: it is the slider's, not the panel's
     sh_slider = -1, sh_held = false;
     const ShHit *h = sh_hit_at(f.x0, f.y0, 0);
@@ -1718,8 +2187,22 @@ static void shade_tick(float dt, bool awake) {
         sh_music_act(part);
         return shade_anim(dt);
       }
+#if HAS_VACUUM
+    for (int part = 11; part <= 13; part++)  // (the vacuum's taffy: its parts)
+      if (const ShHit *m = sh_hit_at(f.x, f.y, part)) {
+        sh_vac_tap(qs->it[m->item], part - 11);
+        return shade_anim(dt);
+      }
+    if (const ShHit *m = sh_hit_at(f.x, f.y, 10)) {  // (the vacuum's bar: the mark nearest the tap)
+      sh_vac_tap(qs->it[m->item], f.x - qv_x0(qs->it[m->item]));
+      return shade_anim(dt);
+    }
+#endif
     const ShHit *h = sh_hit_at(f.x, f.y, 0);
     if (h && qs->it[h->item].kind == 'b') sh_act(qs->it[h->item].tap, qs->it[h->item]);
+#if HAS_VACUUM
+    else if (h && qs->it[h->item].kind == 'v') sh_vac_tap(qs->it[h->item], -1);
+#endif
   }
   if (!f.down) sh_held = false;
   shade_anim(dt);

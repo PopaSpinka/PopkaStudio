@@ -1,5 +1,6 @@
 // vacuum.h — Vacuum: a robot vacuum's screen for the 2.06 watch held wide (502 × 410; upright too since 2 Dec 2026 —
-// Pages only, VC_TALL below; the round boards 1.75C / 1.75G too since 2 Dec 2026 — Pages only, VC_ROUND), picked from
+// Pages only, VC_TALL below; the round boards 1.75C / 1.75G too since 2 Dec 2026 — Pages only, VC_ROUND; the square 4″
+// ESP32-S3-Touch-LCD-4B since 3 Dec 2026 — Pages only, VC_SQ, the slider standing at the right), picked from
 // web/mockups/watch206-vacuum2.html on 30 Nov 2026: look Popka (6A) — Popka the parrot rides a pixel vacuum along the
 // floor, the dock at the right; look Pages (9A) — three pages sideways: the vacuum from above with its status, the mode
 // (suction and water), the rooms. On both the three-way slider of 8: the knob is the robot — right Vacuum, left Mop,
@@ -7,7 +8,7 @@
 // Colors: amber vacuums, blue mops, green on the dock (charging), lavender on its way home.
 // There is no vacuum yet: the status runs by itself (faster than a real one) — where its numbers come from is later.
 // Black, flat fills and alpha only; what moves is small (the robot, a few dots, the knob), so a frame costs little.
-// Items live in PSRAM. Included from face.h (HAS_VACUUM: the 2.06, either way; the round boards).
+// Items live in PSRAM. Included from face.h (HAS_VACUUM: the 2.06, either way; the round boards; the square ones).
 
 #define VC_TXT 0xFFF8EE
 #define VC_DIM 0x9A9A9F
@@ -39,17 +40,27 @@ enum : uint8_t { VC_LOOK_POPKA, VC_LOOK_PAGES };
 // with the floor across the whole width, area and time under it, the slider at the bottom); or the round glass (466 ×
 // 466, layout 3 "Numbers at the sides" of web/mockups/round-vacuum.html, the user's pick 2 Dec 2026: the robot at the
 // top with area left of it and time right of it, the status and its line under it, a straight slider shorter than the
-// 2.06's — the circle is narrower down there; Mode and Rooms as the 2.06 upright's, fitted inside the circle). Only
-// Pages' places differ
+// 2.06's — the circle is narrower down there; Mode and Rooms as the 2.06 upright's, fitted inside the circle); or the
+// square 4″ (480 × 480, layout 4 "Slider at the right" of web/mockups/square-vacuum.html, the user's pick 3 Dec 2026:
+// the slider stands up at the right edge — up Vacuum, the middle Dock, down Mop; the robot and the words left of it,
+// the status's lines from their left edge; Mode in rows, Rooms as tiles 2 × 2 — the mockup's defaults). Only Pages'
+// places differ
 #if defined(HALO_WATCH_WIDE)
 #define VC_TALL 0
 #define VC_ROUND 0
+#define VC_SQ 0
 #elif defined(HALO_ROUND)
 #define VC_TALL 0
 #define VC_ROUND 1
+#define VC_SQ 0
+#elif defined(HALO_SQUARE)
+#define VC_TALL 0
+#define VC_ROUND 0
+#define VC_SQ 1
 #else
 #define VC_TALL 1
 #define VC_ROUND 0
+#define VC_SQ 0
 #endif
 
 // ---------- small helpers ----------
@@ -92,6 +103,20 @@ struct VcSim {
   float w[4];  // how much each status shows (they cross-fade)
 };
 static VcSim vs;
+// The phone learns every change at once (wxble.h: a visit right away, the 'X' block of its report — 3 Dec 2026, the
+// user: "I tap Mop on the watch and see the status on the phone: that is how I know the link works")
+static volatile bool vc_tell;
+static volatile uint32_t vc_tell_ms;  // when (millis): the beacon carries it to the room's hub first (wxble.h)
+// The status is one for the house — the watch and the room's hub (the 4B) each show it and each may change it
+// (4 Dec 2026, the user: "Vacuum picked on the watch — the hub shows it at once; started on the hub — the watch shows
+// the real status when I open its screen; the phone sees it too"). vc_ver — the status's version: a change here adds
+// one; a newer one heard over the air (the watch's beacon — beacon.h, the hub's — receiver.h) is taken with its version
+static volatile uint8_t vc_ver;
+static volatile int16_t vc_heard = -1;  // a newer status heard: version << 8 | status (taken in the frame task)
+static volatile uint32_t vc_opened_ms;  // the Vacuum screen opened (the watch then listens for the hub a moment)
+static inline void vc_hear(uint8_t st, uint8_t ver) {  // (any task: only a note)
+  if (st <= 3 && (int8_t)(ver - vc_ver) > 0) vc_heard = ver << 8 | st;
+}
 static void vc_sim_begin(uint8_t st) {
   vs = VcSim();
   vs.st = vs.prev = VC_DOCK, vs.mode = VC_VAC, vs.bat = 78, vs.area = 23, vs.mins = 31, vs.w[VC_DOCK] = 1;
@@ -106,6 +131,8 @@ static void vc_go(uint8_t st) {
   }
   if (st == VC_RET) vs.retp = 0;
   vs.prev = prev, vs.st = st, vs.t = 0, vs.seq++;
+  vc_ver = vc_ver + 1;
+  vc_tell = true, vc_tell_ms = millis();
   halo_logf("vacuum: %s", VC_TITLE[st]);
 }
 static void vc_sim(float dt) {
@@ -166,6 +193,11 @@ static const float VP_MID[VP_N][2] = {{233, 160}, {233, 272}, {233, 305}, {233, 
                                       {233, 440}, {66, 124}, {233, 186}, {66, 262}, {233, 324}, {150, 150},
                                       {316, 150}, {150, 310}, {316, 310}, {233, 233}, {233, 233}, {233, 233},
                                       {233, 230}};
+#elif VC_SQ  // (the status's lines from their left edge; the slider's middle — its track's, standing up)
+static const float VP_MID[VP_N][2] = {{176, 166}, {44, 310}, {44, 348}, {44, 392}, {412, 231}, {0, 0}, {0, 0}, {0, 0},
+                                      {240, 462}, {40, 124}, {240, 192}, {40, 278}, {240, 346}, {129, 151},
+                                      {351, 151}, {129, 341}, {351, 341}, {240, 240}, {240, 240}, {240, 240},
+                                      {44, 350}};
 #elif VC_TALL
 static const float VP_MID[VP_N][2] = {{205, 226}, {205, 70}, {205, 103}, {205, 344}, {205, 412}, {0, 0}, {0, 0}, {0, 0},
                                       {205, 478}, {40, 120}, {205, 182}, {40, 262}, {205, 324}, {111.5f, 151},
@@ -189,7 +221,7 @@ static const uint32_t VP_COL[VP_N][3] = {
     {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};  // the blocks, the info
 // Where each stands by default (the user's tuning, saved as App's default 1 Dec 2026; state.js VACUUM_PARTS — the same):
 // dx, dy, size — what a part gets with no layer of its own
-#if VC_TALL || VC_ROUND  // (upright, round: each at the mockup's place)
+#if VC_TALL || VC_ROUND || VC_SQ  // (upright, round, square: each at the mockup's place)
 static const float VP_DEF[VP_N][3] = {{0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1},
                                       {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1},
                                       {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1}};
@@ -289,6 +321,10 @@ static HaloSpringK K_VC_SNAP, K_VC_POP, K_VC_SHOW;
 struct VcSlCfg {
   float cross, th, a0, a1, det[3], kr;  // the middle line, thickness, ends; the marks: Mop, Dock, Vacuum; the knob
   float lab[3];                          // where each word stands (Vacuum's: its gap to the right end = Mop's to the left)
+  // Standing up (the square's): the track along y, the marks counted upward — a place along it is mir − y (so Vacuum,
+  // the biggest, is at the top), cross — its middle's x; mir — a0 + a1 of the slider as made (its part moves it after)
+  uint8_t vert;
+  float mir;
 };
 enum : uint8_t { VC_D_MOP, VC_D_DOCK, VC_D_VAC };
 #define VC_DUSTN 14
@@ -341,23 +377,24 @@ static inline float vc_rub(float u) {  // past an end: the farther, the less it 
 static void vc_slider_update(VcSlider &s, float dt, float ox, bool enabled) {
   const VcSlCfg *c = s.c;
   const HaloFinger &f = halo_finger;
-  if (f.pressed && enabled && !f.owner && f.x > 26) {
-    const float a = f.x - ox;
-    if (fabsf(f.y - c->cross) <= c->th * 0.5f + 10 && a >= c->a0 - 10 && a <= c->a1 + 10 && halo_finger_claim(&s)) {
+  const bool V = c->vert;
+  if (f.pressed && enabled && !f.owner && (V || f.x > 26)) {
+    const float a = V ? c->mir - f.y : f.x - ox, cr = V ? f.x - ox - c->cross : f.y - c->cross;
+    if (fabsf(cr) <= c->th * 0.5f + 10 && a >= c->a0 - 10 && a <= c->a1 + 10 && halo_finger_claim(&s)) {
       if (fabsf(a - s.x.x) < c->kr + 18) s.held = true, s.off = a - s.x.x, s.sc.target = 1.1f;
       else s.tap = true, s.tapa = a;
     }
   }
   if (s.held) {
     if (f.down) {
-      float v = f.x - ox - s.off;
+      float v = (V ? c->mir - f.y : f.x - ox) - s.off;
       const float lo = c->det[0], hi = c->det[2];
       if (v < lo) v = lo - vc_rub((lo - v) * (1.0f / 60));
       if (v > hi) v = hi + vc_rub((v - hi) * (1.0f / 60));
       s.x.x = s.x.target = v, s.x.v = 0;
     } else {
       s.held = false, s.sc.target = 1;
-      vc_commit(vc_det(c, s.x.x + f.vx * 0.12f));
+      vc_commit(vc_det(c, s.x.x + (V ? -f.vy : f.vx) * 0.12f));
     }
   } else if (s.tap && !f.down) {
     s.tap = false, s.sc.v += 4;
@@ -390,28 +427,35 @@ static void vc_slider_layout(VcSlider &s, const HaloView &v, float ox, float t) 
   HaloItem *it = s.it;
   const float h = c->th * 0.5f, a = s.x.x, dk = c->det[VC_D_DOCK], cy = c->cross, da = a - dk;
   const uint32_t side = VC_COL[da > 0 ? VC_VAC : VC_MOP];
+  // a place along the track (al) and across it (co) on the screen: lying — x along, y across; standing — y along (up)
+  const bool V = c->vert;
+  auto PX = [&](float al, float co) { return V ? c->cross + co + ox : al + ox; };
+  auto PY = [&](float al, float co) { return V ? c->mir - al : cy + co; };
   const uint32_t kc = vc_mix(VC_TXT, side, fabsf(da) * (1.0f / (c->det[VC_D_VAC] - dk)));
   const float wd = vs.w[VC_DOCK];
   HaloItem &tr = it[VC_SI_TRACK];
-  tr.kind = HI_RRECT, tr.x = (c->a0 + c->a1) * 0.5f + ox, tr.y = cy, tr.w = c->a1 - c->a0, tr.h = c->th, tr.r = h;
+  tr.kind = HI_RRECT, tr.x = PX((c->a0 + c->a1) * 0.5f, 0), tr.y = PY((c->a0 + c->a1) * 0.5f, 0), tr.r = h;
+  tr.w = V ? c->th : c->a1 - c->a0, tr.h = V ? c->a1 - c->a0 : c->th;
   const bool live = c == &vc_cfg_live, son = !live || vpt[VP_SLIDER].on;
   tr.color = live ? vpt[VP_SLIDER].c : VC_TRACK, tr.alpha = son ? 1 : 0, tr.scale = 1, tr.on_black = true;
   halo_view_commit(tr, v);
   HaloItem &fi = it[VC_SI_FILL];
   const float x0 = (da < 0 ? a : dk) - (h - 8), x1 = (da < 0 ? dk : a) + (h - 8);
   const float in8 = 8 * c->th * (1.0f / 84);
-  fi.kind = HI_RRECT, fi.x = (x0 + x1) * 0.5f + ox, fi.y = cy, fi.w = x1 - x0, fi.h = c->th - 2 * in8, fi.r = h - in8;
+  fi.kind = HI_RRECT, fi.x = PX((x0 + x1) * 0.5f, 0), fi.y = PY((x0 + x1) * 0.5f, 0), fi.r = h - in8;
+  fi.w = V ? c->th - 2 * in8 : x1 - x0, fi.h = V ? x1 - x0 : c->th - 2 * in8;
   fi.color = side, fi.alpha = son && fabsf(da) > 2 ? 0.26f : 0, fi.scale = 1;
   halo_view_commit(fi, v);
   for (int k = 0; k < 3; k++) {
     HaloItem &d = it[VC_SI_DOT0 + k];
-    d.kind = HI_CIRCLE, d.x = c->det[k] + ox, d.y = cy, d.r = 3, d.color = live ? vpt[VP_SLIDER].c2 : VC_MARK;
+    d.kind = HI_CIRCLE, d.x = PX(c->det[k], 0), d.y = PY(c->det[k], 0), d.r = 3, d.color = live ? vpt[VP_SLIDER].c2 : VC_MARK;
     d.alpha = son ? 1 : 0, d.scale = 1;
     halo_view_commit(d, v);
     HaloItem &l = it[VC_SI_LAB0 + k];
     const int wq = VP_WMOP + k;  // (its word's part)
     l.kind = HI_TEXT, l.font = live ? vp_font(wq, &gl_vc_t18) : &gl_vc_t18, l.text = VC_LAB[k], l.align = 1;
-    l.x = (c->lab[0] < 0 ? c->det[k] : c->lab[k]) + ox + (live ? vpt[wq].dx : 0), l.y = cy + (live ? vpt[wq].dy : 0);
+    const float la = c->lab[0] < 0 ? c->det[k] : c->lab[k];
+    l.x = PX(la, 0) + (live ? vpt[wq].dx : 0), l.y = PY(la, 0) + (live ? vpt[wq].dy : 0);
     l.color = live ? vpt[wq].c : VC_LABC[k], l.scale = 1;
     l.alpha = (!live || vpt[wq].on ? 1 : 0) * vc_clamp((fabsf(a - c->det[k]) - c->kr * 0.8f) * (1.0f / 60));
     halo_view_commit(l, v);
@@ -420,7 +464,7 @@ static void vc_slider_layout(VcSlider &s, const HaloView &v, float ox, float t) 
     const auto &p = s.dust[k];
     HaloItem &d = it[VC_SI_DUST0 + k];
     const float gap = a - p.a - c->kr + 4;
-    d.kind = HI_CIRCLE, d.x = p.a + ox, d.y = cy + p.cr, d.r = 2.2f, d.color = VC_DUST, d.scale = 1;
+    d.kind = HI_CIRCLE, d.x = PX(p.a, p.cr), d.y = PY(p.a, p.cr), d.r = 2.2f, d.color = VC_DUST, d.scale = 1;
     d.alpha = p.on && p.a > c->a0 + 8 ? vc_clamp(gap * (1.0f / 30)) : 0, d.on_black = false;
     halo_view_commit(d, v);
   }
@@ -428,29 +472,29 @@ static void vc_slider_layout(VcSlider &s, const HaloView &v, float ox, float t) 
     float ph = t * 0.7f;
     ph -= (int)ph;
     HaloItem &r = it[VC_SI_PULSE];
-    r.kind = HI_RING, r.x = a + ox, r.y = cy, r.r = c->kr + 3 + ph * 16, r.w = 2.4f, r.v = 1, r.color = VC_COL[VC_DOCK];
+    r.kind = HI_RING, r.x = PX(a, 0), r.y = PY(a, 0), r.r = c->kr + 3 + ph * 16, r.w = 2.4f, r.v = 1, r.color = VC_COL[VC_DOCK];
     r.color2 = 0, r.alpha = son ? wd * 0.6f * (1 - ph) : 0, r.scale = 1;
     halo_view_commit(r, v);
     HaloItem &q = it[VC_SI_RET];
-    q.kind = HI_RING, q.x = a + ox, q.y = cy, q.r = c->kr + 7, q.w = 4, q.v = vs.retp < 0.001f ? 0.001f : vs.retp;
+    q.kind = HI_RING, q.x = PX(a, 0), q.y = PY(a, 0), q.r = c->kr + 7, q.w = 4, q.v = vs.retp < 0.001f ? 0.001f : vs.retp;
     q.color = VC_COL[VC_RET], q.color2 = 0x2A2C30, q.alpha = son ? vs.w[VC_RET] : 0, q.scale = 1;
     halo_view_commit(q, v);
   }
-  const float sc = s.sc.x, f = c->kr * (1.0f / 38) * sc, kx = a + ox;
+  const float sc = s.sc.x, f = c->kr * (1.0f / 38) * sc, kx = PX(a, 0), ky = PY(a, 0);
   HaloItem &kn = it[VC_SI_KNOB];
-  kn.kind = HI_CIRCLE, kn.x = kx, kn.y = cy, kn.r = c->kr * sc, kn.color = kc, kn.alpha = son ? 1 : 0, kn.scale = 1;
+  kn.kind = HI_CIRCLE, kn.x = kx, kn.y = ky, kn.r = c->kr * sc, kn.color = kc, kn.alpha = son ? 1 : 0, kn.scale = 1;
   halo_view_commit(kn, v);
   // the mode where the knob stands: a spiral (Vacuum: ten arcs, each a little nearer the middle), a drop (Mop), a house
   const float u = da * (1.0f / (c->det[VC_D_VAC] - dk));
   const int mode = u > 0.5f ? 2 : u < -0.5f ? 0 : 1;
   HaloItem &ic = it[VC_SI_ICON];
-  ic.kind = HI_TEXT, ic.font = &gl_vc_ic30, ic.text = mode == 0 ? VC_IC_DROP : VC_IC_HOUSE, ic.align = 1, ic.x = kx, ic.y = cy;
+  ic.kind = HI_TEXT, ic.font = &gl_vc_ic30, ic.text = mode == 0 ? VC_IC_DROP : VC_IC_HOUSE, ic.align = 1, ic.x = kx, ic.y = ky;
   ic.color = VC_INK, ic.alpha = mode == 2 || !son ? 0 : 1, ic.scale = c->kr * sc * (1.0f / 35), ic.on = nullptr;
   halo_view_commit(ic, v);
   for (int q = 0; q < 10; q++) {
     HaloItem &sp = it[VC_SI_SP0 + q];
     const float span = 1.0681415f;  // (3.4 π over 10)
-    sp.kind = HI_ARC, sp.x = kx, sp.y = cy, sp.r = (17 - 14 * (q + 0.5f) * 0.1f) * f, sp.w = 2 * f;
+    sp.kind = HI_ARC, sp.x = kx, sp.y = ky, sp.r = (17 - 14 * (q + 0.5f) * 0.1f) * f, sp.w = 2 * f;
     sp.a0 = q * span - 0.04f, sp.a1 = (q + 1) * span + 0.04f, sp.color = VC_INK, sp.alpha = mode == 2 && son ? 1 : 0, sp.scale = 1;
     halo_view_commit(sp, v);
   }
@@ -728,17 +772,22 @@ static VcRect vc_seg(int k) {
   const int q = k < 4 ? VP_SUCT : VP_WATER;
 #if VC_ROUND
   const float x = k < 4 ? 49 + k * 92 : 49 + (k - 4) * 122.67f, y = k < 4 ? 142 : 280, w = k < 4 ? 86 : 116.67f;
+#elif VC_SQ  // (96 high: the square has room)
+  const float x = k < 4 ? 24 + k * 109.5f : 24 + (k - 4) * 146, y = k < 4 ? 144 : 298, w = k < 4 ? 103.5f : 140;
 #elif VC_TALL
   const float x = k < 4 ? 24 + k * 92 : 24 + (k - 4) * 122.67f, y = k < 4 ? 138 : 280, w = k < 4 ? 86 : 116.67f;
 #else
   const float x = k < 4 ? 24 + k * 115 : 24 + (k - 4) * 153, y = k < 4 ? 94 : 228, w = k < 4 ? 109 : 148;
 #endif
-  return {vp_x(q, x, VP_MID[q][0]), vp_y(q, y, VP_MID[q][1]), w * vpt[q].k, 88 * vpt[q].k, vpt[q].k};
+  const float h = VC_SQ ? 96 : 88;
+  return {vp_x(q, x, VP_MID[q][0]), vp_y(q, y, VP_MID[q][1]), w * vpt[q].k, h * vpt[q].k, vpt[q].k};
 }
 static VcRect vc_tile(int i) {
   const int q = VP_ROOM0 + i;
 #if VC_ROUND
   const float x = 70 + (i & 1) * 166, y = 74 + (i >> 1) * 160, w = 160, h = 152;
+#elif VC_SQ
+  const float x = 24 + (i & 1) * 222, y = 62 + (i >> 1) * 190, w = 210, h = 178;
 #elif VC_TALL
   const float x = 24 + (i & 1) * 187, y = 66 + (i >> 1) * 180, w = 175, h = 170;
 #else
@@ -755,6 +804,12 @@ static VcRect vc_tile(int i) {
 #define VC_LANE1 83.0f
 #define VC_FL_UP 100.0f
 #define VC_FL_DN 92.0f
+#elif VC_SQ  // (square: 70 big, the floor a lane left of the slider, from under the clock to above the status)
+#define VC_R0 70.0f
+#define VC_LANE0 -120.0f
+#define VC_LANE1 124.0f
+#define VC_FL_UP 126.0f
+#define VC_FL_DN 114.0f
 #elif VC_TALL  // (upright: 80 big, the floor across the whole width, from under the status to above area and time)
 #define VC_R0 80.0f
 #define VC_LANE0 -205.0f
@@ -1072,6 +1127,8 @@ extern const HaloFont gl_vc_t32, gl_vc_t14, gl_vc_n26, gl_vc_n24;
 static const VcSlCfg VC_SL_CFG[2] = {{342, 88, 32, 470, {76, 251, 426}, 36, {-1, 0, 0}},
 #if VC_ROUND  // (the circle is narrower at the bottom: caps 116 from the middle)
                                      {382, 72, 81, 385, {123, 233, 343}, 31, {123, 233, 329}}};
+#elif VC_SQ  // (standing at the right: y 34..428, Vacuum's mark at y 82, Dock's 231, Mop's 380 — counted upward)
+                                     {412, 80, 34, 428, {82, 231, 380}, 34, {82, 231, 380}, 1, 462}};
 #elif VC_TALL
                                      {412, 80, 34, 376, {76, 205, 334}, 34, {76, 205, 319}}};  // (Popka: words at the marks)
 #else
@@ -1136,7 +1193,15 @@ static void vc_parts_apply() {
   const VcSlCfg &b = VC_SL_CFG[VC_LOOK_PAGES];
   VcSlCfg &c = vc_cfg_live;
   const float mx = (b.a0 + b.a1) * 0.5f, K = vpt[VP_SLIDER].k;
-  c.cross = b.cross + vpt[VP_SLIDER].dy, c.th = b.th * K, c.kr = b.kr * K;
+  c.th = b.th * K, c.kr = b.kr * K;
+  if (b.vert) {  // (standing: dx moves it across, dy along — down is less, the marks being counted upward)
+    const float dy = vpt[VP_SLIDER].dy;
+    auto al = [&](float a) { return mx + (a - mx) * K - dy; };
+    c.cross = b.cross + vpt[VP_SLIDER].dx, c.a0 = al(b.a0), c.a1 = al(b.a1);
+    for (int k = 0; k < 3; k++) c.det[k] = al(b.det[k]), c.lab[k] = al(b.lab[k]);
+    return;
+  }
+  c.cross = b.cross + vpt[VP_SLIDER].dy;
   c.a0 = vp_x(VP_SLIDER, b.a0, mx), c.a1 = vp_x(VP_SLIDER, b.a1, mx);
   for (int k = 0; k < 3; k++) c.det[k] = vp_x(VP_SLIDER, b.det[k], mx), c.lab[k] = vp_x(VP_SLIDER, b.lab[k], mx);
 }
@@ -1191,6 +1256,15 @@ static void vacuum_build() {
 }
 // Every frame, the screen open or not: the vacuum keeps working (in the frame task — the commands land here)
 static void vacuum_tick(float dt) {
+  if (vc_heard >= 0) {  // (the house's status is newer than ours: taken as it is, with its version)
+    const int h = vc_heard;
+    vc_heard = -1;
+    if ((int8_t)((h >> 8) - vc_ver) > 0) {
+      halo_logf("vacuum: heard %s (version %d, ours %d)", VC_TITLE[h & 3], h >> 8, vc_ver);
+      vc_go(h & 3);
+      vc_ver = h >> 8;
+    }
+  }
   if (vc_cmd_go >= 0) {
     const int g = vc_cmd_go;
     vc_cmd_go = -1;
@@ -1203,6 +1277,7 @@ static void vacuum_tick(float dt) {
   vc_sim(dt);
 }
 static void vacuum_enter(uint8_t look) {  // opened: the first page, the knob where the status is, the words without rolling
+  vc_opened_ms = millis() | 1;
   VcLook &l = vc_get(look);
   vc_slider_begin(l.sl, l.sl.c);
   if (look == VC_LOOK_PAGES) vc_order_read(vc_layer), halo_pager_go(vg.pg, vc_slot[0]), halo_spring_set(vg.pg.off, vc_slot[0]);  // (opens on the status)

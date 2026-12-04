@@ -582,6 +582,7 @@
     "wx"
   ],
   "wxble": "client",
+  "beacon": true,
   "shades": [
     "full"
   ],
