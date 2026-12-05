@@ -255,13 +255,23 @@ export function loadOrSave(save) {
 }
 
 // ---------- The board's check: its rows in the board menu ----------
-let checking = false, checked = null, saved = '';
+let checking = false, checked = null, saved = '', checkError = '';  // (checkError: shown in the menu, not only as a tooltip)
 const MB = (n) => `${n} MB`;
+function checkNote(text) {
+  const r = document.createElement('div');
+  r.className = 'check-row check-error';
+  r.innerHTML = '<span>Error</span><span></span>';
+  r.lastChild.textContent = text;
+  return r;
+}
 function showCheck() {
   const box = $('check-rows'), p = current(), c = checked || p?.check;
   $('check-btn').disabled = checking || !p || phase === 'running';
   $('check-btn').textContent = checking ? 'Checking… the board restarts' : 'Check the board';
-  if (!c) return box.replaceChildren();
+  // (why it can't be checked, in words: no board answering on the port - a firmware that keeps restarting drops its USB
+  // port too - or what esptool said)
+  const why = checking ? '' : checkError || (!p && phase !== 'running' ? 'No board on this port: hold BOOT, plug the board in' : '');
+  if (!c) return box.replaceChildren(...(why ? [checkNote(why)] : []));
   const st = boardState().state, fw = c.firmware;
   const what = st === 'ours' || st === 'project' ? 'PopkaStudio' + (p?.fw ? ` ${p.fw}` : '')
     : c.empty ? 'none' : fw ? [fw.family === 'Arduino' ? 'An Arduino sketch' : fw.project || 'Unnamed', fw.version && fw.family !== 'Arduino' ? fw.version : '',
@@ -270,9 +280,10 @@ function showCheck() {
   const rows = [['Chip', `${c.chip}${c.rev ? ` · ${c.rev}` : ''}`], ['Memory', `PSRAM ${c.psram ? MB(c.psram) : '—'} · flash ${MB(c.flash)}`],
     ['Firmware', what], ['Fits', fits.length ? fits.join(', ') : 'none of these boards']];
   if (saved) rows.push(['Saved', saved]);
+  if (why) rows.push(['Error', why]);
   box.replaceChildren(...rows.map(([k, v]) => {
     const r = document.createElement('div');
-    r.className = 'check-row';
+    r.className = k === 'Error' ? 'check-row check-error' : 'check-row';
     r.innerHTML = '<span></span><span></span>';
     r.firstChild.textContent = k, r.lastChild.textContent = v;
     return r;
@@ -289,14 +300,14 @@ function showCheck() {
 }
 async function check() {
   if (checking || phase === 'running') return;
-  checking = true, showCheck();
+  checking = true, checkError = '', showCheck();
   try {
     const r = await fetch('/api/check', { method: 'POST', body: JSON.stringify({ port: $('board-port').value }) });
     const j = await r.json();
     if (r.ok) checked = j;
     else if (j.hint === 'boot') $('board-pop').hidden = true, bootHelp();
-    else $('check-btn').title = j.error || 'Could not check it';
-  } catch (e) { /* studio.py is gone */ }
+    else checkError = j.error || 'Could not check it';
+  } catch (e) { checkError = 'PopkaStudio is not running'; }
   checking = false, showCheck();
 }
 
