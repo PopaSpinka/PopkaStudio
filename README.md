@@ -138,7 +138,9 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   under a smaller glass, so it shows the round watch's screens as they are — with touch, a speaker, two microphones
   and a battery connector; 8 MB of flash. It has no motion sensor (no Steps, no waking by a raise), no clock chip and
   no card slot, and its PWR button only switches the board on and off, so the studio doesn't offer those. There is no
-  power chip either: the battery's percent is read off its voltage — an estimate. USB alone doesn't turn the board on:
+  power chip either: the battery's percent is read off its voltage — an estimate — and the board knows of USB only
+  while the battery charges or a computer talks to it: on a charger with a full battery it behaves as on battery, and a
+  cable put in while it sleeps is noticed when charging starts, or at the next touch. USB alone doesn't turn the board on:
   press PWR (for a first Load of a board that doesn't show up — hold BOOT and press PWR). **Early support:** tried on
   the board — the screen, touch, Music and the Recorder (the speaker, both microphones), the battery, Always On,
   sleep and waking by a touch and by BOOT; not tried yet — Wi-Fi, Bluetooth and the iPhone app, a long run on the
@@ -161,7 +163,7 @@ don't have that board ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 **PopkaWatch for iPhone** (new in 3.0) gives your watch the weather of your cities and the exact time over Bluetooth,
 and shows its battery and steps on the phone — no Wi-Fi on the watch needed. For the AMOLED 2.06 and the round
-1.75C / 1.75 / 1.43C (on the round ones it hasn't been tried on a board yet).
+1.75C / 1.75 / 1.43C (on the round ones it hasn't been tried on a board yet; the 1.43C counts no steps).
 
 It isn't in the App Store: you build it on your Mac with Xcode, free, with your own Apple ID.
 

@@ -1479,7 +1479,7 @@ function layerProps(stage, l) {
       text('Text', color('Color', () => l.color, upd('color'), 'color')));
   } else if (l.type === 'curve') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Line'),
-      choice('Shows', l.what, CURVES, (v) => change(() => { l.what = v; }, { structure: true })),
+      choice('Shows', l.what, CURVES.filter(([v]) => !BOARD.curves || BOARD.curves.includes(v)), (v) => change(() => { l.what = v; }, { structure: true })),
       turn(),
       slider('Radius', () => l.radius, upd('radius'), { min: 100, max: 230, unit: 'px', key: 'radius' })),
       text('Text', color('Color', () => l.color, upd('color'), 'color')));
@@ -2422,7 +2422,7 @@ function shadeStatusProps(l, edit) {
     }));
     draw();
     refreshers.push(draw);
-    const add = choice('Add', '', [['', '…'], ...QS_PIECES.filter(([k]) => !ks().includes(k))], (v) => v && edit(() => { l.status[side] = [...ks(), v]; }));
+    const add = choice('Add', '', [['', '…'], ...QS_PIECES.filter(([k]) => !ks().includes(k) && !(k === 'steps' && lacks('steps')))], (v) => v && edit(() => { l.status[side] = [...ks(), v]; }));
     return h('div', {}, title ? h('div', { style: 'color: var(--dim); font-size: 12px; margin: 2px 0 6px' }, title) : null, rows, h('div', { style: 'margin-top: 8px' }, add));
   };
   const auto = qsAuto(l.color || '#A8C7FA');

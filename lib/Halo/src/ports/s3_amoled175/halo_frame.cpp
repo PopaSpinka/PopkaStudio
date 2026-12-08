@@ -274,7 +274,11 @@ static void helper_task(void *) {
     if (job_base) hd_turn_rows(job_base, job_w, job_n, job_k0, job_k1);
 #endif
     job_us = trace_now() - t0;
+#ifdef HALO_PASS_UP  // (the band's number is the panel's, as the frame task's: counted from our bottom row)
+    trace_span(TR_BAND, t0, (HALO_H - 1 - job_y) / HALO_ROWS, t0 + job_us);
+#else
     trace_span(TR_BAND, t0, job_y / HALO_ROWS, t0 + job_us);
+#endif
     xSemaphoreGive(half_done);
   }
 }
@@ -399,6 +403,9 @@ static bool fits_ahead(const HaloSpans *fd, float start, float blank, float row_
       if (behind > 0) go = draw = fmaxf(go, blank + (b * BAND_T + rows) * row_us + 40);
       if (go + 250 > behind + blank + b * BAND_T * row_us) return false;
       bus = go + w * rows * us_per_px + 10;
+#ifdef HALO_BAND_ROWS_BACK  // (the band's first row of the pass is the last one sent: all of it out before the pass)
+      if (bus + 250 > behind + blank + b * BAND_T * row_us) return false;
+#endif
       ends[n++ % nb] = bus;
     }
   }

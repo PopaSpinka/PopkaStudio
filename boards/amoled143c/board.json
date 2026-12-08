@@ -21,7 +21,9 @@
   "engine": "build",
   "engine_defines": [],
   "defines": ["HALO_BOARD_AMOLED143C"],
-  "without": ["video", "raise", "pwr", "steps", "stepring", "stepscreen", "stnum", "stcap", "stfoot", "stchart"],
+  "without": ["video", "raise", "pwr", "motion", "steps", "stepring", "stepscreen", "stnum", "stcap", "stfoot", "stchart", "infoline"],
+  "curves": ["weekday", "shortdate", "daymonth", "weather", "battery"],
+  "boot_help": "Hold BOOT and press PWR once (if the board was on — hold PWR till it goes off first), let go of BOOT",
   "wxble": "client",
   "moves": {
     "wxdigits": {"dy": -122, "size": 50},

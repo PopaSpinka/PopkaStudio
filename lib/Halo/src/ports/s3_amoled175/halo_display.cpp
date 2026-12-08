@@ -564,6 +564,9 @@ bool hd_begin(uint32_t hz, int buffers, uint8_t brightness) {
   for (int p : {HALO_PIN_TP_INT, HALO_PIN_BOOT})
 #endif
     gpio_wakeup_disable((gpio_num_t)p), gpio_intr_disable((gpio_num_t)p);
+#ifdef HALO_PIN_CHG  // (the 1.43C: the charger's pin wakes it too — halo_power.cpp sleep_now)
+  gpio_wakeup_disable((gpio_num_t)HALO_PIN_CHG), gpio_intr_disable((gpio_num_t)HALO_PIN_CHG);
+#endif
   gpio_set_direction((gpio_num_t)HALO_PIN_CS, GPIO_MODE_OUTPUT);
   gpio_set_level((gpio_num_t)HALO_PIN_CS, 1);
 #ifndef HALO_XIO_ADDR

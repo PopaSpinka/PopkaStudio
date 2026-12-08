@@ -53,10 +53,10 @@ final class AppModel {
   var pairedID: UUID? { didSet { save() } }
   var watchName = "PopkaWatch" { didSet { save() } }
   // The name shown: the watch's own (it advertises "PopkaWatch") with its model from the report's 'B' block — the 2.06
-  // or the round 1.75 / 1.75 G (an older watch sends none: the name as it is)
+  // or the round 1.75 / 1.75 G / 1.43 (an older watch sends none: the name as it is)
   var shownName: String {
     guard watchName.hasPrefix("PopkaWatch"), let b = report?.board else { return watchName }
-    let model = ["amoled206": "2.06", "amoled175": "1.75", "amoled175g": "1.75 G"][b]
+    let model = ["amoled206": "2.06", "amoled175": "1.75", "amoled175g": "1.75 G", "amoled143c": "1.43"][b]
     return model.map { "PopkaWatch \($0)" } ?? watchName
   }
   var weather: [String: CityWeather] = [:] { didSet { save() } }

@@ -60,6 +60,15 @@
 // stripes running sideways over the whole screen are whole this way, and cut in two with the bands top down)
 #define HALO_PANEL_MADCTL 0xC0
 #define HALO_PASS_UP 1
+// Inside a band the rows still go out in our order — for the panel's pass, the last row first (HALO_UPSIDE turns the
+// pixels: there the band's first row of the pass is sent first). So a band written ahead of the pass must be all out
+// before the pass reaches it, not just begun (halo_frame.cpp fits_ahead)
+#define HALO_BAND_ROWS_BACK 1
+#endif
+#if defined(HALO_BOARD_AMOLED143C)
+// No power chip on the 1.43C: nothing measures USB's or the system's voltage, or a chip's temperature. The firmware's
+// Power and Temperature screens show what the board does know (firmware/PopkaWatch/device.h)
+#define HALO_NO_POWER_CHIP 1
 #endif
 #if defined(HALO_LANDSCAPE) && !defined(__EMSCRIPTEN__)  // (the studio's page engine reads this file too: its bands are
                                                          // still rows — with 8 its damage table overflowed, 26 Nov 2026)

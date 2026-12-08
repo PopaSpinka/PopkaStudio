@@ -102,7 +102,8 @@
 #define HALO_PIN_RST 13
 #define HALO_PIN_TP_RST 16
 #define HALO_PIN_MCLK 38
-#define HALO_PIN_AUDIO_EN 18  // CODEC_EN: the LDO that feeds both codecs, high — on (halo_audio.cpp)
+#define HALO_PIN_AUDIO_EN 18  // CODEC_EN: the LDO that feeds both codecs, high — on; a resistor holds it high from the
+                              // start. Held high, never driven low (halo_audio.cpp audio_power)
 #define HALO_PIN_BAT_ADC 4    // the battery through 200 k / 200 k: half its voltage (ADC1, channel 3)
 #define HALO_PIN_CHG 7        // the charger's STAT (ETA6098, open drain, 100 k up): low — charging
 #define HALO_BATTERY_ADC 1    // the battery read so, not from a power chip (halo_touch.cpp)
@@ -150,6 +151,12 @@
 #define HALO_RTC_PCF85063 1
 #endif
 #endif  // HALO_BOARD_AMOLED206
+
+// The audio bus and both codecs off when idle (halo_audio.cpp: the 2.06's, 1 Dec 2026): on a board that lives on its
+// battery. The 1.43C too — its codecs' LDO is always on, so only their own power-down saves anything
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED143C)
+#define HALO_AUDIO_PARK 1
+#endif
 
 #ifdef HALO_XIO_ADDR
 // ---------- The 1.8's I/O expander (halo_touch.cpp) ----------
@@ -223,6 +230,15 @@ void hp_frame_end();  // движок, когда кадр уже на экра�
 void hf_swallow_boot();   // нажатие BOOT, которое разбудило: не нажатие (halo_frame.cpp)
 #ifdef HALO_IMU_POLLED
 void hp_motion_poll();    // the 1.8: has the motion sensor seen motion since the last look (its flag, over I2C)
+#endif
+
+#if defined(HALO_AUDIO_PARK) && !defined(HALO_BOARD_AMOLED206)  // (the 2.06 has them above, with its benches)
+void halo_audio_keep(bool keep);  // the audio bus kept up when idle
+void halo_audio_park();           // the audio bus off now (when nothing plays)
+int halo_audio_state();           // 0 — never started, 1 — on, 2 — off (halo_audio.cpp)
+#endif
+#ifdef HALO_BATTERY_ADC
+bool ht_usb_now();  // the battery and the charger's pin read anew: on USB now (halo_touch.cpp; halo_power.cpp asks on waking)
 #endif
 
 #ifdef HALO_RTC_PCF85063

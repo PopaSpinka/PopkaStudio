@@ -3348,8 +3348,9 @@ def board_check_once(port):
             loader = True
             grab = lambda rx: (re.search(rx, text) or [None, ""])[1].strip()
             chip = grab(r"Chip type:\s*(.+)")
-            # (a chip with its flash inside names that too — the C6 1.47″'s "ESP32-C6FH4": the chip is ESP32-C6)
-            info = {"chip": re.sub(r"^(ESP32-[A-Z]\d+)F[HN]\d+$", r"\1", re.sub(r"\s*\(.*", "", chip)),
+            # (a chip with its flash inside names that too — the C6 1.47″'s "ESP32-C6FH4": the chip is ESP32-C6; so does a
+            # chip in a package with its flash and PSRAM — the round 1.43C's "ESP32-S3-PICO-1": ESP32-S3)
+            info = {"chip": re.sub(r"^(ESP32-[A-Z]\d+)(?:F[HN]\d+|-PICO-\d+)$", r"\1", re.sub(r"\s*\(.*", "", chip)),
                     "package": grab(r"Chip type:.*?\((\w+)\)"),
                     "rev": grab(r"revision (v[\d.]+)"), "features": grab(r"Features:\s*(.+)"),
                     "psram": int(grab(r"PSRAM (\d+)MB") or 0), "flash": int(grab(r"Detected flash size:\s*(\d+)MB") or 0),

@@ -92,6 +92,7 @@ static void pmu_rails(bool lean) {
       pmu_reg(0x90), pmu_reg(0x91), pmu_reg(0x23));
 }
 #endif
+#ifndef HALO_BATTERY_ADC
 static uint16_t pmu_adc(uint8_t hi) {  // 6 бит из hi, 8 — из следующего
   uint8_t b[2] = {0, 0};
   i2c_master_transmit_receive(pmu, &hi, 1, b, 2, 20);
@@ -102,6 +103,7 @@ static void pmu_set_bits(uint8_t r, uint8_t bits) {
   const uint8_t w[2] = {r, (uint8_t)(pmu_reg(r) | bits)};
   i2c_master_transmit(pmu, w, 2, 20);
 }
+#endif
 
 #ifdef HALO_BATTERY_ADC
 // The 1.43C: no power chip. The battery — half its voltage on an ADC pin (200 k / 200 k and 100 nF: 16 readings, the
@@ -164,6 +166,16 @@ static void battery_poll() {
   portENTER_CRITICAL(&batt_mux);
   batt = b;
   portEXIT_CRITICAL(&batt_mux);
+}
+
+// On USB now — read anew (halo_power.cpp: the charger's pin woke the chip; the touch task's own look is up to 2 s old).
+// Under the bus's lock, as the touch task reads: one reader at a time
+bool ht_usb_now() {
+  ht_bus_lock();
+  batt_at = millis() - 2001;  // (battery_poll: due now)
+  battery_poll();
+  ht_bus_unlock();
+  return batt.ok && batt.usb;
 }
 #else
 static void battery_poll() {
@@ -551,7 +563,7 @@ i2c_master_dev_t *ht_i2c_device(uint8_t addr) {
   return i2c_master_bus_add_device(bus, &dc, &h) == ESP_OK ? h : nullptr;
 }
 
-#ifdef HALO_BOARD_AMOLED206
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED143C)
 void ht_mic_chip_down(bool down) {
   static i2c_master_dev_t *adc;
   if (!adc) adc = ht_i2c_device(0x40);
@@ -973,6 +985,7 @@ bool ht_begin() {
 #endif
 #ifdef HALO_BATTERY_ADC  // (no power chip on the bus: the battery — an ADC pin)
   const bool bat_ok = bat_begin();
+  ht_mic_chip_down(true);  // (the ES7210's reset leaves all four channels powered, and its LDO is always on: down till used)
 #else
   // Чип питания: прерывания короткого и долгого нажатия PWR (регистр 0x41, биты 3 и 2), старые флаги — сбросить
   dc.device_address = 0x34;
@@ -994,6 +1007,11 @@ bool ht_begin() {
 #endif
   halo_command("battery", [](const char *) {
     const HaloBattery b = halo_battery();
+#ifdef HALO_BATTERY_ADC
+    LOG("battery: %s, %d%% (by its voltage), %u mV, usb %s, %s (no power chip: an ADC pin and the charger's STAT)\n",
+        b.present ? "present" : "none", b.percent, b.mv, b.usb ? "yes" : "no", b.charging ? "charging" : "not charging");
+    return;
+#endif
     LOG("battery: %s, %d%%, %u mV, usb %s (%u mV), %s; system %u mV, power chip %.1f C\n", b.present ? "present" : "none",
         b.percent, b.mv, b.usb ? "yes" : "no", b.vbus_mv, b.charging ? "charging" : "not charging", b.vsys_mv,
         b.temp10 / 10.0f);
