@@ -26,6 +26,34 @@
 // (not wired): the steps are counted silently and motion does not wake the board. Its Any-Motion engine (9.1) was
 // meant for the wake-up, but with the pedometer on its flag stays set and INT1 flips at the data rate, ~140 edges a
 // second, whatever its threshold (2026-11-04, on the board) — the board never slept
+#ifdef HALO_NO_IMU
+// A board without the sensor (the 1.43C): every call says no, and the sleep below has nothing of it to watch
+#define HALO_PIN_IMU_INT1 -1
+#define IMU_WATCHED false
+static const bool imu_live = false;
+static const uint32_t imu_edges = 0;
+static const int64_t imu_burst_us = 0;
+static void imu_edge_now() {}
+bool halo_steps_begin() {
+  return false;
+}
+uint32_t halo_steps() {
+  return 0;
+}
+bool halo_motion_begin(int) {
+  return LOG("motion: no motion sensor on this board\n"), false;
+}
+uint32_t halo_motion_count() {
+  return 0;
+}
+bool halo_imu_begin() {
+  return false;
+}
+bool halo_imu_read(HaloImu &) {
+  return false;
+}
+void halo_imu_end() {}
+#else
 static HaloI2c imu;
 static bool imu_on, imu_steps;
 static uint32_t steps_total, steps_chip, steps_read_ms;
@@ -273,6 +301,7 @@ void halo_imu_end() {
   LOG("imu: back to %s %d mg%s\n", imu_steps ? "the pedometer" : "wake-on-motion", imu_mg,
       done ? "" : ", settings NOT confirmed");
 }
+#endif  // HALO_NO_IMU
 
 // ---------- Sleep ----------
 static volatile bool req, wake_req;

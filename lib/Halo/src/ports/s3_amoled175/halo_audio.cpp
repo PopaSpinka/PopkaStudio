@@ -18,6 +18,7 @@
 // может опоздать на ~80 мс при 16 000 Гц, дальше пропадает самое старое.
 // The 1.8 (HALO_MIC_ES8311) has no ES7210: its one microphone is the ES8311's own ADC (MIC1P/N), on GPIO10 as well —
 // the same sample in both slots of a frame, so the pairs below are averaged as they are on the 1.75C.
+// The 1.43C has the 1.75C's two chips on its own pins, behind an LDO that a pin turns on (HALO_PIN_AUDIO_EN).
 #include <sdkconfig.h>
 #if CONFIG_IDF_TARGET_ESP32S3 && !defined(HALO_BOARD_WT32SC01P) && !defined(HALO_BOARD_LCD4B) && !defined(HALO_BOARD_GUITION4848)  // this board's port: other boards build their own
 #include "halo_s3.h"
@@ -242,6 +243,13 @@ static bool audio_start(HaloAudioFill fill, int sample_rate, bool with_rx) {
     if (sample_rate != rate) LOG("audio: already running at %d Hz, not %d\n", rate, sample_rate);
     return true;
   }
+#ifdef HALO_PIN_AUDIO_EN  // (the 1.43C: both codecs' LDO, off till now — on, and 10 ms for them to start, as its BSP does)
+  if (!es) {
+    gpio_set_direction((gpio_num_t)HALO_PIN_AUDIO_EN, GPIO_MODE_OUTPUT);
+    gpio_set_level((gpio_num_t)HALO_PIN_AUDIO_EN, 1);
+    delay(10);
+  }
+#endif
 #ifdef HALO_BOARD_AMOLED206
   if (!es)  // (the bus up again after a park: the handle is there)
 #endif

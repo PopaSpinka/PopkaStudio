@@ -1,0 +1,8 @@
+# ESP32-S3-Touch-AMOLED-1.43C: 8 MB flash (inside the ESP32-S3-PICO-1-N8R8). Our firmware has no OTA: one app of 5 MB
+# (as the round 1.75C has), and the rest — the music's "ffat" (0x510000, music_at; music.bin is ~1 MB).
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,     0x9000,  0x5000,
+otadata,  data, ota,     0xe000,  0x2000,
+app0,     app,  ota_0,   0x10000, 0x500000,
+ffat,     data, fat,     0x510000,0x2E0000,
+coredump, data, coredump,0x7F0000,0x10000,

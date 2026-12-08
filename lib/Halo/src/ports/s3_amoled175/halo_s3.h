@@ -76,6 +76,40 @@
 #define HALO_XIO_LCD_PWR 0x02   // EXIO1: DSI_PWR_EN, the panel's power
 #define HALO_XIO_TP_RST 0x04    // EXIO2: the touch's reset, low — in reset
 #define HALO_XIO_SD_CS 0x80     // EXIO7: the microSD's CS (D3): high
+#elif defined(HALO_BOARD_AMOLED143C)
+// ESP32-S3-Touch-AMOLED-1.43C (-DHALO_BOARD_AMOLED143C): the 1.75C's panel (CO5300, 466 × 466, mounted the other way
+// up — board.h) and its two codecs (ES8311, ES7210) behind an LDO of their own, the 1.8's touch (CST820, I2C 0x15) —
+// and little else: no power chip (the battery is a divider on an ADC pin, its charger says only "charging"), no
+// motion sensor, no clock chip, no card. PWR is not a button of ours: it switches the board's power itself
+// (ECJ23001 — a press turns it on, a long one off), no pin tells of it (Waveshare's schematic and its
+// esp32_s3_touch_amoled_1_43c BSP)
+#define HALO_PIN_SD0 9
+#define HALO_PIN_SD1 10
+#define HALO_PIN_SD2 11
+#define HALO_PIN_SD3 12
+#define HALO_PIN_SCLK 14
+#define HALO_PIN_CS 15
+#define HALO_PIN_TE 8
+#define HALO_PIN_SDA 47
+#define HALO_PIN_SCL 48
+#define HALO_PIN_TP_INT 17
+#define HALO_PIN_BOOT 0
+#define HALO_PIN_BCLK 39
+#define HALO_PIN_LRCK 40
+#define HALO_PIN_DOUT 41
+#define HALO_PIN_DIN 42  // ← ES7210 SDOUT1 (microphones 1 and 2)
+#define HALO_PIN_PA 46
+#define HALO_PIN_RST 13
+#define HALO_PIN_TP_RST 16
+#define HALO_PIN_MCLK 38
+#define HALO_PIN_AUDIO_EN 18  // CODEC_EN: the LDO that feeds both codecs, high — on (halo_audio.cpp)
+#define HALO_PIN_BAT_ADC 4    // the battery through 200 k / 200 k: half its voltage (ADC1, channel 3)
+#define HALO_PIN_CHG 7        // the charger's STAT (ETA6098, open drain, 100 k up): low — charging
+#define HALO_BATTERY_ADC 1    // the battery read so, not from a power chip (halo_touch.cpp)
+#define HALO_NO_IMU 1         // no QMI8658: nothing wakes on motion, no steps (halo_power.cpp)
+#define HALO_TOUCH_ADDR 0x15
+#define HALO_TOUCH_TURNED 1   // the touch is mounted with the glass: its axes are turned as the panel's (halo_touch.cpp)
+#define HALO_PANEL_X 8        // the panel's first column, counted its turned way (the 1.75C's 6 from the other end of 480)
 #else
 #define HALO_PIN_SD0 4
 #define HALO_PIN_SD1 5

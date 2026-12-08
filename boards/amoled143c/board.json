@@ -1,0 +1,43 @@
+{
+  "id": "amoled143c",
+  "order": 10,
+  "name": "Waveshare ESP32-S3-Touch-AMOLED-1.43C",
+  "short": "AMOLED 1.43C",
+  "maker": "Waveshare",
+  "title": "ESP32-S3 AMOLED 1.43C",
+  "screen": "466 × 466, round",
+  "spec": "1.43″ round · 466 × 466",
+  "about": "A small round AMOLED board with a speaker and two microphones. It has no motion sensor, no clock chip and no card slot; its PWR button only switches the power.",
+  "has": ["Battery", "Speaker", "Microphones"],
+  "drawn": "round",
+  "art": "img/board-amoled175-face.webp",
+  "usb": ["303A:1001"],
+  "chip": "ESP32-S3",
+  "psram": 8,
+  "flash": 8,
+  "w": 466,
+  "h": 466,
+  "shape": "round",
+  "engine": "build",
+  "engine_defines": [],
+  "defines": ["HALO_BOARD_AMOLED143C"],
+  "without": ["video", "raise", "pwr", "steps", "stepring", "stepscreen", "stnum", "stcap", "stfoot", "stchart"],
+  "wxble": "client",
+  "moves": {
+    "wxdigits": {"dy": -122, "size": 50},
+    "wxcurve": {"dy": -74, "size": 90},
+    "wxbaro": {"dy": 100, "size": 60},
+    "wxwear": {"dy": -98, "size": 84},
+    "wxbuddy": {"dy": -110, "size": 82},
+    "wxpixel": {"hidden": true},
+    "wxweek": {"dy": -82, "size": 90}
+  },
+  "fqbn": "esp32:esp32:esp32s3:FlashSize=8M,PSRAM=opi,FlashMode=qio,PartitionScheme=default_8MB,USBMode=hwcdc,CDCOnBoot=cdc,UploadSpeed=921600",
+  "partitions": "partitions.csv",
+  "app_max": 5242880,
+  "music_at": 5308416,
+  "community": {
+    "by": "khromov",
+    "url": "https://github.com/khromov"
+  }
+}

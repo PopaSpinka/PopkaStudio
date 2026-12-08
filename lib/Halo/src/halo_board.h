@@ -19,6 +19,8 @@
 #include "ports/s3_amoled175/board.h"
 #elif defined(HALO_BOARD_AMOLED18)  // Waveshare ESP32-S3-Touch-AMOLED-1.8, V2 (CO5300, CST820): 368 × 448
 #include "ports/s3_amoled175/board.h"
+#elif defined(HALO_BOARD_AMOLED143C)  // Waveshare ESP32-S3-Touch-AMOLED-1.43C: the round 1.75C's panel and codecs, its own
+#include "ports/s3_amoled175/board.h"  // pins, a CST820 touch, no power chip, no motion sensor
 #elif defined(HALO_WEB_BOARD_P4) || CONFIG_IDF_TARGET_ESP32P4  // (HALO_WEB_BOARD_P4: the browser engine of this board)
 #include "ports/p4_lcd7/board.h"
 #elif defined(__EMSCRIPTEN__) || CONFIG_IDF_TARGET_ESP32S3

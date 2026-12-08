@@ -8,6 +8,9 @@
 // registers 0x02..0x06 are the same report, read the same way; its INT pulses while a finger is down and on a change
 // (0xFA, IrqCtl: 0x70 — its own, and it keeps no other: a write reads back and is undone in ~50 ms, on the board). Its
 // resets and the panel's power are on a TCA9554 (I2C 0x20) — hx_reset, before the panel starts.
+// The 1.43C (-DHALO_BOARD_AMOLED143C) has the same CST820 (INT GPIO17, reset GPIO16), its axes turned with the glass
+// (x = 465 − x, y = 465 − y: HALO_TOUCH_TURNED). It has no power chip: no PWR presses (its PWR switches the board's power
+// itself), and the battery is read from an ADC pin (HALO_BATTERY_ADC — battery_poll below).
 //
 // Пока палец на экране, чип ~60 раз в секунду опускает линию INT (GPIO11) — новый отчёт. Прерывание запоминает
 // время и будит задачу чтения (ядро 0). Отчёт: записать 0xD0 0x00, прочитать 15 байт, подтвердить 0xD0 0x00 0xAB.
@@ -36,8 +39,14 @@
 #include <driver/gpio.h>
 #include <driver/i2c_master.h>
 
-#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18)
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_AMOLED143C)
 #define HT_REG_REPORT 1  // a report in registers 0x02..0x06 (FT3168, CST820), not the CST9217's
+#endif
+#ifdef HALO_BATTERY_ADC
+#include <driver/usb_serial_jtag.h>
+#include <esp_adc/adc_cali.h>
+#include <esp_adc/adc_cali_scheme.h>
+#include <esp_adc/adc_oneshot.h>
 #endif
 
 static i2c_master_bus_handle_t bus;
@@ -94,6 +103,69 @@ static void pmu_set_bits(uint8_t r, uint8_t bits) {
   i2c_master_transmit(pmu, w, 2, 20);
 }
 
+#ifdef HALO_BATTERY_ADC
+// The 1.43C: no power chip. The battery — half its voltage on an ADC pin (200 k / 200 k and 100 nF: 16 readings, the
+// chip's own calibration); its charger (ETA6098) says one thing, STAT low — charging. USB itself is on no pin: "on USB"
+// is charging, or a computer talking (its frames: usb_serial_jtag_is_connected) — a charger with the battery full is
+// not seen, and the board then sleeps as on battery. The percent is read off the voltage (a lithium cell at rest; the
+// load's sag and the charger's lift are in it — smoothed, and 100 only once the charger is done): an estimate, not the
+// AXP2101's count. No battery in the socket: the charger's own output is on the pin, ~4.2 V — "present" all the same
+static adc_oneshot_unit_handle_t bat_adc;
+static adc_cali_handle_t bat_cal;
+static adc_channel_t bat_ch;
+static float bat_mv;  // smoothed
+
+static bool bat_begin() {
+  adc_unit_t unit = ADC_UNIT_1;
+  if (adc_oneshot_io_to_channel(HALO_PIN_BAT_ADC, &unit, &bat_ch) != ESP_OK || unit != ADC_UNIT_1) return false;
+  adc_oneshot_unit_init_cfg_t uc = {};
+  uc.unit_id = ADC_UNIT_1;
+  if (adc_oneshot_new_unit(&uc, &bat_adc) != ESP_OK) return bat_adc = nullptr, false;
+  adc_oneshot_chan_cfg_t cc = {};
+  cc.atten = ADC_ATTEN_DB_12, cc.bitwidth = ADC_BITWIDTH_12;
+  adc_oneshot_config_channel(bat_adc, bat_ch, &cc);
+  adc_cali_curve_fitting_config_t cal = {};
+  cal.unit_id = ADC_UNIT_1, cal.chan = bat_ch, cal.atten = ADC_ATTEN_DB_12, cal.bitwidth = ADC_BITWIDTH_12;
+  if (adc_cali_create_scheme_curve_fitting(&cal, &bat_cal) != ESP_OK) bat_cal = nullptr;
+  gpio_config_t io = {};
+  io.pin_bit_mask = 1ull << HALO_PIN_CHG, io.mode = GPIO_MODE_INPUT, io.pull_up_en = GPIO_PULLUP_ENABLE;
+  gpio_config(&io);
+  return true;
+}
+
+static int bat_percent(float mv) {  // a lithium cell's voltage at rest, every 5 %
+  static const uint16_t curve[21] = {3270, 3610, 3690, 3710, 3730, 3750, 3770, 3790, 3800, 3820, 3840,
+                                     3850, 3870, 3910, 3950, 3980, 4020, 4080, 4110, 4150, 4200};
+  if (mv <= curve[0]) return 0;
+  for (int i = 1; i < 21; i++)
+    if (mv < curve[i]) return (int)lroundf(5 * (i - 1) + 5 * (mv - curve[i - 1]) / (curve[i] - curve[i - 1]));
+  return 100;
+}
+
+static void battery_poll() {
+  if (!bat_adc || (batt.ok && millis() - batt_at < 2000)) return;
+  batt_at = millis();
+  int sum = 0, n = 0;
+  for (int i = 0; i < 16; i++) {
+    int raw = 0, mv = 0;
+    if (adc_oneshot_read(bat_adc, bat_ch, &raw) != ESP_OK) continue;
+    if (!bat_cal || adc_cali_raw_to_voltage(bat_cal, raw, &mv) != ESP_OK) mv = raw * 3100 / 4095;  // (no calibration: roughly)
+    sum += mv, n++;
+  }
+  if (!n) return;
+  const float now = 2.0f * sum / n;  // (the divider halves it)
+  bat_mv = batt.ok && fabsf(now - bat_mv) < 150 ? bat_mv + (now - bat_mv) * 0.25f : now;
+  HaloBattery b = {};
+  b.ok = true, b.present = bat_mv > 2500, b.charging = !gpio_get_level((gpio_num_t)HALO_PIN_CHG);
+  b.usb = b.charging || usb_serial_jtag_is_connected();
+  b.mv = b.present ? (uint16_t)lroundf(bat_mv) : 0;
+  b.percent = b.present ? (int8_t)min(b.charging ? 99 : 100, bat_percent(bat_mv)) : -1;
+  b.vsys_mv = b.usb ? 0 : b.mv;  // (on battery the board runs straight off it; on USB — off USB, which nothing measures)
+  portENTER_CRITICAL(&batt_mux);
+  batt = b;
+  portEXIT_CRITICAL(&batt_mux);
+}
+#else
 static void battery_poll() {
   if (!pmu || (batt.ok && millis() - batt_at < 2000)) return;
   batt_at = millis();
@@ -121,6 +193,7 @@ static void battery_poll() {
   batt = b;
   portEXIT_CRITICAL(&batt_mux);
 }
+#endif
 
 #ifdef HALO_BOARD_AMOLED206
 // USB power now — read anew (halo_power.cpp: asleep, a look every 20 s: the power chip's "plugged in" is not wired to
@@ -424,8 +497,8 @@ static void touch_task(void *) {
     const int x = HALO_W - 1 - py, y = px;
 #elif defined(HALO_LANDSCAPE)  // (held wide, turned left)
     const int x = py, y = HALO_H - 1 - px;
-#elif defined(HALO_UPSIDE)  // (upright, turned 180°: as halo_display.cpp turns the bands)
-    const int x = HALO_W - 1 - px, y = HALO_H - 1 - py;
+#elif defined(HALO_UPSIDE) || defined(HALO_TOUCH_TURNED)  // (upright, turned 180°: as halo_display.cpp turns the bands;
+    const int x = HALO_W - 1 - px, y = HALO_H - 1 - py;        // the 1.43C — as its panel is told to turn the picture)
 #else
     const int x = px, y = py;
 #endif
@@ -859,8 +932,13 @@ bool ht_begin() {
   delay(10);
   gpio_set_level((gpio_num_t)HALO_PIN_TP_RST, 1);
 #endif
-#if defined(HALO_BOARD_AMOLED18)
+#if defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_AMOLED143C)
+#ifdef HALO_BOARD_AMOLED143C  // (its reset was just now: the chip answers ~50 ms later — asked up to 300 ms)
+  bool found = false;
+  for (int i = 0; i < 6 && !found; i++) delay(50), found = i2c_master_probe(bus, HALO_TOUCH_ADDR, 50) == ESP_OK;
+#else
   const bool found = i2c_master_probe(bus, HALO_TOUCH_ADDR, 50) == ESP_OK;
+#endif
   uint8_t tp_id = 0, tp_mode = 0;
   if (found) {
     const uint8_t r_id = 0xA7, r_mode = 0xFA;  // chip id; INT mode (its own: while touched, on a change, a gesture)
@@ -893,6 +971,9 @@ bool ht_begin() {
   delay(50);
   const bool found = i2c_master_probe(bus, 0x5A, 50) == ESP_OK;
 #endif
+#ifdef HALO_BATTERY_ADC  // (no power chip on the bus: the battery — an ADC pin)
+  const bool bat_ok = bat_begin();
+#else
   // Чип питания: прерывания короткого и долгого нажатия PWR (регистр 0x41, биты 3 и 2), старые флаги — сбросить
   dc.device_address = 0x34;
   if (i2c_master_probe(bus, 0x34, 50) == ESP_OK && i2c_master_bus_add_device(bus, &dc, &pmu) == ESP_OK) {
@@ -910,6 +991,7 @@ bool ht_begin() {
   } else {
     pmu = nullptr;
   }
+#endif
   halo_command("battery", [](const char *) {
     const HaloBattery b = halo_battery();
     LOG("battery: %s, %d%%, %u mV, usb %s (%u mV), %s; system %u mV, power chip %.1f C\n", b.present ? "present" : "none",
@@ -1030,6 +1112,9 @@ bool ht_begin() {
 #elif defined(HALO_BOARD_AMOLED18)
   LOG("touch: CST820 %s (id 0x%02X, INT mode 0x%02X), PWR button (AXP2101) %s\n", found ? "ok" : "NOT FOUND", tp_id,
       tp_mode, pmu ? "ok" : "NOT FOUND");
+#elif defined(HALO_BOARD_AMOLED143C)
+  LOG("touch: CST820 %s (id 0x%02X, INT mode 0x%02X), battery on an ADC pin %s (no power chip)\n", found ? "ok" : "NOT FOUND",
+      tp_id, tp_mode, bat_ok ? "ok" : "NOT READ");
 #else
   LOG("touch: CST9217 %s, PWR button (AXP2101) %s\n", found ? "ok" : "NOT FOUND", pmu ? "ok" : "NOT FOUND");
 #endif
