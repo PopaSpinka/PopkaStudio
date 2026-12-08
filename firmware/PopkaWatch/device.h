@@ -737,8 +737,7 @@ static void dv_texts(DvRun &d, int what, float &fl, float &fr) {
       snprintf(d.sub, sizeof(d.sub), "ESP32-S3 chip");
       d.info[0] = 0;
       snprintf(l0, sizeof(l0), "CHIP \xC2\xB7 %d\xC2\xB0", (int)lroundf(t)), snprintf(l1, sizeof(l1), "NO POWER CHIP");
-      break;
-#endif
+#else
 #ifdef __EMSCRIPTEN__
       const float pmu = 38.4f;
 #else
@@ -749,6 +748,7 @@ static void dv_texts(DvRun &d, int what, float &fl, float &fr) {
       snprintf(d.sub, sizeof(d.sub), "ESP32-S3 chip");
       snprintf(d.info, sizeof(d.info), "Power chip %.1f \xC2\xB0" "C", pmu);
       snprintf(l0, sizeof(l0), "CHIP \xC2\xB7 %d\xC2\xB0", (int)lroundf(t)), snprintf(l1, sizeof(l1), "POWER \xC2\xB7 %d\xC2\xB0", (int)lroundf(pmu));
+#endif
       break;
     }
     case DV_BAT: {  // (About's battery card opens Power; this — a screen set to the battery by hand)
@@ -764,11 +764,11 @@ static void dv_texts(DvRun &d, int what, float &fl, float &fr) {
       fr = 0, d.info[0] = 0;
       snprintf(l0, sizeof(l0), "BATTERY \xC2\xB7 %d%%", (int)lroundf(fl * 100));
       snprintf(l1, sizeof(l1), "NO POWER CHIP");
-      break;
-#endif
+#else
       snprintf(d.info, sizeof(d.info), "System %.2f V", b.vsys_mv / 1000.0f);
       snprintf(l0, sizeof(l0), "BATTERY Â· %d%%", (int)lroundf(fl * 100));
       snprintf(l1, sizeof(l1), "POWER CHIP Â· %dÂ°", (int)lroundf(b.temp10 / 10.0f));
+#endif
       break;
     }
     case DV_SND: {
@@ -1036,7 +1036,11 @@ static void ch_layout(DvRun &d, const HaloView &v) {
 #ifdef HALO_NO_POWER_CHIP  // (the 1.43C: what it knows instead — on USB or not, the charger's word, the chip's own warmth)
     snprintf(d.lab_s[0], sizeof(d.lab_s[0]), b.usb ? "Yes" : "No");
     snprintf(d.lab_s[1], sizeof(d.lab_s[1]), b.charging ? "On" : "Off");
+#if HAS_ABOUT  // (About keeps the chip's temperature for its charts; Power alone asks the chip)
     snprintf(d.sub, sizeof(d.sub), "%d\xC2\xB0", (int)lroundf(dv_last(dv_temp)));
+#else
+    snprintf(d.sub, sizeof(d.sub), "%d\xC2\xB0", (int)lroundf(temperatureRead()));
+#endif
 #else
     b.vbus_mv ? snprintf(d.lab_s[0], sizeof(d.lab_s[0]), "%.2f V", b.vbus_mv / 1000.0f) : snprintf(d.lab_s[0], sizeof(d.lab_s[0]), "\xE2\x80\x94");
     snprintf(d.lab_s[1], sizeof(d.lab_s[1]), "%.2f V", b.vsys_mv / 1000.0f);

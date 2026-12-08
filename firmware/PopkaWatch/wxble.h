@@ -67,8 +67,6 @@
 // called the same, I can't tell which is which") — the round ones say their model; the 2.06 keeps its name
 #if defined(HALO_BOARD_AMOLED175G)
 #define PL_NAME "PopkaWatch 1.75 G"
-#elif defined(HALO_BOARD_AMOLED143C)
-#define PL_NAME "PopkaWatch 1.43"
 #elif defined(HALO_ROUND)
 #define PL_NAME "PopkaWatch 1.75"
 #else

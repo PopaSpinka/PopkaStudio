@@ -140,7 +140,10 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   no card slot, and its PWR button only switches the board on and off, so the studio doesn't offer those. There is no
   power chip either: the battery's percent is read off its voltage — an estimate — and the board knows of USB only
   while the battery charges or a computer talks to it: on a charger with a full battery it behaves as on battery, and a
-  cable put in while it sleeps is noticed when charging starts, or at the next touch. USB alone doesn't turn the board on:
+  cable put in while it sleeps wakes it only if the battery then starts to charge (near full it doesn't: wake the watch,
+  then put the cable in). Its panel is written at 80 MHz, as on the other AMOLED boards here — above the 50 MHz of the
+  panel chip's datasheet and the 40 MHz of Waveshare's examples; clean on the one board tried. The iPhone app isn't
+  offered for it yet: next to a full project there was not enough memory left to start Bluetooth. USB alone doesn't turn the board on:
   press PWR (for a first Load of a board that doesn't show up — hold BOOT and press PWR). **Early support:** tried on
   the board — the screen, touch, Music and the Recorder (the speaker, both microphones), the battery, Always On,
   sleep and waking by a touch and by BOOT; not tried yet — Wi-Fi, Bluetooth and the iPhone app, a long run on the
@@ -163,7 +166,7 @@ don't have that board ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 **PopkaWatch for iPhone** (new in 3.0) gives your watch the weather of your cities and the exact time over Bluetooth,
 and shows its battery and steps on the phone — no Wi-Fi on the watch needed. For the AMOLED 2.06 and the round
-1.75C / 1.75 / 1.43C (on the round ones it hasn't been tried on a board yet; the 1.43C counts no steps).
+1.75C / 1.75 (on the round ones it hasn't been tried on a board yet).
 
 It isn't in the App Store: you build it on your Mac with Xcode, free, with your own Apple ID.
 
