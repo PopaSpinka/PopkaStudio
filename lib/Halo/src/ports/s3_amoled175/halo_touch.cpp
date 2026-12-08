@@ -110,12 +110,20 @@ static void pmu_set_bits(uint8_t r, uint8_t bits) {
 // chip's own calibration); its charger (ETA6098) says one thing, STAT low — charging. USB itself is on no pin: "on USB"
 // is charging, or a computer talking (its frames: usb_serial_jtag_is_connected) — a charger with the battery full is
 // not seen, and the board then sleeps as on battery. The percent is read off the voltage (a lithium cell at rest; the
-// load's sag and the charger's lift are in it — smoothed, and 100 only once the charger is done): an estimate, not the
-// AXP2101's count. No battery in the socket: the charger's own output is on the pin, ~4.2 V — "present" all the same
+// load's sag and the charger's lift are in it): an estimate, not the AXP2101's count. Three things keep it steady.
+// Full is where this charger leaves the cell, BAT_FULL_MV: it stops when its current falls to 130 mA of the ~200 it is
+// set to (its datasheet; R8 = 820 k), so the cell then rests near 4.07 V, not 4.20 — seen on the board, 8 Dec 2026: it
+// sat at "84 %" for good. The voltage is smoothed over about a minute (a reading after a sleep, or a step — taken as
+// it is). And the number goes one way: on battery only down, on the charger only up, a point a minute (its lift put
+// 96 % on the screen the moment a cable went in); when the charger stops, it is what the voltage says.
+// No battery in the socket: the charger's own output is on the pin, ~4.2 V — "present" all the same
+#define BAT_FULL_MV 4070
 static adc_oneshot_unit_handle_t bat_adc;
 static adc_cali_handle_t bat_cal;
 static adc_channel_t bat_ch;
-static float bat_mv;  // smoothed
+static float bat_mv;           // smoothed
+static int8_t bat_shown = -1;  // the percent as shown
+static uint32_t bat_rise_ms;   // its last point up on the charger
 
 static bool bat_begin() {
   adc_unit_t unit = ADC_UNIT_1;
@@ -135,17 +143,22 @@ static bool bat_begin() {
   return true;
 }
 
-static int bat_percent(float mv) {  // a lithium cell's voltage at rest, every 5 %
+static float bat_curve(float mv) {  // a lithium cell's voltage at rest, every 5 %
   static const uint16_t curve[21] = {3270, 3610, 3690, 3710, 3730, 3750, 3770, 3790, 3800, 3820, 3840,
                                      3850, 3870, 3910, 3950, 3980, 4020, 4080, 4110, 4150, 4200};
   if (mv <= curve[0]) return 0;
   for (int i = 1; i < 21; i++)
-    if (mv < curve[i]) return (int)lroundf(5 * (i - 1) + 5 * (mv - curve[i - 1]) / (curve[i] - curve[i - 1]));
+    if (mv < curve[i]) return 5 * (i - 1) + 5 * (mv - curve[i - 1]) / (curve[i] - curve[i - 1]);
   return 100;
+}
+
+static int bat_percent(float mv) {  // … of what this charger fills
+  return min(100, (int)lroundf(bat_curve(mv) * 100 / bat_curve(BAT_FULL_MV)));
 }
 
 static void battery_poll() {
   if (!bat_adc || (batt.ok && millis() - batt_at < 2000)) return;
+  const uint32_t gap = millis() - batt_at;  // (since the last reading: a sleep is in it)
   batt_at = millis();
   int sum = 0, n = 0;
   for (int i = 0; i < 16; i++) {
@@ -156,12 +169,19 @@ static void battery_poll() {
   }
   if (!n) return;
   const float now = 2.0f * sum / n;  // (the divider halves it)
-  bat_mv = batt.ok && fabsf(now - bat_mv) < 150 ? bat_mv + (now - bat_mv) * 0.25f : now;
+  bat_mv = batt.ok && gap < 10000 && fabsf(now - bat_mv) < 150 ? bat_mv + (now - bat_mv) * 0.03f : now;
   HaloBattery b = {};
   b.ok = true, b.present = bat_mv > 2500, b.charging = !gpio_get_level((gpio_num_t)HALO_PIN_CHG);
   b.usb = b.charging || usb_serial_jtag_is_connected();
   b.mv = b.present ? (uint16_t)lroundf(bat_mv) : 0;
-  b.percent = b.present ? (int8_t)min(b.charging ? 99 : 100, bat_percent(bat_mv)) : -1;
+  static bool was_charging;
+  const int p = bat_percent(bat_mv);
+  if (bat_shown < 0 || (was_charging && !b.charging)) bat_shown = (int8_t)p;  // (the first one; the charger has stopped)
+  else if (b.charging) {
+    if (p > bat_shown && millis() - bat_rise_ms >= 60000) bat_shown++, bat_rise_ms = millis();
+  } else if (p < bat_shown) bat_shown = (int8_t)p;
+  was_charging = b.charging;
+  b.percent = b.present ? bat_shown : -1;
   b.vsys_mv = b.usb ? 0 : b.mv;  // (on battery the board runs straight off it; on USB — off USB, which nothing measures)
   portENTER_CRITICAL(&batt_mux);
   batt = b;
