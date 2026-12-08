@@ -145,8 +145,9 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   cable put in while it sleeps wakes it only if the battery then starts to charge (near full it doesn't: wake the watch,
   then put the cable in). Its panel is written at 80 MHz, as on the other AMOLED boards here — above the 50 MHz of the
   panel chip's datasheet and the 40 MHz of Waveshare's examples; clean on the one board tried. The iPhone app isn't
-  offered for it yet: next to a full project there was not enough memory left to start Bluetooth. USB alone doesn't turn the board on:
-  press PWR (for a first Load of a board that doesn't show up — hold BOOT and press PWR). **Early support:** tried on
+  offered for it yet: next to a full project there was not enough memory left to start Bluetooth. If it
+  was switched off with PWR, press PWR to start it; for a Load that can't reach it — hold BOOT and press PWR (its way
+  into the loader, by Waveshare's page). **Early support:** tried on
   the board — the screen, touch, Music and the Recorder (the speaker, both microphones), the battery, Always On,
   sleep and waking by a touch and by BOOT; not tried yet — Wi-Fi, Bluetooth and the iPhone app, a long run on the
   battery. No Video.
