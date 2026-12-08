@@ -8,7 +8,7 @@ import {
   linkedScreens, links, newScreen, emit, PAGED, sync as saved, mainScreen, canLink, targetsFor, ICONS, TAPS, PAGES, paged,
   pagesOf, pageName, weatherPaged,
   LISTED, listed, moveInList, newLayer, FACE_SCREEN, FUNCTIONS, fnOf, setFn, ZONES, timeOf, setTime, citiesOf, unitsOf,
-  setWeather, WX_MAX, moveCity, isGallery, galleryFor, SECTIONS, sectionParts, sectionPart, addSection, addAbout, DEVS, devsFor, SECTION_PATH, titleOf, subGallery, keepHead, gamesGallery, newList, stepsSet, STEP_FAMILY,
+  setWeather, WX_MAX, moveCity, isGallery, galleryFor, SECTIONS, sectionParts, sectionPart, addSection, addAbout, DEVS, SECTION_PATH, titleOf, subGallery, keepHead, gamesGallery, newList, stepsSet, STEP_FAMILY,
   savedFaces, saveFace, removeFace, faceLayers, SWIPES, swipeOf, setSwipe, swipeWords, GAL_LOOKS, galLooks,
   roomFor, relayClock, relaySizes, WXW, wxLooksOf, FACE_PRESETS, FOUR_SIDES, CURVES, INFOS, PIXEL_ART, SHADE_LOOKS, CLOCK_LOOKS, clockLook,
   RADIO_PARTS, isRadio, allowedOn, RADIO_LINKED, radioTarget, AGENT_LOOKS, AGENT_MOODS, PRESENCE_LOOKS, vpartOf, VACUUM_ORDERS, orderName,
@@ -1479,8 +1479,7 @@ function layerProps(stage, l) {
       text('Text', color('Color', () => l.color, upd('color'), 'color')));
   } else if (l.type === 'curve') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Line'),
-      // (a board whose passport lists its curves — the round 1.43C, no steps; what the line already shows stays in the list)
-      choice('Shows', l.what, CURVES.filter(([v]) => !BOARD.curves || BOARD.curves.includes(v) || v === l.what), (v) => change(() => { l.what = v; }, { structure: true })),
+      choice('Shows', l.what, CURVES, (v) => change(() => { l.what = v; }, { structure: true })),
       turn(),
       slider('Radius', () => l.radius, upd('radius'), { min: 100, max: 230, unit: 'px', key: 'radius' })),
       text('Text', color('Color', () => l.color, upd('color'), 'color')));
@@ -1756,13 +1755,13 @@ function layerProps(stage, l) {
       color('Accent', () => l.color, upd('color'), 'color')));
   } else if (l.type === 'devcard') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Card'),
-      choice('Shows', l.what, devsFor(l), (v) => change(() => { l.what = v; }, { structure: true })), words('Label', 'text'),
+      choice('Shows', l.what, DEVS, (v) => change(() => { l.what = v; }, { structure: true })), words('Label', 'text'),
       iconPicker(() => l.icon, (v) => change(() => { l.icon = v; })),
       color('Accent', () => l.color, upd('color'), 'color'),
       color('Card', () => l.color2, upd('color2'), 'color2')));
   } else if (l.type === 'device') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Screen'),
-      choice('Shows', l.what, devsFor(l).filter(([k]) => k !== 'bat'), (v) => change(() => { l.what = v; }, { structure: true })),
+      choice('Shows', l.what, DEVS.filter(([k]) => k !== 'bat'), (v) => change(() => { l.what = v; }, { structure: true })),
       color('Accent', () => l.color, upd('color'), 'color')));
   } else if (l.type === 'card') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Card'), words('Title', 'text'), words('Subtitle', 'subtitle'),
@@ -2423,7 +2422,7 @@ function shadeStatusProps(l, edit) {
     }));
     draw();
     refreshers.push(draw);
-    const add = choice('Add', '', [['', '…'], ...QS_PIECES.filter(([k]) => !ks().includes(k) && !(k === 'steps' && lacks('steps')))], (v) => v && edit(() => { l.status[side] = [...ks(), v]; }));
+    const add = choice('Add', '', [['', '…'], ...QS_PIECES.filter(([k]) => !ks().includes(k))], (v) => v && edit(() => { l.status[side] = [...ks(), v]; }));
     return h('div', {}, title ? h('div', { style: 'color: var(--dim); font-size: 12px; margin: 2px 0 6px' }, title) : null, rows, h('div', { style: 'margin-top: 8px' }, add));
   };
   const auto = qsAuto(l.color || '#A8C7FA');

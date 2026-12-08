@@ -162,9 +162,8 @@ const BOOT_PIC = `<svg class="boot-pic" viewBox="0 0 240 92" aria-hidden="true">
   <rect x="94" y="52" width="9" height="15" rx="3" fill="#4c8dff"/><text x="112" y="64" class="on">BOOT — hold</text>
   <path d="M58 84v8" stroke="#6c6d74" stroke-width="4" stroke-linecap="round"/></svg>`;
 function bootHelp() {
-  // (a board whose power is a button's, not the cable's — its passport's "boot_help": its own way into the loader)
-  ask($('board-btn').closest('.card-head'), 'The board didn\'t switch to flashing. ' + (BOARD.boot_help || 'Hold BOOT, unplug the cable and plug it back in, ' +
-    'let go of BOOT') + ' — then Load again.', 'Load again', () => loadNow(), { pic: BOOT_PIC });
+  ask($('board-btn').closest('.card-head'), 'The board didn\'t switch to flashing. Hold BOOT, unplug the cable and plug it back in, ' +
+    'let go of BOOT — then Load again.', 'Load again', () => loadNow(), { pic: BOOT_PIC });
 }
 
 // One width for good: idle's "⚡ Load" and 12 px at each side (measured once the font is in)

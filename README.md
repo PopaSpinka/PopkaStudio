@@ -137,7 +137,9 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   board** by [khromov](https://github.com/khromov)): a small round 1.43″ AMOLED, 466 × 466 — the round 1.75C's screen
   under a smaller glass, so it shows the round watch's screens as they are — with touch, a speaker, two microphones
   and a battery connector; 8 MB of flash. It has no motion sensor (no Steps, no waking by a raise), no clock chip and
-  no card slot, and its PWR button only switches the board on and off, so the studio doesn't offer those. There is no
+  no card slot, and its PWR button only switches the board on and off, so the studio doesn't offer the Steps layers,
+  Raise or PWR for it (a few pieces that carry a step count or the motion — Four sides, a curved line's Steps, About's
+  Motion — are still there, with no data). There is no
   power chip either: the battery's percent is read off its voltage — an estimate — and the board knows of USB only
   while the battery charges or a computer talks to it: on a charger with a full battery it behaves as on battery, and a
   cable put in while it sleeps wakes it only if the battery then starts to charge (near full it doesn't: wake the watch,

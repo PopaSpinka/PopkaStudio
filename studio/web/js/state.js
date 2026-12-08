@@ -16,7 +16,7 @@
 // of 255), tap, raise, btn (what wakes it), home (out of it on the watch face)}, boot: {on, act}, pwr: {on, act}}; act —
 // 'off' (the screen off) or 'lock' (Always On, locked).
 // Anything that changes the project goes through change(): it keeps the undo history and saves (to studio.py).
-import { BOARD, TW, TH, ROUND, allowed, lacks } from './screen.js';
+import { BOARD, TW, TH, ROUND, allowed } from './screen.js';
 
 // HaloWatch's look of each kind (studio.py: DEFAULTS — the same numbers); group — where the Elements rail has it
 export const KINDS = {
@@ -208,7 +208,7 @@ export const fpartNumbers = (l) => ({ p2: mIndex(FLOW_PARTS, l.part) });
 // A face's parts as new layers of screen s (where its face has them: dx, dy 0, size 1)
 export function flowPartLayers(face, s) {
   const tmp = { id: '', layers: [...s.layers] };  // (each new one counted: its own id)
-  return (FLOW_FACE_PARTS[face] || FLOW_FACE_PARTS.big).filter((part) => part !== 'steps' || !lacks('steps')).map((part) => {
+  return (FLOW_FACE_PARTS[face] || FLOW_FACE_PARTS.big).map((part) => {
     const l = newLayer('fpart', { part, name: FLOW_PARTS.find(([k]) => k === part)[1] }, tmp);
     return tmp.layers.push(l), l;
   });
@@ -358,9 +358,6 @@ export const CLOCK_LOOKS = [
 export const clockLook = (l) => CLOCK_LOOKS.find(([k]) => k === l.look) || CLOCK_LOOKS[0];
 // What a live card or a device screen shows (device.h: DV_CPU …)
 export const DEVS = [['cpu', 'Processor'], ['mem', 'Memory'], ['bat', 'Battery'], ['temp', 'Temperature'], ['snd', 'Sound'], ['mot', 'Motion']];
-// What a card or a device screen may be set to show: no Motion on a board without the sensor (its passport's "without":
-// "motion") — but a layer that already shows it keeps its name in the list
-export const devsFor = (l) => DEVS.filter(([k]) => k !== 'mot' || !lacks('motion') || l.what === 'mot');
 export const KIND_INDEX = { date: 0, clock: 1, weather: 2, arc: 3, city: 4, wxicon: 5, wxtemp: 6, wxhilo: 7, hourly: 8, dots: 9, title: 10, card: 11, edge: 12, scroll: 13, steps: 14, stars: 15, feels: 17, display: 18, battery: 19, stnum: 20, stcap: 21, stfoot: 22, stchart: 23, curve: 24, stepring: 25, weekarc: 26, infoline: 27, forecast: 28, dateframe: 29, dotclock: 30, music: 31, recorder: 32, snkdots: 33, snkspace: 34, snkiso: 35, batring: 36, parrot: 37, devcard: 38, device: 39, charge: 40, video: 41, shade: 42, sclock: 43, radio: 44,
   rtime: 45, rname: 46, rsong: 47, rbtn: 48, rline: 49, rrays: 50, rplay: 51, rbrowse: 52, rfolder: 53, rvolume: 54,
   wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, morph: 64, flow: 65, shift: 66, fpart: 67, vacuum: 68, vpart: 69, phone: 70, presence: 71 };
@@ -482,9 +479,7 @@ export const FOUR_SIDES = ROUND ? [
   ['curve', { name: 'Curved weekday', what: 'weekday', radius: 200, size: 20, spacing: 4 }],
   ['curve', { name: 'Curved day & month', what: 'daymonth', angle: 180, radius: 200, size: 20, spacing: 4 }],
   ['curve', { name: 'Curved weather', what: 'weather', angle: -90, radius: 200, size: 20, color: BLUE }],
-  // (a board that counts no steps — its passport's "curves" has none: the battery on that side)
-  BOARD.curves && !BOARD.curves.includes('steps') ? ['curve', { name: 'Curved battery', what: 'battery', angle: 90, radius: 200, size: 20, color: GREEN }]
-    : ['curve', { name: 'Curved steps', what: 'steps', angle: 90, radius: 200, size: 20, color: CORAL }],
+  ['curve', { name: 'Curved steps', what: 'steps', angle: 90, radius: 200, size: 20, color: CORAL }],
 ] : [  // (variant Q1: straight at the top and the bottom, turned along the sides; the city where the watch has the steps)
   ['clock', { own: true, size: FS.clock, ...(FS.dy && { dy: FS.dy }) }],
   ['curve', { own: true, name: 'Weekday line', what: 'weekday', angle: 0, size: FS.text, spacing: FS.gap, color: '#C9CACF' }],
@@ -1005,7 +1000,7 @@ export const ABOUT_CARDS = [
   { what: 'temp', text: 'Temperature', icon: 'thermo', color: '#FFB86B' },
   { what: 'snd', text: 'Sound', icon: 'mic', color: '#FF9ECD' },
   { what: 'mot', text: 'Motion', icon: 'run', color: '#7DD8E8' },
-].filter((c) => c.what !== 'mot' || !lacks('motion'));
+];
 // Power's screen: its own clock along the top edge — inside the charge's line at the bezel
 const POWER_SCREEN = [['arc', { radius: 200 }], 'charge'];
 // The Radio's screen: its own layer, then its parts as the user picked them (radio7.html variant 8) and tuned by hand
