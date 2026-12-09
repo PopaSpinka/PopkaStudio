@@ -509,6 +509,7 @@ export const startOpen = () => $('start').classList.contains('on');
 
 export function hideStart() {
   if (!opened) return;  // (at the start: a project has to be picked)
+  try { localStorage.setItem('popka.inEditor', '1'); } catch (e) { /* no storage */ }
   $('start').classList.remove('on');
   $('start').setAttribute('aria-hidden', 'true');
 }
@@ -543,14 +544,22 @@ export function initStart(open, built) {
     if (!startOpen() || e.target.closest?.('input')) return;
     if (e.key === 'Escape') ytMenuOpen() ? ytMenu(false) : !$('yt-page').hidden ? ytPage(null) : step() === 2 ? go(1) : hideStart();
   });
-  let resumed = null, inEditor = false;  // (reloaded for another board's project or page refresh: straight back into it)
+  let resumed = null, hasProject = false, wantStart = false;
   try {
     resumed = sessionStorage.getItem('popka.opening'), sessionStorage.removeItem('popka.opening');
-    inEditor = localStorage.getItem('popka.inEditor') === '1';
+    hasProject = !!localStorage.getItem('popka.project');
+    wantStart = localStorage.getItem('popka.inEditor') === '0';
   } catch (e) { /* no storage */ }
-  if (resumed) ready.then(async () => { await refresh(); return state.pid ? pick(state.pid, resumed === 'fresh') : showStart(); });
-  else if (justUpdated() || inEditor) ready.then(() => (state.pid ? pick(state.pid) : showStart()));  // (back from update or reload: same project & screen)
-  else showStart();
+  if (resumed || justUpdated() || (hasProject && !wantStart)) {
+    $('start').classList.remove('on');
+    $('start').setAttribute('aria-hidden', 'true');
+    ready.then(async () => {
+      if (resumed) await refresh();
+      return state.pid ? pick(state.pid, resumed === 'fresh') : showStart();
+    });
+  } else {
+    showStart();
+  }
 }
 
 // ---------- The project's picture: its watch face, a while after a save (once its fonts are all there) ----------
