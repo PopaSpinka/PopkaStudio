@@ -13,6 +13,8 @@
 #include "ports/s3_guition4848/board.h"
 #elif defined(HALO_BOARD_LCD4B)  // Waveshare ESP32-S3-Touch-LCD-4B: an ESP32-S3 as well
 #include "ports/s3_lcd4b/board.h"
+#elif defined(HALO_BOARD_JC3636)  // GUITION JC3636W518: a round 1.85″ 360 × 360 ST77916 on quad SPI, an ESP32-S3 as well
+#include "ports/s3_jc3636/board.h"
 #elif defined(HALO_BOARD_AMOLED175G)  // Waveshare ESP32-S3-Touch-AMOLED-1.75 / -G: the round 1.75C's port, its own pins
 #include "ports/s3_amoled175/board.h"
 #elif defined(HALO_BOARD_AMOLED206)  // Waveshare ESP32-S3-Touch-AMOLED-2.06: the 1.75C's chips, 410 × 502, its own pins

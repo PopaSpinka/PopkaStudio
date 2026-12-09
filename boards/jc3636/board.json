@@ -1,0 +1,209 @@
+{
+  "id": "jc3636",
+  "order": 10,
+  "name": "GUITION JC3636W518",
+  "short": "JC3636W518",
+  "maker": "GUITION",
+  "title": "ESP32-S3 1.85″",
+  "screen": "360 × 360, round",
+  "spec": "1.85″ · 360 × 360",
+  "about": "A round 1.85″ 360 × 360 IPS panel (ST77916 QSPI, CST816S touch) from GUITION — an ESP32-S3 desk watch with a microSD slot and 180° screen flip. No battery and no motion sensor: it runs from USB.",
+  "has": [
+    "microSD"
+  ],
+  "drawn": "round",
+  "usb": [
+    "303A:1001"
+  ],
+  "chip": "ESP32-S3",
+  "psram": 8,
+  "flash": 16,
+  "w": 360,
+  "h": 360,
+  "shape": "round",
+  "engine": "build/jc3636",
+  "without": [
+    "video",
+    "pwr",
+    "raise",
+    "burnin"
+  ],
+  "moves": {
+    "wxdigits": {
+      "dy": -94,
+      "size": 39
+    },
+    "wxcurve": {
+      "dy": -57,
+      "size": 70
+    },
+    "wxbaro": {
+      "dy": 77,
+      "size": 46
+    },
+    "wxwear": {
+      "dy": -76,
+      "size": 65
+    },
+    "wxbuddy": {
+      "dy": -85,
+      "size": 63
+    },
+    "wxpixel": {
+      "hidden": true
+    },
+    "wxweek": {
+      "dy": -63,
+      "size": 70
+    }
+  },
+  "fqbn": "esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,FlashMode=qio,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc,UploadSpeed=921600",
+  "defines": [
+    "HALO_BOARD_JC3636"
+  ],
+  "looks": {
+    "date": {
+      "size": 32
+    },
+    "clock": {
+      "size": 114
+    },
+    "weather": {
+      "scale": 0.77
+    },
+    "parrot": {
+      "scale": 0.77
+    },
+    "steps": {
+      "scale": 0.77
+    },
+    "arc": {
+      "size": 19,
+      "radius": 169
+    },
+    "city": {
+      "size": 26
+    },
+    "wxicon": {
+      "scale": 0.77
+    },
+    "wxtemp": {
+      "size": 70
+    },
+    "wxhilo": {
+      "size": 29
+    },
+    "hourly": {
+      "scale": 0.77
+    },
+    "feels": {
+      "size": 15
+    },
+    "curve": {
+      "radius": 151,
+      "size": 15
+    },
+    "stepring": {
+      "radius": 173,
+      "scale": 0.77
+    },
+    "batring": {
+      "radius": 173,
+      "scale": 0.77
+    },
+    "weekarc": {
+      "radius": 147,
+      "size": 14
+    },
+    "infoline": {
+      "size": 14
+    },
+    "forecast": {
+      "radius": 130,
+      "size": 12,
+      "scale": 0.39
+    },
+    "dateframe": {
+      "gap": 124,
+      "size": 12
+    },
+    "dotclock": {
+      "scale": 0.77
+    },
+    "wxdigits": {
+      "size": 165,
+      "spacing": -5,
+      "size2": 12
+    },
+    "wxcurve": {
+      "scale": 0.37,
+      "size": 14,
+      "size2": 10
+    },
+    "wxbaro": {
+      "size": 10,
+      "size2": 15
+    },
+    "wxwear": {
+      "scale": 0.77,
+      "size": 19,
+      "size2": 13
+    },
+    "wxbuddy": {
+      "scale": 0.77,
+      "size": 23,
+      "size2": 15
+    },
+    "wxpixel": {
+      "scale": 0.77,
+      "size": 11
+    },
+    "wxweek": {
+      "scale": 0.42,
+      "size": 12,
+      "size2": 11
+    },
+    "stnum": {
+      "size": 49
+    },
+    "stcap": {
+      "size": 15
+    },
+    "stfoot": {
+      "size": 15
+    },
+    "stchart": {
+      "scale": 0.77
+    },
+    "rtime": {
+      "size": 19
+    },
+    "rname": {
+      "size": 42,
+      "span": 224,
+      "span2": 221
+    },
+    "rsong": {
+      "size": 17,
+      "span": 253
+    },
+    "rbtn": {
+      "size": 12,
+      "scale": 0.8
+    },
+    "rline": {
+      "span": 29
+    },
+    "rrays": {
+      "scale": 0.93
+    },
+    "sclock": {
+      "scale": 0.77
+    }
+  },
+  "ota": true,
+  "community": {
+    "by": "presetslrdev",
+    "url": "https://github.com/presetslrdev"
+  }
+}

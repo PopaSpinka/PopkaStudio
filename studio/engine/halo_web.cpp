@@ -409,6 +409,16 @@ int main() {
   return 0;
 }
 
+#ifdef HALO_HAS_ROTATE
+static int web_rot;
+void hd_set_rotation(int r) {
+  web_rot = r & 3;
+}
+int hd_rotation() {
+  return web_rot;
+}
+#endif
+
 extern "C" {
 
 // One display refresh: ticks — how many 1/60 s passed since the last frame (1 normally, more if the page lagged).

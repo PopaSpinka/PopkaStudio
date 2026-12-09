@@ -163,6 +163,20 @@ static uint32_t dp_hold_at;
 static float dp_mid_head, dp_mid_label, dp_mid_hint, dp_mid_icon;
 static HaloItem dp_head, dp_label, dp_hint, dp_pill, dp_track, dp_fill, dp_dot[DP_STEPS - 1];
 static HaloItem dp_circle[2], dp_icon[2];
+#ifdef HALO_HAS_ROTATE
+// Screen rotation: 0° and 180° are verified on the hardware (top label flips cleanly, touch maps back, solid fill
+// reaches the edge without stripes). 90°/270° swap MADCTL axes and shift the active area beyond a simple window offset,
+// so they are kept out of the UI until measured (still accessible via the serial `rotate` command).
+void hd_set_rotation(int r);
+int hd_rotation();
+#define DP_ROT_K (HALO_W / 466.0f)
+#define DP_ROT_Y (400.0f * DP_ROT_K)
+#define DP_ROT_W (190.0f * DP_ROT_K)
+#define DP_ROT_H (64.0f * DP_ROT_K)
+static HaloItem dp_rot_pill, dp_rot_text;
+static Press dp_rot_press;
+static float dp_mid_rot;
+#endif
 static Preferences dp_prefs;
 static int dp_saved = -1, dp_seen = -1;  // the brightness in flash; the last one seen and when it changed
 static uint32_t dp_changed_at;
@@ -187,6 +201,9 @@ static void display_build() {
   dp_mid_head = halo_text_mid(gl_title, "Display");
   dp_mid_label = halo_text_mid(gl_t20, "Brightness");
   dp_mid_hint = halo_text_mid(gl_t20, "Press BOOT to turn the screen off");
+#ifdef HALO_HAS_ROTATE
+  dp_mid_rot = halo_text_mid(gl_t20, "Upright");
+#endif
   dp_mid_icon = halo_text_mid(gl_ic32, "");
   halo_ease_make(EASE_SHARP, 0, 0, 0, 1);
 }
@@ -231,10 +248,24 @@ static void display_update(float dt) {
   HaloFinger &f = halo_finger;
   const float x0 = CX - DP_W / 2, x1 = CX + DP_W / 2, bx = x0 + DP_BTN, bw = DP_W - 2 * DP_BTN;
   const bool on_pill = fabsf(f.y0 - DP_SL_Y) < DP_H / 2 && f.x0 > x0 && f.x0 < x1;
+#ifdef HALO_HAS_ROTATE
+  const bool on_rot = fabsf(f.y0 - DP_ROT_Y) < DP_ROT_H / 2 && fabsf(f.x0 - CX) < DP_ROT_W / 2;
+#else
+  const bool on_rot = false;
+#endif
   if (f.pressed) {
-    dp_armed = !on_pill || f.owner ? 0 : f.x0 < bx ? -1 : f.x0 > bx + bw ? 1 : 2;
+    dp_armed = on_rot && !f.owner ? 3 : !on_pill || f.owner ? 0 : f.x0 < bx ? -1 : f.x0 > bx + bw ? 1 : 2;
     dp_hold_at = halo_ms() + 500;
   }
+#ifdef HALO_HAS_ROTATE
+  if (dp_armed == 3 && f.dragging) dp_armed = 0;  // moved — a swipe, not a tap
+  if (dp_armed == 3 && f.tap) {
+    hd_set_rotation(hd_rotation() == 2 ? 0 : 2);  // 0 and 180 only: 90/270 not measured yet
+    dp_prefs.putUChar("rot", (uint8_t)hd_rotation());
+    halo_damage_all();
+  }
+  press_update(dp_rot_press, dp_armed == 3 && f.down, dt);
+#endif
   if (dp_armed == 2 && f.down && (!f.dragging || f.horiz) && halo_finger_claim(&dp_armed))  // the bar: by position
     dp_set((int)lroundf(halo_clamp01((f.x - bx) / bw) * DP_STEPS));
   if ((dp_armed == -1 || dp_armed == 1) && f.dragging) dp_armed = 0;  // moved — a swipe, not a press
@@ -273,6 +304,18 @@ static void display_layout(const HaloView &v) {
   dp_fill.kind = HI_RRECT, dp_fill.x = bx + filled / 2, dp_fill.y = DP_SL_Y, dp_fill.w = filled, dp_fill.h = 24, dp_fill.r = 12;
   dp_fill.scale = 1, dp_fill.alpha = filled > 1 ? 1 : 0, dp_fill.color = DP_PRIMARY, dp_fill.on_black = false;
   halo_view_commit(dp_track, v), halo_view_commit(dp_fill, v);
+#ifdef HALO_HAS_ROTATE
+  {
+    const float p = halo_clamp01(dp_rot_press.s.x);
+    dp_rot_pill.kind = HI_RRECT, dp_rot_pill.x = CX, dp_rot_pill.y = DP_ROT_Y, dp_rot_pill.w = DP_ROT_W;
+    dp_rot_pill.h = DP_ROT_H, dp_rot_pill.r = DP_ROT_H / 2 - (8.0f * DP_ROT_K) * p;
+    dp_rot_pill.scale = 1, dp_rot_pill.alpha = 1, dp_rot_pill.color = ST_CARD_HI, dp_rot_pill.on_black = true;
+    halo_view_commit(dp_rot_pill, v);
+    gl_text_mid(dp_rot_text, gl_t20, hd_rotation() == 2 ? "Flipped" : "Upright", dp_mid_rot, CX, DP_ROT_Y, 1,
+                GL_TEXT, 1, &dp_rot_pill);
+    halo_view_commit(dp_rot_text, v);
+  }
+#endif
   for (int i = 1; i < DP_STEPS; i++) {  // at the filled part's round end — no dot: the end itself marks the step
     HaloItem &d = dp_dot[i - 1];
     d.kind = HI_CIRCLE, d.x = bx + i * (bw + 8) / DP_STEPS - 4, d.y = DP_SL_Y, d.r = 4, d.scale = 1;
@@ -880,6 +923,9 @@ static void settings_load() {
 #if HAS_DISPLAY
   dp_prefs.begin("popkawatch", false);
   dp_value = dp_saved = dp_seen = constrain((int)dp_prefs.getUChar("bright", DP_DEFAULT), 0, DP_STEPS);
+#ifdef HALO_HAS_ROTATE
+  hd_set_rotation(dp_prefs.getUChar("rot", 0) == 2 ? 2 : 0);  // rotation persists across reboots
+#endif
   dp_shown = dp_from = dp_value, pw_awake_level = DP_LEVEL[dp_value];
 #ifdef DP_FINE
   {  // (between the steps — when it is the saved step's own: a step saved later by Settings drops it)

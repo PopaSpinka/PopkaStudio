@@ -133,6 +133,10 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   slot. **Early support:** the Big clock only, tall or wide; with Wi-Fi and Bluetooth both on it works as a bridge —
   what comes over Wi-Fi goes on over Bluetooth to another board. Tried in the preview and by building; not on the
   board yet.
+- **GUITION JC3636W518** (**community board** by [presetslrdev](https://github.com/presetslrdev)): a round 1.85″ IPS screen, 360 × 360 (ST77916 over QSPI, CST816S touch), ESP32-S3R8,
+  16 MB of flash and 8 MB of PSRAM, plus a microSD slot (SD_MMC) and PCM5100A I2S DAC. The panel's TE line is not wired
+  to a GPIO, so frames run free-paced at 60 slots/s; Display includes a 180° screen flip with gap compensation. No
+  battery, no microphone and no motion sensor — runs from USB.
 
 Choose the board when you create a project; each project is for one board.
 
