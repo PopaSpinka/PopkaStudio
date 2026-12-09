@@ -92,8 +92,10 @@
           <div class="hdr-pop board-pop" id="board-pop" hidden>
             <label class="color"><span>Board</span><select class="select" id="board-model"></select></label>
             <label class="color"><span>Port</span><select class="select" id="board-port"></select></label>
-            <!-- The board's check (board.js): esptool reads it — it restarts for a few seconds, nothing is written -->
+            <label class="color" id="board-alias-row" hidden><span>Name</span><input class="board-alias" id="board-alias" maxlength="32" placeholder="Optional nickname" spellcheck="false" autocomplete="off"></label>
+            <!-- The board's check (board.js): esptool reads it (USB) or Identify flashes its screen (Wi-Fi) -->
             <div class="board-check"><button class="ghost small" id="check-btn" title="Reads the chip, the memory and the firmware on it — the board restarts for a few seconds; nothing is written">Check the board</button>
+              <button class="ghost small" id="identify-btn" hidden title="Briefly flashes a blue ring on this device's screen so you can tell identical Wi-Fi boards apart">Identify</button>
               <div class="check-rows" id="check-rows"></div></div>
           </div>
         </div>

@@ -39,8 +39,8 @@ async function refresh() {
     const model = $('board-model');
     if (!model.options.length) boards = r.boards.filter((b) => b.id === BOARD.id), model.replaceChildren(...boards.map((b) => new Option(b.short || b.name, b.id)));
     const sel = $('board-port'), was = sel.value;
-    const names = r.ports.map((p) => p.port).join();
-    if (names !== ports.map((p) => p.port).join()) {
+    const names = r.ports.map((p) => `${p.port}\t${p.name}`).join('\n');
+    if (names !== ports.map((p) => `${p.port}\t${p.name}`).join('\n')) {
       sel.replaceChildren(...(r.ports.length ? r.ports.map((p) => new Option(p.name, p.port)) : [new Option('not connected', '')]));
       if (r.ports.some((p) => p.port === was)) sel.value = was;
     }
@@ -54,6 +54,7 @@ async function refresh() {
   if (checked && p && checked.mac !== (p.mac || '').toUpperCase()) checked = null, saved = '';  // (another board)
   if (p?.model && !picked.has(key) && boards.some((b) => b.id === p.model)) picked.add(key), ($('board-model').value = p.model);
   mark();
+  if (!$('board-pop').hidden) showCheck();
   // The quick settings panel edited on the watch (shade_watch.h: qsedit) — this project's watch: take it into the project?
   if (p?.qsedit && p.project === state.pid && !qsAsked.has(key)) {
     qsAsked.add(key);
@@ -101,9 +102,9 @@ function mark() {
     other: T('other firmware — Load PopkaStudio onto it to use Live'),
     legacy: T('connected'),
   }[st.state];
-  $('board-btn').title = (b ? b.name : T('Board')) + (ports.length ? ` · ${port} · ${what}` : ' · ' + T('not connected'));
-  $('board-name').textContent = b ? b.short || b.name : 'Board';
   const btn = $('board-btn'), p = current();
+  $('board-btn').title = (b ? b.name : T('Board')) + (ports.length ? ` · ${port} · ${what}` : ' · ' + T('not connected'));
+  $('board-name').textContent = p?.label || (b ? b.short || b.name : T('Board'));
   // Over Wi-Fi (web/mockups/ota206.html 1A): the waves instead of the board's icon; asleep — the gray dot, Load still on
   const air = !!p?.wifi, icon = btn.querySelector('svg');
   if (icon.dataset.air !== String(air)) icon.outerHTML = air ? WAVES : CHIP;
@@ -181,6 +182,7 @@ function show(kind, progress = 0, tip = '') {
   $('load-fill').style.width = progress + '%';
   btn.title = tip;
   mark();
+  if (!$('board-pop').hidden) showCheck();
 }
 
 // Load: the project, and who it is (its id and revision: the board's hello says them after)
@@ -256,12 +258,37 @@ export function loadOrSave(save) {
 }
 
 // ---------- The board's check: its rows in the board menu ----------
-let checking = false, checked = null, saved = '';
+let checking = false, identifying = false, checked = null, saved = '';
 const MB = (n) => T`${n} MB`;
 function showCheck() {
   const box = $('check-rows'), p = current(), c = checked || p?.check;
+  const air = !!p?.wifi;
+  const aliasRow = $('board-alias-row'), aliasIn = $('board-alias');
+  if (aliasRow && aliasIn) {
+    aliasRow.hidden = !p?.mac;
+    if (document.activeElement !== aliasIn) aliasIn.value = p?.label || '';
+  }
+  $('check-btn').hidden = air;
   $('check-btn').disabled = checking || !p || phase === 'running';
   $('check-btn').textContent = checking ? 'Checking… the board restarts' : 'Check the board';
+  const idBtn = $('identify-btn');
+  if (idBtn) {
+    idBtn.hidden = !air;
+    idBtn.disabled = identifying || !p?.awake || phase === 'running';
+    idBtn.textContent = identifying ? 'Identifying…' : 'Identify';
+  }
+  if (air) {
+    const rows = [['IP', p.ip || '—'], ['MAC', p.mac || '—']];
+    if (p.project) rows.push(['Project', p.project]);
+    box.replaceChildren(...rows.map(([k, v]) => {
+      const r = document.createElement('div');
+      r.className = 'check-row';
+      r.innerHTML = '<span></span><span></span>';
+      r.firstChild.textContent = k, r.lastChild.textContent = v;
+      return r;
+    }));
+    return;
+  }
   if (!c) return box.replaceChildren();
   const st = boardState().state, fw = c.firmware;
   const what = st === 'ours' || st === 'project' ? 'PopkaStudio' + (p?.fw ? ` ${p.fw}` : '')
@@ -299,6 +326,27 @@ async function check() {
     else $('check-btn').title = j.error || 'Could not check it';
   } catch (e) { /* studio.py is gone */ }
   checking = false, showCheck();
+}
+async function saveAlias() {
+  const p = current(), aliasIn = $('board-alias');
+  if (!p?.mac || !aliasIn) return;
+  const label = aliasIn.value.trim();
+  if (label === (p.label || '')) return;
+  try {
+    const r = await fetch('/api/board/label', { method: 'POST', body: JSON.stringify({ mac: p.mac, label }) });
+    if (r.ok) await refresh();
+  } catch (e) { /* studio.py is gone */ }
+}
+async function identify() {
+  const p = current();
+  if (identifying || !p?.wifi || !p.awake || phase === 'running') return;
+  identifying = true, showCheck();
+  try {
+    const r = await fetch('/api/board/identify', { method: 'POST', body: JSON.stringify({ port: p.port }) });
+    const j = await r.json().catch(() => ({}));
+    $('identify-btn').title = r.ok ? 'Flashing on the device screen for 3 seconds' : (j.error || 'Could not identify the device');
+  } catch (e) { /* studio.py is gone */ }
+  identifying = false, showCheck();
 }
 
 // A popover under its icon: one open at a time; a click anywhere else or Esc closes it
@@ -344,7 +392,10 @@ export function initBoard() {
   $('flash').onclick = () => (phase !== 'running' ? loadNow() : null);
   $('board-btn').onclick = () => { toggle($('board-pop')); showCheck(); };
   $('check-btn').onclick = check;
-  $('board-model').onchange = $('board-port').onchange = mark;
+  $('identify-btn').onclick = identify;
+  $('board-alias').onblur = saveAlias;
+  $('board-alias').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
+  $('board-model').onchange = $('board-port').onchange = () => { mark(); showCheck(); };
   document.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('.hdr-pick')) $('board-pop').hidden = true;
     if (!e.target.closest('.ask-pop, #live-box')) closeAsk();

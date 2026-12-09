@@ -3152,6 +3152,31 @@ class BoardWatch:
         except OSError:
             pass
 
+    def set_label(self, mac, label):
+        """Remember or clear a user-defined nickname for a board by its MAC (projects/.boards.json)."""
+        mac = (mac or "").strip().upper()
+        if not mac:
+            return ""
+        clean = re.sub(r"\s+", " ", (label or "").strip())[:32]
+        with self.lock:
+            mem = self.remembered()
+            was = dict(mem.get(mac) or {})
+            if clean:
+                was["label"] = clean
+            else:
+                was.pop("label", None)
+            if was:
+                mem[mac] = was
+            else:
+                mem.pop(mac, None)
+            try:
+                os.makedirs(PROJECTS, exist_ok=True)
+                with open(self.path(), "w", encoding="utf-8") as f:
+                    json.dump(mem, f, indent=1)
+            except OSError:
+                pass
+        return clean
+
     @staticmethod
     def parse(line):
         """ "POPKA 1 board=amoled175 fw=1.1.1 project=project-1 rev=57 loaded=… live=1" -> the check, None — not it."""
@@ -3262,7 +3287,9 @@ class BoardWatch:
             was = mem.get(p["mac"], {}) if p["mac"] else {}
             fits = [b["id"] for b in BOARDS if p["usb"] in b.get("usb", [])]
             model = check.get("board") or was.get("board") or (fits[0] if len(fits) == 1 else "")
-            out.append({**p, **check, "model": model, "known": bool(was), "check": was.get("check"),
+            label = (was.get("label") or "").strip()
+            name = f"{label} ({p['name']})" if label else p["name"]
+            out.append({**p, **check, "name": name, "label": label, "model": model, "known": bool(was), "check": was.get("check"),
                         "since": was.get("since", 0)})  # (since when it is what it is: the page's offer — once a change)
         return out
 
@@ -3344,14 +3371,28 @@ class WifiWatch:
         self.look()
         now, out = time.time(), []
         with self.lock:
-            seen = sorted(self.seen.items())
+            seen = [(mac, w) for mac, w in sorted(self.seen.items()) if now - w["at"] <= self.FORGET_S]
+        mem = boards.remembered()
+        short_counts, label_counts = {}, {}
+        rows = []
         for mac, w in seen:
-            age = now - w["at"]
-            if age > self.FORGET_S:
-                continue
             board = w["check"].get("board", "")
             short = passport(board)["short"] if known_board(board) else "Watch"
-            out.append({"port": "wifi:" + mac, "name": f"{short} · Wi-Fi", "usb": "", "mac": mac, **w["check"],
+            label = ((mem.get(mac) or {}).get("label") or "").strip()
+            short_counts[short] = short_counts.get(short, 0) + 1
+            if label:
+                label_counts[label] = label_counts.get(label, 0) + 1
+            rows.append((mac, w, board, short, label))
+        for mac, w, board, short, label in rows:
+            age = now - w["at"]
+            tail = mac.replace(":", "")[-4:]
+            if label:
+                name = f"{label} · Wi-Fi" + (f" · {tail}" if label_counts[label] > 1 else "")
+            elif short_counts[short] > 1:
+                name = f"{short} · Wi-Fi · {tail} ({w['ip']})"
+            else:
+                name = f"{short} · Wi-Fi · {w['ip']}"
+            out.append({"port": "wifi:" + mac, "name": name, "label": label, "usb": "", "mac": mac, **w["check"],
                         "model": board if known_board(board) else "", "known": True, "check": None, "since": 0,
                         "wifi": True, "ip": w["ip"], "awake": age < self.ASLEEP_S})
         return out
@@ -3408,6 +3449,22 @@ def ota_send(ip, path, progress):
         said = f.readline().decode("utf-8", "replace").strip()
         if said != "OK":
             raise RuntimeError(f"The watch didn't take it: {said[5:] if said.startswith('FAIL ') else said or 'no answer'}")
+
+
+def ota_identify(ip):
+    """Briefly flash an identify beacon on the watch at ip over Wi-Fi (ota.h IDENT)."""
+    import hashlib
+    with socket.create_connection((ip, OTA_PORT), timeout=5) as c:
+        f = c.makefile("rb")
+        hello = f.readline().decode("utf-8", "replace").split()
+        if len(hello) != 3 or hello[0] != "POPKA-OTA":
+            raise RuntimeError("The watch didn't answer as PopkaStudio's")
+        proof = hashlib.sha256(f"{ota_key()}:{hello[2]}".encode()).hexdigest()
+        c.sendall(f"IDENT {proof}\n".encode())
+        said = f.readline().decode("utf-8", "replace").strip()
+        if said != "OK":
+            raise RuntimeError("The watch has another studio's key or older firmware: Load it once" if said == "NO key"
+                               else f"The watch said: {said or 'nothing'}")
 
 
 # ---------- The board's check (docs/board-detect.md, step 2): esptool reads, writes nothing ----------
@@ -4543,6 +4600,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if url.path == "/api/flash/cancel":  # (a Load over Wi-Fi waiting for a sleeping watch: give up)
                 job_set(cancel=True)
                 return self.send(200, {"ok": True})
+            if url.path == "/api/board/label":  # {"mac", "label"} — custom nickname for a board (projects/.boards.json)
+                mac = str((data or {}).get("mac") or "").strip().upper()
+                if not mac:
+                    return self.send(400, {"error": "missing mac"})
+                label = boards.set_label(mac, str((data or {}).get("label") or ""))
+                return self.send(200, {"ok": True, "label": label})
+            if url.path == "/api/board/identify":  # {"port": "wifi:<MAC>"} — briefly highlight this device's screen
+                port = str((data or {}).get("port") or "")
+                if not port.startswith("wifi:"):
+                    return self.send(409, {"error": "Identify works over Wi-Fi"})
+                w = wifiwatch.find(port)
+                if not w:
+                    return self.send(409, {"error": "The device isn't listening right now"})
+                try:
+                    ota_identify(w["ip"])
+                    return self.send(200, {"ok": True})
+                except (OSError, RuntimeError) as e:
+                    return self.send(409, {"error": str(e)})
             if url.path == "/api/shade/pull":  # {"act": "take" | "forget"} — the panel edited on the watch (USB): its lines
                 act = (data or {}).get("act")
                 try:

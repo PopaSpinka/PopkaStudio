@@ -153,6 +153,8 @@ button.danger { color: var(--bad); }
 .grp .ask-pop button.primary:hover:not(:disabled) { background: #6a9fff; }
 .board-pop .color > span { color: var(--dim); }
 .board-pop .color:last-child { margin-bottom: 0; }
+.board-alias { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }
+.board-alias:focus { outline: none; border-color: var(--accent); }
 
 /* ---------- The cards over the field (6 Nov 2026, web/mockups/panels.html: variant 3's heads, variant 7's folder
    content): the left card — its head the name, then the folders and System, Screens, Layers; the right card — its head
