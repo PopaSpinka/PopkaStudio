@@ -333,5 +333,6 @@
     480,
     480
   ],
-  "receiver": true
+  "receiver": true,
+  "ota": true
 }

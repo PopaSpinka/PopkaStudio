@@ -21,6 +21,7 @@
   "engine": "build",
   "without": ["video"],
   "wxble": "client",
+  "ota": true,
   "moves": {
     "wxdigits": {"dy": -122, "size": 50},
     "wxcurve": {"dy": -74, "size": 90},

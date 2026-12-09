@@ -3285,13 +3285,20 @@ class WifiWatch:
 
     @staticmethod
     def targets(known):
-        """Where "POPKA?" goes: the broadcast, this Mac's /24 (macOS sends 255.255.255.255 on one interface only) and
-        the watches' last addresses."""
+        """Where "POPKA?" goes: the broadcast, every local interface's /24 (macOS and multi-homed Windows hosts send
+        255.255.255.255 on one interface only) and the watches' last addresses."""
         out = {"255.255.255.255", *known}
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-                probe.connect(("10.255.255.255", 1))  # (no packet: only which interface and address the Mac would use)
+                probe.connect(("10.255.255.255", 1))  # (no packet: only which interface and address the host would use)
                 out.add(probe.getsockname()[0].rsplit(".", 1)[0] + ".255")
+        except OSError:
+            pass
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                ip = info[4][0]
+                if not ip.startswith(("127.", "169.254.")):
+                    out.add(ip.rsplit(".", 1)[0] + ".255")
         except OSError:
             pass
         return out

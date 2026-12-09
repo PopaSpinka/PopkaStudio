@@ -447,5 +447,6 @@
     "dotclock": {
       "hidden": true
     }
-  }
+  },
+  "ota": true
 }
