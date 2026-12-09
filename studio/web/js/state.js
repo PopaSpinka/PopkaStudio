@@ -1206,8 +1206,8 @@ export function gamesGallery(g, key = null) {
 const firstCard = (g) => listed(g).filter((l) => l.type === 'title').length;
 export function addSection(g, kind, key = null) {
   const d = SECTIONS[kind], live = !ROUND && kind === 'wxscreen';
-  // (Power made by About already: the new card opens that one)
-  const own = kind === 'charge' && screens().find((s) => s.layers.some((l) => l.type === 'charge'));
+  // (Power made by About already, or an unlinked singleton app screen: the new card opens that one)
+  const own = (kind === 'charge' || KINDS[kind]?.fixed) && screens().find((s) => s.layers.some((l) => l.type === kind));
   if (!own && screens().length + (kind === 'radio' && ROUND ? RADIO_SCREENS.length : 0) >= MAX_SCREENS) return null;  // (the round Radio: 4 screens)
   const card = newLayer('card', null, g);
   Object.assign(card, { name: d.text, text: d.text, subtitle: d.subtitle, icon: d.icon, color: d.color });

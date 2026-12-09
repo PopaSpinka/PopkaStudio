@@ -367,13 +367,13 @@ body[data-mode="try"] .left { bottom: auto; }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 /* Every board's screen in its bezel: one ring, the same on every board (a rectangle's follows its corners: below) */
 .tile {
-  position: absolute; width: 466px; height: 466px; border-radius: 50%; background: #000;
+  position: absolute; width: var(--scr-w, 466px); height: var(--scr-h, 466px); border-radius: 50%; background: #000;
   box-shadow: 0 0 0 9px #1c1d20, 0 0 0 10px #34353a, 0 30px 80px rgba(0, 0, 0, 0.6);
 }
 .tile canvas { width: 100%; height: 100%; border-radius: 50%; display: block; }
 /* A screen's other pages (the Weather screen's cities): in a row to its right, inside its tile */
 .tile .page {
-  position: absolute; top: 0; width: 466px; height: 466px; border-radius: 50%; background: #000;
+  position: absolute; top: 0; width: var(--scr-w, 466px); height: var(--scr-h, 466px); border-radius: 50%; background: #000;
   box-shadow: 0 0 0 9px #1c1d20, 0 0 0 10px #34353a, 0 30px 80px rgba(0, 0, 0, 0.6);
 }
 .tile.off { display: none; }
@@ -416,7 +416,7 @@ body[data-mode="try"] .left { bottom: auto; }
 }
 .try[hidden] { display: none; }
 .device {
-  position: absolute; left: 0; top: 0; width: 466px; height: 466px; transform-origin: 0 0; border-radius: 50%;
+  position: absolute; left: 0; top: 0; width: var(--scr-w, 466px); height: var(--scr-h, 466px); transform-origin: 0 0; border-radius: 50%;
   background: #000; cursor: pointer;
   box-shadow: 0 0 0 9px #1c1d20, 0 0 0 10px #34353a, 0 30px 80px rgba(0, 0, 0, 0.6);
 }
@@ -427,7 +427,7 @@ body[data-mode="try"] .left { bottom: auto; }
    standing out of the bezel and following its circle, a light line along its outer edge; pressed — it goes in (its
    outer edge 4 px lower) and lights blue. Each is a button over the whole device; only its arc takes the mouse */
 .side-btn, .side-btn:hover:not(:disabled) {  /* (not the page's buttons' hover plate: this one covers the whole device) */
-  position: absolute; left: 0; top: 0; width: 466px; height: 466px; padding: 0; border: 0; border-radius: 0; background: none;
+  position: absolute; left: 0; top: 0; width: var(--scr-w, 466px); height: var(--scr-h, 466px); padding: 0; border: 0; border-radius: 0; background: none;
   pointer-events: none; cursor: pointer; outline: none;
 }
 .side-btn svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
