@@ -33,7 +33,7 @@ import sys
 import urllib.request
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONTS = os.path.join(ROOT, "tools/fonts")
@@ -66,7 +66,8 @@ def pack4(a4):
     return bits.flatten().tolist(), ext
 
 
-TNUM = ["tnum"]  # a digit: the font's own tabular one, if it has it (Google Sans Flex: 1 is 37 wide, its tabular one 64)
+# Tabular digits via "tnum" require libraqm in Pillow; without it, fall back to None (each digit is still centered in `cell`).
+TNUM = ["tnum"] if features.check("raqm") else None
 
 
 def render_glyph(font, ch, features=None):
@@ -104,6 +105,7 @@ KNOWN_FONTS = {
     "Montserrat-Medium.ttf": "https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-Medium.ttf",
     "Montserrat-SemiBold.ttf": "https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-SemiBold.ttf",
     "fa-solid-900.ttf": "https://raw.githubusercontent.com/FortAwesome/Font-Awesome/6.x/webfonts/fa-solid-900.ttf",
+    "fa-brands-400.ttf": "https://raw.githubusercontent.com/FortAwesome/Font-Awesome/6.x/webfonts/fa-brands-400.ttf",
     # PopkaStudio's clocks (Layers → Clock: Serif, Terminal), Google Fonts, OFL
     "InstrumentSerif-Regular.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/instrumentserif/InstrumentSerif-Regular.ttf",
     "InstrumentSerif-Italic.ttf": "https://raw.githubusercontent.com/google/fonts/main/ofl/instrumentserif/InstrumentSerif-Italic.ttf",

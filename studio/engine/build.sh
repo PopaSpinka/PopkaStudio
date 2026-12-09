@@ -13,6 +13,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# Windows (Git Bash): native tools need D:/... paths instead of /d/...; emcc converts -I flags itself,
+# but paths embedded as string literals in the wrapper (#include below) stay POSIX-style and fail to resolve.
+if command -v cygpath >/dev/null 2>&1; then ROOT="$(cygpath -m "$ROOT")"; fi
 ENGINE="$ROOT/studio/engine"
 SKETCH="$ROOT/firmware/PopkaWatch"
 # Which board: none — the round one (web/build, as it always was); else — as its passport says (studio.py)
