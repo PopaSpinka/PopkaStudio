@@ -33,30 +33,30 @@ extern const HaloFont gl_ph_t28, gl_ph_ic22, gl_ph_ic60;
 #define PH_WINDOW_S 120.0f  // (wxble.h WXB_PAIR_S)
 
 // ---------- Places (the mockup's numbers; a text's y — its letters' middle) ----------
-#if defined(HALO_ROUND)  // 466: everything about the middle
+#if defined(HALO_ROUND)  // 466: everything about the middle (scaled by ROUND_K on smaller circles)
 #define PH_TITLE_AL 1
 #define PH_TITLE_X CX
-#define PH_TITLE_Y 92.0f
-#define PH_STEP_X 118.0f
-#define PH_STEP_Y 168.0f
-#define PH_STEP_DY 54.0f
-#define PH_BAR_X 123.0f
-#define PH_BAR_W 220.0f
-#define PH_BAR_Y 313.0f
-#define PH_BAR_H 6.0f
+#define PH_TITLE_Y ROUND(92.0f)
+#define PH_STEP_X ROUND(118.0f)
+#define PH_STEP_Y ROUND(168.0f)
+#define PH_STEP_DY ROUND(54.0f)
+#define PH_BAR_X ROUND(123.0f)
+#define PH_BAR_W ROUND(220.0f)
+#define PH_BAR_Y ROUND(313.0f)
+#define PH_BAR_H ROUND(6.0f)
 #define PH_TIME_AL 1
 #define PH_TIME_X CX
-#define PH_TIME_Y 420.0f
-#define PH_BTN_W 250.0f
-#define PH_BTN_H 60.0f
-#define PH_BTN_Y 362.0f
+#define PH_TIME_Y ROUND(420.0f)
+#define PH_BTN_W ROUND(250.0f)
+#define PH_BTN_H ROUND(60.0f)
+#define PH_BTN_Y ROUND(362.0f)
 #define PH_OK_X CX
-#define PH_OK_Y 166.0f
-#define PH_OK_R 52.0f
+#define PH_OK_Y ROUND(166.0f)
+#define PH_OK_R ROUND(52.0f)
 #define PH_L_AL 1
 #define PH_L_X CX
-#define PH_L1_Y 252.0f
-#define PH_L2_Y 288.0f
+#define PH_L1_Y ROUND(252.0f)
+#define PH_L2_Y ROUND(288.0f)
 #elif defined(HALO_WATCH_WIDE)  // 502 x 410: the time by the title, the tick at the left of its words
 #define PH_TITLE_AL 0
 #define PH_TITLE_X WATCH_X(54.0f)
@@ -106,8 +106,8 @@ extern const HaloFont gl_ph_t28, gl_ph_ic22, gl_ph_ic60;
 #define PH_L1_Y 304.0f
 #define PH_L2_Y 342.0f
 #endif
-#define PH_STEP_R 20.0f
-#define PH_STEP_TX 34.0f  // from a step's circle to its words
+#define PH_STEP_R ROUND(20.0f)
+#define PH_STEP_TX ROUND(34.0f)  // from a step's circle to its words
 
 #define PH_IT 20
 #if defined(HALO_BOARD_AMOLED206) && !defined(__EMSCRIPTEN__)

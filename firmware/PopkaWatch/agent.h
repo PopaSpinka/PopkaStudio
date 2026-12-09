@@ -39,7 +39,7 @@
 #define AG_BH HALO_ROWS  // the orb's dots are sorted into rows of the screen as high as a band (a band draws only its own)
 #define AG_BK ((HALO_H + AG_BH - 1) / AG_BH)
 #ifdef HALO_ROUND
-#define AG_D 466.0f     // k = 1: the screen
+#define AG_D ((float)HALO_W)  // k = 1: the screen (was a flat 466 — the diameter of the only round board there was)
 #else
 #define AG_D ((HALO_W < HALO_H ? HALO_W : HALO_H) * 0.92f)
 #endif

@@ -37,23 +37,23 @@
 #define RD_FOLDER_MAX 16
 #define RD_AGENT "2.1"
 #define RD_BANDS 23        // the equalizer's rays on a side (radio_net.h measures as many bands)
-// The main screen (466 px): the middles of the lines
-#define RP_TIME_Y 27.0f
+// The main screen (466 px, scaled by ROUND_K): the middles of the lines
+#define RP_TIME_Y ROUND(27.0f)
 // (radio7.html variant 8, 13 Nov 2026: no LIVE, the name raised; STATIONS and VOLUME — words with an icon over each)
-#define RP_NAME_Y 146.0f   // the name's block (two lines of 52 px, or three of 32)
-#define RP_NAME_W 290.0f   // (raised, its first line is between the top rays: ~200 px there at the caps' top)
-#define RP_SONG_Y 241.0f
-#define RP_SONG_W 280.0f
-#define RP_BTN_IC_Y 291.0f // STATIONS and VOLUME: the icons …
-#define RP_BTN_T_Y 316.0f  // … the words under them
+#define RP_NAME_Y ROUND(146.0f)   // the name's block (two lines of 52 px, or three of 32)
+#define RP_NAME_W ROUND(290.0f)   // (raised, its first line is between the top rays: ~200 px there at the caps' top)
+#define RP_SONG_Y ROUND(241.0f)
+#define RP_SONG_W ROUND(280.0f)
+#define RP_BTN_IC_Y ROUND(291.0f) // STATIONS and VOLUME: the icons …
+#define RP_BTN_T_Y ROUND(316.0f)  // … the words under them
                            // (STATIONS and VOLUME stand 65 px left and right of the middle: the editor's layers' dx)
-#define RP_DIV_Y 307.0f
-#define RP_EDGE_H 92.0f    // the bottom-edge button: its height
-#define RP_EDGE_R 227.0f   // … its bottom follows the screen's circle 3 dp in
+#define RP_DIV_Y ROUND(307.0f)
+#define RP_EDGE_H ROUND(92.0f)    // the bottom-edge button: its height
+#define RP_EDGE_R (CX - ROUND(6.0f))   // … its bottom follows the screen's circle 3 dp in
 #define RP_A_TOP -64.0f    // the rays' arc, degrees from 3 o'clock (the right side; the left mirrors it)
 #define RP_A_BOT 32.0f
-#define RP_R0 224.0f       // the rays start at the bezel …
-#define RP_LMAX 58.0f      // … and grow inward this much
+#define RP_R0 ROUND(224.0f)       // the rays start at the bezel …
+#define RP_LMAX ROUND(58.0f)      // … and grow inward this much
 #define RD_ORANGE 0xFF8A3D
 #define RD_ON_ORANGE 0x2A1200
 #define RD_RAY 0xFFB98A

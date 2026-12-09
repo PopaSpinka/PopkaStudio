@@ -44,11 +44,11 @@ struct PmFont {
   float px;
 };
 extern const HaloFont gl_pm_n84, gl_pm_n40, gl_pm_ic30;
-#define PMF_TIME (PmFont{gl_pm_n84, 84})
-#define PMF_VAL (PmFont{gl_pm_n40, 40})
-#define PMF_IC (PmFont{gl_pm_ic30, 30})
-#define PMF_T20 (PmFont{gl_t20, 20})
-#define PMF_T24 (PmFont{gl_t24, 24})
+#define PMF_TIME (PmFont{gl_pm_n84, ROUND(84)})
+#define PMF_VAL (PmFont{gl_pm_n40, ROUND(40)})
+#define PMF_IC (PmFont{gl_pm_ic30, ROUND(30)})
+#define PMF_T20 (PmFont{gl_t20, ROUND(20)})
+#define PMF_T24 (PmFont{gl_t24, ROUND(24)})
 #endif
 
 #define PM_TEXT 0xFFF8EE
@@ -66,22 +66,22 @@ static const char PM_IC_X[] = "\xEF\x80\x8D", PM_IC_NEXT[] = "\xEF\x81\x94", PM_
 static const char PM_IC_MINUS[] = "\xEF\x81\xA8", PM_IC_PLUS[] = "\xEF\x81\xA7";
 
 #ifdef HALO_ROUND
-// Places on the round screen (466 × 466, its middle PMC); a rectangle's: pomodoro_rect.h
-#define PMC 233.0f
-#define PM_RING_R 214.0f
-#define PM_RING_W 12.0f
+// Places on the round screen (466 × 466, scaled by ROUND_K; its middle PMC); a rectangle's: pomodoro_rect.h
+#define PMC CX
+#define PM_RING_R ROUND(214.0f)
+#define PM_RING_W ROUND(12.0f)
 #define PM_SEGS 36           // the arc in pieces: each a shade brighter toward the head
-#define PM_ICON_Y 120.0f
-#define PM_TIME_Y 196.0f
-#define PM_SKIP_X (PMC + 166.0f)
-#define PM_SKIP_R 24.0f
-#define PM_TICK_Y 258.0f
-#define PM_NAME_Y 292.0f
-#define PM_BTN_Y 360.0f
-#define PM_PILL_W 150.0f
-#define PM_PILL_H 56.0f
-#define PM_SIDE_DX 112.0f    // Reset and Settings from the middle
-#define PM_SIDE_R 27.0f
+#define PM_ICON_Y ROUND(120.0f)
+#define PM_TIME_Y ROUND(196.0f)
+#define PM_SKIP_X (PMC + ROUND(166.0f))
+#define PM_SKIP_R ROUND(24.0f)
+#define PM_TICK_Y ROUND(258.0f)
+#define PM_NAME_Y ROUND(292.0f)
+#define PM_BTN_Y ROUND(360.0f)
+#define PM_PILL_W ROUND(150.0f)
+#define PM_PILL_H ROUND(56.0f)
+#define PM_SIDE_DX ROUND(112.0f)    // Reset and Settings from the middle
+#define PM_SIDE_R ROUND(27.0f)
 #endif
 #define PM_TICKS_MAX 8
 
@@ -307,22 +307,22 @@ static void pm_icon_btn(int b, float x, float y, float r, const char *ic, float 
 
 // Where each button is on its page (x, y, the radius it takes a touch in; hw > 0 — a box hw either side of x instead)
 static bool pm_btn_place(int b, float &x, float &y, float &r, float &hw) {
-  r = 40, hw = 0;
+  r = ROUND(40), hw = 0;
   switch (b) {
     case PB_SKIP: x = PM_SKIP_X, y = PM_TIME_Y; return pm_page == PG_MAIN;
-    case PB_PILL: x = PMC, y = PM_BTN_Y, r = 50; return pm_page == PG_MAIN;
+    case PB_PILL: x = PMC, y = PM_BTN_Y, r = ROUND(50); return pm_page == PG_MAIN;
     case PB_RESET: x = PMC - PM_SIDE_DX, y = PM_BTN_Y; return pm_page == PG_MAIN;
     case PB_GEAR: x = PMC + PM_SIDE_DX, y = PM_BTN_Y; return pm_page == PG_MAIN;
-    case PB_CLOSE: x = PMC + 118, y = 92; return pm_page == PG_SET;
-    case PB_TAB0: case PB_TAB1: x = PMC + (b == PB_TAB0 ? -89 : 89), y = 150, r = 46; return pm_page == PG_SET;
+    case PB_CLOSE: x = PMC + ROUND(118), y = ROUND(92); return pm_page == PG_SET;
+    case PB_TAB0: case PB_TAB1: x = PMC + (b == PB_TAB0 ? -ROUND(89) : ROUND(89)), y = ROUND(150), r = ROUND(46); return pm_page == PG_SET;
     case PB_ROW0: case PB_ROW1: case PB_ROW2: case PB_ROW3: {
       const int i = b - PB_ROW0;
-      x = PMC, y = 214 + i * 52, r = 26, hw = 175;  // (a whole row)
+      x = PMC, y = ROUND(214 + i * 52), r = ROUND(26), hw = ROUND(175);  // (a whole row)
       return pm_page == PG_SET && (pm_tab == 0 || i < 2);
     }
-    case PB_BACK: x = PMC - 118, y = 92; return pm_page == PG_EDIT;
-    case PB_MINUS: x = PMC - 132, y = 238, r = 44; return pm_page == PG_EDIT;
-    case PB_PLUS: x = PMC + 132, y = 238, r = 44; return pm_page == PG_EDIT;
+    case PB_BACK: x = PMC - ROUND(118), y = ROUND(92); return pm_page == PG_EDIT;
+    case PB_MINUS: x = PMC - ROUND(132), y = ROUND(238), r = ROUND(44); return pm_page == PG_EDIT;
+    case PB_PLUS: x = PMC + ROUND(132), y = ROUND(238), r = ROUND(44); return pm_page == PG_EDIT;
   }
   return false;
 }
@@ -355,8 +355,8 @@ static void pm_layout_main(float a) {
   pm_icon_btn(PB_SKIP, PM_SKIP_X, PM_TIME_Y, PM_SKIP_R, PM_IC_SKIP, a);
   const int ticks = pm_after, shown = pm_mode == PM_LONG ? ticks : pm_done;
   for (int i = 0; i < ticks; i++) {
-    const float x = PMC + (i - (ticks - 1) / 2.0f) * 14;
-    pm_rrect(x, PM_TICK_Y, 5, 16, 2.5f, i < shown ? col : PM_OFF, a);
+    const float x = PMC + (i - (ticks - 1) / 2.0f) * ROUND(14);
+    pm_rrect(x, PM_TICK_Y, ROUND(5), ROUND(16), ROUND(2.5f), i < shown ? col : PM_OFF, a);
   }
   pm_text(PMF_T20, PM_NAME[pm_mode], pm_mid_t20, PMC, PM_NAME_Y, PM_DIM, a, 1, &halo_black, 1, 2);
   // The row: Reset, START / PAUSE, Settings
@@ -374,45 +374,45 @@ static void pm_layout_main(float a) {
 }
 
 static void pm_layout_settings(float a) {
-  pm_text(PMF_T24, "Settings", pm_mid_t24, PMC, 92, PM_TEXT, a);
-  pm_icon_btn(PB_CLOSE, PMC + 118, 92, 24, PM_IC_X, a);
+  pm_text(PMF_T24, "Settings", pm_mid_t24, PMC, ROUND(92), PM_TEXT, a);
+  pm_icon_btn(PB_CLOSE, PMC + ROUND(118), ROUND(92), ROUND(24), PM_IC_X, a);
   // The tabs: a track, the picked one lighter
-  HaloItem &trk = pm_rrect(PMC, 150, 364, 52, 26, PM_SURF, a);
+  HaloItem &trk = pm_rrect(PMC, ROUND(150), ROUND(364), ROUND(52), ROUND(26), PM_SURF, a);
   (void)trk;
-  HaloItem &sel = pm_rrect(PMC + (pm_tab ? 89 : -89), 150, 176, 44, 22, PM_GREY, a);
-  pm_text(PMF_T20, "DURATION", pm_mid_t20, PMC - 89, 150, pm_tab ? PM_DIM : PM_TEXT, a, 1, pm_tab ? &trk : &sel);
-  pm_text(PMF_T20, "NOTIFICATIONS", pm_mid_t20, PMC + 89, 150, pm_tab ? PM_TEXT : PM_DIM, a, 1, pm_tab ? &sel : &trk);
+  HaloItem &sel = pm_rrect(PMC + (pm_tab ? ROUND(89) : -ROUND(89)), ROUND(150), ROUND(176), ROUND(44), ROUND(22), PM_GREY, a);
+  pm_text(PMF_T20, "DURATION", pm_mid_t20, PMC - ROUND(89), ROUND(150), pm_tab ? PM_DIM : PM_TEXT, a, 1, pm_tab ? &trk : &sel);
+  pm_text(PMF_T20, "NOTIFICATIONS", pm_mid_t20, PMC + ROUND(89), ROUND(150), pm_tab ? PM_TEXT : PM_DIM, a, 1, pm_tab ? &sel : &trk);
   const int rows = pm_tab ? 2 : 4;
   for (int i = 0; i < rows; i++) {
-    const float y = 214 + i * 52, sc = pm_sc(PB_ROW0 + i), ra = a * (1 - 0.35f * halo_clamp01(pm_press[PB_ROW0 + i].s.x));
+    const float y = ROUND(214 + i * 52), sc = pm_sc(PB_ROW0 + i), ra = a * (1 - 0.35f * halo_clamp01(pm_press[PB_ROW0 + i].s.x));
     if (pm_tab == 0) {
-      pm_text(PMF_T20, PM_ROWS[i].name, pm_mid_t20, PMC - 172, y, PM_TEXT, ra, 0);  // (20 px: the user's word)
-      pm_text(PMF_VAL, pm_val_s[i], pm_mid_n40, PMC + 94, y, PM_TEXT, ra, 2);
-      pm_text(PMF_T20, PM_ROWS[i].unit, pm_mid_t20, PMC + 100, y + 4, PM_DIM, ra, 0);
-      pm_text(PMF_IC, PM_IC_NEXT, pm_mid_ic, PMC + 166, y, PM_DIM, ra, 1, &halo_black, 0.55f);
+      pm_text(PMF_T20, PM_ROWS[i].name, pm_mid_t20, PMC - ROUND(172), y, PM_TEXT, ra, 0);  // (20 px: the user's word)
+      pm_text(PMF_VAL, pm_val_s[i], pm_mid_n40, PMC + ROUND(94), y, PM_TEXT, ra, 2);
+      pm_text(PMF_T20, PM_ROWS[i].unit, pm_mid_t20, PMC + ROUND(100), y + ROUND(4), PM_DIM, ra, 0);
+      pm_text(PMF_IC, PM_IC_NEXT, pm_mid_ic, PMC + ROUND(166), y, PM_DIM, ra, 1, &halo_black, 0.55f);
     } else {  // a switch: the track goes the mode's red when on, the knob slides
       static const char *const N[2] = {"Sound", "Auto-start"};
       const float k = halo_clamp01(pm_sw[i].x);
-      pm_text(PMF_T20, N[i], pm_mid_t20, PMC - 172, y, PM_TEXT, ra, 0);
-      pm_rrect(PMC + 128, y, 56, 32, 16, pm_mix(PM_OFF, PM_COL[0], k), a);
-      pm_circle(PMC + 128 - 12 + 24 * k, y, 12 * sc, PM_TEXT, a);
+      pm_text(PMF_T20, N[i], pm_mid_t20, PMC - ROUND(172), y, PM_TEXT, ra, 0);
+      pm_rrect(PMC + ROUND(128), y, ROUND(56), ROUND(32), ROUND(16), pm_mix(PM_OFF, PM_COL[0], k), a);
+      pm_circle(PMC + ROUND(128 - 12 + 24 * k), y, ROUND(12) * sc, PM_TEXT, a);
     }
   }
 }
 
 static void pm_layout_edit(float a) {
   const PmRow &r = PM_ROWS[pm_edit_row];
-  pm_icon_btn(PB_BACK, PMC - 118, 92, 24, PM_IC_BACK, a);
-  pm_text(PMF_T24, r.name, pm_mid_t24, PMC, 156, PM_TEXT, a);
-  pm_text(PMF_TIME, pm_edit_s, pm_mid_time, PMC, 238, PM_TEXT, a);
+  pm_icon_btn(PB_BACK, PMC - ROUND(118), ROUND(92), ROUND(24), PM_IC_BACK, a);
+  pm_text(PMF_T24, r.name, pm_mid_t24, PMC, ROUND(156), PM_TEXT, a);
+  pm_text(PMF_TIME, pm_edit_s, pm_mid_time, PMC, ROUND(238), PM_TEXT, a);
   for (int b : {PB_MINUS, PB_PLUS}) {
-    const float x = PMC + (b == PB_PLUS ? 132 : -132), sc = pm_sc(b);
+    const float x = PMC + (b == PB_PLUS ? ROUND(132) : -ROUND(132)), sc = pm_sc(b);
     const int v = *pm_row_val(pm_edit_row);
     const bool can = b == PB_PLUS ? v < r.hi : v > r.lo;
-    HaloItem &bx = pm_rrect(x, 238, 56 * sc, 56 * sc, 16 * sc, PM_GREY, a);
-    pm_text(PMF_IC, b == PB_PLUS ? PM_IC_PLUS : PM_IC_MINUS, pm_mid_ic, x, 238, can ? PM_TEXT : PM_OFF, a, 1, &bx, 0.8f * sc);
+    HaloItem &bx = pm_rrect(x, ROUND(238), ROUND(56) * sc, ROUND(56) * sc, ROUND(16) * sc, PM_GREY, a);
+    pm_text(PMF_IC, b == PB_PLUS ? PM_IC_PLUS : PM_IC_MINUS, pm_mid_ic, x, ROUND(238), can ? PM_TEXT : PM_OFF, a, 1, &bx, 0.8f * sc);
   }
-  pm_text(PMF_T24, r.unit, pm_mid_t24, PMC, 312, PM_DIM, a);
+  pm_text(PMF_T24, r.unit, pm_mid_t24, PMC, ROUND(312), PM_DIM, a);
 }
 
 #else

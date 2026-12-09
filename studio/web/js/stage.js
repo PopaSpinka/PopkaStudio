@@ -41,11 +41,12 @@ const RADIAL = new Set(['curve', 'weekarc', 'forecast', 'stepring', 'batring']);
 // from radius 240 (under the bezel's edge at 242) out to 251 — 247 pressed — 12° of the circle; a light line along
 // its outer edge. Board pixels, clockwise from 12 o'clock
 function sideButton(y) {
-  const a = 90 + Math.asin((y - CX) / 242) * 180 / Math.PI;
-  const at = (r, d) => [CX + r * Math.sin((d * Math.PI) / 180), CX - r * Math.cos((d * Math.PI) / 180)].map((v) => v.toFixed(2)).join(' ');
+  const r = CX + 9, ro1 = CX + 18, ro2 = CX + 14, ri = CX + 7;
+  const a = 90 + Math.asin((y - CX) / r) * 180 / Math.PI;
+  const at = (rad, d) => [CX + rad * Math.sin((d * Math.PI) / 180), CX - rad * Math.cos((d * Math.PI) / 180)].map((v) => v.toFixed(2)).join(' ');
   const piece = (r0, r1, d0, d1) => `M${at(r1, d0)} A${r1} ${r1} 0 0 1 ${at(r1, d1)} L${at(r0, d1)} A${r0} ${r0} 0 0 0 ${at(r0, d0)}Z`;
-  const one = (cls, ro) => `<g class="${cls}"><path class="body" d="${piece(240, ro, a - 6, a + 6)}"/><path class="shine" d="${piece(ro - 1.6, ro - 0.4, a - 5, a + 5)}"/></g>`;
-  return `<svg viewBox="0 0 466 466" aria-hidden="true">${one('out', 251)}${one('in', 247)}</svg>`;
+  const one = (cls, ro) => `<g class="${cls}"><path class="body" d="${piece(ri, ro, a - 6, a + 6)}"/><path class="shine" d="${piece(ro - 1.6, ro - 0.4, a - 5, a + 5)}"/></g>`;
+  return `<svg viewBox="0 0 ${TW} ${TH}" aria-hidden="true">${one('out', ro1)}${one('in', ro2)}</svg>`;
 }
 const TURNS = new Set(['curve', 'weekarc', 'forecast']);
 const flipped = (type, angle) => TURNS.has(type) && Math.abs(angle) > 120;  // (widgets.h: the bottom — the other way up)

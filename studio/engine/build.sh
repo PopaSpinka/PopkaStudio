@@ -57,7 +57,7 @@ if [ "$FONTS" != round ]; then  # a rectangle's own fonts (gallery_rect.h), besi
   SRCS+=("$TMP/rect/src/halo_assets.cpp")
 else  # the round board's own fonts (ROUND_APP_FONTS): only its firmwares with the layer have them, its page — always
   mkdir -p "$TMP/round/assets"
-  "$PY" "$ROOT/studio/studio.py" --round-conf "$TMP/round/assets/halo.conf"
+  "$PY" "$ROOT/studio/studio.py" --round-conf "$TMP/round/assets/halo.conf" "$BOARD"
   "$PY" "$ROOT/tools/halo_assets.py" "$TMP/round" >/dev/null
   SRCS+=("$TMP/round/src/halo_assets.cpp")
 fi

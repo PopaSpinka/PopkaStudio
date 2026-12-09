@@ -22,18 +22,22 @@
 #define HALO_GAL_LOOKS 1
 #endif
 
-#define DP 2.0f  // 1 dp of Wear OS ≈ 2 px of this screen
+// The measurements here are in the pixels of the round 466 the mockups were drawn for: at 2 px to a dp that board's
+// density. A smaller circle needs them times its own size — GL_ITEM_W of 410 is wider than a 360 screen, and the card
+// ran past both edges. At 466, and for the rectangles (their own places are in gallery_rect.h), the factor is 1.
+#define GL_K ROUND_K  // shared scale factor for round boards smaller than 466 (PopkaWatch.ino)
+#define DP (2.0f * GL_K)  // 1 dp of Wear OS ≈ 2 px of the 466 screen
 #define GL_TEXT 0xFFF8EE  // warm white
 #define GL_DIM 0x9E9E9E   // the line under a card's title
-#define GL_HEAD_H 64.0f   // a title
-#define GL_ITEM_H 104.0f  // a card with a line under its title: 52 dp
-#define GL_ITEM_W 410.0f
+#define GL_HEAD_H (64.0f * GL_K)   // a title
+#define GL_ITEM_H (104.0f * GL_K)  // a card with a line under its title: 52 dp
+#define GL_ITEM_W (410.0f * GL_K)
 // The button at the bottom edge (EdgeButton): grows from below as the list reaches its end — its height follows the
 // scroll, a jump of more than 16 dp without scrolling goes by a 400/1 spring; under 30 dp its background fades, under
 // 38 dp its text (EdgeButton.kt). The list's last card ends at 333 at the end of the list, 20 px above the button
-#define EB_FULL 107.0f  // full height
-#define EB_R 227.0f     // the bottom follows the screen's circle 3 dp in
-#define EB_W 300.0f
+#define EB_FULL (107.0f * GL_K)  // full height
+#define EB_R (CX - ROUND(6.0f))  // the bottom follows the screen's circle 3 dp in (was a flat 227 of the 466)
+#define EB_W (300.0f * GL_K)
 // How it stands by the number of cards (5 Nov 2026, the user's wish): one card or none — no button at all (the list
 // ends as without it, nothing to tap); two — full height from the start, still (the list doesn't scroll); three and
 // more — HaloWatch's: it grows as the list reaches its end
@@ -302,18 +306,18 @@ static void gal_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       const HaloListFx &f = g->list.fx[k];
       const bool vis = halo_list_item_visible(g->list, k);
       const float s = f.s, h = GL_ITEM_H * s, w = GL_ITEM_W * s, x0 = CX - w / 2, y0 = f.top;
-      const float p = halo_clamp01(g->press[k].s.x), ac = vis ? f.a_c * a : 0, ix = x0 + 56 * s, iy = y0 + h / 2;
+      const float p = halo_clamp01(g->press[k].s.x), ac = vis ? f.a_c * a : 0, ix = x0 + ROUND(56) * s, iy = y0 + h / 2;
       // The card: pressed — less rounded (the shape "squeezes": 26 dp -> 18 dp)
       HaloItem &bg = it[0];
       bg.kind = HI_RRECT, bg.x = CX, bg.y = y0 + h / 2, bg.w = GL_ITEM_W, bg.h = GL_ITEM_H, bg.scale = s;
-      bg.r = 52 + (36 - 52) * p, bg.color = L.color2, bg.alpha = vis ? f.a_bg * a : 0, bg.on_black = true;
+      bg.r = ROUND(52 + (36 - 52) * p), bg.color = L.color2, bg.alpha = vis ? f.a_bg * a : 0, bg.on_black = true;
       // The icon's circle — opaque over the card, the icon and the text — with the content's transparency
       HaloItem &dc = it[1];
-      dc.kind = HI_CIRCLE, dc.x = ix, dc.y = iy, dc.r = 32, dc.scale = s, dc.color = L.color, dc.alpha = ac;
+      dc.kind = HI_CIRCLE, dc.x = ix, dc.y = iy, dc.r = ROUND(32), dc.scale = s, dc.color = L.color, dc.alpha = ac;
       dc.on_black = true;
       gl_text_mid(it[2], gl_ic24, gl_str(L.icon), gl_mid_icon, ix, iy, s, 0x1B1B1F, ac, &dc);
-      gl_text_base(it[3], gl_t24, gl_str(L.text), x0 + 104 * s, y0 + 46 * s, s, GL_TEXT, ac, &bg);
-      gl_text_base(it[4], gl_t20, gl_str(L.sub), x0 + 104 * s, y0 + 80 * s, s, GL_DIM, ac, &bg);
+      gl_text_base(it[3], gl_t24, gl_str(L.text), x0 + ROUND(104) * s, y0 + ROUND(46) * s, s, GL_TEXT, ac, &bg);
+      gl_text_base(it[4], gl_t20, gl_str(L.sub), x0 + ROUND(104) * s, y0 + ROUND(80) * s, s, GL_DIM, ac, &bg);
       for (int j = 0; j < 5; j++) halo_view_commit(it[j], v);
       R.ax = CX, R.ay = y0 + h / 2;
       break;
@@ -333,7 +337,7 @@ static void gal_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
     case FL_SCROLL: {
       // On the right (ScrollIndicator): a track of 50 dp along the arc, the thumb 0.3..0.7 of it, gaps of 3 dp, 6 dp
       // thick, round ends
-      const float r = 233 - 2 * DP - 3 * DP, len = 50 * DP / r, gap = (6 + 3) * DP / r;
+      const float r = CX - 2 * DP - 3 * DP, len = 50 * DP / r, gap = (6 + 3) * DP / r;
       const float a0 = HALO_PI / 2 - len / 2, size = len * constrain(halo_list_visible(g->list), 0.3f, 0.7f);
       const float t0 = a0 + (len - size) * halo_clamp01(g->sc_pos.x), t1 = t0 + size;
       const float al = g->sc_vis.x > 0.01f ? g->sc_vis.x : 0;

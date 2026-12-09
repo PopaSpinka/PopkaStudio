@@ -47,6 +47,15 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #define WATCH_X(x) ((x) * (HALO_W / 410.0f))
 #define WATCH_Y(y) ((y) * (HALO_H / 502.0f))
 #endif
+// The round boards' own layouts were drawn for the 1.75C, 466 × 466: a smaller circle (the JC3636W518, 360 × 360)
+// takes their measurements in proportion. ROUND(v) is v itself at 466. A radius or a distance from the middle is
+// better written from CX than as ROUND(233): the same number there, and right everywhere else.
+#ifdef HALO_ROUND
+#define ROUND_K (HALO_W / 466.0f)
+#else
+#define ROUND_K 1.0f
+#endif
+#define ROUND(v) ((v) * ROUND_K)
 
 #include "weather.h"  // the weather: the editor's cities (wxdata.h) and their weather
 #include "theme.h"    // Theme: the whole interface in one colour (System → Theme)

@@ -18,8 +18,8 @@ static void dots_build() {
   dt_heat = (float *)heap_caps_calloc(SN_MAXC, sizeof(float), MALLOC_CAP_SPIRAM);
   dt_drawn = (uint8_t *)heap_caps_calloc(SN_MAXC, 2, MALLOC_CAP_SPIRAM), dt_look = dt_drawn + SN_MAXC;
   if (!dt_s || !dt_heat || !dt_drawn) return;
-  // 233 px — the screen's radius; edge 0.35 cell: the outermost dots' outer edges just touch it
-  sn_init(*dt_s, DT_G, 0.085f, 48, nullptr, 0, 11, 233, 0.35f);
+  // CX — the screen's radius (233 px on 466); edge 0.35 cell: the outermost dots' outer edges just touch it
+  sn_init(*dt_s, DT_G, 0.085f, 48, nullptr, 0, 11, CX, 0.35f);
   const float cs = dt_s->cs;
   gm_make_rrect(dt_dot[0], 12, cs * 0.62f, cs * 0.62f * 0.3f), gm_make_rrect(dt_dot[1], 14, cs * 0.74f, cs * 0.74f * 0.3f);
 }

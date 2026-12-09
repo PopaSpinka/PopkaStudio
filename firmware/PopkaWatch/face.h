@@ -39,9 +39,27 @@
 #define FACE_WHITE 0xF8F7F9
 #define FACE_PILL 0x2D2F2F
 #define FACE_SCALE 1.2f  // the face is 1.2x the mockup (keep in sync with halo.conf and FACE_SCALE in gen_icons.py)
-// Mockup coordinates -> screen, scaled around the screen center; sizes and offsets — just times FACE_SCALE
+// The mockup is drawn for the round 1.75C: the measurements below are in ITS pixels, so a board of another size needs
+// them times its own size. Without this they were scaled around the screen's centre, and on a smaller circle the same
+// measurement landed far lower: the JC3636W518's clock sat at 0.63 of the height instead of 0.46, and the pill ran off
+// the bottom edge. At 466 the factor is exactly 1, so every board built before this is untouched.
+#define FACE_MOCKUP 466.0f
+#ifdef HALO_ROUND
+// A round board: the measurements are in the mockup's pixels, so another diameter needs them times its own size. At
+// 466 the factor is exactly 1, so the 1.75C is untouched.
+#define FACE_K (FACE_SCALE * (HALO_W / FACE_MOCKUP))
+#else
+// A rectangle counts from the screen's centre, as it did: these measurements also feed settings_rect.h, stepscreen.h
+// and wxscreen*.h, and s3_guard showed that the factor moves screen_layout on the 4″ boards and the WT32.
+#define FACE_K FACE_SCALE
+#endif
+// Mockup coordinates -> screen; sizes and offsets — just times FACE_K
 static inline float fsc(float v) {
-  return CX + (v - CX) * FACE_SCALE;
+#ifdef HALO_ROUND
+  return CX + (v - FACE_MOCKUP / 2.0f) * FACE_K;  // around the mockup's centre
+#else
+  return CX + (v - CX) * FACE_K;                  // around the screen's centre
+#endif
 }
 #define FACE_LIFT -3.5f
 // Mockup measurements, board px
@@ -49,12 +67,12 @@ static inline float fsc(float v) {
 #define FACE_TIME_Y (fsc(219.2f) - FACE_LIFT)   // middle of the clock digits
 #define PILL_Y (fsc(336.1f) - FACE_LIFT)        // pill center
 #define PILL_H (75.6f * FACE_SCALE)
-#define PILL_W (186.1f * FACE_SCALE)          // pill width with "19°"
-#define PILL_ICON (53.5f * FACE_SCALE)        // icon center from the pill's left edge
+#define PILL_W (186.1f * FACE_SCALE)      // pill width with "19°"
+#define PILL_ICON (53.5f * FACE_SCALE)    // icon center from the pill's left edge
 #define PILL_ICON_Y (fsc(337.0f) - FACE_LIFT)
-#define PILL_INK (95.2f * FACE_SCALE)         // left ink edge of "19°" from the pill's left edge
+#define PILL_INK (95.2f * FACE_SCALE)     // left ink edge of "19°" from the pill's left edge
 #define PILL_TEMP_Y (fsc(338.0f) - FACE_LIFT)   // middle of the temperature digits
-#define FACE_ICON_RISE (10 * FACE_SCALE)      // a changing icon moves up by this much
+#define FACE_ICON_RISE (10 * FACE_SCALE)  // a changing icon moves up by this much
 // The Steps pill (not on HaloWatch: PopkaStudio's): as tall as the weather pill; its left end — a ring to the goal round
 // the shoe, then the number
 #define ST_RING_R (PILL_H / 2 - 11)  // the ring's middle line

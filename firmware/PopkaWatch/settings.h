@@ -132,13 +132,14 @@ extern const HaloFont gl_r_n72, gl_r_t44, gl_r_t32, gl_r_ic36;
 static const uint8_t DP_LEVEL[DP_STEPS + 1] = {10, 11, 13, 15, 18, 22, 27, 33, 40, 48, 58, 69, 81, 95, 110, 127, 146, 167, 190, 221, 255};
 extern const HaloFont gl_r_n72, gl_r_t44, gl_r_t32, gl_r_ic36;
 #endif
-#define DP_W 410.0f  // the pill: 205 dp x 52 dp
-#define DP_H 104.0f
-#define DP_BTN 96.0f  // "−" and "+" zones
-#define DP_HEAD_Y 96.0f
-#define DP_LABEL_Y 166.0f
-#define DP_SL_Y 240.0f
-#define DP_HINT_Y 334.0f
+// Display's places are in the pixels of the round 466 (ROUND() in PopkaWatch.ino: at 466 the value is itself)
+#define DP_W ROUND(410.0f)  // the pill: 205 dp x 52 dp
+#define DP_H ROUND(104.0f)
+#define DP_BTN ROUND(96.0f)  // "−" and "+" zones
+#define DP_HEAD_Y ROUND(96.0f)
+#define DP_LABEL_Y ROUND(166.0f)
+#define DP_SL_Y ROUND(240.0f)
+#define DP_HINT_Y ROUND(334.0f)
 #define DP_PRIMARY 0xA8C7FA  // Wear OS 6 dark scheme
 #define DP_ON_PRIMARY 0x0B2A5C
 #define DP_OUTLINE 0x8E9099

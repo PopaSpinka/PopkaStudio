@@ -132,8 +132,25 @@ static int sheet_owner;
 static HaloView v_face;
 
 // Экран поверх циферблата
-#define OVER_ZONE 70.0f     // жест назад — свайп вверх, начатый ниже H − 70
-#define OVER_TRAVEL 280.0f  // столько px пальцем вверх — путь до циферблата целиком
+// Gesture distances were previously hardcoded for a 466 px screen (280 px = 78% of a 360 px circle instead of 60%).
+// Scale proportionally by height and let a board override HALO_NAV_TRAVEL / HALO_NAV_FLING in its board.h.
+// On 466 px and rectangular boards the effective values are unchanged.
+#ifndef HALO_NAV_TRAVEL
+#  ifdef HALO_ROUND
+#    define HALO_NAV_TRAVEL (HALO_H * 280.0f / 466.0f)
+#  else
+#    define HALO_NAV_TRAVEL 280.0f
+#  endif
+#endif
+#ifndef HALO_NAV_FLING
+#  define HALO_NAV_FLING 700.0f  // fling threshold toward target (px/s)
+#endif
+#ifdef HALO_ROUND
+#define OVER_ZONE (HALO_H * 70.0f / 466.0f)  // back gesture: swipe up started below H - OVER_ZONE
+#else
+#define OVER_ZONE 70.0f     // back gesture: swipe up started below H - 70
+#endif
+#define OVER_TRAVEL HALO_NAV_TRAVEL  // swipe distance up to return to the watch face
 const char *const HALO_FX_NAME[HALO_FX_COUNT] = {"Zoom", "Fade", "Slide"};
 static HaloScreen over;
 static bool over_on, over_drag, over_closing;
@@ -379,7 +396,7 @@ static bool over_update(float dt) {
       }
     } else {  // отпустили: дальше трети пути или бросок вверх (вбок — вправо) быстрее 700 px/с — закрыть, иначе обратно
       over_drag = false;
-      over_q.target = over_q.x < 0.67f || (over_ax ? f.vx > 700 : over_dn ? f.vy > 700 : f.vy < -700) ? 0 : 1;
+      over_q.target = over_q.x < 0.67f || (over_ax ? f.vx > HALO_NAV_FLING : over_dn ? f.vy > HALO_NAV_FLING : f.vy < -HALO_NAV_FLING) ? 0 : 1;
     }
   }
   if (!over_drag) {
@@ -574,7 +591,7 @@ static bool sheet_update(float dt) {
     } else {  // отпустили: бросок быстрее 700 px/с — куда бросили, иначе — дальше трети пути от начала
       sheet_drag = false;
       const float u = -(sheet_ax ? f.vx : f.vy) * sheet_dir;  // скорость к главному, px/с
-      sheet.target = u > 700 ? 1 : u < -700 ? 0 : sheet_in ? (sheet.x > 0.33f ? 1 : 0) : (sheet.x < 0.67f ? 0 : 1);
+      sheet.target = u > HALO_NAV_FLING ? 1 : u < -HALO_NAV_FLING ? 0 : sheet_in ? (sheet.x > 0.33f ? 1 : 0) : (sheet.x < 0.67f ? 0 : 1);
 #ifndef HALO_ROUND
       sh_restart = true;
 #endif
@@ -669,7 +686,7 @@ void halo_nav_update(float dt) {
           back_p.x = halo_clamp01((f.x - f.x0) / OVER_TRAVEL);
         } else {
           back_drag = false;
-          back_p.target = f.vx > 700 ? 1 : f.vx < -700 ? 0 : back_p.x > 0.33f ? 1 : 0;
+          back_p.target = f.vx > HALO_NAV_FLING ? 1 : f.vx < -HALO_NAV_FLING ? 0 : back_p.x > 0.33f ? 1 : 0;
           ax_t = 0, ax_e0 = back_p.x;
         }
       }

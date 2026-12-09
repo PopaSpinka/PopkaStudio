@@ -661,6 +661,20 @@ COMPACT_APP_FONTS = {
 }
 
 
+def scaled_fonts(lines, k):
+    """Scale font sizes in halo.conf lines by k (clamped to at least 10 px)."""
+    if abs(k - 1) < 0.01:
+        return lines
+    return [re.sub(r"^(font\s+\S+\s+\S+\s+)(\d+)(?=\s)",
+                   lambda m: m.group(1) + str(max(10, round(int(m.group(2)) * k))), line) for line in lines]
+
+
+def round_k(board, way=None):
+    """Scale factor for round boards smaller than the 466 px reference circle."""
+    p = variant(board, way)
+    return p.get("w", 466) / 466.0 if p.get("shape") == "round" else 1.0
+
+
 def compact_fonts(lines):
     """A rectangle's font lines at a small rectangle's sizes (COMPACT_K; none under 10 px)."""
     return [re.sub(r"^(font\s+\S+\s+\S+\s+)(\d+)(?=\s)", lambda m: m.group(1) + str(max(10, round(int(m.group(2)) * COMPACT_K))), line)
@@ -801,11 +815,12 @@ QS_ACTIONS = ("wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme")
 QS_PIECES = ("time", "date", "bat", "pct", "wifi", "bt", "steps", "wx", "mute", "chg", "aod")
 
 
-def qs_default_items(side):
+def qs_default_items(side, k=1.0):
     """Today's panel (3A) as items — shade_watch.h's qs_default, the same numbers: the brightness the whole width, six
     buttons 3 x 2 (state.js shadeDefault)."""
-    if side == "round":  # (the round boards' old Wear OS panel, as it was)
-        sx, sy, sw, sh, bx, by, bw, bh, dx, dy = 73, 52, 320, 78, 42, 140, 122, 102, 130, 110
+    if side == "round":  # (the round boards' old Wear OS panel, scaled by k for circles != 466)
+        sc = lambda v: round(v * k)
+        sx, sy, sw, sh, bx, by, bw, bh, dx, dy = (sc(v) for v in (73, 52, 320, 78, 42, 140, 122, 102, 130, 110))
     elif side == "wide":
         sx, sy, sw, sh, bx, by, bw, bh, dx, dy = 22, 34, 458, 84, 22, 130, 146, 100, 156, 110
     else:
@@ -813,10 +828,10 @@ def qs_default_items(side):
     items = [{"k": "s", "x": sx, "y": sy, "w": sw, "h": sh, "look": "seg", "what": "b"}]
     if side != "round":  # (the 2.06 since 3 Dec 2026: the brightness alone)
         return items
-    for k, (icon, act) in enumerate((("wifi", "wifi"), ("volume-xmark", "mute"), ("clock", "aod"), ("power-off", "off"),
+    for i, (icon, act) in enumerate((("wifi", "wifi"), ("volume-xmark", "mute"), ("clock", "aod"), ("power-off", "off"),
                                      ("lock", "lock"), ("volume-high", "vol"))):
-        items.append({"k": "b", "x": bx + (k % 3) * dx, "y": by + (k // 3) * dy, "w": bw, "h": bh, "shape": "p", "icon": icon,
-                      "isize": 30, "tsize": 19, "label": "n", "tap": act, "morph": True})
+        items.append({"k": "b", "x": bx + (i % 3) * dx, "y": by + (i // 3) * dy, "w": bw, "h": bh, "shape": "p", "icon": icon,
+                      "isize": round(30 * k), "tsize": round(19 * k), "label": "n", "tap": act, "morph": True})
     return items
 
 
@@ -2524,7 +2539,8 @@ def write_sketch(project, folder, meta=None):
         used = ", ".join(sorted({layer["name"] for layer in all_layers
                                  if spec in (font_spec(layer, rect), font2_spec(layer, rect), *more_fonts(layer, rect))}))
         conf.append(f"font  {name}  {spec}   # {used}")
-    conf += GALLERY_FONTS
+    rk = round_k(project.get("board"), orientation_of(project))
+    conf += scaled_fonts(GALLERY_FONTS, rk)
     if rect:
         small = is_compact(project.get("board"), orientation_of(project))
         fit = compact_fonts if small else (lambda lines: lines)
@@ -2554,12 +2570,12 @@ def write_sketch(project, folder, meta=None):
     else:  # (the round board's own: only with their layer; not in the template — the page's engine builds them itself)
         for kind, lines in ROUND_APP_FONTS.items():
             if any(layer["type"] == kind or (kind == "radio" and (layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS))) for layer in all_layers):
-                conf += lines
+                conf += scaled_fonts(lines, rk)
     for kinds, lines in SETTINGS_FONTS.items():
         kinds = kinds if isinstance(kinds, tuple) else (kinds,)
         if os.path.abspath(folder) == os.path.abspath(FIRMWARE) or any(layer["type"] in kinds for layer in all_layers):
-            conf += lines
-    conf += OTA_FONTS if ota else []
+            conf += scaled_fonts(lines, rk)
+    conf += scaled_fonts(OTA_FONTS, rk) if ota else []
     conf += STATION_FONTS if wx_roles(project)[1] else []  # (the weather station's screen: station.h)
     for old in glob.glob(os.path.join(folder, "assets/icons*_*.png")):
         os.remove(old)
@@ -4639,8 +4655,11 @@ def main():
                                + [line for lines in WATCH_APP_FONTS.values() for line in lines]) + "\n")
         return
     if "--round-conf" in sys.argv:  # (engine/build.sh: the round board's own, beyond the template's)
-        with open(sys.argv[sys.argv.index("--round-conf") + 1], "w", encoding="utf-8") as f:
-            f.write("\n".join(line for lines in ROUND_APP_FONTS.values() for line in lines) + "\n")
+        idx = sys.argv.index("--round-conf")
+        b_id = sys.argv[idx + 2] if idx + 2 < len(sys.argv) and not sys.argv[idx + 2].startswith("-") else None
+        k = round_k(b_id) if b_id else 1.0
+        with open(sys.argv[idx + 1], "w", encoding="utf-8") as f:
+            f.write("\n".join(scaled_fonts([line for lines in ROUND_APP_FONTS.values() for line in lines], k)) + "\n")
         return
     if "--template" in sys.argv:
         print(write_sketch(halowatch_project(), FIRMWARE))

@@ -78,11 +78,11 @@
 // 2A a slider along the edge, 3C the status line along the top arc, the chip or none; 4A today's Wear OS panel is these
 // items): the panel is a black disc sliding down, its lower edge an arc
 #define QS_ROUND 1
-#define QS_LINE_Y 32.0f   // (the editor's box of the top line)
-#define QS_LINE_X 120.0f
-#define QS_CHIP_Y 387.0f  // (the old Wear OS panel's chip)
-#define QS_DOTS_Y 432.0f
-#define QS_CHIP_MIN 150.0f
+#define QS_LINE_Y ROUND(32.0f)   // (the editor's box of the top line)
+#define QS_LINE_X ROUND(120.0f)
+#define QS_CHIP_Y ROUND(387.0f)  // (the old Wear OS panel's chip)
+#define QS_DOTS_Y ROUND(432.0f)
+#define QS_CHIP_MIN ROUND(150.0f)
 #elif defined(HALO_WATCH_WIDE)
 #define QS_LINE_Y 30.0f   // the status line's middle
 #define QS_LINE_X 54.0f   // its ends from the sides (27 Nov 2026: 30 put them ~10 px past the glass's R114 arc)
@@ -653,7 +653,9 @@ static void qs_default(QsSpec &S) {
   qs_pl_default(S);
   qs_status_default(S.st);
 #if QS_ROUND  // (the old Wear OS panel's numbers — Google's grid: 3 × 122 + 2 × 8, rows of 102 — the panel looks as it did)
-  const int sx = 73, sy = 52, sw = 320, sh = 78, bx = 42, by = 140, bw = 122, bh = 102, dx = 130, dy = 110;
+  const int sx = (int)roundf(ROUND(73)), sy = (int)roundf(ROUND(52)), sw = (int)roundf(ROUND(320)), sh = (int)roundf(ROUND(78)),
+            bx = (int)roundf(ROUND(42)), by = (int)roundf(ROUND(140)), bw = (int)roundf(ROUND(122)), bh = (int)roundf(ROUND(102)),
+            dx = (int)roundf(ROUND(130)), dy = (int)roundf(ROUND(110));
 #elif defined(HALO_WATCH_WIDE)
   const int sx = 22, sy = 34, sw = HALO_W - 44, sh = 84, bx = 22, by = 130, bw = 146, bh = 100, dx = 156, dy = 110;
 #else
@@ -667,8 +669,8 @@ static void qs_default(QsSpec &S) {
 #endif
   static const char *const B[6][2] = {{"f1eb", "wifi"}, {"f6a9", "mute"}, {"f017", "aod"}, {"f011", "off"}, {"f023", "lock"}, {"f028", "vol"}};
   for (int k = 0; k < 6; k++) {
-    snprintf(line, sizeof(line), "b %d %d %d %d %d p %s - - - - 30 19 n %s - 1", k + 1, bx + (k % 3) * dx, by + (k / 3) * dy, bw, bh,
-             B[k][0], B[k][1]);
+    snprintf(line, sizeof(line), "b %d %d %d %d %d p %s - - - - %d %d n %s - 1", k + 1, bx + (k % 3) * dx, by + (k / 3) * dy, bw, bh,
+             B[k][0], (int)roundf(ROUND(30)), (int)roundf(ROUND(19)), B[k][1]);
     qs_line_to(S, line);
   }
 }

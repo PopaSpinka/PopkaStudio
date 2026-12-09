@@ -666,19 +666,19 @@ static void dc_draw(const FaceScreen &, int) {}
 #endif
 
 // ---------- A card's own screen (FL_DEVICE) and Power (FL_CHARGE) ----------
-#define DV_TITLE_Y 92.0f
-#define DV_BIG_Y 160.0f
-#define DV_SUB_Y 212.0f
-#define DV_INFO_Y 346.0f
-#define DV_CH_X0 130.0f  // the chart, the bars, the level: x 130..336, y 238..318
-#define DV_CH_X1 336.0f
-#define DV_CH_Y0 238.0f
-#define DV_CH_Y1 318.0f
-#define DV_ARC_R 212.0f
-#define DV_ARC_W 12.0f
-#define DV_LAB_R 212.0f
-#define CH_RING_R 224.0f
-#define CH_RING_W 7.0f
+#define DV_TITLE_Y ROUND(92.0f)
+#define DV_BIG_Y ROUND(160.0f)
+#define DV_SUB_Y ROUND(212.0f)
+#define DV_INFO_Y ROUND(346.0f)
+#define DV_CH_X0 ROUND(130.0f)  // the chart, the bars, the level: x 130..336, y 238..318 (scaled by ROUND_K)
+#define DV_CH_X1 ROUND(336.0f)
+#define DV_CH_Y0 ROUND(238.0f)
+#define DV_CH_Y1 ROUND(318.0f)
+#define DV_ARC_R ROUND(212.0f)
+#define DV_ARC_W ROUND(12.0f)
+#define DV_LAB_R ROUND(212.0f)
+#define CH_RING_R ROUND(224.0f)
+#define CH_RING_W ROUND(7.0f)
 #define CH_SEGS 8  // the level in 45° pieces: as it grows, only the piece with its end is drawn again
 static const float DV_DEG = HALO_PI / 180;
 

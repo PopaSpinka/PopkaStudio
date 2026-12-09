@@ -15,7 +15,11 @@
 #define WX_WHITE 0xF9F9F9
 #define WX_SCALE 1.2f
 static inline float wsc(float v) {
+#ifdef HALO_ROUND
+  return CX + (v - FACE_MOCKUP / 2.0f) * (WX_SCALE * ROUND_K);
+#else
   return CX + (v - CX) * WX_SCALE;
+#endif
 }
 #define WX_LIFT 12.0f
 #define WX_CITY_X wsc(234.6f)
@@ -30,9 +34,9 @@ static inline float wsc(float v) {
 #define WX_HICON_Y (wsc(299.85f) - WX_LIFT)
 #define WX_HTIME_Y (wsc(346.1f) - WX_LIFT)
 static const float WX_COL[WX_HOURS] = {147.8f, 233.3f, 317.65f};
-#define WX_FEELS_Y 420.0f  // what it feels like: between the hourly pill (its bottom 402) and the page dots (444)
-#define TT_R 219.0f  // the clock along the top edge: radius of the middle of its letters (HaloWatch.ino)
-#define DOTS_R 217.0f
+#define WX_FEELS_Y ROUND(420.0f)  // what it feels like: between the hourly pill (its bottom 402) and the page dots (444)
+#define TT_R (CX - ROUND(14.0f))  // the clock along the top edge: radius of the middle of its letters (was 219 of the 466)
+#define DOTS_R (CX - ROUND(16.0f))
 
 static char wx_now_s[WX_MAX][8], wx_hi_s[WX_MAX][8], wx_lo_s[WX_MAX][8], wx_feels_s[WX_MAX][20];
 static char wx_hour[WX_HOURS][8];  // "7AM" ... — the same on every page

@@ -227,7 +227,7 @@ static void iso_draw() {
 #ifdef HALO_ROUND
   // The sky: a gradient, row by row
   for (int r = hb.y; r < hb.y + hb.rows; r++) {
-    const float t = halo_clamp01((r - gm_y(0)) / (466 * gm_v.s));
+    const float t = halo_clamp01((r - gm_y(0)) / (HALO_W * gm_v.s));
     halo_span(halo_row(r), hb.x0, hb.x1, halo_565(gm_col(gm_rgb_mix(0x0C1A2A, 0x05080D, t))));
   }
 #endif

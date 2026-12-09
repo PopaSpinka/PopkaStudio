@@ -17,7 +17,7 @@
 #else
 #define ST_DOTS 40     // (a longer tail on a wider screen, its dots touching)
 #endif
-#define ST_SKY_R 231   // the stars fill the screen's circle (233) and stay inside it: a star is 1.3 px
+#define ST_SKY_R (CX - 2)  // the stars fill the screen's circle (CX) and stay inside it: a star is 1.3 px
 #ifdef HALO_ROUND
 #define ST_TAIL 0.13f  // s: the way behind the meteor its tail covers
 #else

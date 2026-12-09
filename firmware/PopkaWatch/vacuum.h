@@ -221,10 +221,10 @@ static const int8_t VP_PAGE[VP_N] = {0, 0, 0, 0, 0, 0, 0, 0, -1, 1, 1, 1, 1, 2, 
 // Each part's middle — what its dx, dy move and its size is about (a word's: its place on the slider — it goes with it)
 #if VC_ROUND  // (the status and its line centred on these; area and time — the stats — left and right of the robot,
               // about their middle; the rooms 2 × 2; Suction 4 and Water 3 in a row)
-static const float VP_MID[VP_N][2] = {{233, 160}, {233, 272}, {233, 305}, {233, 171}, {233, 382}, {0, 0}, {0, 0}, {0, 0},
-                                      {233, 440}, {66, 124}, {233, 186}, {66, 262}, {233, 324}, {150, 150},
-                                      {316, 150}, {150, 310}, {316, 310}, {233, 233}, {233, 233}, {233, 233},
-                                      {233, 230}};
+static const float VP_MID[VP_N][2] = {{ROUND(233), ROUND(160)}, {ROUND(233), ROUND(272)}, {ROUND(233), ROUND(305)}, {ROUND(233), ROUND(171)}, {ROUND(233), ROUND(382)}, {0, 0}, {0, 0}, {0, 0},
+                                      {ROUND(233), ROUND(440)}, {ROUND(66), ROUND(124)}, {ROUND(233), ROUND(186)}, {ROUND(66), ROUND(262)}, {ROUND(233), ROUND(324)}, {ROUND(150), ROUND(150)},
+                                      {ROUND(316), ROUND(150)}, {ROUND(150), ROUND(310)}, {ROUND(316), ROUND(310)}, {ROUND(233), ROUND(233)}, {ROUND(233), ROUND(233)}, {ROUND(233), ROUND(233)},
+                                      {ROUND(233), ROUND(230)}};
 #elif VC_SQ  // (the status's lines from their left edge; the slider's middle — its track's, standing up)
 static const float VP_MID[VP_N][2] = {{176, 166}, {44, 310}, {44, 348}, {44, 392}, {412, 231}, {0, 0}, {0, 0}, {0, 0},
                                       {240, 462}, {40, 124}, {240, 192}, {40, 278}, {240, 346}, {129, 151},
@@ -1160,7 +1160,7 @@ static void vc_pages_draw() {
 extern const HaloFont gl_vc_t32, gl_vc_t14, gl_vc_n26, gl_vc_n24;
 static const VcSlCfg VC_SL_CFG[2] = {{342, 88, 32, 470, {76, 251, 426}, 36, {-1, 0, 0}},
 #if VC_ROUND  // (the circle is narrower at the bottom: caps 116 from the middle)
-                                     {382, 72, 81, 385, {123, 233, 343}, 31, {123, 233, 329}}};
+                                     {ROUND(382), ROUND(72), ROUND(81), ROUND(385), {ROUND(123), ROUND(233), ROUND(343)}, ROUND(31), {ROUND(123), ROUND(233), ROUND(329)}}};
 #elif VC_SQ  // (standing at the right: y 34..428, Vacuum's mark at y 82, Dock's 231, Mop's 380 — counted upward)
                                      {412, 80, 34, 428, {82, 231, 380}, 34, {82, 231, 380}, 1, 462}};
 #elif VC_TALL
