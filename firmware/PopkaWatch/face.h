@@ -628,9 +628,7 @@ static inline bool fl_section(uint8_t k) {
 #endif
       ;
 }
-static void face_layer_build(const FaceScreen &S, int i) {
-  const FaceLayer &L = S.layers[i];
-  FaceRun &R = S.run[i];
+static void face_layer_clear(FaceRun &R) {
   wx_layer_free(R);
 #if HAS_STARS
   stars_layer_free(R);
@@ -667,6 +665,11 @@ static void face_layer_build(const FaceScreen &S, int i) {
   new (&R) FaceRun();
   R.box[0] = R.box[1] = 0, R.box[2] = R.box[3] = -1;
   R.ax = R.ay = NAN;  // not drawn yet
+}
+static void face_layer_build(const FaceScreen &S, int i) {
+  const FaceLayer &L = S.layers[i];
+  FaceRun &R = S.run[i];
+  face_layer_clear(R);
 #if HAS_SHADE
   if (L.kind == FL_SHADE) return;  // (its items: shade_rect.h, one panel)
 #endif

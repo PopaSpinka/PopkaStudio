@@ -72,7 +72,7 @@ EXPORTS+='"_studio_main","_studio_side","_studio_scroll","_studio_tap","_studio_
 echo "building PopkaWatch for the browser…"
 em++ "${FLAGS[@]}" ${EXTRA[@]+"${EXTRA[@]}"} "${SRCS[@]}" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createHalo -sENVIRONMENT=web,node \
-  -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=16777216 -sSTACK_SIZE=1048576 \
+  -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576 \
   -sEXPORTED_FUNCTIONS="$EXPORTS" \
   -sEXPORTED_RUNTIME_METHODS='["HEAPU8","HEAPF32","stringToNewUTF8","UTF8ToString"]' \
   -o "$TMP/out/PopkaWatch.js"

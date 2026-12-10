@@ -188,8 +188,14 @@ EMSCRIPTEN_KEEPALIVE int studio_set(const char *json) {
       S.layers[i] = L;
       if (fresh) face_layer_build(S, i);
     }
+    for (int i = n; i < was; i++) face_layer_clear(S.run[i]);
     S.n = n;
     gal_rebuild(S);
+  }
+  const int old_ns = first ? 0 : face_scr_n;
+  for (int s = ns; s < old_ns; s++) {
+    for (int i = 0; i < st_screens[s].n; i++) face_layer_clear(st_screens[s].run[i]);
+    st_screens[s].n = 0;
   }
   face_scr = st_screens, face_scr_n = ns;
   if (face_over >= ns) halo_nav_back();  // the screen open over the face is gone
