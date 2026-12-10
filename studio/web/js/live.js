@@ -10,6 +10,7 @@
 // turns on by itself once it is on the board.
 import { state, on, sync as saved } from './state.js';
 import { boardState, ask, loadNow, loadOrSave } from './board.js';
+import { T } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 let live = false, busy = false, again = false, shown = '', afterLoad = false, onEditFn = null;
@@ -35,8 +36,9 @@ function locked() {
 
 // What a list of names reads as: "Clock", "Clock and Date", "Clock, Date and 3 more"
 function names(list) {
-  if (list.length <= 2) return list.join(' and ');
-  return list.length === 3 ? `${list[0]}, ${list[1]} and ${list[2]}` : `${list[0]}, ${list[1]} and ${list.length - 2} more`;
+  if (list.length < 2) return list.length ? T(list[0]) : '';
+  if (list.length === 2) return T('{0} and {1}', list[0], list[1]);
+  return list.length === 3 ? T`${list[0]}, ${list[1]} and ${list[2]}` : T`${list[0]}, ${list[1]} and ${list.length - 2} more`;
 }
 
 function mark() {
@@ -45,12 +47,12 @@ function mark() {
   const lock = !live && locked();
   box.dataset.state = lock ? 'locked' : s;
   box.setAttribute('aria-checked', String(live));
-  box.title = lock ? TIPS[lock] : s === 'needs' ? `Live: Load to see ${names(st.needs)}` : s === 'live' && st.air ? TIPS.air
+  box.title = lock ? TIPS[lock] : s === 'needs' ? T('Live: Load to see {0}', names(st.needs)) : s === 'live' && st.air ? TIPS.air
     : TIPS[s] || TIPS.off;
   // A word in the status line when it says something new
   const now = live ? `${s}|${st.needs.join(',')}` : '';
   if (now !== shown && live) {
-    if (s === 'live') saved.note = `Live: on the ${st.air ? 'watch, over Wi-Fi' : 'board'} — what you change here changes there`;
+    if (s === 'live') saved.note = st.air ? T('Live: on the watch, over Wi-Fi — what you change here changes there') : T('Live: on the board — what you change here changes there');
     else if (s !== 'connecting') saved.note = box.title;
   }
   shown = now;

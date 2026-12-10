@@ -112,6 +112,7 @@ static bool rn_wifi_join() {
   rn_net = RN_JOINING;
   for (int attempt = 0; attempt < 3 && (rn_on || rn_fetch_want || rn_fetching); attempt++) {
     if (attempt) WiFi.disconnect(), vTaskDelay(pdMS_TO_TICKS(500));  // (a refused rejoin needs a fresh begin)
+    hclk_room();  // (the room receiver's Bluetooth steps aside first: HaloClock.h)
     WiFi.mode(WIFI_STA);
     halo_clock_join(attempt == 0);  // (first straight to the access point that answered last: HaloClock.h)
     for (int i = 0; i < 40 && (rn_on || rn_fetch_want || rn_fetching); i++) {  // 10 s

@@ -1,6 +1,8 @@
 // main.js — PopkaStudio as a Mac app (Electron): the editor in its own window, no browser around it.
-// The page is studio.py's, as in a browser (http://localhost:8466): the app starts studio.py when nothing answers there
-// and stops it when the app quits (a studio.py started by hand is left running). No title bar: the window's three
+// The page is studio.py's, as in a browser (http://localhost:8466): the app always starts its own, fresh studio.py — one
+// already answering there (started by hand, left by an app that crashed) is stopped first, so a closed and opened app
+// always runs the repository's newest code (9 Dec 2026: a studio.py of 18:07 outlived two app restarts and built a Load
+// without that evening's changes) — and quitting stops whatever serves that port. No title bar: the window's three
 // buttons sit in the editor's top left group, before the name (index.html: html.app — the page knows it is in the app
 // by "PopkaStudioApp" in its user agent); the strip along the top moves the window.
 //   npm start      — run it from here (app/)
@@ -9,7 +11,7 @@ const { app, BrowserWindow, Menu, shell, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 
 const PORT = 8466;
 const PAGE = `http://localhost:${PORT}/`;
@@ -66,9 +68,31 @@ function startServer() {
 }
 
 function stopServer() {
-  if (!server) return;
-  try { process.kill(-server.pid, 'SIGTERM'); } catch { /* gone */ }
-  server = null;
+  if (server) {
+    try { process.kill(-server.pid, 'SIGTERM'); } catch { /* gone */ }
+    server = null;
+  }
+  for (const pid of portOwners()) try { process.kill(pid, 'SIGTERM'); } catch { /* gone */ }
+}
+
+// Who listens on the editor's port (lsof): a studio.py that is not this app's
+function portOwners() {
+  try {
+    const out = execFileSync('/usr/sbin/lsof', ['-nP', '-t', `-iTCP:${PORT}`, '-sTCP:LISTEN'], { encoding: 'utf8', timeout: 3000 });
+    return out.split('\n').map(Number).filter((n) => n > 0 && n !== process.pid);
+  } catch {
+    return [];  // (nobody: lsof says so with its exit code)
+  }
+}
+// Stop it and wait till the port is free (SIGTERM, then after 5 s SIGKILL)
+async function stopForeign() {
+  const pids = portOwners();
+  if (!pids.length) return;
+  log.push(`An older studio.py (${pids.join(', ')}) is stopped: the app starts the newest one`), tellLoading();
+  for (const pid of pids) try { process.kill(pid, 'SIGTERM'); } catch { /* gone */ }
+  for (let i = 0; i < 50 && portOwners().length; i++) await new Promise((r) => setTimeout(r, 100));
+  for (const pid of portOwners()) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
+  for (let i = 0; i < 20 && portOwners().length; i++) await new Promise((r) => setTimeout(r, 100));
 }
 
 // ---------- The window ----------
@@ -138,6 +162,7 @@ function makeWindow() {
 // The editor, once studio.py answers (the first start may build the page's engine: up to a few minutes)
 async function open() {
   let started = false;
+  if (!server) await stopForeign();  // (not ours — perhaps older than the repository's code)
   while (!quitting && win) {
     if (await answers()) return win.loadURL(PAGE);
     if (server || started) {

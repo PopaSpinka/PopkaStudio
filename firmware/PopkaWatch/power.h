@@ -27,7 +27,8 @@
 // unless the Steps layer needs it — then the pedometer has it and motion never wakes the board), a button (BOOT or PWR:
 // in Always On and dark any press only wakes, its action is for an awake watch). A way that is off is not a way: the
 // board, woken by it, goes straight back to sleep; motion with Raise off is not activity either. At least one is on
-// (the editor and studio.py see to it). Locked — only the long press of the lock's button, as before. The command
+// (the editor and studio.py see to it). Locked — only the long press of the lock's button, as before, or — a watch with
+// the studio's panel — a finger held on the glass (shade_watch.h qs lk N; pw_hold_ms below). The command
 // wake — always.
 //
 // A palm over the screen (FN_AOD_PALM — the editor's Always On → Cover to sleep; only boards whose touch chip tells a
@@ -116,6 +117,15 @@ static int pw_lock_btn;       // the button that locked: 1 — BOOT, 2 — PWR (
 static uint32_t pw_lock_ms;   // locked then: a long press of that same press does not unlock
 static HaloSpring pw_lock;    // 0 — unlocked, 1 — locked: the lock at the top fades and grows in
 static uint32_t pw_shake_at;  // touched while locked then: the lock wiggles
+// Locked, a finger held on the glass (4 Dec 2026, the user's 2.06 in a case — its buttons out of reach): after
+// shade_unlock_s seconds — unlocked, a ring in the middle fills meanwhile (it shows after PW_HOLD_SHOW_MS: a brush of a
+// sleeve lights nothing). A touch let go sooner — nothing, Always On stays. Only a touch that began locked counts
+#define PW_HOLD_SHOW_MS 500
+#define PW_HOLD_GAP_MS 400    // (no finger seen this long — let go: the reports after a wake-up come late)
+static uint32_t pw_hold_ms, pw_hold_seen_ms;  // held since; the finger seen last
+static float pw_hold_frac, pw_hold_a;         // (drawn) the ring's part, its alpha
+static bool pw_hold_was, pw_holding;
+static uint32_t pw_hold_sim_ms;  // (lock hold MS: as a finger down till then — a check without a hand)
 static float pw_mid_lock;
 static HaloItem pw_lock_ic;
 static volatile bool pw_cmd_sleep, pw_cmd_wake;
@@ -124,6 +134,38 @@ static int pw_wdiag, pw_wdiag_at;  // after a wake: frames left to time; the fra
 static int64_t pw_wdiag_us, pw_wdiag_max, pw_wdiag_t0;  // (the last frame's time; the longest gap; the wake's time)  // aod test: the board really sleeps on USB too; this many minutes on — woken as by a touch
 static volatile int pw_aod_on = FN_AOD, pw_idle_s = FN_AOD_IDLE, pw_aod_level = FN_AOD_BRIGHT, pw_aod_home = FN_AOD_HOME;
 static volatile int pw_aod_shift = FN_AOD_SHIFT;
+// The Dock (FN_DOCK — the editor's Always On → Dock, 9 Dec 2026, the user: "the same face, just repainted red; the
+// strip in the middle is the battery"): in Always On with the cable's power the watch face's parts (wface.h) all turn
+// the dock's colour, the panel goes to the dock's own brightness, the burn-in shift is on whatever its switch says, and
+// lying still does not turn the screen dark. Only with the cable: on battery nothing of this runs (the board sleeps
+// there, a frame a minute — the parts' own colours at once, no move). The battery's strip is the face's own
+// (WF_DTGLYPH), read once a second. Commands: dock, dock on|off, dock RRGGBB, dock N (the panel, of 255)
+#ifndef FN_DOCK
+#define FN_DOCK 0
+#define FN_DOCK_COLOR 0xFF453A
+#define FN_DOCK_BRIGHT 60
+#endif
+#if HAS_WFACE && !defined(__EMSCRIPTEN__)
+#define PW_DOCK 1
+static volatile int pw_dock_on = FN_DOCK, pw_dock_level = FN_DOCK_BRIGHT;
+static float pw_dock_mix;  // 0 — Always On as ever … 1 — the dock (0.6 s on the cable; off the cable — 0 at once)
+static inline bool pw_docked() {
+  if (!pw_dock_on) return false;
+  const HaloBattery b = halo_battery();
+  return b.ok && b.usb;
+}
+#else
+#define PW_DOCK 0
+static const float pw_dock_mix = 0;
+static const int pw_dock_level = 0;
+static inline bool pw_docked() { return false; }
+#endif
+#if HAS_AODSET
+static volatile int pw_aod_palm = 1;  // Cover to sleep, when FN_AOD_PALM built it in: on (aodset.h — off on the watch)
+#define PW_PALM_ON pw_aod_palm
+#else
+#define PW_PALM_ON 1
+#endif
 static volatile int pw_boot = FN_BOOT, pw_pwr = FN_PWR;
 static int pw_boot_fn() {  // (settings.h: Display's hint)
   return pw_boot;
@@ -162,7 +204,7 @@ static int pw_level(float awake) {
   const float k = pw_amb.x;
   if (k <= 0 || awake < 1) return (int)lroundf(awake);
   if (!pw_aod_way) return (int)lroundf(awake * (1 - k) * (1 - k));
-  const float lo = fminf(awake, (float)pw_aod_level);
+  const float lo = fminf(awake, pw_aod_level + (pw_dock_level - pw_aod_level) * pw_dock_mix);  // (the dock: its own)
   return (int)lroundf(awake * powf(lo / awake, k));
 }
 
@@ -176,6 +218,9 @@ static void pw_wake(uint8_t w) {  // the screen where it was: back along the sam
   LOG("power: woke by %s\n", NAMES[w < 6 ? w : 0]);
   pw_wdiag = 40, pw_wdiag_max = 0, pw_wdiag_at = 0, pw_wdiag_us = pw_wdiag_t0 = esp_timer_get_time();  // (the way out: timed)
   energy_wake();  // (the hours' log: how often it was woken)
+  // (aod test, woken before its minute — a touch, a button, motion: the test is over, USB stays up again. 9 Dec 2026,
+  // the firmware's review: it slept for real on the cable after that, its port gone, till a restart)
+  if (pw_test_wakes) pw_test_wakes = 0, halo_sleep_on_usb(false);
 #if PW_STILL
   pw_still = false;
 #endif
@@ -317,11 +362,37 @@ static void power_tick(float dt) {
   }
   const bool boot = halo_boot_click(), boot_held = halo_boot_long();
   const uint8_t pwr = halo_pwr_event();
-  if (halo_finger_blocked() && pw_locked) pw_shake_at = halo_ms() | 1, pw_listen_us = now + PW_LISTEN_S * 1000000ll;
+  if (halo_finger_blocked() && pw_locked) {
+    pw_shake_at = halo_ms() | 1, pw_listen_us = now + PW_LISTEN_S * 1000000ll;
+    pw_hold_ms = pw_hold_seen_ms = halo_ms(), pw_holding = true;
+  }
+#if HAS_SHADE && (defined(HALO_WATCH) || defined(HALO_WATCH_WIDE) || defined(HALO_ROUND))
+  const uint32_t unlock_ms = shade_unlock_s() * 1000u;
+#else
+  const uint32_t unlock_ms = 0;
+#endif
+  // (pw_holding, not pw_hold_ms != 0: "ms | 1" as the mark put the start a millisecond ahead on even ones — the time held
+  // came out as 4294967295 ms and one tap unlocked, 4 Dec 2026)
+  const uint32_t ms = halo_ms(), held_ms = pw_holding ? ms - pw_hold_ms : 0;
+  if (pw_holding) {
+    if (halo_finger_off_down() || (pw_hold_sim_ms && (int32_t)(pw_hold_sim_ms - ms) > 0)) pw_hold_seen_ms = ms;
+    if (!pw_locked || !unlock_ms || ms - pw_hold_seen_ms > PW_HOLD_GAP_MS) {
+      if (pw_locked && unlock_ms && held_ms > 1000) LOG("lock: held %u ms of %u — let go\n", (unsigned)held_ms, (unsigned)unlock_ms);
+      pw_holding = false;
+    } else {
+      pw_listen_us = now + PW_LISTEN_S * 1000000ll;  // (up while the finger is down)
+      if (held_ms >= unlock_ms) {
+        LOG("lock: held %u ms — ", (unsigned)held_ms);
+        pw_holding = false, pw_lock_set(false, 0), pw_wake(0);
+      }
+    }
+  }
+  pw_hold_frac = pw_holding && unlock_ms ? halo_clamp01((float)held_ms / unlock_ms) : 0;
+  pw_hold_a = pw_holding ? halo_clamp01(((float)held_ms - PW_HOLD_SHOW_MS) / 250.0f) : 0;
   if (boot || boot_held) pw_button(1, pw_boot, boot_held, now);
   if (pwr) pw_button(2, pw_pwr, pwr & HALO_PWR_LONG, now);
 #if FN_AOD_PALM
-  if (halo_touch_palm()) pw_palm();
+  if (halo_touch_palm() && PW_PALM_ON) pw_palm();
 #endif
   switch (pw_mode) {
     case PW_ACTIVE:
@@ -356,14 +427,17 @@ static void power_tick(float dt) {
       } else {
         pw_refused(w, palm);
 #if PW_STILL
-        if (w && pw_still_s && !pw_locked && now - pw_moved_us >= pw_still_s * 1000000ll) {
+        if (w && pw_still_s && !pw_locked && !pw_docked() && now - pw_moved_us >= pw_still_s * 1000000ll) {  // (the dock lies still: lit)
           pw_still_off(now);
           break;
         }
 #endif
         if (w) fc_check = true;  // a new minute (or a wake-up that took its place — a touch of the palm): the digits
         if (w == HALO_WAKE_TIMER) wxb_minute(now);  // (the station's weather, if the face shows it and it is old)
-        if (w && pw_locked) pw_listen_us = now + PW_LISTEN_S * 1000000ll;  // locked: up a while, for the button
+        // locked: up a while, for the button — after a touch, motion or BOOT, not after the minute's own timer (the
+        // review of 9 Dec 2026: 3 s up every minute, ~5 % of the time; PWR's long press is latched by its chip and read
+        // at the next wake-up anyway, BOOT wakes the board itself)
+        if (w && w != HALO_WAKE_TIMER && pw_locked) pw_listen_us = now + PW_LISTEN_S * 1000000ll;
         if (!halo_asleep() && now >= pw_listen_us) pw_sleep(pw_ms_to_minute());  // until the next minute (or sooner)
       }
       break;
@@ -398,6 +472,10 @@ static void power_tick(float dt) {
   // Now after a hitch it goes on from where it stood)
   halo_spring_run(pw_amb, pw_amb.target > 0.5f ? (pw_quick ? K_PW_PALM : K_PW_IN) : K_PW_OUT, fminf(dt, 1 / 30.0f));
   halo_spring_run(pw_lock, K_PW_LOCK, dt);
+#if PW_DOCK
+  pw_dock_mix = pw_docked() ? fminf(1, pw_dock_mix + fminf(dt, 1 / 30.0f) * 1.7f) : 0;
+  dock_k = pw_aod_way ? pw_dock_mix * halo_clamp01(pw_amb.x) : 0;  // (along the move into Always On and back)
+#endif
 #ifdef HALO_PANEL_IDLE
   // Always On: the panel's own scan 60 → 15 Hz (Idle) — its current ~2.5 → ~2.0 mA, the picture the same (pbench, 30 Nov
   // 2026: boards/amoled206/hardware.md); 60 again the moment the watch wakes — sent before the way out's first frame
@@ -417,7 +495,7 @@ static void power_view() {
   static const int8_t SX[8] = {0, 5, 7, 5, 0, -5, -7, -5}, SY[8] = {-7, -5, 0, 5, 7, 5, 0, -5};
   static int spot;
   if (fc_min >= 0 && (pw_mode == PW_AOD || pw_amb.x == 0)) spot = fc_min & 7;
-  const float k = pw_amb.x, m = pw_aod_way && pw_aod_shift ? k : 0;  // (the shift: only with Burn-in shift on)
+  const float k = pw_amb.x, m = pw_aod_way && (pw_aod_shift || pw_dock_mix > 0) ? k : 0;  // (the shift: only with Burn-in shift on, or docked)
   pw_view = {SX[spot] * m, SY[spot] * m, 1 + (PW_AOD_SCALE - 1) * k, 1, false};
   halo_nav_ambient(k, pw_view, pw_aod_way);
 }
@@ -433,10 +511,17 @@ static void power_lock_layout() {
   pw_lock_ic.on_black = true;
   if (shake != 0) halo_subpixel = true;
   halo_view_commit(pw_lock_ic, pw_view);
+  const bool hold = pw_hold_a > 0.01f;  // (the ring: its box drawn again while it is seen, and once after)
+  if (hold || pw_hold_was) halo_damage_f(CX - 72, CY - 72, CX + 72, CY + 72);
+  pw_hold_was = hold;
 }
 
 static void power_lock_draw() {
   halo_item_draw(pw_lock_ic);
+  if (pw_hold_a > 0.01f) {
+    halo_circle(CX, CY, 68, 0x000000, pw_hold_a);
+    halo_ring(CX, CY, 54, 7, pw_hold_frac, 0xC6C6C6, 0x2A2A2A, pw_hold_a);
+  }
 }
 
 static void power_build() {  // after halo_begin: the motion sensor is on its I2C bus
@@ -458,6 +543,19 @@ static void power_build() {  // after halo_begin: the motion sensor is on its I2
 #if FN_AOD_PALM
   halo_palm_listen(true);
 #endif
+#if PW_DOCK
+  dock_col = FN_DOCK_COLOR;
+  halo_command("dock", [](const char *a) {
+    while (*a == ' ') a++;
+    if (!strncmp(a, "on", 2)) pw_dock_on = 1;
+    else if (!strncmp(a, "off", 3)) pw_dock_on = 0;
+    else if (strlen(a) == 6) dock_col = strtoul(a, nullptr, 16) & 0xFFFFFF;
+    else if (*a) pw_dock_level = constrain(atoi(a), 1, 255);
+    const HaloBattery b = halo_battery();
+    LOG("dock: %s, colour %06X, the panel %d of 255; the cable %s; now %d%% of the way (Always On %d%%)\n", pw_dock_on ? "on" : "off",
+        (unsigned)dock_col, (int)pw_dock_level, b.ok && b.usb ? "in" : "out", (int)(pw_dock_mix * 100), (int)(pw_amb.x * 100));
+  });
+#endif
   halo_command("aod", [](const char *a) {
     if (isdigit((unsigned char)*a)) pw_aod_level = constrain(atoi(a), 1, 255), LOG("aod: brightness %d\n", pw_aod_level);
     else if (!strncmp(a, "home", 4)) pw_aod_home = !strstr(a, "off"), LOG("aod: back to face %s\n", pw_aod_home ? "on" : "off");
@@ -474,8 +572,82 @@ static void power_build() {  // after halo_begin: the motion sensor is on its I2
   });
   halo_command("idle", [](const char *a) { pw_idle_s = max(0, atoi(a)), LOG("idle: %d s\n", pw_idle_s); });
   halo_command("sleep", [](const char *) { pw_cmd_sleep = true; });
+  // lock — as the panel's Lock; lock off; lock hold MS — as a finger laid on the locked glass for MS (checks)
+  halo_command("lock", [](const char *a) {
+    if (!strncmp(a, "hold", 4)) {
+      if (pw_locked) pw_hold_ms = pw_hold_seen_ms = halo_ms(), pw_holding = true, pw_hold_sim_ms = halo_ms() + max(0, atoi(a + 4));
+      pw_listen_us = esp_timer_get_time() + PW_LISTEN_S * 1000000ll;
+      LOG("lock: %s\n", pw_locked ? "a finger laid (a check)" : "not locked");
+    } else if (strstr(a, "off")) {
+      if (pw_locked) pw_lock_set(false, 0), pw_wake(0);
+    } else if (!pw_locked) {
+      pw_lock_set(true, 1);
+      if (pw_mode != PW_AOD) pw_aod_way = true, pw_fade(true);
+    }
+  });
   halo_command("wake", [](const char *) { pw_cmd_wake = true; });
 }
+
+#if HAS_AODSET
+// Always On's own screen (aodset.h, 6 Dec 2026): the same variables the editor's values start and the commands change —
+// nothing of how they work here is new. What this firmware has no code for (the editor turned it off) is not offered
+static bool pw_ao_has(int k) {
+  if (k == AO_STILL) return PW_STILL;
+  if (k == AO_PALM) return FN_AOD_PALM;
+#if (FN_WAKE_RAISE || PW_STILL) && !FN_STEPS
+  if (k == AO_RAISE) return true;  // (the motion sensor runs)
+#else
+  if (k == AO_RAISE) return false;
+#endif
+  return true;
+}
+static int pw_ao_get(int k) {
+  switch (k) {
+    case AO_ON: return pw_aod_on;
+    case AO_IDLE: return pw_idle_s;
+    case AO_LEVEL: return pw_aod_level;
+#if PW_STILL
+    case AO_STILL: return pw_still_s / 60;
+#endif
+    case AO_TAP: return pw_wake_tap;
+    case AO_RAISE: return pw_wake_raise;
+    case AO_BTN: return pw_wake_btn;
+    case AO_HOME: return pw_aod_home;
+    case AO_SHIFT: return pw_aod_shift;
+    case AO_PALM: return pw_aod_palm;
+  }
+  return 0;
+}
+static void pw_ao_set(int k, int v) {
+  switch (k) {
+    case AO_ON: pw_aod_on = v != 0; break;
+    case AO_IDLE: pw_idle_s = constrain(v, 0, 600); break;
+    case AO_LEVEL: pw_aod_level = constrain(v, 1, 255); break;
+#if PW_STILL
+    case AO_STILL: pw_still_s = constrain(v, 0, 60) * 60; break;
+#endif
+    case AO_TAP: pw_wake_tap = v != 0; break;
+    case AO_RAISE:
+      pw_wake_raise = v != 0;
+#if defined(HALO_MOTION_LISTEN) && !PW_STILL
+      halo_motion_listen(pw_wake_raise);  // (Raise off: motion no longer wakes the board for nothing; PW_STILL sets it each frame)
+#endif
+      break;
+    case AO_BTN: pw_wake_btn = v != 0; break;
+    case AO_HOME: pw_aod_home = v != 0; break;
+    case AO_SHIFT: pw_aod_shift = v != 0; break;
+    case AO_PALM: pw_aod_palm = v != 0; break;
+  }
+  LOG("aodset: %d = %d\n", k, v);
+}
+static uint32_t pw_ao_stamp() {  // the editor's values (another Load with other ones — they win again)
+  uint32_t h = 2166136261u;
+  const int ed[] = {FN_AOD, FN_AOD_IDLE, FN_AOD_BRIGHT, FN_AOD_STILL, FN_WAKE_TAP, FN_WAKE_RAISE, FN_WAKE_BTN, FN_AOD_HOME,
+                    FN_AOD_SHIFT, FN_AOD_PALM};
+  for (int x : ed) h = (h ^ (uint32_t)x) * 16777619u;
+  return h ? h : 1;
+}
+#endif
 
 #if HAS_SHADE
 // The quick settings panel (shade_rect.h): Always On now, the Buttons' Lock and Screen off, Wi-Fi's "sync now"

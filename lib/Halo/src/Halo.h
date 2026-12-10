@@ -66,6 +66,10 @@ bool halo_boot_long();
 // Команды pwr и pwr long — то же из порта. Нужен тач (cfg.touch): чип на его шине
 enum : uint8_t { HALO_PWR_CLICK = 1, HALO_PWR_LONG = 2 };
 uint8_t halo_pwr_event();
+// Полный перезапуск платы чипом питания (только 2.06): AXP2101 снимает и возвращает все линии — процессор, экран, тач,
+// датчики гаснут и включаются заново, как после вынутой батареи (время в чипе часов остаётся). false — не вышло
+// (тогда остаётся esp_restart). У остальных плат функции нет.
+bool halo_power_cycle();
 // Батарея — от того же чипа питания, раз в 2 с (из любой задачи; команда battery — в журнал). Там же — его АЦП:
 // напряжение USB (VBUS) и системы (VSYS, то, что питает плату) и температура самого чипа питания
 struct HaloBattery {
@@ -112,6 +116,7 @@ void halo_mic_end();
 void halo_touch_on(bool on);
 bool halo_touch_is_on();
 bool halo_finger_blocked();
+bool halo_finger_off_down();  // палец на стекле, пока касания выключены (снять блокировку удержанием — power.h)
 // A palm over the screen — the touch chip tells it itself (boards/amoled206/hardware.md, «Ладонь»). halo_palm_listen(true)
 // — from then on the touch a palm began is no press, a palm wakes nothing, and halo_touch_palm() is true once per palm
 // (from update). The command palm — the same, without a hand. A board whose chip can't tell — false (an honest stub)
@@ -655,6 +660,9 @@ enum : uint8_t {
 };
 extern const char *const HALO_FX_NAME[HALO_FX_COUNT];
 void halo_nav_face_open(const HaloScreen &screen, uint8_t fx, float x, float y, float w, float h);
+// Назад с экрана поверх циферблата — ещё и свайпом вниз от верхнего края (начат выше zone циферблата): экран уходит
+// вниз за пальцем. По умолчанию выключено (часы PopkaStudio включают: Weather с виджета, 8 дек 2026)
+void halo_nav_over_down(bool on);
 float halo_nav_pull();  // жест назад снизу (и на циферблат снизу): на сколько px тянут (после — пружиной к 0); 0 — не тянут
 // С главного или с открытого на нём (стопка до 4 уровней); главный ещё доезжал к месту — сразу на место.
 // Назад (жест слева, halo_nav_back) — на уровень ниже

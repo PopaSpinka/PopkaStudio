@@ -1,9 +1,8 @@
-// HomeView.swift — the main screen: the standard iOS large title and the gear in the bar (as Apple recommends and as
-// Settings is — the user, 1 Dec 2026, after trying the gear inside the card and two rounds of custom headers), then
-// the watch card (mockups iphone-watchcard.html, card 18): the drawn watch, its name and link, the percent, the chart of
-// the charge since the cable came out with the forecast to empty dashed, the time on battery and the time left; then
-// the steps full width, the vacuum (3 Dec 2026, the user: "take the week out, put the vacuum's status there" — the
-// watch's Vacuum screen tells each change at once), the weather. Pull down — sync.
+// HomeView.swift — the main screen as a cover (7 Dec 2026, mockup iphone-cover.html variant 5; the user: "take steps,
+// weather and the vacuum off the main screen, keep only the settings button and the phone's status; our 2.06 big at
+// the top, lying, without buttons"): the gear in the bar, the watch drawn lying (it opens the watch), the percent with
+// the time on battery and the time left, the chart of the charge since the cable came out with the forecast dashed,
+// the visits of the last 24 hours, and the link at the bottom. One page, no scrolling (Sync Now is on the Watch screen).
 import Charts
 import SwiftUI
 
@@ -12,25 +11,149 @@ struct HomeView: View {
 
   var body: some View {
     let now = model.now  // (the model's minute: TimelineViews nested in lists and the stack looped SwiftUI at 100 % CPU)
-    ScrollView {
-      VStack(spacing: 12) {
-        BatteryCard(now: now)
-        StepsCard()
-        WeekCard(now: now)
-        if model.report?.vacuum != nil { VacuumCard(now: now) }  // (a watch with the Vacuum screen)
-        WeatherCard(now: now)
+    let b = model.battery(now: now)
+    let live = model.recent(now) || model.demo
+    let color = live ? Palette.battery(b.pct, charging: b.charging) : Color.gray
+    // One fixed page, no scrolling (the user, 7 Dec 2026: "fixed, made for the XS"): the watch as wide as the screen
+    // lets it be (330 at most — 327 on the XS), the rest under it, the link at the bottom
+    GeometryReader { g in
+      VStack(spacing: 0) {
+        NavigationLink(value: Route.watch) {
+          WatchDrawing(width: min(330, g.size.width - 48), dimmed: !live, wide: true, battery: b.pct, batteryColor: color)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(model.shownName)
+        .padding(.top, 4)
+        ChargeRow(battery: b, live: live)
+          .padding(.top, 28)
+        BatteryChart(model: model, battery: b, now: now, live: live)
+          .padding(.top, 16)
+        VisitStrip(visits: model.visits, now: now)
+          .padding(.top, 22)
+        Spacer(minLength: 0)
+        LinkLine(now: now)
+          .padding(.bottom, 4)
       }
-      .padding(.horizontal, 16)
-      .padding(.bottom, 24)
+      .padding(.horizontal, 24)
     }
-    .navigationTitle("PopkaWatch")
+    .navigationTitle("")
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         NavigationLink(value: Route.settings) { Image(systemName: "gearshape") }
           .accessibilityLabel("Settings")
       }
     }
-    .refreshable { await model.syncNow() }
+  }
+}
+
+// 78 % big on the left (a bolt before it while charging); the time on battery and the time left on the right
+private struct ChargeRow: View {
+  @Environment(AppModel.self) private var model
+  let battery: BatteryNow
+  let live: Bool
+
+  var body: some View {
+    let b = battery
+    HStack(alignment: .lastTextBaseline) {
+      HStack(alignment: .firstTextBaseline, spacing: 2) {
+        if b.charging { Image(systemName: "bolt.fill").font(.system(size: 26, weight: .bold)).foregroundStyle(Palette.mid) }
+        Text(b.pct.map { "\($0)" } ?? "--").font(.num(58)).foregroundStyle(live ? Palette.warm : .gray).monospacedDigit()
+        if b.pct != nil { Text("%").font(.num(26)).foregroundStyle(.secondary) }
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityLabel("Battery \(b.pct.map { "\($0) percent" } ?? "not known")")
+      Spacer(minLength: 8)
+      VStack(alignment: .trailing, spacing: 2) {
+        Text(first).foregroundStyle(.primary)
+        if let second { Text(second).foregroundStyle(.secondary) }
+      }
+      .font(.word(15))
+      .multilineTextAlignment(.trailing)
+    }
+  }
+
+  private var first: String {
+    let b = battery
+    if b.charging || b.onUSB {
+      if let r = b.run { return Fmt.span(r) + " last run" }
+      return b.charging ? "Charging" : "On USB"
+    }
+    if let r = b.run { return Fmt.span(r) + " on battery" }
+    return model.report == nil ? "Waiting for the watch" : "On battery"
+  }
+
+  private var second: String? {
+    let b = battery
+    if b.charging || b.onUSB { return b.full.map { "full lasts \(Int($0.rounded())) h" } }
+    guard let l = b.left else { return nil }
+    return (l >= 72 ? "\(Int(l / 24)) d \(Int(l) % 24) h" : "\(Int(l.rounded())) h") + " left"
+  }
+}
+
+// The watch's visits of the last 24 hours: a tick each, at its time (the newest on the right)
+private struct VisitStrip: View {
+  let visits: [Visit]
+  let now: Date
+
+  var body: some View {
+    let day = visits.filter { now.timeIntervalSince($0.t) < 86400 }
+    VStack(alignment: .leading, spacing: 8) {
+      HStack {
+        Text("Visits · 24 h").foregroundStyle(.secondary)
+        Spacer()
+        Text(day.count == 1 ? "1 visit" : "\(day.count) visits").foregroundStyle(.tertiary).monospacedDigit()
+      }
+      .font(.word(13))
+      GeometryReader { g in
+        ZStack(alignment: .leading) {
+          Capsule().fill(.white.opacity(0.06)).frame(height: 2).frame(maxHeight: .infinity)
+          ForEach(day) { v in
+            let f = 1 - CGFloat(now.timeIntervalSince(v.t) / 86400)
+            Capsule().fill(v.charging || v.usb ? Palette.mid : Palette.tint)
+              .frame(width: 3, height: 18)
+              .position(x: max(1.5, min(g.size.width - 1.5, f * g.size.width)), y: g.size.height / 2)
+          }
+        }
+      }
+      .frame(height: 22)
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
+// The phone's link at the bottom: "● Connected · 2 min ago" — green while the watch keeps visiting
+private struct LinkLine: View {
+  @Environment(AppModel.self) private var model
+  let now: Date
+
+  var body: some View {
+    let (text, on) = state
+    HStack(spacing: 8) {
+      Circle().fill(on ? Color.green : Color.gray).frame(width: 8, height: 8)
+      Text(text).font(.word(15)).foregroundStyle(on ? .primary : .secondary)
+      if model.demo {
+        Text("Demo").font(.caption.weight(.semibold)).padding(.horizontal, 7).padding(.vertical, 2)
+          .background(.white.opacity(0.12), in: Capsule())
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(.vertical, 6)
+    .accessibilityElement(children: .combine)
+  }
+
+  private var state: (String, Bool) {
+    switch model.link {
+    case .off: return ("Bluetooth is off", false)
+    case .unauthorized: return ("Bluetooth not allowed", false)
+    case .unsupported: return ("No Bluetooth", false)
+    case .exchanging: return ("Connected · now", true)
+    default: break
+    }
+    if model.demo && model.syncing { return ("Updating…", true) }
+    guard let s = model.lastSeen else { return (model.pairedID == nil && !model.demo ? "No watch yet" : "Waiting for the watch", false) }
+    return model.recent(now) || model.demo ? ("Connected · " + Fmt.ago(s, now: now), true) : ("Not seen · " + Fmt.ago(s, now: now), false)
   }
 }
 
@@ -58,92 +181,6 @@ struct StatusLine: View {
   }
 }
 
-// The watch card: the watch, its name and when it was updated (the last visit; the model's minute ticks it), the
-// percent (the top row opens the watch), the chart, run and left
-private struct BatteryCard: View {
-  @Environment(AppModel.self) private var model
-  var now: Date
-
-  var body: some View {
-    let b = model.battery(now: now)
-    let live = model.recent(now) || model.demo
-    VStack(alignment: .leading, spacing: 10) {
-      NavigationLink(value: Route.watch) {
-        HStack(spacing: 12) {
-          WatchDrawing(width: 54, steps: model.report?.steps?.today, goal: model.report?.steps?.goal ?? 10000, dimmed: !live)
-          VStack(alignment: .leading, spacing: 2) {
-            Text(model.shownName).font(.headline).lineLimit(1)
-            HStack(spacing: 5) {
-              Circle().fill(model.link == .exchanging || live ? Color.green : Color.gray).frame(width: 7, height: 7)
-              Text(note).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-            }
-          }
-          Spacer(minLength: 0)
-          percent(b)
-        }
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      BatteryChart(model: model, battery: b, now: now, live: live)
-      HStack {
-        Text(runText(b)).foregroundStyle(.secondary)
-        Spacer()
-        Text(leftText(b)).foregroundStyle(.secondary)
-      }
-      .font(.caption)
-    }
-    .card()
-  }
-
-  // 78 % — big, the watch's font (a bolt before it while charging)
-  private func percent(_ b: BatteryNow) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: 2) {
-      if b.charging { Image(systemName: "bolt.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Palette.battery) }
-      Text(b.pct.map { "\($0)" } ?? "--").font(.num(30)).foregroundStyle(Palette.warm).monospacedDigit()
-      if b.pct != nil { Text("%").font(.num(15)).foregroundStyle(.secondary) }
-    }
-    .accessibilityElement(children: .combine)
-    .accessibilityLabel("Battery \(b.pct.map { "\($0) percent" } ?? "not known")")
-  }
-
-  // "Updated 2 min ago" — the last visit (the watch can't be called; pulling down refreshes only the weather). Charging
-  // shows by the percent's bolt and under the chart: this line stays short enough for an XS
-  private var note: String {
-    if model.link == .exchanging || (model.demo && model.syncing) { return "Updating…" }
-    guard let s = model.lastSeen else { return model.pairedID == nil && !model.demo ? "No watch yet" : "Waiting for the watch" }
-    return "Updated " + Fmt.ago(s, now: now)
-  }
-
-  private func runText(_ b: BatteryNow) -> AttributedString {
-    var a = AttributedString()
-    if b.charging || b.onUSB {
-      if let r = b.run { a = bold(Fmt.span(r)) + AttributedString(" last run") } else { a = AttributedString(b.charging ? "Charging" : "On USB") }
-    } else if let r = b.run {
-      a = bold(Fmt.span(r)) + AttributedString(" on battery")
-    } else {
-      a = AttributedString(model.report == nil ? "Waiting for the watch" : "On battery")
-    }
-    return a
-  }
-
-  private func leftText(_ b: BatteryNow) -> AttributedString {
-    if b.charging || b.onUSB {
-      if let f = b.full { return AttributedString("full lasts ") + bold("\(Int(f.rounded())) h") }
-      return AttributedString(b.charging ? "charging" : "")
-    }
-    if let l = b.left {
-      return bold(l >= 72 ? "\(Int(l / 24)) d \(Int(l) % 24) h" : "\(Int(l.rounded())) h") + AttributedString(" left")
-    }
-    return AttributedString("")
-  }
-
-  private func bold(_ t: String) -> AttributedString {
-    var a = AttributedString(t)
-    a.foregroundColor = .white
-    a.font = .caption.weight(.semibold)
-    return a
-  }
-}
 
 // The charge since the cable came out (the visits' readings), "now", and the forecast to empty dashed
 private struct BatteryChart: View {
@@ -243,192 +280,3 @@ private struct BatteryChart: View {
   }
 }
 
-// Steps, full width (the battery tile is in the watch card now)
-private struct StepsCard: View {
-  @Environment(AppModel.self) private var model
-
-  var body: some View {
-    let s = model.report?.steps
-    VStack(alignment: .leading, spacing: 0) {
-      HStack {
-        Label("Steps", systemImage: "shoe.fill").foregroundStyle(Palette.steps)
-        Spacer()
-        if let s { Text("\(Int(Double(s.today) / Double(s.goal) * 100)) % of \(Fmt.steps(s.goal))").foregroundStyle(.secondary).fontWeight(.regular) }
-      }
-      .font(.subheadline.weight(.semibold))
-      .padding(.bottom, 8)
-      HStack(alignment: .firstTextBaseline) {
-        BigNumber(value: s.map { Fmt.steps($0.today) } ?? "--", unit: nil)
-        Spacer()
-        if let s {
-          Text(s.today >= s.goal ? "Goal reached" : "\(Fmt.steps(s.goal - s.today)) to go").font(.footnote).foregroundStyle(.secondary)
-        } else {
-          Text(model.report == nil ? "Waiting for the watch" : "The watch sends no steps").font(.footnote).foregroundStyle(.secondary)
-        }
-      }
-      Meter(value: s.map { Double($0.today) / Double($0.goal) } ?? 0, color: Palette.steps).padding(.top, 10)
-    }
-    .card()
-  }
-}
-
-struct BigNumber: View {
-  var value: String
-  var unit: String?
-  var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 2) {
-      Text(value).font(.num(40)).foregroundStyle(Palette.warm).monospacedDigit()
-      if let unit { Text(unit).font(.num(20)).foregroundStyle(.secondary) }
-    }
-    .lineLimit(1)
-    .minimumScaleFactor(0.6)
-  }
-}
-
-private struct WeekCard: View {
-  @Environment(AppModel.self) private var model
-  var now: Date
-
-  var body: some View {
-    let s = model.report?.steps
-    let days = s?.days ?? Array(repeating: 0, count: 7)
-    let goal = s?.goal ?? 10000
-    let letters = (0..<7).map { i -> String in
-      let d = Calendar.current.date(byAdding: .day, value: i - 6, to: now) ?? now
-      return String(d.formatted(Date.FormatStyle(locale: Fmt.en).weekday(.narrow)))
-    }
-    VStack(alignment: .leading, spacing: 10) {
-      HStack {
-        Text("This week").font(.subheadline.weight(.semibold))
-        Spacer()
-        if s != nil {
-          Text("avg \(Fmt.steps(days.reduce(0, +) / max(days.count, 1)))").font(.subheadline).foregroundStyle(.secondary)
-        }
-      }
-      Chart {
-        ForEach(Array(days.enumerated()), id: \.offset) { i, n in
-          BarMark(x: .value("Day", String(i)), y: .value("Steps", n), width: .ratio(0.62))
-            .cornerRadius(6)
-            .foregroundStyle(i == days.count - 1 ? Palette.steps : n >= goal ? Palette.steps.opacity(0.55) : Color.white.opacity(0.16))
-        }
-        RuleMark(y: .value("Goal", goal))
-          .foregroundStyle(.white.opacity(0.45))
-          .lineStyle(StrokeStyle(lineWidth: 1.2, dash: [3, 4]))
-      }
-      .chartYAxis(.hidden)
-      .chartYScale(domain: 0...Double(max(goal * 13 / 10, (days.max() ?? 0) * 11 / 10)))
-      .chartXAxis {
-        AxisMarks { v in
-          AxisValueLabel {
-            if let i = v.as(String.self).flatMap(Int.init) {
-              Text(letters[i]).font(.caption).fontWeight(i == 6 ? .semibold : .regular)
-                .foregroundStyle(i == 6 ? Color.primary : Color.secondary)
-            }
-          }
-        }
-      }
-      .frame(height: 104)
-      .opacity(s == nil ? 0.35 : 1)
-    }
-    .card()
-  }
-}
-
-// The vacuum as the watch last told it: Vacuum, Mop or Dock on the watch — and its visit brings the status here at once
-// (the watch's own colors: amber vacuums, blue mops, green on the dock, lavender on its way home)
-private struct VacuumCard: View {
-  @Environment(AppModel.self) private var model
-  var now: Date
-
-  private static let titles = ["Docked", "Vacuuming", "Mopping", "Returning"]
-  private static let symbols = ["house.fill", "tornado", "drop.fill", "arrow.uturn.backward"]
-  private static let colors = [Color(hex: 0x6DD58C), Color(hex: 0xFFB547), Color(hex: 0x7CC4FF), Color(hex: 0xC6B6FF)]
-
-  var body: some View {
-    let v = model.report?.vacuum
-    let k = min(max(v?.state ?? 0, 0), 3)
-    VStack(alignment: .leading, spacing: 0) {
-      HStack {
-        Label("Vacuum", systemImage: "fan.fill").foregroundStyle(v == nil ? Color.secondary : Self.colors[k])
-        Spacer()
-        if let v { Text("\(v.battery) %").foregroundStyle(.secondary).fontWeight(.regular).monospacedDigit() }
-      }
-      .font(.subheadline.weight(.semibold))
-      .padding(.bottom, 8)
-      HStack(alignment: .firstTextBaseline, spacing: 10) {
-        if v != nil { Image(systemName: Self.symbols[k]).font(.title2).foregroundStyle(Self.colors[k]) }
-        Text(v == nil ? "--" : Self.titles[k]).font(.num(34)).foregroundStyle(Palette.warm).lineLimit(1).minimumScaleFactor(0.6)
-        Spacer()
-      }
-      Group {
-        if let v {
-          HStack {
-            Text("Since \(v.since.formatted(date: .omitted, time: .standard)) · \(Fmt.ago(v.since, now: now))")
-            Spacer()
-            if v.state != 0 { Text("\(v.area) m² · \(v.minutes) min").monospacedDigit() }
-          }
-        } else {
-          Text(model.report == nil ? "Waiting for the watch" : "Tap Vacuum or Mop on the watch")
-        }
-      }
-      .font(.footnote).foregroundStyle(.secondary)
-      .padding(.top, 6)
-    }
-    .card()
-  }
-}
-
-private struct WeatherCard: View {
-  @Environment(AppModel.self) private var model
-  var now: Date
-
-  var body: some View {
-    let cities = model.watchCities
-    NavigationLink(value: Route.cities) {
-      VStack(alignment: .leading, spacing: 8) {
-        HStack(spacing: 6) {
-          Label("Weather on the watch", systemImage: "cloud.fill").foregroundStyle(Palette.weather)
-          Spacer()
-          Text(cities.count == 1 ? "1 city" : "\(cities.count) cities").foregroundStyle(.secondary)
-          Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-        }
-        .font(.subheadline.weight(.semibold))
-        if let c = cities.first {
-          let w = model.weatherOf(c)
-          HStack(spacing: 12) {
-            Text(Fmt.temp(w?.now, fahrenheit: model.fahrenheit)).font(.num(40)).foregroundStyle(Palette.warm).monospacedDigit()
-            VStack(alignment: .leading, spacing: 2) {
-              Text(c.name).font(.body.weight(.semibold)).lineLimit(1)
-              if let w {
-                Text("\(Sky.words(w.code)) · H \(Fmt.temp(w.dayMax.first ?? nil, fahrenheit: model.fahrenheit)) L \(Fmt.temp(w.dayMin.first ?? nil, fahrenheit: model.fahrenheit))")
-                  .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-              }
-            }
-            Spacer(minLength: 0)
-            if let w {
-              Image(systemName: Sky.symbol(w.code)).symbolRenderingMode(.multicolor).font(.system(size: 28))
-            }
-          }
-          Text(footer).font(.footnote).foregroundStyle(.secondary)
-        } else {
-          Text("Add a city — the watch shows its weather.").font(.footnote).foregroundStyle(.secondary)
-        }
-      }
-      .card()
-    }
-    .buttonStyle(.plain)
-  }
-
-  private var footer: String {
-    if model.refreshing { return "Updating…" }
-    if model.weatherFailed { return "No network — the weather is from before" }
-    if let s = model.weatherSent { return "Sent \(Fmt.ago(s, now: now))" }
-    return "Goes to the watch on its next visit"
-  }
-}
-
-#Preview {
-  let m = AppModel()
-  m.startDemo()
-  return NavigationStack { HomeView() }.environment(m).preferredColorScheme(.dark)
-}

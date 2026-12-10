@@ -26,18 +26,19 @@
 //   qs m I X Y W H C ON INK P               — the player I (2nd round's 2A): a card — the song, the artist, its line,
 //                                             back · play/pause · forward; what plays: the radio while it plays, else
 //                                             the watch's music
-//   qs v I X Y W H LOOK P                   — the robot vacuum I (3 Dec 2026, web/mockups/watch206-shade-vacuum5.html;
+//   qs v I X Y W H LOOK P [C]               — the robot vacuum I (3 Dec 2026, web/mockups/watch206-shade-vacuum5.html;
 //                                             vacuum.h's robot, in a firmware with Vacuum): LOOK c — one cell (5 "Ribbon":
 //                                             a tap — Mop, Vacuum, Cancel with a countdown along its edge, working — Dock?),
-//                                             b — the bar Mop | Dock | Vacuum (3 "Taffy": a tap on a part does it); its page
+//                                             b — the bar Mop | Dock | Vacuum (3 "Taffy": a tap on a part does it); its page;
+//                                             C — its ground (- or none: the bar's the app's track, else the panel's box)
 //   qs ic K | qs ib K R HEX…                — own icon K (2nd round's 4A): a 48 × 48 mask, 4 bits a pixel; its rows from R,
 //                                             24 bytes each in hex (a button's icon "oK" — that one)
 //   qs pg N M|NAME0|NAME1…                   — N pages from the left, M — the main one (it comes out first); their names
 //                                             (a button's line ends "… M P|NAME|SUB", a slider's "… INK P": its page P)
 //   qs pl DX DY DS NX NY NS                 — the pages' dots: their middle (px; "-" — where they were), their size (%);
 //                                             the page's name: its middle, its letters (px) — the 2.06's (3 Dec 2026)
-//   qs app A                                — the page's engine: 1 — the project has System → App (the phone's chip
-//                                             beside the battery's; the board knows it from FN_WXBLE)
+//   qs lk N                                 — locked (a button's Lock): a finger held on the glass N seconds unlocks,
+//                                             a ring fills meanwhile (power.h; 0 — only the button's long press)
 //   qs show P                               — page P now (the editor: the page being edited)
 //   qs dump | taken | forget                — the panel as it is now ("QS <line>"… "QS END"); the studio took what was
 //                                             edited on the watch; drop that (the firmware's own panel at the next start)
@@ -51,8 +52,8 @@
 // buttons, the chip.
 //
 // Smooth (measured 26 Nov 2026 on the 2.06 held wide: frames up to 22.6 ms while the panel came, 12 of 44 late): the
-// face under the panel dims only over the first 12 % of its way and stays still after (it isn't drawn again: the frame
-// is the panel alone), and the panel's black is drawn only along its lower edge — the rows above it are the band's own
+// face under the panel isn't dimmed and isn't laid out again while the panel is out (8 Dec 2026: the frame is the
+// panel alone), and the panel's black is drawn only along its lower edge — the rows above it are the band's own
 // black (the face isn't drawn there: shade_cut_under).
 //
 // What works: Brightness — Display's (settings.h: its 8 steps, saved; without
@@ -100,7 +101,7 @@
 #define QS_CHIP_MIN 96.0f
 #endif
 // What a button does (a tap, a hold); power.h's shade_power takes SI_*
-enum : uint8_t { SI_WIFI, SI_MUTE, SI_AOD, SI_OFF, SI_LOCK, SI_VOL, SI_STUDIO, SI_N };
+enum : uint8_t { SI_WIFI, SI_MUTE, SI_AOD, SI_OFF, SI_LOCK, SI_VOL, SI_STUDIO, SI_THEME, SI_N };  // (SI_THEME: theme.h — one colour on / off)
 enum : uint8_t { QA_NONE = 0xFF, QA_SCREEN = 100 };  // (QA_SCREEN + N — open screen N)
 enum : uint8_t { QP_TIME, QP_DATE, QP_BAT, QP_PCT, QP_WIFI, QP_BT, QP_STEPS, QP_WX, QP_MUTE, QP_CHG, QP_AOD, QP_N };
 static const char *const QP_NAME[QP_N] = {"time", "date", "bat", "pct", "wifi", "bt", "steps", "wx", "mute", "chg", "aod"};
@@ -108,8 +109,7 @@ static const char *const QP_NAME[QP_N] = {"time", "date", "bat", "pct", "wifi", 
 // battery empty … full; bluetooth-b — the brands' (gl_qs_br*)
 static const char QI_WIFI[] = "\xEF\x87\xAB", QI_MUTE[] = "\xEF\x9A\xA9", QI_CLOCK[] = "\xEF\x80\x97", QI_BOLT[] = "\xEF\x83\xA7",
                   QI_SHOE[] = "\xEF\x95\x8B", QI_CLOUD[] = "\xEF\x9B\x84", QI_MINUS[] = "\xEF\x81\xA8", QI_PLUS[] = "\xEF\x81\xA7",
-                  QI_SUN[] = "\xEF\x86\x85", QI_VOL[] = "\xEF\x80\xA8", QI_BT[] = "\xEF\x8A\x94",
-                  QI_PHONE[] = "\xEF\x8F\x8F", QI_SLASH[] = "\xEF\x9C\x95";  // (mobile-screen, slash: the phone's chip)
+                  QI_SUN[] = "\xEF\x86\x85", QI_VOL[] = "\xEF\x80\xA8", QI_BT[] = "\xEF\x8A\x94";
 static const char *const QI_BAT[5] = {"\xEF\x89\x84", "\xEF\x89\x83", "\xEF\x89\x82", "\xEF\x89\x81", "\xEF\x89\x80"};  // empty … full
 extern const HaloFont gl_qs_ic32, gl_qs_ic48, gl_qs_br32, gl_qs_br48, gl_qs_t16, gl_qs_t20, gl_qs_t26, gl_qs_n18, gl_qs_n24;
 #if QS_ROUND
@@ -175,6 +175,7 @@ struct QsSpec {
   int16_t dot_x, dot_y, nm_x, nm_y; // the dots' middle, the name's (−1 — the board's own place: QS_DOTS_Y, QS_LINE_Y)
   uint16_t dot_s, nm_s;            // the dots' size (%), the name's letters (px)
   float pmid;                      // (run) the names' middle of the letters
+  uint8_t unlock_s;                // locked: a finger held this long unlocks (seconds; 0 — only the button's long press)
 };
 static QsSpec *qs, *qs_in;  // (PSRAM) what is drawn; what the lines build (the frame task takes it: qs_take)
 static volatile bool qs_new;
@@ -215,6 +216,7 @@ static volatile bool qs_save_req, qs_forget_req, qs_taken_req;  // (flash: from 
 static bool qs_edited;            // the panel edited on the watch, not taken by the studio yet
 static uint32_t qs_base;          // the sum of the firmware's own lines (QS_LINES)
 static bool sh_vol_live, sh_vol_was;  // HaloWatch's volume screen laid out this frame / the last
+static HaloItem *sh_ground;        // the panel's black along its lower edge (shade_draw: only its rows under cover_y)
 static float sh_cover_y = -1;     // the rows above it are all under the panel (it is opaque): the face isn't drawn there
 static HaloEase sh_ease;
 static HaloSpringK K_SH_MORPH;
@@ -354,7 +356,7 @@ static const char *qs_word(const char *p, char *w, int n) {  // the next word (u
 }
 static int32_t qs_color(const char *w) { return w[0] == '-' || !w[0] ? -1 : (int32_t)(strtoul(w, nullptr, 16) & 0xFFFFFF); }
 static uint8_t qs_action(const char *w) {
-  static const char *const A[SI_N] = {"wifi", "mute", "aod", "off", "lock", "vol", "studio"};
+  static const char *const A[SI_N] = {"wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme"};
   if (w[0] == 's' && w[1] >= '0' && w[1] <= '9') return QA_SCREEN + constrain(atoi(w + 1), 0, 100);
   for (int i = 0; i < SI_N; i++)
     if (!strcmp(w, A[i])) return i;
@@ -381,10 +383,9 @@ static void qs_status_default(QsStatus &st) {
   st.left[0] = QP_BAT, st.left[1] = QP_PCT, st.left[2] = QP_WIFI, st.nl = 3;
 }
 static void qs_default(QsSpec &S);
-static void qs_pl_default(QsSpec &S) { S.dot_x = S.dot_y = S.nm_x = S.nm_y = -1, S.dot_s = 100, S.nm_s = 0; }
-#ifdef __EMSCRIPTEN__
-static uint8_t sh_app_on;  // (the page: the project's System → App — qs app 1; 2 — as with the phone away, a check)
-#endif
+#define QS_UNLOCK_S 6  // (4 Dec 2026, the user's 2.06 in a case — no buttons at hand: "hold 6–8 s")
+static void qs_pl_default(QsSpec &S) { S.dot_x = S.dot_y = S.nm_x = S.nm_y = -1, S.dot_s = 100, S.nm_s = 0, S.unlock_s = QS_UNLOCK_S; }
+static int shade_unlock_s() { return qs ? qs->unlock_s : QS_UNLOCK_S; }
 static bool qs_line_to(QsSpec &S, const char *a) {
   char w[28];
   const char *p = qs_word(a, w, sizeof(w));
@@ -444,6 +445,10 @@ static bool qs_line_to(QsSpec &S, const char *a) {
     }
     return true;
   }
+  if (!strcmp(w, "lk")) {  // lk N
+    S.unlock_s = constrain(atoi(p), 0, 30);
+    return true;
+  }
   if (!strcmp(w, "n")) {
     S.n = constrain(atoi(p), 0, QS_MAX);
     return true;
@@ -475,7 +480,8 @@ static bool qs_line_to(QsSpec &S, const char *a) {
   if (kind == 'v') {
     p = qs_word(p, w, sizeof(w)), q.look = w[0] == 'b' || w[0] == 't' ? w[0] : 'c';
     p = qs_word(p, w, sizeof(w)), q.page = w[0] ? constrain(atoi(w), 0, QS_PAGES - 1) : 0;
-    q.color = q.on = q.ink = q.onink = -1;
+    q.on = q.ink = q.onink = -1;
+    p = qs_word(p, w, sizeof(w)), q.color = qs_color(w);  // (its ground, 6 Dec 2026; before — none: -1)
   } else if (kind == 'm') {
     p = qs_word(p, w, sizeof(w)), q.color = qs_color(w);
     p = qs_word(p, w, sizeof(w)), q.on = qs_color(w);
@@ -554,7 +560,8 @@ template <class F> static void qs_write(const QsSpec &S, F put) {
     snprintf(line, sizeof line, "pl %s %s %s %s %s %s", a, b, f, c, d, e);
     put(line);
   }
-  static const char *const ACT[SI_N] = {"wifi", "mute", "aod", "off", "lock", "vol", "studio"};
+  if (S.unlock_s != QS_UNLOCK_S) snprintf(line, sizeof line, "lk %d", S.unlock_s), put(line);
+  static const char *const ACT[SI_N] = {"wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme"};
   auto act = [&](uint8_t x, char *out) {
     if (x == QA_NONE) strcpy(out, "-");
     else if (x >= QA_SCREEN) sprintf(out, "s%d", x - QA_SCREEN);
@@ -564,7 +571,7 @@ template <class F> static void qs_write(const QsSpec &S, F put) {
     const QsItem &q = S.it[i];
     qs_colw(q.color, a), qs_colw(q.on, b), qs_colw(q.ink, c), qs_colw(q.onink, d);
     if (q.kind == 'm') snprintf(line, sizeof line, "m %d %d %d %d %d %s %s %s %d", i, q.x, q.y, q.w, q.h, a, b, c, q.page);
-    else if (q.kind == 'v') snprintf(line, sizeof line, "v %d %d %d %d %d %c %d", i, q.x, q.y, q.w, q.h, q.look, q.page);
+    else if (q.kind == 'v') snprintf(line, sizeof line, "v %d %d %d %d %d %c %d %s", i, q.x, q.y, q.w, q.h, q.look, q.page, a);
     else if (q.kind == 's')
       snprintf(line, sizeof line, "s %d %d %d %d %d %s %c %s %s %s %d", i, q.x, q.y, q.w, q.h, q.look == 'f' ? "fill" : q.look == 'c' ? "col" : q.look == 'a' ? "arc" : "seg",
                q.what, a, b, c, q.page);
@@ -617,12 +624,6 @@ static void qs_line(const char *a) {
     memcpy(buf, a, n), buf[n] = 0, a = buf;
   }
   if (!strncmp(a, "show", 4)) return (void)(sh_show = atoi(a + 4));  // (now: the frame task sets it)
-  if (!strncmp(a, "app ", 4)) {  // (the page: System → App — the phone's chip; the board's firmware knows it itself)
-#ifdef __EMSCRIPTEN__
-    sh_app_on = (uint8_t)constrain(atoi(a + 4), 0, 2);
-#endif
-    return;
-  }
   if (!strcmp(a, "dump")) {
     if (qs) qs_write(*qs, [](const char *l) { Serial.printf("QS %s\n", l); });
     return (void)Serial.println("QS END");
@@ -735,6 +736,9 @@ static bool sh_state(const QsItem &q) {  // a button on: its tap's state
     case SI_AOD: return shade_aod_is_on();
     case SI_MUTE: return sh_muted();
     case SI_STUDIO: return shade_studio_is_on();
+#if HAS_THEME
+    case SI_THEME: return th_on;
+#endif
   }
   return false;
 }
@@ -1206,30 +1210,8 @@ static void sh_status_arc(const QsStatus &st, uint32_t ink) {
 #endif
 #if !QS_ROUND
 // The 2.06's status line (3 Dec 2026, web/mockups/watch206-shade-status.html, picked B): nothing to set — at the bottom
-// the battery's chip (its icon, its percent); with System → App in the firmware a round chip beside it, the phone: the
-// accent's while the phone has visited lately, else dark with the phone struck through
-#if !defined(__EMSCRIPTEN__)
-static int wxb_pair_state();  // (wxble.h, included after face.h)
-static int wxb_since_min();
-#endif
-static bool sh_app() {
-#ifdef __EMSCRIPTEN__
-  return sh_app_on != 0;
-#elif defined(FN_WXBLE) && FN_WXBLE
-  return true;
-#else
-  return false;
-#endif
-}
-static bool sh_linked() {  // the phone came within the last visits (woken: every 3 min — wxble.h WXB_WOKE_S)
-#ifdef __EMSCRIPTEN__
-  return sh_app_on != 2;  // (the page: as it looks with the phone near)
-#else
-  const int m = wxb_since_min();
-  return wxb_pair_state() == 2 && m >= 0 && m < 10;
-#endif
-}
-static float sh_link_k = -1;  // (the phone's chip: dark 0 … the accent's 1, eased)
+// the battery's chip (its icon, its percent). (The phone's chip beside it — lit while the phone had visited lately —
+// removed 8 Dec 2026 by the user: visits are short, so it looked "disconnected" most of the time.)
 static void sh_status_206(const QsPal &P) {
   if (sh_edit) return;  // (editing: Done in the chip's place)
   if (sh_bat >= 0) snprintf(sh_pct, sizeof(sh_pct), "%d%%", (int)sh_bat);
@@ -1237,28 +1219,10 @@ static void sh_status_206(const QsPal &P) {
   QsPiece ps[2];
   int m;
   const float w = qs_row(ks, 2, 18, 'i', ps, m), cw = fmaxf(w + 44, QS_CHIP_MIN);
-  const bool app = sh_app();
-  const float all = cw + (app ? 8 + 46 : 0), x0 = CX - all * 0.5f;
+  const float x0 = CX - cw * 0.5f;
   HaloItem *chip = sh_rrect(x0, QS_CHIP_Y - 23, cw, 46, 23, P.box, m ? 1 : 0);
   float x = x0 + (cw - w) * 0.5f;
   for (int i = 0; i < m; i++) qs_piece_put(ps[i].kind, 18, 'i', x, QS_CHIP_Y, P.ink, chip), x += ps[i].w + 9;
-  if (!app) return;
-  const float want = sh_linked() ? 1 : 0;
-  sh_link_k = sh_link_k < 0 ? want : sh_link_k + (want - sh_link_k) * 0.2f;
-  if (fabsf(want - sh_link_k) < 0.01f) sh_link_k = want;
-  const float k = sh_link_k, cx = x0 + cw + 8 + 23;
-  const uint32_t fill = sh_mix(P.box, P.acc, k), dim = sh_mix(P.box, P.ink, 0.5f);
-  HaloItem *c = sh_circle(cx, QS_CHIP_Y, 23, fill);
-  float s;
-  const HaloFont &f = qs_icons(QI_PHONE, 20, s);
-  sh_text(f, s, halo_text_mid(f, QI_PHONE), QI_PHONE, cx, QS_CHIP_Y, sh_mix(dim, P.on, k), 1, 1, c);
-  if (k < 0.99f) {  // (no link: struck through — the slash in the chip's colour a hair wider, then its own)
-    const float a = 1 - k;
-    const HaloFont &fs = qs_icons(QI_SLASH, 22, s);
-    const float mid = halo_text_mid(fs, QI_SLASH);
-    sh_text(fs, s, mid, QI_SLASH, cx + 1.6f, QS_CHIP_Y + 1.2f, fill, 1, a, c);
-    sh_text(fs, s, mid, QI_SLASH, cx, QS_CHIP_Y, dim, 1, a, c);
-  }
 }
 #endif
 static void sh_status(const QsStatus &st, const QsPal &P) {
@@ -1320,9 +1284,11 @@ static int shade_index(const FaceScreen &S) {
 static float shade_p(int s) {
   return s == 0 ? halo_clamp01(sh_px * (1.0f / SH_TRAVEL)) : 1;
 }
-// The view the rest of screen s is laid out through: dimmed under the panel — over the first 12 % of its way only, then
-// still (the face isn't drawn again while the panel moves)
+// The view the rest of screen s is laid out through: as it is — the panel slides over the face, the face isn't dimmed.
+// (Till 8 Dec 2026 it dimmed to 65 % over the first 12 % of the way: on a slow pull the user saw the screen "go dark at
+// once", and those frames redrew the whole face — 9.5 ms a core.)
 static HaloView shade_under(int s, const FaceScreen &S, const HaloView &v) {
+#if QS_ROUND  // (the round boards' disc: as it was — dimmed over the first 12 % of its way)
   if (shade_index(S) < 0) return v;
   const float p = shade_p(s);
   if (p <= 0) return v;
@@ -1330,6 +1296,10 @@ static HaloView shade_under(int s, const FaceScreen &S, const HaloView &v) {
   HaloView u = v;
   u.a *= 1 - 0.35f * k * k * (3 - 2 * k);
   return u;
+#else
+  (void)s, (void)S;
+  return v;
+#endif
 }
 static float shade_top_fade(int, const FaceScreen &, int) {
   return 1;
@@ -1554,7 +1524,7 @@ static void sh_vac(int i, QsItem &q, const QsPal &P, bool live) {
     const float hh = B.th * 0.5f, a = q.vx.x, dk = B.det[VC_D_DOCK], cy = y + B.th * 0.5f, da = a - dk;
     const uint32_t side = VC_COL[da > 0 ? VC_VAC : VC_MOP];
     const uint32_t kc = vc_mix(VC_TXT, side, fabsf(da) * (1.0f / (B.det[VC_D_VAC] - dk)));
-    if (HaloItem *tr = sh_rrect(x, y, B.len, B.th, hh, VC_TRACK)) tr->on_black = true;
+    if (HaloItem *tr = sh_rrect(x, y, B.len, B.th, hh, qs_c(q.color, VC_TRACK))) tr->on_black = true;
     const float x0 = (da < 0 ? a : dk) - (hh - 8), x1 = (da < 0 ? dk : a) + (hh - 8), in8 = 8 * B.th * (1.0f / 84);
     sh_rrect(x + x0, y + in8, x1 - x0, B.th - 2 * in8, hh - in8, side, fabsf(da) > 2 ? 0.26f : 0);
     for (int k = 0; k < 3; k++) {
@@ -1598,8 +1568,8 @@ static void sh_vac(int i, QsItem &q, const QsPal &P, bool live) {
   }
   if (q.look == 't') {  // the taffy
     const float sw = w * (1.0f / 3), m = 6, a = fminf(q.vlead, q.vtail), b = fmaxf(q.vlead, q.vtail), pos = (q.vlead + q.vtail) * 0.5f;
-    const uint32_t col = vc_state_col();
-    sh_rrect(x, y, w, h, h * 0.5f, P.box);
+    const uint32_t col = vc_state_col(), box = qs_c(q.color, P.box);
+    sh_rrect(x, y, w, h, h * 0.5f, box);
     sh_rrect(x + sw * a + m, y + m, sw * (b - a) + sw - 2 * m, h - 2 * m, (h - 2 * m) * 0.5f, col);
     static const char *const NM[3] = {"Mop", "Dock", "Vacuum"};
     float s;
@@ -1619,7 +1589,7 @@ static void sh_vac(int i, QsItem &q, const QsPal &P, bool live) {
       } else {
         const bool here = kk > 0.5f;
         qv_glyph(k == 0 ? QK_MOP : k == 2 ? QK_VAC : here && vs.st == VC_DOCK ? QK_DOCK : QK_HOME, ix, cy, isz, ink, 1,
-                 here && vs.st == VC_DOCK, sh_mix(P.box, col, kk));
+                 here && vs.st == VC_DOCK, sh_mix(box, col, kk));
       }
       sh_text(f, s, halo_text_mid(f, NM[k]), NM[k], wx, cy, ink, 0, 1);
       sh_hit(x + sw * k, y, x + sw * (k + 1), y + h, i, 11 + k, live);
@@ -1628,7 +1598,7 @@ static void sh_vac(int i, QsItem &q, const QsPal &P, bool live) {
     return;
   }
   // the cell: its tint, the deep band along its edge, the ring on it; the icons rolling
-  const uint32_t col = qv_col(q.vkey), bg = sh_mix(P.box, col, 0.18f), deep = sh_mix(P.box, 0x000000, 0.45f);
+  const uint32_t box = qs_c(q.color, P.box), col = qv_col(q.vkey), bg = sh_mix(box, col, 0.18f), deep = sh_mix(box, 0x000000, 0.45f);
   const float r = fminf(w, h) * 0.5f, t = 6;  // (a pill, as the Pill buttons — the user, 3 Dec 2026)
   sh_rrect(x, y, w, h, r, bg);
   sh_rrect(x + 1, y + 1, w - 2, h - 2, r - 1, deep);
@@ -1685,14 +1655,16 @@ static void shade_layout(int s, const FaceScreen &S, int i, const HaloView &v) {
   const float p = shade_p(s);
   sh_n = 0, sh_v = v, sh_ty = 0, sh_ta = 1;
   if (live) sh_hit_n = 0;
-  sh_vol_live = false, sh_cover_y = -1;
+  sh_vol_live = false, sh_cover_y = -1, sh_ground = nullptr;
   if (p > 0 && v.a > 0 && qs) {
 #ifdef __EMSCRIPTEN__
     if (sh_bat < 0) sh_bat = halo_battery().percent;  // (the page: the desk board's, full)
 #endif
     const uint32_t acc = L.color;
     const QsPal P = {acc, sh_mix(0x0D0D0D, acc, 0.21f), sh_mix(0xFFFFFF, acc, 0.08f), sh_on_accent(acc)};
-    sh_ty = -(1 - p) * SH_TRAVEL;
+    // (whole pixels: the items' places are compared to 1/16 px — the spring's tail moved the panel by fractions and every
+    // such frame redrew it whole, and its fills' edges blurred over two rows; 8 Dec 2026)
+    sh_ty = -(float)(int)((1 - p) * SH_TRAVEL + 0.5f);
 #if QS_ROUND
     sh_circle(CX, CY, CX + 1, 0x000000);  // the disc: its lower edge is an arc while it comes
     // Where it covers the round screen whole: a row is under it while its chord of the disc holds the screen's chord —
@@ -1708,6 +1680,7 @@ static void shade_layout(int s, const FaceScreen &S, int i, const HaloView &v) {
     const float bottom = HALO_H + sh_ty;
     HaloItem *ground = sh_rrect(-1, HALO_H - 2 * SH_PANEL_R, W + 2, 2 * SH_PANEL_R, SH_PANEL_R, 0x000000);  // (+ the move)
     if (ground) ground->on_black = true;
+    sh_ground = ground;
     if (v.a >= 0.999f && fabsf(v.x) < 0.01f) sh_cover_y = fmaxf(0, halo_view_y(v, bottom) - SH_PANEL_R);
 #endif
     // HaloWatch's volume screen over the panel: the panel's own parts fade through as it grows (volume.h)
@@ -1782,8 +1755,11 @@ static void shade_layout(int s, const FaceScreen &S, int i, const HaloView &v) {
 // face.h: the live panel all the way out over the still, whole screen — the face under it is not laid out (it isn't seen:
 // the panel's lower corners are the glass's). Else what changed under it (the minute's digits rolling, an orb, stars)
 // redrew the panel's rows over it every frame for nothing: 10 ms frames while the panel stood (26 Nov 2026)
+// The face under the panel stays as it was laid out while the panel is out at all (8 Dec 2026; was: all the way out
+// only): it isn't dimmed, so its layout would be the same — a minute's digits that change meanwhile come when the
+// panel is closed. Its layout cost 2–3 ms a frame of a pull and took the 60 fps away at the end of a slow one.
 static bool shade_hides(int s, const FaceScreen &S, const HaloView &v) {
-  return s == 0 && qs && sh_px >= SH_TRAVEL - 0.5f && v.a >= 0.999f && v.s >= 0.999f && fabsf(v.x) < 0.01f && fabsf(v.y) < 0.01f &&
+  return s == 0 && qs && sh_px > 0.5f && v.a >= 0.999f && v.s >= 0.999f && fabsf(v.x) < 0.01f && fabsf(v.y) < 0.01f &&
          shade_index(S) >= 0;
 }
 
@@ -1799,7 +1775,17 @@ static bool shade_cut_under() {
 }
 
 static void shade_draw() {
-  for (int k = 0; k < sh_n; k++) halo_item_draw(sh_it[k]);
+  for (int k = 0; k < sh_n; k++) {
+    // The ground's upper half lies on rows the face isn't drawn on (shade_cut_under) — the band's own black already:
+    // only its rows from there down (8 Dec 2026: 2R = 228 rows of black a frame of a pull, the most of its fills)
+    if (&sh_it[k] == sh_ground && sh_cover_y >= 0) {
+      const HaloBand band = hb;
+      if (shade_cut_under()) halo_item_draw(sh_it[k]);
+      hb = band;
+      continue;
+    }
+    halo_item_draw(sh_it[k]);
+  }
   if (sh_vol_live) vol_draw();
 }
 
@@ -1947,6 +1933,9 @@ static void sh_act(uint8_t what, const QsItem &q) {
     }
     case SI_VOL: vol_enter(), vol_open(); break;
     case SI_STUDIO: if (sh_wifi) shade_studio(!shade_studio_is_on()); break;  // (no Wi-Fi in the firmware: off)
+#if HAS_THEME
+    case SI_THEME: theme_toggle(); break;
+#endif
   }
 }
 // A slider's length the finger moves it along: Fill — its round end's way, Column — the same standing, Segments — theirs

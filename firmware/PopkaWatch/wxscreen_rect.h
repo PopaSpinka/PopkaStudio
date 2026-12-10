@@ -82,23 +82,33 @@ extern const HaloFont gl_w_n26;  // (studio.py: WATCH_FONTS)
 #define RW_HTIME_X (RW_PILL_X + 24.0f)
 #define RW_HICON_X (RW_PILL_X + 110.0f)
 #define RW_HDEG_X (RW_PILL_X + 162.0f)
-#define RW_DOTS_X 150.0f
 #define RW_DOTS_Y 378.0f
 #define RW_DOT_R 4.0f
 #define RW_DOT_STEP 14.0f
-#define RW_CHART_X 12  // (no chart here: the hourly layer is the pill)
-#define RW_CHART_Y 300
-#define RW_CHART_W 8
-#define RW_CHART_H 8
-#define RW_LINE_X0 0.0f
-#define RW_LINE_X1 7.0f
-#define RW_LINE_TOP 0.0f
-#define RW_LINE_BOTTOM 7.0f
+// Three looks (7 Dec 2026, the user's pick from web/mockups/watch206-weather10.html — 2 and 3 — next to the pill above;
+// picked in the studio, sent in the screen's layers' p3: 0 Pill, 1 Curve, 2 Row): the places of Curve and Row — rw_at
+#define RW_LOOKS 1
+#define RW_CHART_X 52  // Curve: the temperature's line of the next eight hours under today, captions under it
+#define RW_CHART_Y 200
+#define RW_CHART_W 398
+#define RW_CHART_H 130
+#define RW_LINE_X0 14.0f
+#define RW_LINE_X1 384.0f
+#define RW_LINE_TOP 26.0f
+#define RW_LINE_BOTTOM 112.0f
 #define RW_LINE_HALF 1.5f
 #define RW_MIN_RANGE 6.0f
 #define RW_LABEL_X 0.0f
 #define RW_LABEL_STEP 0.0f
 #define RW_LABEL_Y 0.0f
+#define RW_CAP_Y 348.0f      // Curve: the captions
+#define RW_ROW_N 5           // Row: five hours, now and every two after it
+#define RW_ROWX0 70.0f
+#define RW_ROWX_STEP 90.5f
+#define RW_RTIME_Y 246.0f
+#define RW_RICON_Y 290.0f
+#define RW_RDEG_Y 332.0f
+#define RW_WARM 0xF4C44Eu    // Curve: the warmest hour's dot
 extern const HaloFont gl_w_n26;  // (studio.py: WATCH_FONTS — the watch held wide has them too)
 #elif defined(HALO_SQUARE)  // the square, 480 × 480 (variant 4A of web/mockups/square-screens.html): now on top — the sky,
 // a 96-px temperature (the passport's), the words at the right — then the next eight hours across the lower half, each
@@ -250,9 +260,14 @@ extern const HaloFont gl_w_n26;  // (studio.py: WATCH_FONTS — the watch held w
 
 #ifdef RW_HOURS_PILL
 // The hours' pill (a page each): the degrees of now and the next three hours, their sky; the hours ("Now", "7PM" …)
-static char ww_deg[WX_MAX][RW_COLS][8], ww_hour[RW_COLS][8];
+#ifdef RW_LOOKS
+#define RW_HMAX RW_ROW_N
+#else
+#define RW_HMAX RW_COLS
+#endif
+static char ww_deg[WX_MAX][RW_HMAX][8], ww_hour[RW_HMAX][8];
 static float ww_deg_mid;
-static uint8_t ww_kind(int page, int j) {
+static uint8_t ww_kind(int page, int j) {  // (j: hours from now)
   const WxDay d = wx_day(page);
   if (!j) return d.kind;
   if (wx_demo >= 0 || !wx_city[page].t0) return d.hour_kind[j < WX_HOURS ? j : WX_HOURS - 1];
@@ -261,7 +276,7 @@ static uint8_t ww_kind(int page, int j) {
   if (time(nullptr) > (time_t)c.t0) k = (int)((time(nullptr) - (time_t)c.t0) / 3600);
   return c.hk[k + j < WX_AHEAD ? k + j : WX_AHEAD - 1];
 }
-static void ww_fill(int page) {
+static void ww_fill(int page, int n = RW_COLS, int step = 1) {
   const WxCity &c = wx_city[page];
   int k = 0;
   if (c.t0 && time(nullptr) > (time_t)c.t0) k = (int)((time(nullptr) - (time_t)c.t0) / 3600);
@@ -274,17 +289,47 @@ static void ww_fill(int page) {
     localtime_r(&now, &t);
     h = t.tm_hour;
   }
-  for (int j = 1; j < RW_COLS; j++) {
-    const int hh = (h + j) % 24;
+  for (int j = 1; j < n; j++) {
+    const int hh = (h + j * step) % 24;
     if (fc_h24) snprintf(ww_hour[j], 8, "%02d:00", hh);
     else snprintf(ww_hour[j], 8, "%d%s", hh % 12 ? hh % 12 : 12, hh < 12 ? "AM" : "PM");
   }
-  for (int j = 1; j < RW_COLS; j++) {
-    const int16_t v = wx_demo >= 0 || !c.t0 ? WX_NONE : c.ht[k + j < WX_AHEAD ? k + j : WX_AHEAD - 1];
+  for (int j = 1; j < n; j++) {
+    const int q = k + j * step;
+    const int16_t v = wx_demo >= 0 || !c.t0 ? WX_NONE : c.ht[q < WX_AHEAD ? q : WX_AHEAD - 1];
     wx_deg(ww_deg[page][j], 8, v);
   }
 }
 #endif
+
+// A screen's look (its layers' p3; 0 — the pill, the way's own) and where a paged layer's parts go in it: the icon, the
+// temperature, the sky in words, the high/low, feels like (a — the text's x: 0 its left end, 2 its right end)
+enum { RW_PILLV, RW_CURVE, RW_ROWV };
+#ifdef RW_LOOKS
+static inline int rw_look(const FaceLayer &L) { return L.p3 > 0.5f && L.p3 < 2.5f ? (int)(L.p3 + 0.5f) : RW_PILLV; }
+#else
+static inline int rw_look(const FaceLayer &) { return RW_PILLV; }
+#endif
+struct RwSpot {
+  float x, y;
+  int a;
+};
+enum { RW_AT_ICON, RW_AT_TEMP, RW_AT_WORD, RW_AT_HILO, RW_AT_FEELS };
+static RwSpot rw_at(const FaceLayer &L, int what) {
+#ifdef RW_LOOKS
+  if (rw_look(L) != RW_PILLV) {  // Curve, Row: today along the top — the sky and the degrees at the left, the words at the right
+    static const RwSpot T[] = {{84, 140, 0}, {140, 140, 0}, {W - 36.0f, 112, 2}, {W - 36.0f, 146, 2}, {W - 36.0f, 180, 2}};
+    return T[what];
+  }
+#endif
+  switch (what) {
+    case RW_AT_ICON: return {RW_ICON_X, RW_ICON_Y, 0};
+    case RW_AT_TEMP: return {RW_TEMP_X, RW_TEMP_Y, 0};
+    case RW_AT_WORD: return {RW_TEXT_R, RW_WORD_Y, RW_TEXT_A};
+    case RW_AT_HILO: return {RW_HILO_X, RW_HILO_Y, RW_HILO_A};
+    default: return {RW_TEXT_R, RW_FEELS_Y, RW_TEXT_A};
+  }
+}
 
 // The next RW_POINTS hours of a page; 0 — no forecast
 static uint32_t rw_chart_numbers(int page, float *t) {
@@ -312,6 +357,15 @@ static float rw_spline(const float *p, int n, float u, float *slope) {
   return b + f * (c1 + f * (c2 + f * c3));
 }
 
+static void rw_chart_range(const float *t, float &lo, float &hi) {
+  lo = hi = t[0];
+  for (int i = 1; i < RW_POINTS; i++) lo = fminf(lo, t[i]), hi = fmaxf(hi, t[i]);
+  if (hi - lo < RW_MIN_RANGE) {
+    const float mid = (lo + hi) / 2;
+    lo = mid - RW_MIN_RANGE / 2, hi = mid + RW_MIN_RANGE / 2;
+  }
+}
+
 static bool rw_chart_bake(HaloMask &m, const float *t) {
   const int w = RW_CHART_W, h = RW_CHART_H, stride = (w + 1) / 2;
   if (!m.bits) {
@@ -330,12 +384,8 @@ static bool rw_chart_bake(HaloMask &m, const float *t) {
   uint8_t *bits = (uint8_t *)m.bits, *ext = (uint8_t *)m.ext;
   memset(bits, 0, stride * h);
   for (int y = 0; y < h; y++) ext[2 * y] = 1, ext[2 * y + 1] = 0;
-  float lo = t[0], hi = t[0];
-  for (int i = 1; i < RW_POINTS; i++) lo = fminf(lo, t[i]), hi = fmaxf(hi, t[i]);
-  if (hi - lo < RW_MIN_RANGE) {
-    const float mid = (lo + hi) / 2;
-    lo = mid - RW_MIN_RANGE / 2, hi = mid + RW_MIN_RANGE / 2;
-  }
+  float lo, hi;
+  rw_chart_range(t, lo, hi);
   const float to_y = (RW_LINE_BOTTOM - RW_LINE_TOP) / (hi - lo), span = RW_LINE_X1 - RW_LINE_X0;
   for (int x = (int)RW_LINE_X0; x <= (int)RW_LINE_X1; x++) {
     float dv;
@@ -356,7 +406,7 @@ static bool rw_chart_bake(HaloMask &m, const float *t) {
 
 // Four times a second: at most one chart whose numbers changed (a new hour, new weather)
 static void rw_chart_tick() {
-#ifdef RW_HOURS_PILL
+#if defined(RW_HOURS_PILL) && !defined(RW_LOOKS)
   return;  // (the hourly layer is a pill here: nothing to bake)
 #endif
   static uint32_t at;
@@ -367,6 +417,9 @@ static void rw_chart_tick() {
     for (int i = 0; i < face_scr[k].n; i++) {
       FaceRun &R = face_scr[k].run[i];
       if (face_scr[k].layers[i].kind != FL_HOURLY || !R.pg) continue;
+#ifdef RW_HOURS_PILL
+      if (rw_look(face_scr[k].layers[i]) != RW_CURVE) continue;  // (the pill, Row: no line)
+#endif
       for (int p = 0; p < wx_pages; p++) {
         WxRun &w = R.pg[p];
         const uint32_t sig = rw_chart_numbers(p, t);
@@ -398,28 +451,94 @@ static void wx_layout_page(const FaceScreen &S, int i, int page, const WxPageVie
       break;
     case FL_WXTEMP: {
       HaloRoll &r = *w.roll;
-      halo_roll_layout(r, RW_TEMP_X + L.dx, RW_TEMP_Y + L.dy, L.color, k, &halo_black, P.pv);
+      const RwSpot at = rw_at(L, RW_AT_TEMP);
+      halo_roll_layout(r, at.x + L.dx, at.y + L.dy, L.color, k, &halo_black, P.pv);
       break;
     }
     case FL_WXICON: {
       if (!L.icons) return;
-      image_at(w.it[0], *L.icons[wx_day(page).kind], P.X(RW_ICON_X + L.dx), P.Y(RW_ICON_Y + L.dy), s, k);
+      const RwSpot at = rw_at(L, RW_AT_ICON);
+      image_at(w.it[0], *L.icons[wx_day(page).kind], P.X(at.x + L.dx), P.Y(at.y + L.dy), s, k);
       halo_view_commit(w.it[0], v);
       break;
     }
-    case FL_WXHILO:
-      rw_text(w.it[0], *L.font, wx_word_s[page], R.mid, RW_TEXT_A, P.X(RW_TEXT_R + L.dx), P.Y(RW_WORD_Y + L.dy), s, L.color,
+    case FL_WXHILO: {
+      const RwSpot a0 = rw_at(L, RW_AT_WORD), a1 = rw_at(L, RW_AT_HILO);
+      rw_text(w.it[0], *L.font, wx_word_s[page], R.mid, a0.a, P.X(a0.x + L.dx), P.Y(a0.y + L.dy), s, L.color,
               k, &halo_black, L.spacing);
-      rw_text(w.it[1], *L.font, wx_hl_s[page], R.mid, RW_HILO_A, P.X(RW_HILO_X + L.dx), P.Y(RW_HILO_Y + L.dy), s, L.color2,
+      rw_text(w.it[1], *L.font, wx_hl_s[page], R.mid, a1.a, P.X(a1.x + L.dx), P.Y(a1.y + L.dy), s, L.color2,
               k, &halo_black, L.spacing);
       halo_view_commit(w.it[0], v), halo_view_commit(w.it[1], v);
       break;
-    case FL_FEELS:
-      rw_text(w.it[0], *L.font, wx_feels_s[page], R.mid, RW_TEXT_A, P.X(RW_TEXT_R + L.dx), P.Y(RW_FEELS_Y + L.dy), s,
+    }
+    case FL_FEELS: {
+      const RwSpot at = rw_at(L, RW_AT_FEELS);
+      rw_text(w.it[0], *L.font, wx_feels_s[page], R.mid, at.a, P.X(at.x + L.dx), P.Y(at.y + L.dy), s,
               L.color, k, &halo_black, L.spacing);
       halo_view_commit(w.it[0], v);
       break;
+    }
     case FL_HOURLY: {
+#ifdef RW_LOOKS
+      if (rw_look(L) == RW_ROWV) {  // five columns along the bottom, no pill: the hour, the sky, the degrees
+        HaloItem &pl = w.it[0];
+        pl.alpha = 0, halo_view_commit(pl, v);
+        if (!ww_deg_mid) ww_deg_mid = halo_text_mid(gl_w_n26, "0123456789");
+        ww_fill(page, RW_ROW_N, 2);
+        for (int j = 0; j < RW_ROW_N; j++) {
+          const float cx = RW_ROWX0 + j * RW_ROWX_STEP + L.dx;
+          rw_text(w.it[1 + j], *L.font, ww_hour[j], R.mid, 1, P.X(cx), P.Y(RW_RTIME_Y + L.dy), s, j ? L.color2 : GL_TEXT, k,
+                  &halo_black, L.spacing);
+          if (L.icons) image_at(w.it[1 + RW_ROW_N + j], *L.icons[ww_kind(page, 2 * j)], P.X(cx), P.Y(RW_RICON_Y + L.dy), s, k);
+          else w.it[1 + RW_ROW_N + j].alpha = 0;
+          rw_text(w.it[1 + 2 * RW_ROW_N + j], gl_w_n26, ww_deg[page][j], ww_deg_mid, 1, P.X(cx), P.Y(RW_RDEG_Y + L.dy), s,
+                  GL_TEXT, k, &halo_black, 0);
+          for (int q = 0; q < 3; q++) halo_view_commit(w.it[1 + q * RW_ROW_N + j], v);
+        }
+        break;
+      }
+      if (rw_look(L) == RW_CURVE) {  // the line (a baked mask), its captions, a dot on now and on the warmest hour
+        HaloItem &c = w.it[0];
+        c.kind = HI_MASK, c.mask = &w.chart, c.color = GL_TEXT, c.on_black = true, c.on = &halo_black;
+        c.x = P.X(RW_CHART_X + RW_CHART_W / 2.0f + L.dx), c.y = P.Y(RW_CHART_Y + RW_CHART_H / 2.0f + L.dy), c.scale = s;
+        c.alpha = w.chart.bits && w.chart_sig ? k : 0;
+        c.v = (w.chart_sig & 255) / 256.0f;
+        halo_view_commit(c, v);
+        const float span = RW_LINE_X1 - RW_LINE_X0, x0 = RW_CHART_X + RW_LINE_X0 + L.dx;
+        ww_fill(page, RW_LABELS, 2);  // (the captions as the pill's: "Now", "8PM" — every two hours, under their points)
+        for (int j = 0; j < RW_LABELS; j++) {
+          rw_text(w.it[1 + j], *L.font, ww_hour[j], R.mid, 1, P.X(x0 + j * span / (RW_LABELS - 1)), P.Y(RW_CAP_Y + L.dy), s,
+                  j ? L.color2 : GL_TEXT, k, &halo_black, L.spacing);
+          halo_view_commit(w.it[1 + j], v);
+        }
+        static char warm_s[WX_MAX][8];
+        float t[RW_POINTS], lo = 0, hi = 1;
+        const bool has = rw_chart_numbers(page, t) && w.chart_sig;
+        int top = 0;
+        if (has) {
+          rw_chart_range(t, lo, hi);
+          for (int q = 1; q < RW_POINTS; q++)
+            if (t[q] > t[top]) top = q;
+        }
+        const float y0 = RW_CHART_Y + L.dy, to_y = (RW_LINE_BOTTOM - RW_LINE_TOP) / (hi - lo);
+        const float ya = has ? y0 + RW_LINE_BOTTOM - (t[0] - lo) * to_y : y0, yb = has ? y0 + RW_LINE_BOTTOM - (t[top] - lo) * to_y : y0;
+        const float xb = x0 + top * span / (RW_POINTS - 1);
+        for (int d = 0; d < 2; d++) {  // now, the warmest (none when now is the warmest)
+          HaloItem &q = w.it[1 + RW_LABELS + d];
+          q.kind = HI_CIRCLE, q.r = 6, q.scale = s, q.on_black = true, q.color = d ? RW_WARM : GL_TEXT;
+          q.x = P.X(d ? xb : x0), q.y = P.Y(d ? yb : ya);
+          q.alpha = has && (!d || top) ? k : 0;
+          halo_view_commit(q, v);
+        }
+        HaloItem &tl = w.it[3 + RW_LABELS];
+        if (has) wx_deg(warm_s[page], 8, (int16_t)t[top]);
+        else warm_s[page][0] = 0;
+        if (!ww_deg_mid) ww_deg_mid = halo_text_mid(gl_w_n26, "0123456789");
+        rw_text(tl, gl_w_n26, warm_s[page], ww_deg_mid, 1, P.X(xb), P.Y(yb - 28), s, GL_TEXT, has && top ? k : 0, &halo_black, 0);
+        halo_view_commit(tl, v);
+        break;
+      }
+#endif
 #ifdef RW_HOURS_PILL
       {  // the pill, and in it four columns: the degrees, the sky, the hour (held wide — four rows)
         HaloItem &pl = w.it[0];
@@ -530,6 +649,16 @@ static void wx_draw_page(const FaceScreen &S, int i, int page) {
       halo_item_draw(w.it[0]), halo_item_draw(w.it[1]);
       break;
     case FL_HOURLY:
+#ifdef RW_LOOKS
+      if (rw_look(S.layers[i]) == RW_ROWV) {
+        for (int j = 1; j <= 3 * RW_ROW_N; j++) halo_item_draw(w.it[j]);
+        break;
+      }
+      if (rw_look(S.layers[i]) == RW_CURVE) {
+        for (int j = 0; j <= 3 + RW_LABELS; j++) halo_item_draw(w.it[j]);
+        break;
+      }
+#endif
 #ifdef RW_HOURS_PILL
       for (int j = 0; j <= 3 * RW_COLS; j++) halo_item_draw(w.it[j]);
 #else
@@ -548,10 +677,10 @@ static void wx_place(const FaceScreen &S, int i, int page, float *box, float &ax
   const WxRun &w = R.pg[page];
   switch (L.kind) {
     case FL_CITY: ax = RW_CITY_X, ay = RW_CITY_Y; break;
-    case FL_WXTEMP: ax = RW_TEMP_X, ay = RW_TEMP_Y; break;
-    case FL_WXICON: ax = RW_ICON_X, ay = RW_ICON_Y; break;
-    case FL_WXHILO: ax = RW_TEXT_R, ay = (RW_WORD_Y + RW_HILO_Y) / 2; break;
-    case FL_FEELS: ax = RW_TEXT_R, ay = RW_FEELS_Y; break;
+    case FL_WXTEMP: ax = rw_at(L, RW_AT_TEMP).x, ay = rw_at(L, RW_AT_TEMP).y; break;
+    case FL_WXICON: ax = rw_at(L, RW_AT_ICON).x, ay = rw_at(L, RW_AT_ICON).y; break;
+    case FL_WXHILO: ax = rw_at(L, RW_AT_WORD).x, ay = (rw_at(L, RW_AT_WORD).y + rw_at(L, RW_AT_HILO).y) / 2; break;
+    case FL_FEELS: ax = rw_at(L, RW_AT_FEELS).x, ay = rw_at(L, RW_AT_FEELS).y; break;
     default: ax = RW_CHART_X + RW_CHART_W / 2.0f, ay = RW_CHART_Y + RW_CHART_H / 2.0f;
   }
   ax += L.dx, ay += L.dy;

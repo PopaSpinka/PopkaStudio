@@ -38,6 +38,9 @@ targets:
         NSBluetoothAlwaysUsageDescription: PopkaWatch talks to your watch over Bluetooth to give it the weather and the time and to read its battery and steps.
         NSLocationWhenInUseUsageDescription: Your location becomes the watch's first weather city when you turn on Use my location.
         ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true     # the Agent's model on the Mac (Ollama, http on the Wi-Fi) — Voice.swift
+        NSLocalNetworkUsageDescription: The watch's Agent asks a language model running on your Mac on this Wi-Fi.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "com.popaspinka.PopkaWatch.$(DEVELOPMENT_TEAM)"

@@ -9,6 +9,7 @@
 // Wi-Fi function goes on: the next Load brings the time from the internet, and the weather. Cancel, Esc or a click
 // beside it — nothing changes.
 import { setFn, fnOf, sync as saved } from './state.js';
+import { T } from './i18n.js';
 
 const SIG = (rssi) => {
   const n = rssi == null ? 3 : rssi >= -60 ? 3 : rssi >= -75 ? 2 : 1;
@@ -78,7 +79,7 @@ export function openWifi() {
       r.onclick = () => { if (w.pick !== n.ssid) w.pick = n.ssid, w.pass = ''; render(); };
       rows.push(r);
       if (w.pick === n.ssid && n.lock && !known(n.ssid)) {
-        const i = field('', 'password', w.pass, 'Password', (v) => { w.pass = v; });
+        const i = field('', 'password', w.pass, T('Password'), (v) => { w.pass = v; });
         rows.push(i);
         requestAnimationFrame(() => i.focus());
       }
@@ -91,8 +92,8 @@ export function openWifi() {
     o.onclick = () => { if (w.pick !== OTHER) w.pick = OTHER, w.pass = ''; render(); };
     rows.push(o);
     if (w.pick === OTHER) {
-      const nm = field('', 'text', w.name, 'Network name', (v) => { w.name = v; });
-      rows.push(nm, field('', 'password', w.pass, 'Password', (v) => { w.pass = v; }));
+      const nm = field('', 'text', w.name, T('Network name'), (v) => { w.name = v; });
+      rows.push(nm, field('', 'password', w.pass, T('Password'), (v) => { w.pass = v; }));
       requestAnimationFrame(() => (w.name ? null : nm.focus()));
     }
     list.replaceChildren(...rows);
@@ -129,7 +130,7 @@ export function openWifi() {
       return render();
     }
     setFn('wifi', { on: true }, { structure: true });
-    saved.note = `Wi-Fi: ${ssid} — Load to bring the time and the weather from the internet`;
+    saved.note = T('Wi-Fi: {0} — Load to bring the time and the weather from the internet', ssid);
     close(true);
   };
 

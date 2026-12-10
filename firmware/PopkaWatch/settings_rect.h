@@ -136,77 +136,60 @@ static void display_draw() {
   halo_item_draw(dr_hint);
 }
 #elif defined(HALO_WATCH_WIDE)
-// The watch held wide, 502 × 410 (4B of web/mockups/watch206-wide.html): "Display" at the top left, the sun and the
-// percent big under it, "Brightness"; a pill to About at the bottom left (when the project links one); at the right a
-// tall pill — "+" in a circle at its top, "−" at its bottom, the bar between them, filled from below (a tap on "+"/"−"
-// — a step, held — a step every 60 ms after half a second; a drag along the bar — from where it stood, smooth: dp_rel;
-// a tap on it — nothing)
-#define DV_X 36.0f
-#define DV_TITLE_Y 42.0f
-#define DV_SUN_X 98.0f
-#define DV_SUN_Y 170.0f
-#define DV_PCT_X 150.0f
-#define DV_PCT_Y 172.0f
-#define DV_LABEL_Y 262.0f
-#define DV_PILL_X 421.0f      // the slider's pill: its middle
-#define DV_PILL_W 102.0f
-#define DV_PILL_Y0 64.0f
-#define DV_PILL_H 316.0f
-#define DV_BTN 104.0f         // "+" and "−": a zone at each end
-#define DV_BTN_R 36.0f
-#define DV_BAR_Y0 166.0f      // the bar: its top and height
-#define DV_BAR_H 112.0f
-#define DV_BAR_W 16.0f
-#define DV_ROW_X 22.0f        // About's pill
-#define DV_ROW_Y 300.0f
-#define DV_ROW_W 250.0f
-#define DV_ROW_H 74.0f
-#define DW_BTN_BG 0x3A3E44
-#define DW_TRACK 0x4A4F57
+// The watch held wide, 502 × 410 (variant 1 of web/mockups/watch206-brightness.html, picked 6 Dec 2026): "Brightness" at
+// the top left; under it a Bento tile the whole width that is the slider — filled from the left as the shade's Fill, the
+// sun and the percent big in it (a drag along it — from where it stood, smooth: dp_rel; a tap on it — nothing); under it
+// two small tiles, "−" Dimmer and "+" Brighter (a tap — a step, held — a step every 60 ms after half a second). Opened
+// from the gallery or from a Settings gallery of its own (Gallery → Settings → Brightness)
+#define DV_X WATCH_X(36.0f)            // the title
+#define DV_TITLE_Y WATCH_Y(42.0f)
+#define DV_TILE_X WATCH_X(28.0f)       // the slider's tile
+#define DV_TILE_Y WATCH_Y(76.0f)
+#define DV_TILE_W WATCH_X(446.0f)
+#define DV_TILE_H WATCH_Y(160.0f)
+#define DV_R WATCH_X(22.0f)            // the tiles' corners (gallery_wide.h: GW_BENTO_R)
+#define DV_SUN_X WATCH_X(74.0f)        // in the tile: the sun's middle, the percent's left and middle
+#define DV_SUN_Y WATCH_Y(120.0f)
+#define DV_PCT_X WATCH_X(54.0f)
+#define DV_PCT_Y WATCH_Y(192.0f)
+#define DV_BTN_Y WATCH_Y(246.0f)       // "−" and "+": two small tiles (gallery_wide.h's columns)
+#define DV_BTN_H WATCH_Y(100.0f)
+#define DV_BTN_W WATCH_X(218.0f)
+#define DV_BTN_X1 WATCH_X(256.0f)
+#define DV_DOT_R WATCH_X(26.0f)
+#define DW_TILE 0x222832      // the screen's color at 20 % (as Bento's tall tile)
 #define DW_FILL 0xA8C7FA
 #define DW_PILL 0x26292D
-#define DW_LABEL 0xC9CACF
-#define DR_ICON_CHIP "\xEF\x8B\x9B"
+#define DW_INK 0x1B1B1F
 #define DR_ICON_SUN "\xEF\x86\x85"
-extern const HaloFont gl_w_t28, gl_w_ic30, gl_w_n76, gl_q_ic48;  // (studio.py: WATCH_FONTS, WATCH_APP_FONTS, SQUARE_FONTS)
+extern const HaloFont gl_w_n76, gl_q_ic48;  // (studio.py: WATCH_APP_FONTS, SQUARE_FONTS)
 
-static HaloItem dr_title, dr_label, dr_pct, dv_sun, dw_pill, dw_btn[2], dw_sign[3], dw_track, dw_fill, dw_row, dw_row_c,
-    dw_row_ic, dw_row_t;
-static Press dr_press;
+static HaloItem dr_title, dr_pct, dv_sun, dv_tile, dv_fill, dw_btn[2], dw_dot[2], dw_sign[3], dw_word[2];
 static char dr_pct_s[8];
-static float dr_mid_title, dr_mid_label, dr_mid_pct, dv_mid_sun, dw_mid_ic, dw_mid_row;
+static float dr_mid_title, dr_mid_pct, dv_mid_sun, dw_mid_word;
 
 static void display_build() {
-  dr_mid_title = halo_text_mid(gl_title, "Display"), dr_mid_label = halo_text_mid(gl_t24, "Brightness");
-  dr_mid_pct = halo_text_mid(gl_w_n76, "0123456789%"), dv_mid_sun = halo_text_mid(gl_q_ic48, DR_ICON_SUN);
-  dw_mid_ic = halo_text_mid(gl_w_ic30, DR_ICON_CHIP), dw_mid_row = halo_text_mid(gl_w_t28, "About");
+  dr_mid_title = halo_text_mid(gl_title, "Brightness"), dr_mid_pct = halo_text_mid(gl_w_n76, "0123456789%");
+  dv_mid_sun = halo_text_mid(gl_q_ic48, DR_ICON_SUN), dw_mid_word = halo_text_mid(gl_t24, "Dimmer Brighter");
   halo_ease_make(EASE_SHARP, 0, 0, 0, 1);
-}
-
-static bool dr_has_about() {
-  return dp_link && dp_link->tap > 0;
 }
 
 static void display_update(float dt) {
   HaloFinger &f = halo_finger;
-  const float x0 = DV_PILL_X - DV_PILL_W / 2, x1 = DV_PILL_X + DV_PILL_W / 2, y0 = DV_PILL_Y0, y1 = DV_PILL_Y0 + DV_PILL_H;
-  const bool on_pill = f.x0 > x0 - 8 && f.x0 < x1 + 8 && f.y0 > y0 - 8 && f.y0 < y1 + 8;
-  const bool on_about = dr_has_about() && f.x0 > DV_ROW_X && f.x0 < DV_ROW_X + DV_ROW_W && f.y0 > DV_ROW_Y && f.y0 < DV_ROW_Y + DV_ROW_H;
+  const bool on_tile = f.x0 > DV_TILE_X - 8 && f.x0 < DV_TILE_X + DV_TILE_W + 8 && f.y0 > DV_TILE_Y - 8 && f.y0 < DV_TILE_Y + DV_TILE_H + 4;
+  const bool on_btn = f.y0 > DV_BTN_Y - 4 && f.y0 < DV_BTN_Y + DV_BTN_H + 8 && f.x0 > DV_TILE_X - 8 && f.x0 < DV_TILE_X + DV_TILE_W + 8;
   if (f.pressed) {
-    dp_armed = f.owner ? 0 : on_pill ? (f.y0 < y0 + DV_BTN ? 1 : f.y0 > y1 - DV_BTN ? -1 : 2) : on_about ? 3 : 0;
+    dp_armed = f.owner ? 0 : on_tile ? 2 : on_btn ? (f.x0 < W * 0.5f ? -1 : 1) : 0;
     dp_hold_at = halo_ms() + 500;
   }
-  if (dp_armed == 2 && f.down && (!f.dragging || !f.horiz || dp_rel_go) && halo_finger_claim(&dp_armed))  // the bar: from
-    dp_rel(f.pressed, -f.y, -f.y0, f.x - f.x0, DV_BAR_H);                                                // where it stood
+  if (dp_armed == 2 && f.down && (!f.dragging || f.horiz || dp_rel_go) && halo_finger_claim(&dp_armed))  // the tile: from
+    dp_rel(f.pressed, f.x, f.x0, f.y - f.y0, DV_TILE_W - 2 * DV_R);                                     // where it stood
   if ((dp_armed == -1 || dp_armed == 1) && f.dragging) dp_armed = 0;  // moved — a swipe, not a press
   if ((dp_armed == -1 || dp_armed == 1) && f.tap) dp_set(dp_value + dp_armed);
   if ((dp_armed == -1 || dp_armed == 1) && f.down && (int32_t)(halo_ms() - dp_hold_at) >= 0)  // held: a repeat
     dp_set(dp_value + dp_armed), dp_hold_at = halo_ms() + 60;
-  if (dp_armed == 3 && f.dragging) dp_armed = 0;
-  if (dp_armed == 3 && f.tap) gl_req = dp_link, gl_req_depth = halo_nav_depth();
   press_update(dp_press[0], dp_armed == -1 && f.down, dt);
   press_update(dp_press[1], dp_armed == 1 && f.down, dt);
-  press_update(dr_press, dp_armed == 3 && f.down, dt);
   if (!f.down) dp_armed = 0;
 }
 
@@ -216,7 +199,7 @@ static void dr_text(HaloItem &it, const HaloFont &f, const char *s, float mid, i
   halo_view_commit(it, v);
 }
 
-// A rounded bar or (w = h = 0) a circle of radius r
+// A rounded bar (its middle) or (w = h = 0) a circle of radius r
 static void dw_shape(HaloItem &it, int kind, float x, float y, float w, float h, float r, uint32_t c, bool on_black, const HaloView &v,
                      float a = 1) {
   it.kind = kind, it.x = x, it.y = y, it.w = w, it.h = h, it.r = r, it.scale = 1, it.color = c, it.alpha = a;
@@ -225,38 +208,41 @@ static void dw_shape(HaloItem &it, int kind, float x, float y, float w, float h,
 }
 
 static void display_layout(const HaloView &v) {
-  dr_text(dr_title, gl_title, "Display", dr_mid_title, 0, DV_X, DV_TITLE_Y, GL_TEXT, v, &halo_black);
-  dr_text(dv_sun, gl_q_ic48, DR_ICON_SUN, dv_mid_sun, 1, DV_SUN_X, DV_SUN_Y, 0xFFBE3D, v, &halo_black);
-  snprintf(dr_pct_s, sizeof dr_pct_s, "%d%%", (int)lroundf(halo_clamp01(dp_shown / DP_STEPS) * 100));
-  dr_text(dr_pct, gl_w_n76, dr_pct_s, dr_mid_pct, 0, DV_PCT_X, DV_PCT_Y, GL_TEXT, v, &halo_black);
-  dr_text(dr_label, gl_t24, "Brightness", dr_mid_label, 0, DV_X, DV_LABEL_Y, DW_LABEL, v, &halo_black);
-  dw_shape(dw_pill, HI_RRECT, DV_PILL_X, DV_PILL_Y0 + DV_PILL_H / 2, DV_PILL_W, DV_PILL_H, DV_PILL_W / 2, DW_PILL, true, v);
-  for (int i = 0; i < 2; i++) {  // "−" (bottom) and "+" (top) in their circles; pressed — the circle shrinks a little and lightens
-    const float pr = halo_clamp01(dp_press[i].s.x), cy = i ? DV_PILL_Y0 + DV_BTN / 2 : DV_PILL_Y0 + DV_PILL_H - DV_BTN / 2;
-    dw_shape(dw_btn[i], HI_CIRCLE, DV_PILL_X, cy, 0, 0, DV_BTN_R * (1 - 0.08f * pr), pr > 0.01f ? DP_TRACK : DW_BTN_BG, false, v);
+  dr_text(dr_title, gl_title, "Brightness", dr_mid_title, 0, DV_X, DV_TITLE_Y, GL_TEXT, v, &halo_black);
+  // The tile and its fill: from its round end alone (0) to the whole tile (1), evenly (the shade's qs_fill_len)
+  const float k = halo_clamp01(dp_shown / DP_STEPS), fw = 2 * DV_R + (DV_TILE_W - 2 * DV_R) * k, ty = DV_TILE_Y + DV_TILE_H / 2;
+  dw_shape(dv_tile, HI_RRECT, DV_TILE_X + DV_TILE_W / 2, ty, DV_TILE_W, DV_TILE_H, DV_R, DW_TILE, true, v);
+  dw_shape(dv_fill, HI_RRECT, DV_TILE_X + fw / 2, ty, fw, DV_TILE_H, DV_R, DW_FILL, false, v);
+  // The sun and the percent: dark on the fill, light on the tile; across the fill's end — blended (no "on")
+  const float sx = DV_TILE_X + fw;
+  const bool sun_on = sx > DV_SUN_X + 26, sun_off = sx < DV_SUN_X - 26;
+  dr_text(dv_sun, gl_q_ic48, DR_ICON_SUN, dv_mid_sun, 1, DV_SUN_X, DV_SUN_Y, sx > DV_SUN_X ? DW_INK : DW_FILL, v,
+          sun_on ? &dv_fill : sun_off ? &dv_tile : nullptr);
+  snprintf(dr_pct_s, sizeof dr_pct_s, "%d%%", (int)lroundf(k * 100));
+  const float pw = (float)halo_text_width(gl_w_n76, dr_pct_s);
+  const bool pct_on = sx > DV_PCT_X + pw + 6, pct_off = sx < DV_PCT_X - 6;
+  dr_text(dr_pct, gl_w_n76, dr_pct_s, dr_mid_pct, 0, DV_PCT_X, DV_PCT_Y, sx > DV_PCT_X + pw * 0.5f ? DW_INK : GL_TEXT, v,
+          pct_on ? &dv_fill : pct_off ? &dv_tile : nullptr);
+  // "−" Dimmer and "+" Brighter: a small Bento tile each — the circle in the screen's color, the sign, the word;
+  // pressed — the tile lightens a little
+  const float by = DV_BTN_Y + DV_BTN_H / 2;
+  for (int i = 0; i < 2; i++) {
+    const float pr = halo_clamp01(dp_press[i].s.x), x = i ? DV_BTN_X1 : DV_TILE_X, cx = x + WATCH_X(46);
+    dw_shape(dw_btn[i], HI_RRECT, x + DV_BTN_W / 2, by, DV_BTN_W, DV_BTN_H, DV_R, pr > 0.01f ? DP_TRACK : DW_PILL, true, v);
+    dw_shape(dw_dot[i], HI_CIRCLE, cx, by, 0, 0, DV_DOT_R * (1 - 0.08f * pr), DW_FILL, false, v);
+    dr_text(dw_word[i], gl_t24, i ? "Brighter" : "Dimmer", dw_mid_word, 0, x + WATCH_X(84), by, GL_TEXT, v, &dw_btn[i]);
   }
-  const float my = DV_PILL_Y0 + DV_PILL_H - DV_BTN / 2, py = DV_PILL_Y0 + DV_BTN / 2;
-  dw_shape(dw_sign[0], HI_RRECT, DV_PILL_X, my, 22, 4, 2, GL_TEXT, false, v);
-  dw_shape(dw_sign[1], HI_RRECT, DV_PILL_X, py, 22, 4, 2, GL_TEXT, false, v);
-  dw_shape(dw_sign[2], HI_RRECT, DV_PILL_X, py, 4, 22, 2, GL_TEXT, false, v);
-  const float k = halo_clamp01(dp_shown / DP_STEPS), fh = fmaxf(DV_BAR_W, DV_BAR_H * k);
-  dw_shape(dw_track, HI_RRECT, DV_PILL_X, DV_BAR_Y0 + DV_BAR_H / 2, DV_BAR_W, DV_BAR_H, DV_BAR_W / 2, DW_TRACK, false, v);
-  dw_shape(dw_fill, HI_RRECT, DV_PILL_X, DV_BAR_Y0 + DV_BAR_H - fh / 2, DV_BAR_W, fh, DV_BAR_W / 2, DW_FILL, false, v);
-  const float ra = dr_has_about() ? 1 : 0, p = halo_clamp01(dr_press.s.x), ry = DV_ROW_Y + DV_ROW_H / 2;
-  dw_shape(dw_row, HI_RRECT, DV_ROW_X + DV_ROW_W / 2, ry, DV_ROW_W, DV_ROW_H, DV_ROW_H / 2 - 12 * p, DW_PILL, true, v, ra);
-  dw_shape(dw_row_c, HI_CIRCLE, DV_ROW_X + 38, ry, 0, 0, 24, 0xC9CDD2, false, v, ra);
-  gl_text_mid(dw_row_ic, gl_w_ic30, DR_ICON_CHIP, dw_mid_ic, DV_ROW_X + 38, ry, 1, 0x1B1B1F, ra, &dw_row_c);
-  halo_view_commit(dw_row_ic, v);
-  dr_text(dw_row_t, gl_w_t28, "About", dw_mid_row, 0, DV_ROW_X + 76, ry, GL_TEXT, v, &dw_row, ra);
+  const float mx = DV_TILE_X + WATCH_X(46), px = DV_BTN_X1 + WATCH_X(46);
+  dw_shape(dw_sign[0], HI_RRECT, mx, by, 20, 4, 2, DW_INK, false, v);
+  dw_shape(dw_sign[1], HI_RRECT, px, by, 20, 4, 2, DW_INK, false, v);
+  dw_shape(dw_sign[2], HI_RRECT, px, by, 4, 20, 2, DW_INK, false, v);
 }
 
 static void display_draw() {
-  halo_item_draw(dr_title), halo_item_draw(dv_sun), halo_item_draw(dr_pct), halo_item_draw(dr_label);
-  halo_item_draw(dw_pill);
-  for (auto &b : dw_btn) halo_item_draw(b);
+  halo_item_draw(dr_title);
+  halo_item_draw(dv_tile), halo_item_draw(dv_fill), halo_item_draw(dv_sun), halo_item_draw(dr_pct);
+  for (int i = 0; i < 2; i++) halo_item_draw(dw_btn[i]), halo_item_draw(dw_dot[i]), halo_item_draw(dw_word[i]);
   for (auto &d : dw_sign) halo_item_draw(d);
-  halo_item_draw(dw_track), halo_item_draw(dw_fill);
-  halo_item_draw(dw_row), halo_item_draw(dw_row_c), halo_item_draw(dw_row_ic), halo_item_draw(dw_row_t);
 }
 #elif defined(HALO_SQUARE)
 // The square, 480 × 480 (variant 5C of web/mockups/square-screens.html): the two rows side by side at the top, the percent

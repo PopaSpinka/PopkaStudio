@@ -75,7 +75,7 @@
     "wxwear",
     "wxbuddy",
     "wxpixel",
-    "wxweek"
+    "wxweek", "talk", "wlink"
   ],
   "screens": [
     "face",

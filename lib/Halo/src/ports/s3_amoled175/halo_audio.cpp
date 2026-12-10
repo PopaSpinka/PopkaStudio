@@ -148,7 +148,11 @@ static void audio_task(void *) {
     if (!tx && !fill_cb) {  // parked, no sound to wait for: the task goes (the microphone makes it again — audio_start)
       task_up = false;
       xSemaphoreGive(bus_mx);
-      vTaskDelete(nullptr);
+      // Parked till audio_start wakes it — not deleted (9 Dec 2026: vTaskDeleteWithCaps(self) hung IDF's clean-up task
+      // in a critical section, the interrupt watchdog reset the watch). Its 3 KB of stack are PSRAM; its TCB stays
+      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      pa = false, silent = 1 << 30;  // (as a new task starts)
+      continue;
     }
     if (!tx) {   // parked: the sound's first samples bring the bus up (the microphone brings it up itself)
       n = fill_cb ? fill_cb(mono, FRAMES) : 0;
@@ -256,6 +260,12 @@ static bool audio_start(HaloAudioFill fill, int sample_rate, bool with_rx) {
   // одновременно из другой задачи здесь получит отказ, а не испортит первый
   i2s_chan_config_t cc = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
   cc.dma_desc_num = 6, cc.dma_frame_num = FRAMES, cc.auto_clear = true;
+#ifdef HALO_BOARD_AMOLED206
+  // The microphone alone wakes the bus (the Agent's question, 8 Dec 2026): a third of the DMA — 4 × 128 frames a way,
+  // ~4 KB of internal memory instead of ~12 (32 ms kept; the task comes every ~16 ms). With the phone's link standing
+  // only 11–17 KB are left, and the bus at full size failed ("allocate DMA buffer failed", "no microphones")
+  if (with_rx && !fill && !fill_cb) cc.dma_desc_num = 4, cc.dma_frame_num = 128;
+#endif
   i2s_chan_handle_t t = nullptr, r = nullptr;
   if (i2s_new_channel(&cc, &t, &r) != ESP_OK) return LOG("audio: I2S FAILED\n"), false;
 #ifdef HALO_BOARD_AMOLED206
@@ -292,7 +302,16 @@ static bool audio_start(HaloAudioFill fill, int sample_rate, bool with_rx) {
   if (task_up) return LOG("audio: on again, %d Hz\n", rate), true;
   task_up = ever_up = true;
 #endif
+  #ifdef HALO_BOARD_AMOLED206
+  // (its stack in PSRAM: 3 KB of internal memory back for Bluetooth — the task makes no flash calls; made once, then
+  // parked and woken — audio_task)
+  static TaskHandle_t at;
+  if (at) xTaskNotifyGive(at);
+  else if (xTaskCreatePinnedToCoreWithCaps(audio_task, "halo_audio", 3072, nullptr, 5, &at, 0, MALLOC_CAP_SPIRAM) != pdPASS)
+    at = nullptr, task_up = false, LOG("audio: no room for its task\n");
+#else
   xTaskCreatePinnedToCore(audio_task, "halo_audio", 3072, nullptr, 5, nullptr, 0);
+#endif
   LOG("audio: ES8311 ok, %d Hz\n", rate);
   return true;
 }

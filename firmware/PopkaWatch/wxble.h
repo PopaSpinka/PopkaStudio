@@ -78,13 +78,20 @@
 #define WXB_DARK_MIN 60       // dark: every hour
 #define WXB_FIRST_S 90        // after a start: time to pair (the app's Find your watch)
 #define WXB_NEED_KB 92        // internal memory free for Bluetooth (a visit takes ~70 KB, gives it back)
-#define WXB_NEED_BLOCK_KB 30  // the largest piece of it
+// The largest piece: measured 4 Dec 2026 (wxble pinch N) — the largest single request of a visit is 9356 bytes (the
+// controller); with 11 KB in one piece a visit is whole, with 8 "Bluetooth did not start" (softly). It was 30 by guess,
+// above the 28 KB the board always has — after 4 h on the wrist no visit started any more (boards/amoled206/beacon.md)
+#define WXB_NEED_BLOCK_KB 12
 #define WXB_STUCK_S 40        // a visit still busy this long after its window: Bluetooth stuck — the watch restarts
-#define WXB_DEV_MAX 3600      // the developer's text: the energy and its hours, memory, this link, the log's tail
+#define WXB_DEV_MAX 8000      // the developer's text: the energy, memory, this link and the log since the last report
 #define WXB_REP_MAX (ST_REQ_MAX + 2 + 84 + 2 + 16 + 3 + 16 + 11 + WXB_DEV_MAX + (WXB_DEV_MAX / 250 + 1) * 2)
 #define WXB_ANS_MAX (ST_ANS_MAX + 2 + WX_MAX * 32 + 2 + 4 + 32)
 
 extern int halo_log_tail(char *out, int n);  // (lib/Halo, the 2.06's port: the log's last bytes from a line's start)
+extern int halo_log_since(uint32_t mark, char *out, int n, uint32_t *next, uint32_t *lost);  // (the log after a mark)
+// The developer's text carries the log since the last report the phone answered (9 Dec 2026, for the watch worn for
+// days: the tail alone lost what came between two visits): the mark moves on only with the phone's answer
+static uint32_t wxb_log_mark, wxb_log_next;
 #ifdef HALO_BOARD_AMOLED206
 extern int halo_audio_state();     // (the 2.06's port: 0 — never started, 1 — on, 2 — off)
 extern void hp_cpu_pd_release();  // (the 2.06's port: the CPU's sleep copy, ~13 KB, let go — taken again at the next sleep)
@@ -98,6 +105,14 @@ static volatile bool wxb_busy;
 static volatile bool wxb_ready;  // wxb_begin done (the frame task runs before it)
 static int64_t wxb_busy_us;           // (the visit's start)
 static int wxb_need_kb = WXB_NEED_KB; // (wxble need N — for trials)
+static int wxb_block_kb = WXB_NEED_BLOCK_KB;  // (wxble block N)
+static int wxb_pinch_kb = 0;                  // (wxble pinch N — a trial: a visit with no free piece larger than N KB)
+static volatile uint32_t wxb_nomem, wxb_nomem_n;  // an allocation that failed: its size, how many (told by wxb_tick)
+static int64_t wxb_refused_us;                // no room for a visit: no forced one either before this
+static void wxb_nomem_cb(size_t size, uint32_t caps, const char *) {
+  if (caps & MALLOC_CAP_SPIRAM) return;
+  wxb_nomem = size, wxb_nomem_n = wxb_nomem_n + 1;
+}
 static int wxb_window_s;              // (its advertising)
 static int64_t wxb_ok_us = -1;        // the last visit that brought the weather (esp_timer µs; −1 — none since the start)
 static int64_t wxb_next_us;           // no try before (after a failure)
@@ -121,7 +136,7 @@ static uint16_t wxb_every_min;  // 0 — the watch's own (FN_WX_EVERY)
 // - unpaired (Unpair on the watch): no visits at all till Pair — 120 s of advertising, the first phone that answers
 //   becomes its phone. Unpair's last short visit says goodbye ('L' 3): the app forgets the watch
 enum { WXB_OPEN = 0, WXB_PAIRED = 1, WXB_UNPAIRED = 2 };
-enum { WXB_USUAL = 0, WXB_PAIRING = 1, WXB_BYE = 2 };  // a visit's kind
+enum { WXB_USUAL = 0, WXB_PAIRING = 1, WXB_BYE = 2, WXB_VOICE = 3 };  // a visit's kind (WXB_VOICE: the Agent's question — voice.h)
 #define WXB_PAIR_S 120
 static uint8_t wxb_pst;
 static uint32_t wxb_pid;           // its phone's id (0 — any)
@@ -135,10 +150,26 @@ static BLECharacteristic *wxb_rep_ch, *wxb_ans_ch;
 static volatile bool wxb_linked, wxb_sub;
 static volatile uint16_t wxb_conn, wxb_mtu;
 static volatile uint32_t wxb_link_ms, wxb_sub_ms;
+static bool wxb_pair_want;  // Pair tapped while another visit was going: the pairing starts right after it (wxb_tick)
+static bool wxb_task_caps;  // the visit's task has its stack in the RTC memory (wxb_task_make)
+#if HAS_TALK
+#define HAS_VOICE 1
+#include "voice.h"  // the Agent's question by voice: the microphones to the phone, the words back
+#else
+#define HAS_VOICE 0
+#endif
 
+// The cities: the studio's (8 Dec 2026, the user: "the studio owns the cities for now, a phone option later") — a city
+// added in the studio didn't show: the phone's old list, kept here since 1 Dec, won over every Load. Now a kept list is
+// forgotten and the phone's 'N' is not taken (wxb_answer); the app brings the weather of the watch's own cities, in
+// their order (its report). The phone's list comes back with that option: wxb_keep_cities and the reading below
+#define WXB_PHONE_CITIES 0
 static void wxb_load() {
   Preferences p;
-  if (!p.begin("wxble", true)) return;
+  if (!p.begin("wxble", false)) return;
+#if !WXB_PHONE_CITIES
+  if (p.getUChar("n", 0)) p.remove("n"), p.remove("c"), LOG("wxble: the phone's old list of cities forgotten — the studio's\n");
+#endif
   wxb_dev = p.getBool("dev", false), wxb_dark_on = p.getBool("dark", false), wxb_every_min = p.getUShort("every", 0);
   wxb_pst = p.getUChar("pst", WXB_OPEN), wxb_pid = p.getUInt("pid", 0);
   const int n = p.getUChar("n", 0);
@@ -175,10 +206,13 @@ static void wxb_keep_cities(const uint8_t *q, int n) {  // (n × 32 bytes: lat, 
 }
 
 // ---------- the report ----------
-static int wxb_dev_text(char *out, int n) {  // the developer's: its lines go to the log, the text is the log's tail
-  energy_report("");
-  LOG("energy: %d hours kept\n", en_hist_n);
-  for (int k = max(0, en_hist_n - 12); k < en_hist_n; k++) en_hist_print(en_hist[(en_hist_head - en_hist_n + k + EN_HOURS) % EN_HOURS], k + 1);
+static int wxb_dev_text(char *out, int n) {  // the developer's: its lines go to the log, the text is the log since the last
+  energy_report("");                         // report — the hours one by one, each in the report after it ended
+  static int hours_told = -1;
+  if (hours_told < 0) hours_told = max(0, en_hist_n - 12);
+  if (hours_told > en_hist_n) hours_told = 0;  // (the hours were reset)
+  for (int k = hours_told; k < en_hist_n; k++) en_hist_print(en_hist[(en_hist_head - en_hist_n + k + EN_HOURS) % EN_HOURS], k + 1);
+  hours_told = en_hist_n;
   LOG("dev: %s, up %.1f h, reset %d; internal %u KB free (largest %u, lowest %u), psram %u KB%s\n", POPKA_VERSION,
       esp_timer_get_time() / 3.6e9f, (int)esp_reset_reason(), (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
       (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
@@ -192,7 +226,10 @@ static int wxb_dev_text(char *out, int n) {  // the developer's: its lines go to
   );
   LOG("dev: visits %lu (%lu with the weather), the last %lu ms (%s), every %d min%s, fails %d\n", (unsigned long)wxb_count,
       (unsigned long)wxb_ok_n, (unsigned long)wxb_last_ms, wxb_why, wxb_every_s / 60, wxb_dark_on ? ", also dark" : "", wxb_fails);
-  return halo_log_tail(out, n);
+  uint32_t lost = 0;
+  const int k = halo_log_since(wxb_log_mark, out, n, &wxb_log_next, &lost);
+  if (lost) LOG("dev: %lu bytes of the log were lost before this report (more than the ring holds since the last)\n", (unsigned long)lost);
+  return k;
 }
 
 static int wxb_report(uint8_t *buf) {
@@ -250,7 +287,9 @@ static int wxb_report(uint8_t *buf) {
   if (wxb_dev) {  // 'D': the developer's text, 250 bytes a block
     static char *text;
     if (!text) text = (char *)heap_caps_malloc(WXB_DEV_MAX + 1, MALLOC_CAP_SPIRAM);
-    const int n = text ? wxb_dev_text(text, WXB_DEV_MAX + 1) : 0;
+    const int body = constrain((int)wxb_mtu - 5, 20, 254), room = 255 * body - (int)(p - buf) - 400;  // (wxb_notify: 255 pieces)
+    const int cap = constrain(room - room / 125, 200, WXB_DEV_MAX);  // (2 bytes a 250-byte block)
+    const int n = text ? wxb_dev_text(text, cap + 1) : 0;
     for (int i = 0; i < n; i += 250) {
       const int k = min(250, n - i);
       st_put8(p, 'D'), st_put8(p, k), memcpy(p, text + i, k), p += k;
@@ -309,7 +348,7 @@ static int wxb_take(int &cities) {
       set |= every != wxb_every_min || dark != wxb_dark_on;
       wxb_every_min = every, wxb_dark_on = dark;
       wxb_every_s = (every ? every : WXB_AOD_MIN) * 60, wxb_dark_s = (every && dark ? every : WXB_DARK_MIN) * 60;
-    } else if (q[0] == 'N' && status == ST_OK && q[1] >= 32) {  // (the phone's list: the watch's from now on)
+    } else if (WXB_PHONE_CITIES && q[0] == 'N' && status == ST_OK && q[1] >= 32) {  // (the phone's list: the watch's from now on)
       const int k = min(q[1] / 32, WX_MAX);
       bool changed = k != wx_pages;
       portENTER_CRITICAL(&wx_mux);
@@ -389,6 +428,9 @@ static bool wxb_ble_on() {
   wxb_rep_ch->setCallbacks(&wxb_cb_report);
   wxb_ans_ch = svc->createCharacteristic(PL_ANSWER, BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_WRITE_NR);
   wxb_ans_ch->setCallbacks(&wxb_cb_answer);
+#if HAS_VOICE
+  if (wxb_mode == WXB_VOICE) wxv_ble(svc);
+#endif
   svc->start();
   BLEAdvertising *adv = BLEDevice::getAdvertising();
   adv->addServiceUUID(PL_SERVICE);
@@ -419,6 +461,9 @@ static bool wxb_visit() {
   auto step = [&](int i, uint32_t at) { wxb_ms[i] = (uint16_t)min<uint32_t>(65535, at - t), t = at; };
   memset(wxb_ms, 0, sizeof wxb_ms);
   wxb_linked = wxb_sub = wxb_ans_done = false, wxb_ans_n = 0, wxb_mtu = 23;
+#if HAS_VOICE
+  wxv_go = false, wxv_rep_ms = 0;  // (this visit's own answer first: then the voice may take the air)
+#endif
   xSemaphoreTake(wxb_sig, 0);
 #ifdef HALO_BOARD_AMOLED206
   hp_cpu_pd_release();  // (the board is held up: no sleep till the visit ends — its ~13 KB to Bluetooth)
@@ -436,18 +481,62 @@ static bool wxb_visit() {
     vTaskDelay(pdMS_TO_TICKS(30));  // (the phone's MTU comes with its subscription)
     static uint8_t *rep;
     if (!rep) rep = (uint8_t *)heap_caps_malloc(WXB_REP_MAX, MALLOC_CAP_SPIRAM);
-    if (rep) wxb_report_n = wxb_report(rep), wxb_notify(rep, wxb_report_n);
-    const uint32_t a0 = millis();
-    // an answer: ST_FETCHING — the phone fetches the weather now, its next answer brings it (up to 15 s)
-    if (wxb_mode == WXB_BYE) vTaskDelay(pdMS_TO_TICKS(400));  // (the goodbye is out: no answer is waited for)
-    while (wxb_mode != WXB_BYE && wxb_linked && millis() - a0 < 15000) {
-      if (xSemaphoreTake(wxb_sig, pdMS_TO_TICKS(200)) != pdTRUE) continue;  // (200 ms: the phone gone — seen soon)
-      status = wxb_take(cities);
-      if (status != ST_FETCHING) break;
+    // the report, then the phone's answer: ST_FETCHING — the phone fetches the weather now, its next answer brings it
+    // (up to 15 s)
+    auto exchange = [&](int &cities) -> int {
+      int st = -1;
+      if (rep) wxb_report_n = wxb_report(rep), wxb_notify(rep, wxb_report_n);
+#if HAS_VOICE
+      wxv_rep_ms = millis();  // (the report is out: the voice after the phone's answer — voice.h)
+#endif
+      const uint32_t a0 = millis();
+      if (wxb_mode == WXB_BYE) vTaskDelay(pdMS_TO_TICKS(400));  // (the goodbye is out: no answer is waited for)
+      while (wxb_mode != WXB_BYE && wxb_linked && millis() - a0 < 15000) {
+        if (xSemaphoreTake(wxb_sig, pdMS_TO_TICKS(200)) != pdTRUE) continue;  // (200 ms: the phone gone — seen soon)
+        st = wxb_take(cities);
+        if (st >= 0 && wxb_dev) wxb_log_mark = wxb_log_next;  // (the phone has the report: its log is told)
+#if HAS_VOICE
+        wxv_go = true;
+#endif
+        if (st != ST_FETCHING) break;
+        wxb_ans_n = 0, wxb_ans_done = false;
+      }
+      if (st < 0 && wxb_ans_done) st = wxb_take(cities);  // (the last piece came with the cable gone)
+      wxb_last_wait = millis() - a0;
+      return st;
+    };
+    status = exchange(cities);
+#if HAS_VOICE
+    // The link stays: the Agent's question going on (till its answer — voice.h ends it, or its own time limit), or the
+    // Agent on the screen (voice.h wxv_standby — the next hold finds the phone here: 7 Dec 2026, the user's B). Meanwhile
+    // what a visit of its own would have told goes on this link: the vacuum's change, the weather by time; Unpair says
+    // its goodbye here; Pair tapped — the link goes, the pairing after it
+    uint32_t told = millis();
+    while (wxb_linked && !wxb_cancel &&
+           (wxv_want || (wxb_mode == WXB_VOICE && wxv_standby() && !wxb_pair_want))) {
+      wxb_busy_us = esp_timer_get_time();  // (held on purpose: wxb_tick's stuck-visit guard counts from now)
+      vTaskDelay(pdMS_TO_TICKS(20));
+      if (wxv_want) continue;  // (no report while the voice is on the air: they crowd the stack's buffers)
+      if (wxb_pst == WXB_UNPAIRED) {  // (Unpair while the link stood: the goodbye on it)
+        wxb_mode = WXB_BYE;
+        int c = 0;
+        exchange(c);
+        break;
+      }
+      bool again = millis() - told >= (uint32_t)wxb_every_s * 1000;
+#if HAS_VACUUM
+      if (vc_tell && millis() - vc_tell_ms > 700) again = true, vc_tell = false;
+#endif
+      if (!again) continue;
+      told = millis();
+      int c = 0;
       wxb_ans_n = 0, wxb_ans_done = false;
+      xSemaphoreTake(wxb_sig, 0);
+      const int st = exchange(c);
+      if (st == ST_OK) status = st, cities = c, wxb_ok_us = esp_timer_get_time();
+      LOG("wxble: told on the standing link — %s\n", st == ST_OK ? "the weather came" : st >= 0 ? "no weather" : "no answer");
     }
-    if (status < 0 && wxb_ans_done) status = wxb_take(cities);  // (the last piece came with the cable gone)
-    wxb_last_wait = millis() - a0;
+#endif
     step(3, millis());
     if (wxb_linked) wxb_srv->disconnect(wxb_conn);
     for (int i = 0; i < 50 && wxb_linked; i++) vTaskDelay(pdMS_TO_TICKS(10));
@@ -462,7 +551,32 @@ static bool wxb_visit() {
   return status == ST_OK;
 }
 
+// The visit's task: its 6 KB stack in the RTC memory where there is room (8 Dec 2026, the 2.06: with the phone's link
+// standing only 3 KB of DMA-capable memory were free — the microphones and the voice's packets had none, while ~7 KB
+// of RTC memory, which is internal but not DMA-capable, lay unused; PSRAM won't do — the task writes the flash)
+//
+// The RTC task is not deleted after its visit, it waits for the next one (9 Dec 2026, a crash read from the core dump:
+// the interrupt watchdog on core 0 in IDF's prvTaskDeleteWithCapsTask — vTaskDeleteWithCaps(self) hung in a critical
+// section). Its 6 KB stay taken in the RTC memory, which nothing else uses; the plain task (no RTC room) goes as before
+static TaskHandle_t wxb_th;
+static void wxb_run();
 static void wxb_task(void *) {
+  for (;;) {
+    wxb_run();
+    if (!wxb_task_caps) vTaskDelete(nullptr);
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);  // (a notify given before this line is kept: the next visit runs at once)
+  }
+}
+static bool wxb_task_make() {
+#ifdef HALO_BOARD_AMOLED206
+  if (wxb_th) return xTaskNotifyGive(wxb_th), true;
+  wxb_task_caps = xTaskCreatePinnedToCoreWithCaps(wxb_task, "wxble", 6144, nullptr, 2, &wxb_th, 0, MALLOC_CAP_RTCRAM) == pdPASS;
+  if (wxb_task_caps) return true;
+  wxb_th = nullptr;
+#endif
+  return xTaskCreatePinnedToCore(wxb_task, "wxble", 6144, nullptr, 2, nullptr, 0) == pdPASS;
+}
+static void wxb_run() {
   const uint32_t t0 = millis();
   const unsigned before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024;
   wxb_link_ms = wxb_sub_ms = 0;
@@ -471,26 +585,65 @@ static void wxb_task(void *) {
   // The one piece is measured only now, the beacon's memory back. 4 Dec 2026, a night lying in Saver: from the 9th hour
   // "no visit — 116 KB free, 26 KB in one piece; needs 92 / 30" every time, the morning's cable included — the beacon's
   // controller sat in the middle of the free room, and wxb_start counted its KB but not the piece it would give back
-  if (aside && heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024 < WXB_NEED_BLOCK_KB) {
+  static void *pinch[64];
+  int pinched = 0;
+  if (wxb_pinch_kb) {  // (the trial: every free piece cut into ones of N KB by 16-byte pins — the sum stays)
+    const size_t n = (size_t)wxb_pinch_kb * 1024;
+    for (int pass = 0; pass < 2; pass++)  // (the large ones: a head of N each; then what is left over 1 KB, whole)
+      for (; pinched < 64; pinched++) {
+        const size_t big = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+        if (big <= (pass ? 1024 : n)) break;
+        void *p = heap_caps_malloc(big - 16, MALLOC_CAP_INTERNAL);
+        if (!p) p = heap_caps_malloc(big - big / 16, MALLOC_CAP_INTERNAL);
+        if (!p) break;
+        pinch[pinched] = pass ? p : heap_caps_realloc(p, n, MALLOC_CAP_INTERNAL);
+      }
+    for (int i = 0; i < pinched; i++) pinch[i] = heap_caps_realloc(pinch[i], 16, MALLOC_CAP_INTERNAL);
+    LOG("wxble: pinched — %d pins, now %u KB in one piece of %u\n", pinched,
+        (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
+        (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+  }
+  if (aside && heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024 < (unsigned)wxb_block_kb) {
     LOG("wxble: no visit (%s) — the beacon aside, still %u KB in one piece of %u; needs %d\n", wxb_why,
         (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
-        (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), WXB_NEED_BLOCK_KB);
+        (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), wxb_block_kb);
+    while (pinched) heap_caps_free(pinch[--pinched]);
     bcn_resume();
-    wxb_next_us = esp_timer_get_time() + 120000000ll;
+    wxb_next_us = wxb_refused_us = esp_timer_get_time() + 120000000ll;
     wxb_mode = WXB_USUAL, wxb_cancel = false, wxb_busy = false;
     halo_stay_awake(false);
-    vTaskDelete(nullptr);
+    return;
   }
   const bool ok = wxb_visit();
   const uint32_t t5 = millis();
+  LOG("wxble: memory in the visit — internal %u KB free, %u KB in one piece, lowest ever %u\n",
+      (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+      (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
+      (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024));
+  // No link left when Bluetooth goes (9 Dec 2026, the firmware's review): deinit deletes the server first and stops
+  // NimBLE after — a link still up then (a phone that connected but never subscribed, or one whose goodbye did not come
+  // in 0.5 s) sends its disconnect into the deleted server: its map and its lock, freed. Nobody new comes in meanwhile,
+  // and the one there is asked to go, up to 3 s. A visit that ended as ever (the phone gone) waits nothing here
+  if (wxb_srv) BLEDevice::stopAdvertising();
+  if (wxb_linked && wxb_srv) wxb_srv->disconnect(wxb_conn);
+  for (int i = 0; i < 300 && wxb_linked; i++) vTaskDelay(pdMS_TO_TICKS(10));
+  if (wxb_linked) LOG("wxble: the phone did not let go in 3 s — Bluetooth off anyway\n");
   BLEDevice::deinit(false);  // (Bluetooth off — its memory back; it starts again for the next visit)
+  wxb_linked = wxb_sub = false;
   delete wxb_rep_ch, delete wxb_ans_ch, delete wxb_svc;  // (what deinit leaves — see the includes)
   wxb_srv = nullptr, wxb_svc = nullptr, wxb_rep_ch = wxb_ans_ch = nullptr;
+#if HAS_VOICE
+  wxv_ble_off();
+#endif
+  while (pinched) heap_caps_free(pinch[--pinched]);
   bcn_resume();
   wxb_ms[5] = (uint16_t)(millis() - t5);
   wxb_last_ms = millis() - t0, wxb_count++;
   const int64_t now = esp_timer_get_time();
-  if (wxb_mode != WXB_USUAL) {  // (pairing or a goodbye: not a usual visit — no wait after it)
+  // (pairing or a goodbye: not a usual visit — no wait after it. The Agent's link that nobody came to waits as a usual
+  // visit does — the review of 9 Dec 2026: with the Agent on screen and no phone a new try every 5 s, Bluetooth on all
+  // the time; a hold on the Agent and its standing link still go at once: they are forced)
+  if (wxb_mode != WXB_USUAL && (ok || wxb_mode != WXB_VOICE)) {
     if (ok) wxb_ok_us = now, wxb_ok_n++;
     wxb_fails = 0, wxb_next_us = 0;
   } else if (ok) {
@@ -510,40 +663,60 @@ static void wxb_task(void *) {
   LOG("wxble: %s (%s) in %lu ms — on %u, phone %u, subscribed %u, answer %u, apart %u, off %u; free internal %u -> %u KB\n",
       ok ? "done" : "failed", wxb_why, (unsigned long)wxb_last_ms, wxb_ms[0], wxb_ms[1], wxb_ms[2], wxb_ms[3], wxb_ms[4],
       wxb_ms[5], before, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+#if HAS_VOICE
+  if (wxb_mode == WXB_VOICE) wxv_visit_over(wxb_sub_ms != 0);
+#endif
   wxb_mode = WXB_USUAL, wxb_cancel = false;
   wxb_busy = false;
   halo_stay_awake(false);
-  vTaskDelete(nullptr);
 }
 
+// One start at a time (9 Dec 2026, the firmware's review): wxb_start is called by loop() (wxb_tick) and by the frames'
+// task (power.h: wxb_awake, wxb_woke — a higher priority on the same core), and between the test of wxb_busy and its
+// set the heap is walked — the frame could come in there and start a second visit's task: two tasks on one Bluetooth,
+// the second deleting the first one's characteristics. Now the way in is taken under a lock and held till busy is set
+static portMUX_TYPE wxb_start_mux = portMUX_INITIALIZER_UNLOCKED;
+static volatile bool wxb_starting;
 static void wxb_start(const char *why, int window_s = WXB_WINDOW_S, bool force = false) {
   const int64_t now = esp_timer_get_time();
-  if (wxb_busy || (!force && wxb_next_us && now < wxb_next_us)) return;
-  const uint8_t mode = !strcmp(why, "pair") ? WXB_PAIRING : !strcmp(why, "bye") ? WXB_BYE : WXB_USUAL;
-  if (wxb_pst == WXB_UNPAIRED && mode == WXB_USUAL) return;  // (unpaired: nobody to visit)
+  portENTER_CRITICAL(&wxb_start_mux);
+  const bool taken = wxb_busy || wxb_starting;
+  if (!taken) wxb_starting = true;
+  portEXIT_CRITICAL(&wxb_start_mux);
+  if (taken) return;
+  struct Free {
+    ~Free() { wxb_starting = false; }
+  } free_it;  // (every way out below lets go; busy, if set, is set before)
+  if (!force && wxb_next_us && now < wxb_next_us) return;
+  uint8_t mode = !strcmp(why, "pair") ? WXB_PAIRING : !strcmp(why, "bye") ? WXB_BYE
+               : !strcmp(why, "voice") || !strcmp(why, "standby") ? WXB_VOICE : WXB_USUAL;
+#if HAS_VOICE
+  if (mode == WXB_USUAL && wxv_standby()) mode = WXB_VOICE;  // (the Agent on the screen: this visit's link stands)
+#endif
+  if (wxb_pst == WXB_UNPAIRED && (mode == WXB_USUAL || mode == WXB_VOICE)) return;  // (unpaired: nobody to visit)
 #ifdef HALO_BOARD_AMOLED206
   hp_cpu_pd_release();  // (the CPU's sleep copy — not needed while awake; counted free by the check below)
 #endif
   const unsigned fr = heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024 + bcn_kb(),  // (the beacon's comes back)
                  big = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024;
   // (the beacon on the air: its piece is measured by the visit's task, once the beacon stepped aside)
-  if (fr < (unsigned)wxb_need_kb || (!bcn_kb() && big < WXB_NEED_BLOCK_KB)) {  // (no room for Bluetooth now — again in 2 minutes)
+  if (fr < (unsigned)wxb_need_kb || (!bcn_kb() && big < (unsigned)wxb_block_kb)) {  // (no room for Bluetooth now — again in 2 minutes)
     if (!force) wxb_next_us = now + 120000000ll;
+    wxb_refused_us = now + 120000000ll;
     static int64_t told;
     if (!told || now - told > 600000000) told = now, LOG("wxble: no visit (%s) — internal %u KB free, %u KB in one piece; needs %d / %d\n",
-                                                          why, fr, big, wxb_need_kb, WXB_NEED_BLOCK_KB);
+                                                          why, fr, big, wxb_need_kb, wxb_block_kb);
     return;
   }
   wxb_mode = mode, wxb_cancel = false;
   wxb_busy = true, wxb_busy_us = now, wxb_window_s = window_s;
   strncpy(wxb_why, why, sizeof wxb_why - 1);
   halo_stay_awake(true);  // (the board up till the visit is over — in Always On or dark it sleeps again after)
-  if (xTaskCreatePinnedToCore(wxb_task, "wxble", 6144, nullptr, 2, nullptr, 0) != pdPASS)
+  if (!wxb_task_make())
     wxb_busy = false, wxb_mode = WXB_USUAL, halo_stay_awake(false);
 }
 
 // ---------- the pairing screen's side (phone.h) ----------
-static bool wxb_pair_want;  // Pair tapped while another visit was going: the pairing starts right after it (wxb_tick)
 static int wxb_pair_state() {  // 0 — no phone, 1 — looking for one, 2 — paired
   return wxb_pair_want || (wxb_busy && wxb_mode == WXB_PAIRING) ? 1 : wxb_pst == WXB_PAIRED ? 2 : 0;
 }
@@ -595,6 +768,9 @@ static void wxb_minute(int64_t now) {
 static void wxb_awake(int64_t now) {
   // (not before wxb_begin's end — the frames start in setup before it; a visit then panicked the board twice and it came
   // up in its safe mode, 2 Dec 2026)
+#if HAS_VOICE
+  wxv_awake();  // (the standing link for the Agent: only while awake — voice.h)
+#endif
   if (!wxb_ready) return;
   if ((WXB_TIMED || wxb_every_min) && !wxb_busy && !wxb_boot_at && wxb_old(now, wxb_every_s)) wxb_start("awake");  // (the start's own first: its 90 s)
 }
@@ -615,6 +791,7 @@ static bool wxb_dark(int64_t now) {  // a timer's wake-up while dark: its visit 
 }
 
 static void wxb_begin() {
+  heap_caps_register_failed_alloc_callback(wxb_nomem_cb);
   wxb_sig = xSemaphoreCreateBinary();
   wxb_ans = (uint8_t *)heap_caps_malloc(WXB_ANS_MAX, MALLOC_CAP_SPIRAM);
   wxb_load();
@@ -624,6 +801,8 @@ static void wxb_begin() {
     if (!strcmp(a, "pair")) return (void)wxb_pair();
     if (!strcmp(a, "unpair")) return (void)wxb_unpair();
     if (!strcmp(a, "open")) return (void)(wxb_pst = WXB_OPEN, wxb_pid = 0, wxb_keep_phone(), LOG("wxble: open — any phone\n"));
+    if (!strncmp(a, "block", 5)) return (void)(wxb_block_kb = max(4, atoi(a + 5)), LOG("wxble: a visit needs %d KB in one piece\n", wxb_block_kb));
+    if (!strncmp(a, "pinch", 5)) return (void)(wxb_pinch_kb = atoi(a + 5), LOG("wxble: visits with no free piece over %d KB\n", wxb_pinch_kb));
     if (!strncmp(a, "need", 4)) return (void)(wxb_need_kb = max(40, atoi(a + 4)), LOG("wxble: a visit needs %d KB free\n", wxb_need_kb));
     if (!strncmp(a, "every", 5)) return (void)(wxb_every_s = wxb_dark_s = max(10, atoi(a + 5)), LOG("wxble: every %d s\n", wxb_every_s));
     if (!strncmp(a, "dev", 3)) return (void)(wxb_dev = !strstr(a, "off"), wxb_keep_settings(), LOG("wxble: developer's text %s\n", wxb_dev ? "on" : "off"));
@@ -642,9 +821,20 @@ static void wxb_begin() {
         wxb_every_s / 60, wxb_dark_s != WXB_DARK_MIN * 60 ? ", dark too" : "", wxb_dev ? ", developer's text" : "", wxb_fails, wx_pages,
         wx_city[0].name);
   });
+#if HAS_VOICE
+  halo_command("voice", wxv_command);
+#endif
   wxb_ready = true;
 }
 static void wxb_tick() {  // loop() — not while the board really sleeps
+  static uint32_t nomem_told;
+  if (wxb_nomem_n != nomem_told) {  // (no internal memory for somebody's request — said here, not from the allocator)
+    LOG("memory: %u requests refused, the last for %u bytes; internal %u KB free, %u KB in one piece\n",
+        (unsigned)(wxb_nomem_n - nomem_told), (unsigned)wxb_nomem,
+        (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+        (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+    nomem_told = wxb_nomem_n;
+  }
   if (wxb_busy && esp_timer_get_time() - wxb_busy_us > (wxb_window_s + 15 + WXB_STUCK_S) * 1000000ll) {  // (held awake: up)
     LOG("wxble: the visit (%s) stuck in Bluetooth — restarting the watch\n", wxb_why);
     delay(200);  // (the line out)
@@ -656,6 +846,9 @@ static void wxb_tick() {  // loop() — not while the board really sleeps
     wxb_pair();
     if (!wxb_pair_want || millis() - since > 20000) wxb_pair_want = false, since = 0;
   }
+#if HAS_VOICE
+  wxv_tick();
+#endif
   if (wxb_boot_at && (int32_t)(millis() - wxb_boot_at) >= 0) wxb_boot_at = 0, wxb_start("start", WXB_FIRST_S);
   static int8_t usb = -1;  // (plugged in or unplugged: a visit at once — once the run has its time)
   const HaloBattery b = halo_battery();
@@ -676,7 +869,7 @@ static void wxb_tick() {  // loop() — not while the board really sleeps
   // (the vacuum's status changed — Vacuum, Mop, Dock on the watch: the phone learns it now; a visit going on — after it)
   // (with the beacon on the air — 0.7 s later: the beacon carries the new status to the room's hub first, the visit
   // takes the air after)
-  if (vc_tell && !wxb_busy && (!bcn_kb() || millis() - vc_tell_ms > 700)) {
+  if (vc_tell && !wxb_busy && esp_timer_get_time() >= wxb_refused_us && (!bcn_kb() || millis() - vc_tell_ms > 700)) {
     wxb_start("vacuum", WXB_WINDOW_S, true);
     if (wxb_busy) vc_tell = false;
   }

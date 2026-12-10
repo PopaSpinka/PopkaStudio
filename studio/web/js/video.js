@@ -3,6 +3,8 @@
 // in the Mac's reader or else through the board over USB (slow: 0.2 MB/s). The arrow writes one again, the bin forgets it.
 // Stream — the clips of videos/stream go to the board over Wi-Fi while its switch is on (stream.py, boards/p4lcd7/p4-stream.md):
 // the board finds the studio by itself and shows them in Video under Stream. Its + makes a lighter clip (~0.7 MB/s).
+import { T } from './i18n.js';
+
 const UP = '<svg viewBox="0 0 16 16"><path d="M8 11V3M4.8 6.2 8 3l3.2 3.2M3 13h10"/></svg>';
 
 let list = null, cardNames = null, macCard = null, ffmpeg = true, busy = null, target = null, h0 = null, icons0 = null, loading = false;
@@ -80,7 +82,7 @@ function draw() {
   if (busy && !items.some((c) => c.name === busy.name)) items.unshift({ name: busy.name, title: busy.name, seconds: 0, pending: true });
   for (const c of items) {
     const on = (macCard || cardNames)?.includes(c.name), here = busy?.name === c.name, bad = problem?.name === c.name;
-    const tag = here ? `${busy.label} ${busy.pct}%` : bad ? problem.text : on ? `${fmt(c.seconds)} · on the card` : fmt(c.seconds);
+    const tag = here ? T`${busy.label} ${busy.pct}%` : bad ? problem.text : on ? T`${fmt(c.seconds)} · on the card` : fmt(c.seconds);
     const up = !here && !on && !c.pending && canWrite() ? h('button', { class: 'icon-btn', title: 'Write to the card', 'aria-label': 'Write to the card', html: UP, onclick: () => send(c.name) }) : null;
     const bin = !here && !c.pending ? h('button', { class: 'icon-btn', title: 'Remove', 'aria-label': 'Remove', html: icons0.trash, onclick: () => post('/api/video/delete', { name: c.name, port: port() }).then(() => { cardNames = cardNames?.filter((n) => n !== c.name) ?? null; refresh(); }) }) : null;
     rows.push(h('li', { class: 'layer clip' + (bad ? ' bad' : '') },
@@ -93,7 +95,7 @@ function draw() {
 export function clipsGroup(h, icons) {
   h0 = h, icons0 = icons;
   const input = h('input', { type: 'file', accept: 'video/*', hidden: true, onchange: () => { if (input.files[0]) add(input.files[0]); input.value = ''; } });
-  const plus = h('button', { class: 'icon-btn', title: ffmpeg ? 'Add a video' : `Needs ffmpeg: ${/Win/.test(navigator.platform) ? 'winget install ffmpeg' : 'brew install ffmpeg'}`, 'aria-label': 'Add a video', html: icons.plus, onclick: () => input.click() });
+  const plus = h('button', { class: 'icon-btn', title: ffmpeg ? 'Add a video' : T`Needs ffmpeg: ${/Win/.test(navigator.platform) ? 'winget install ffmpeg' : 'brew install ffmpeg'}`, 'aria-label': 'Add a video', html: icons.plus, onclick: () => input.click() });
   target = h('ul', { class: 'layers clips' });
   draw();
   refresh();
@@ -158,7 +160,7 @@ function sDraw() {
   if (sBusy && !items.some((c) => c.name === sBusy.name)) items.unshift({ name: sBusy.name, title: sBusy.name, seconds: 0, pending: true });
   for (const c of items) {
     const here = sBusy?.name === c.name;
-    const tag = here ? `${sBusy.label} ${sBusy.pct}%` : `${fmt(c.seconds)} · ${c.mb_s.toFixed(1)} MB/s`;
+    const tag = here ? T`${sBusy.label} ${sBusy.pct}%` : T`${fmt(c.seconds)} · ${c.mb_s.toFixed(1)} MB/s`;
     const bin = !here && !c.pending ? h('button', { class: 'icon-btn', title: 'Remove', 'aria-label': 'Remove', html: icons0.trash, onclick: () => post('/api/stream', { delete: c.name }).then(sRefresh) }) : null;
     rows.push(h('li', { class: 'layer clip' },
       c.pending ? h('span', { class: 'clip-pic' }) : h('img', { class: 'clip-pic', src: `/api/video/poster?stream=1&name=${encodeURIComponent(c.name)}`, alt: '' }),

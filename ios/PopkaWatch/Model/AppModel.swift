@@ -108,10 +108,10 @@ final class AppModel {
     loading = false
   }
 
-  // The cities the watch gets, in its order: the phone's place first (Use my location), then the list
-  var watchCities: [WatchCity] {
-    Array(((useLocation ? [here].compactMap { $0 } : []) + cities).prefix(Link.maxCities))
-  }
+  // The cities the watch gets, in its order. 8 Dec 2026, the user: "the studio owns the cities for now (a phone option
+  // later)" — the list is the watch's (its report: the project's cities), Use my location and the old own list are not
+  // used; the app only brings their weather
+  var watchCities: [WatchCity] { Array(cities.prefix(Link.maxCities)) }
   var roomForCities: Int { Link.maxCities - watchCities.count }
   func weatherOf(_ c: WatchCity) -> CityWeather? { weather[c.key] }
 
@@ -156,7 +156,7 @@ final class AppModel {
       devAt = lastSeen
       DevFiles.addReport(d, at: lastSeen ?? Date(), pct: r.percent, mv: r.millivolts)
     }
-    if cities.isEmpty && !useLocation && !r.cities.isEmpty { cities = r.cities }  // the first time: the studio's cities
+    if !r.cities.isEmpty && r.cities != cities { cities = r.cities }  // (the watch's cities — the studio's: they win)
     if weatherIsFresh() { return (answer(for: r), false) }
     return (Answer.make(status: .fetching, now: setTime ? Date() : nil, weatherAt: nil, cities: [], fahrenheit: r.fahrenheit,
                         dev: dev), true)
@@ -173,7 +173,8 @@ final class AppModel {
       return (c, w)
     }
     let now = setTime ? Date() : nil
-    guard !list.isEmpty else {
+    // (every city or none: the answer's 'N' is the watch's list from then on — one short would drop a city there)
+    guard !list.isEmpty, list.count == watchCities.count else {
       return Answer.make(status: .noWeather, now: now, weatherAt: nil, cities: [], fahrenheit: r.fahrenheit, dev: dev)
     }
     weatherSent = Date()

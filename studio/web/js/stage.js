@@ -25,8 +25,10 @@ import {
   state, screens, screenById, layerById, screenOf, selected, select, change, beginGesture, emit, newLayer, links,
   activeScreen, mainScreen, KINDS, KIND_INDEX, LISTED, listed, moveInList, listIndex, wayTo, home,
   roomFor, PAGES, PAGE_STEP, paged, span, citiesOf, isGallery, pagesOf, pageName, on, listPlace, allowedOn,
+  talkPaged,
 } from './state.js';
 import { Engine, engines, paints } from './engine.js';
+import { T } from './i18n.js';
 import { BOARD, TW, TH, CX, CY, ROUND, CORNER } from './screen.js';
 import { SHADE_OWN, shadeItems, shadeStatus, ownItems, editPage, onPage, intoGlass, marksOf, pagesOf as qsPagesOf } from './shade.js';
 
@@ -276,7 +278,7 @@ export class Stage {
       select({ type: 'screen', id: s.id, page: k });
       return this.focus(s);
     }
-    if (!(state.sel?.type === 'screen' && state.sel.id === s.id)) select({ type: 'screen', id: s.id, page: state.page });
+    if (!(state.sel?.type === 'screen' && state.sel.id === s.id && !state.sel.whole)) select({ type: 'screen', id: s.id, page: state.page });
     this.goPage(k);
   }
   // The view moved sideways by dx window px, smoothly (a page coming in); slideTo — where it goes
@@ -652,6 +654,11 @@ export class Stage {
     if (m) {  // the face and the gallery: a swipe up, a swipe down from the top edge back (or the project's swipes sideways)
       const fc = [f.x + CX, f.y + CY], mc = [m.x + CX, m.y + CY];
       arcs.push(this.arc('main', m.id, ring(fc, mc), ring(mc, fc)));
+    }
+    const ag = screens().find(talkPaged);
+    if (ag && ag !== f) {  // the Agent: a finger held on the home opens it (over the home on the watch: its own screen here)
+      const fc = [f.x + CX, f.y + CY], ac = [ag.x + CX, ag.y + CY];
+      arcs.push(this.arc('screen', ag.id, ring(fc, ac), ring(ac, fc)));
     }
     return arcs;
   }
@@ -1245,8 +1252,8 @@ export class Stage {
     $('pager-count').textContent = pg ? `${k + 1} / ${n}` : '';
     const prev = $('page-prev'), next = $('page-next');
     prev.disabled = !(k > 0 || back), next.disabled = !(k < n - 1 || fwd);
-    prev.title = k > 0 ? 'Previous page (←)' : back ? `${back === home() ? 'Home' : 'Back'}: ${back.name} (←)` : '';
-    next.title = k < n - 1 ? 'Next page (→)' : fwd ? `Forward: ${fwd.name} (→)` : '';
+    prev.title = k > 0 ? 'Previous page (←)' : back ? (back === home() ? T`Home: ${back.name} (←)` : T`Back: ${back.name} (←)`) : '';
+    next.title = k < n - 1 ? 'Next page (→)' : fwd ? T`Forward: ${fwd.name} (→)` : '';
   }
 
   // ---------- The overlay: names, links, frames, handles, the anchor, guides ----------
@@ -1441,6 +1448,7 @@ const resizable = (l) => !KINDS[l.type].fixed && ('size' in l || 'scale' in l);
 const NAME = { active: '#c9cad0', other: '#85868d', hover: '#ececee', page: '#6c6d74' };
 // sub — dimmer, after it (a paged screen's first city)
 function drawName(c, name, cx, top, z, house, color, sub = '') {
+  name = T(name), sub = sub ? T(sub) : '';  // (the studio's language: i18n.js)
   c.font = '600 12.5px "Google Sans Flex", system-ui, sans-serif';
   c.textBaseline = 'alphabetic';
   const w1 = c.measureText(name).width;

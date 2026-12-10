@@ -49,7 +49,11 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #endif
 
 #include "weather.h"  // the weather: the editor's cities (wxdata.h) and their weather
+#include "theme.h"    // Theme: the whole interface in one colour (System → Theme)
 #include "face.h"     // the watch face made of layers
+#if HAS_AGENT_NET
+#include "agentnet.h"  // the Agent over Wi-Fi: the Mac's relay hears, answers and speaks (the 4B on the wall)
+#endif
 #include "wxfetch.h"  // fresh weather from Open-Meteo over Wi-Fi (only with Wi-Fi)
 #include "hello.h"    // hello: who this board is — its model, the firmware, the project (the editor asks)
 #include "ota.h"      // Load over Wi-Fi: listening while awake, the "Updating" screen (only with FN_OTA)
@@ -63,11 +67,20 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #include "station.h"  // the weather station: the watch's weather over Bluetooth, its screen (System → Weather on the C6)
 #include "receiver.h" // a room's receiver: hears the watch's beacon — who is home (System → Receiver; the square 4B)
 #include "live.h"     // Live: the layers' looks from the editor over USB, at once (no Load)
+#if defined(HALO_BOARD_AMOLED206) && !defined(__EMSCRIPTEN__)
+#include "boots.h"    // the journal of starts: why the chip was reset, what the run before left (the command boots)
+#define HAS_BOOTS 1
+#else
+#define HAS_BOOTS 0
+#endif
 
 static void update(float dt) {
   halo_finger_update();  // the finger — once a frame, first
   live_tick();           // the editor's Live: the layers it sent since the last frame (it wakes the screen)
   power_tick(dt);        // Always On, sleep and the buttons — before the face: in Always On its digits don't roll
+#if HAS_THEME
+  theme_tick();          // Theme's schedule: once a second, its window's start and end
+#endif
   steps_tick();          // today's steps (the motion chip counts them)
   settings_tick(dt);     // Display: the brightness glides to the slider's value (power.h sends it); Battery: its words
   wx_poll();             // new weather from the Wi-Fi task — to the pills and pages (it rolls)
@@ -88,6 +101,9 @@ static void draw() {  // both cores, each its part of a band
   power_lock_draw();
   ota_draw();
   st_draw();
+#if HAS_THEME
+  theme_paint();  // Theme: this part of the band, drawn — into one colour (nothing when it is off)
+#endif
 }
 
 void setup() {
@@ -99,21 +115,30 @@ void setup() {
 #ifdef MAIN_SIDE
   halo_nav_side(true);  // (layers.h: the project's swipes sideways — the gallery to the left, back from the left edge)
 #endif
+#if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
+  halo_nav_over_down(true);  // (a screen opened by a widget on the face — Weather: back by a swipe down from the top too)
+#endif
   halo_nav_face(FACE);  // the home: the board starts on it
   HaloConfig cfg;
   cfg.name = "PopkaWatch";
   settings_load();  // Display's saved brightness, the battery's history (flash)
   cfg.brightness = pw_awake_level;  // Display's (else HaloWatch's default: Settings -> Display, step 7)
-#if defined(HALO_SQUARE) && HAS_RADIO && FN_WIFI && !defined(__EMSCRIPTEN__)
+#if defined(HALO_SQUARE) && (HAS_RADIO || (defined(FN_RECEIVER) && FN_RECEIVER)) && FN_WIFI && !defined(__EMSCRIPTEN__)
   cfg.buffers = 2;  // (the square with the Radio: Wi-Fi, the stream and the speaker left 5 KB of internal memory with three
                     // band buffers of 15 KB — boards/lcd4b/hardware.md; as the 7″'s hf_tiles(2))
 #endif
   halo_begin(update, draw, cfg);
   power_build();         // the motion sensor (it wakes the board when picked up) and the commands aod, idle, sleep
+#if HAS_THEME
+  theme_build();         // the theme's table, what the watch kept of it, the command theme
+#endif
   energy_build();        // the command energy
   steps_build();         // the chip's pedometer, today's steps from flash
   live_build();          // the command live (the editor's Live)
   hello_build();         // the command hello (the editor: is this board ours, and which project)
+#if HAS_BOOTS
+  boots_begin();
+#endif
   setenv("TZ", TZ, 1), tzset();
   // The time from the computer: studio.py sends "time <seconds since 1970, UTC>" after Flash (also with Wi-Fi: the
   // clock is right at once, before the first sync)
@@ -126,6 +151,7 @@ void setup() {
 #endif
     LOG("time: set by the computer\n");
   });
+  rx_seat_take();  // (the receiver's Bluetooth piece, while the memory is whole — before the first Wi-Fi; receiver.h)
 #if FN_WIFI
   wx_begin();  // the weather with every Wi-Fi wake (every 30 minutes)
 #ifdef PW_WIFI_SSID
@@ -134,6 +160,9 @@ void setup() {
   halo_clock_begin(TZ);  // Wi-Fi — to learn the time; the shared network (HaloClock.h), if there is one
 #endif
   ota_build();  // (Load over Wi-Fi: after the clock — its network)
+#if HAS_AGENT_NET
+  agentnet_build();  // (the command agent; the relay's address kept in flash)
+#endif
 #endif
   bt_begin();
   bcn_begin();  // the beacon (beacon.h)
@@ -155,6 +184,12 @@ void loop() {
   st_tick();      // the weather station: its Bluetooth, the watch's requests
   rx_tick();      // the room's receiver: its start, who is home
   settings_poll();  // Display's brightness and the battery's history into flash
+#if HAS_THEME
+  theme_poll();  // (Theme's switch and schedule, changed on the watch: into flash)
+#endif
+#if HAS_BOOTS
+  boots_tick();  // (the journal of starts: its one write, 15 s after the start)
+#endif
 #if HAS_SHADE
   shade_poll();  // (the panel's own brightness, without Display)
 #endif

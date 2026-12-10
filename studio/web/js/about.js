@@ -6,6 +6,7 @@
 // (?sub_confirmation=1 — YouTube asks "Subscribe?" at once) and "Runs on tokens" — Chip in opens a menu of GitHub
 // Sponsors, Buy Me a Coffee and Boosty. A newer version out: the heart opens "What's new" instead (About is a link there).
 import { updatesPending, openUpdates, updateInfo, checkNow, onUpdates } from './update.js';
+import { T } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -22,11 +23,11 @@ export function initAbout() {
     const i = updateInfo(), v = esc(i?.version || version);
     let cls = '', html = `<b>${v}</b>`, btn = 'Check', blue = false;
     if (run?.state === 'running') {
-      cls = 'run', html = `<span class="ab-bar"><i style="width:${run.pct}%"></i></span><span class="dim">Updating ${run.pct}%</span>`, btn = '';
+      cls = 'run', html = `<span class="ab-bar"><i style="width:${run.pct}%"></i></span><span class="dim">${T`Updating ${run.pct}%`}</span>`, btn = '';
     } else if (phase === 'checking') {
       html = `<i class="ab-spin"></i><b>${v}</b><span class="dim">· Checking…</span>`, btn = '';
     } else if (i?.newer?.length) {
-      cls = 'new', html = `<i class="ab-dot"></i><b>${esc(i.newer[0].v)} is out</b><span class="dim">· you have ${v}</span>`;
+      cls = 'new', html = `<i class="ab-dot"></i><b>${T`${esc(i.newer[0].v)} is out`}</b><span class="dim">${T`· you have ${v}`}</span>`;
       btn = run?.state === 'done' ? 'Restart' : "What's new", blue = true;
     } else if (phase === 'error') {
       cls = 'error', html = `<i class="ab-dot"></i>Can't reach GitHub`, btn = 'Try again';
@@ -84,4 +85,20 @@ export function initAbout() {
     if (e.key === 'Escape' && shown()) e.stopPropagation(), (menu.hidden ? close() : pop(false));
   }, true);
   fetch('/api/about').then((r) => r.json()).then((a) => { version = a.version, $('about-ver').textContent = 'v' + a.version, row(); }).catch(() => {});
+  buildTag();
+}
+
+// The corner (bottom right): the version and the commit studio.py runs; "restart" when the repository moved on since
+// it started (its code is older: close and open the app). Checked again when the window comes back to the front
+function buildTag() {
+  const tag = $('build-tag');
+  const look = () => fetch('/api/about', { cache: 'no-store' }).then((r) => r.json()).then((a) => {
+    const old = a.build && a.head && a.build !== a.head;
+    tag.textContent = 'v' + a.version + (a.build ? ' · ' + a.build : '') + (old ? ' · ' + T('restart') : '');
+    tag.classList.toggle('old', !!old);
+    tag.title = old ? T`The studio runs ${a.build}, the folder has ${a.head}: close and open the app` : '';
+  }).catch(() => {});
+  look();
+  addEventListener('focus', look);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
 }

@@ -17,6 +17,20 @@
 #elif defined(HALO_BOARD_AMOLED18)
 #define HALO_W 368
 #define HALO_H 448
+#elif defined(HALO_RECT_ROUND)
+// The round 1.75 (-G) as the 2.06 held wide, inside its circle (-DHALO_RECT_ROUND, 6 Dec 2026, the user's word: the 2.06's
+// PopkaWatch as it is, not re-laid for the round; web/mockups/round175g-rect.html): a 420 × 342 screen — 0.84 of the
+// 2.06's 502 × 410, its glass's corners R114 × 0.84 = R95 touching the circle (scale ≤ 0.837: the corner arcs' centres
+// within 233 − R of the middle). The panel's window is moved into the middle (HALO_PANEL_DX, HALO_PANEL_Y: even, as the
+// panel wants a window's start; 342 rows — even, its end odd); the rest of the circle stays black. No turning: the
+// panel is square, everything as the 2.06 held wide but its own pixels
+#define HALO_W 420
+#define HALO_H 342
+#define HALO_PANEL_W 466  // the panel's own columns and rows (all of it is cleared at the start)
+#define HALO_PANEL_H 466
+#define HALO_PANEL_DX 22  // our column 0 on the panel (centred: (466 − 420) / 2 = 23, even — 22)
+#define HALO_PANEL_Y 62   // our row 0 on the panel ((466 − 342) / 2)
+#define HALO_GLASS_R 95
 #else
 #define HALO_W 466
 #define HALO_H 466
@@ -39,6 +53,10 @@
 #ifndef HALO_PANEL_W
 #define HALO_PANEL_W HALO_W
 #define HALO_PANEL_H HALO_H
+#endif
+#ifndef HALO_PANEL_DX
+#define HALO_PANEL_DX 0  // where our screen starts on the panel (only the rect inside the round moves it)
+#define HALO_PANEL_Y 0
 #endif
 #define HALO_ROWS 16                                // строк в пачке
 #if defined(HALO_BOARD_AMOLED206) && defined(HALO_FLIP) && !defined(HALO_LANDSCAPE) && !defined(__EMSCRIPTEN__)
@@ -66,9 +84,9 @@
 #define HALO_PX(c) __builtin_bswap16(c)            // a pixel in memory: the panel takes the high byte first
 #define HALO_CPU_MHZ 240
 #define HALO_TLS __thread
-#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18)
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18) || defined(HALO_RECT_ROUND)
 #define HALO_COMPACT 1  // a small rectangle: screens are laid out from HALO_W and HALO_H (the WT32's tall layouts) …
-#ifdef HALO_LANDSCAPE   // held wide: the small rectangle's wide layouts (the WT32 held wide) …
+#if defined(HALO_LANDSCAPE) || defined(HALO_RECT_ROUND)  // held wide: the small rectangle's wide layouts (the WT32 held wide) …
 #define HALO_WATCH_WIDE 1  // … but a watch held wide: its own of some screens (*_rect.h, branches HALO_WATCH_WIDE;
                            // web/mockups/watch206-wide.html)
 #else

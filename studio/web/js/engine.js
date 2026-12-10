@@ -11,7 +11,7 @@
 // the face), its cards, the Android 16 transition, back with a swipe from the left edge.
 import { BOARD, TW, TH, ROUND, WATCH, lacks } from './screen.js';
 import { SHADE_OWN, shadeLines, pagesOf, editPage } from './shade.js';
-import { state, KIND_INDEX, FX, KINDS, ICONS, TAPS, RADIO_LINKED, fnOf, timeOf, zoneShift, citiesOf, weatherOf, CLOCK_LOOKS, clockLook, WXLOOKS, swipeSide, AGENT_MOODS, galLook, morphNumbers, flowNumbers, shiftNumbers, FLOW_PARTS, VACUUM_PARTS, VACUUM_ORDERS, vpartOf, vpartFontScale } from './state.js';
+import { state, KIND_INDEX, FX, KINDS, ICONS, TAPS, RADIO_LINKED, WFACE_PARTS, fnOf, timeOf, zoneShift, citiesOf, weatherOf, CLOCK_LOOKS, clockLook, WXLOOKS, swipeSide, AGENT_MOODS, galLook, wxLook, PAGED, morphNumbers, flowNumbers, shiftNumbers, FLOW_PARTS, VACUUM_PARTS, VACUUM_ORDERS, vpartOf, vpartFontScale, talkNumbers } from './state.js';
 
 const PERIOD = 1000 / 60;
 // Pictures put on the page since it opened (all copies): the overlay draws again only after one (a layer's box may have
@@ -33,7 +33,7 @@ function fetchBlob(kind, key, body) {
 // A layer's font (null — it has none: the icon, the dots, the Steps chart — its letters are the board's own) and icons
 // (the face's pill, the big icon, the hourly pill's)
 const PILLS = new Set(['weather', 'hourly', 'steps']), WX_ICONS = new Set(['weather', 'wxicon', 'hourly']);
-const NO_FONT = new Set(['wxicon', 'dots', 'parrot', 'stchart', 'stepring', 'batring', 'dotclock', 'rline', 'fpart', 'presence']);  // (Dot flow's parts: its fonts)
+const NO_FONT = new Set(['wxicon', 'dots', 'parrot', 'stchart', 'stepring', 'batring', 'dotclock', 'rline', 'fpart', 'presence', 'wface']);  // (Dot flow's parts: its fonts)
 // A clock of sclock.h: font n of its look (studio.py SC_LOOKS), at its size
 const scKey = (l, n) => (clockLook(l)[4] > n ? `font${n + 1}|sclock|${l.look}|${l.scale}` : null);
 export const fontKey = (l) => (l.type === 'vpart' ? (vpartOf(l)[3] ? `font|vpart|${l.part}|${vpartFontScale(l)}` : null) : l.type === 'sclock' ? scKey(l, 0) : l.type === 'morph' ? 'font|morph' : l.type === 'flow' ? 'font|flow' : l.type === 'shift' ? 'font|shift' : NO_FONT.has(l.type) || KINDS[l.type].fixed ? null
@@ -49,6 +49,7 @@ const iconsKey = (l) => ((WX_ICONS.has(l.type) && (ROUND || WATCH || l.type !== 
 // What a layer's p2 and p3 are (studio.py writes the same into layers.h)
 const CURVE_I = ['weekday', 'shortdate', 'daymonth', 'weather', 'steps', 'datesteps', 'battery', 'city'], INFO_I = ['words', 'short', 'icons'];
 const DEV_I = ['cpu', 'mem', 'bat', 'temp', 'snd', 'mot'];  // About (device.h: DV_CPU …)
+const TALK_PARTS = ['q0', 'q1', 'q2', 'q3', 'q4', 'a', 'ag'];  // the Agent's fonts (studio.py TALK_PARTS)
 const P2 = { curve: (l) => CURVE_I.indexOf(l.what), stepring: (l) => l.radius, infoline: (l) => INFO_I.indexOf(l.format), card: (l) => (l.live ? 1 : 0),
   devcard: (l) => DEV_I.indexOf(l.what), device: (l) => DEV_I.indexOf(l.what),
   shade: (l) => Math.max(0, ['full', 'dual', 'corner', 'strip', 'wear'].indexOf(l.look)),  // (shade_rect.h: its look; the round board's one — shade_round.h)
@@ -57,6 +58,7 @@ const P2 = { curve: (l) => CURVE_I.indexOf(l.what), stepring: (l) => l.radius, i
   rname: (l) => l.span2 ?? l.span ?? 0,  // (the station's top line: its width)
   rbtn: (l) => (l.what === 'volume' ? 1 : 0), rrays: (l) => Math.max(0, ['both', 'left', 'right'].indexOf(l.sides)),  // (radio.h)
   wxdigits: (l) => (l.lines === false ? 1 : 0), wxpixel: (l) => (l.clock === false ? 0 : 1),  // (wxwidgets.h)
+  wface: (l) => Math.max(0, WFACE_PARTS.findIndex(([k]) => k === l.part)),  // (wface.h: which part)
   presence: (l) => Math.max(0, ['list', 'rails', 'table'].indexOf(l.look)),  // (presence.h: its look)
   agent: (l) => (l.look === 'orb' ? 1 : 0),  // (agent.h: its look)
   vacuum: (l) => (l.look === 'popka' ? 0 : 1),  // (vacuum.h: its look)
@@ -281,7 +283,7 @@ export class Engine {
     const all = screens.map((s, si) => ({ n: s.name, l: s.layers.map((l) => {
       const mine = this.pin < 0 || this.pin === si;
       const was = this.applied.get(l.id) || { font: -1, icons: -1, font2: -1, font3: -1, font4: -1 };
-      let font = -1, icons = -1, font2 = -1, font3 = -1, font4 = -1;
+      let font = -1, icons = -1, font2 = -1, font3 = -1, font4 = -1, tf = [];
       if (mine) {
         if (fontKey(l)) {
           font = this.slot('font', fontKey(l), { type: l.type, vpart: l.part, fscale: l.type === 'vpart' ? vpartFontScale(l) : undefined, size: l.size, weight: l.weight, width: l.width, scale: l.scale, look: l.look, board: BOARD.id });
@@ -315,7 +317,16 @@ export class Engine {
           font2 = this.slot('font', font2Key(l), { type: l.type, vpart: l.part, fscale: l.type === 'vpart' ? vpartFontScale(l) : undefined, scale: l.scale, size: l.size, size2: l.size2, weight: l.weight, width: l.width, format: l.format, look: l.look, part: 'icon', board: BOARD.id });
           if (font2 === undefined) font2 = was.font2;
         }
-        this.applied.set(l.id, { font, icons, font2, font3, font4 });
+        if (l.type === 'talk') {  // (the Agent: the question in five weights, the answer, its flash — at its sizes)
+          const was7 = this.applied.get(l.id)?.tf || [];
+          tf = TALK_PARTS.map((part, k) => {
+            const size = k < 5 ? l.tk_qsize ?? 31 : l.tk_asize ?? 26;
+            if (size === (k < 5 ? 31 : 26)) return -1;  // (the engine's own: built in at these sizes)
+            const f = this.slot('font', `font|talk|${part}|${size}`, { type: 'talk', part, tk_qsize: l.tk_qsize ?? 31, tk_asize: l.tk_asize ?? 26, board: BOARD.id });
+            return f === undefined ? was7[k] ?? -1 : f;
+          });
+        }
+        this.applied.set(l.id, { font, icons, font2, font3, font4, tf });
       }
       // Links (as studio.py writes them): from the face's layers and the gallery's cards and button; not to the face,
       // the gallery or the layer's own screen
@@ -327,11 +338,12 @@ export class Engine {
         font, icons, font2, font3, font4, c3: parseInt((l.color3 || '#000000').slice(1), 16),
         tap: to > 0 ? to : -1, fx: FX[l.tap?.fx]?.index ?? 1, p: Math.fround(l.goal ?? l.count ?? l.radius ?? l.angle ?? l.gap ?? l.span ?? 0), hidden: !!l.hidden,
         p2: Math.fround(P2[l.type] ? P2[l.type](l) : l.twinkle ?? SPARKLES[l.sparkles] ?? ((l.type === 'steps' || l.type === 'weather') && l.pill === false ? 1 : 0)),
-        p3: Math.fround(l.type === 'card' ? galLook(s) : P3[l.type] ? P3[l.type](l) : l.meteors ?? l.rainbow ?? 0),  // (a card: its gallery's look)
+        p3: Math.fround(l.type === 'card' ? galLook(s) : PAGED.has(l.type) ? wxLook(s) : P3[l.type] ? P3[l.type](l) : l.meteors ?? l.rainbow ?? 0),  // (a card: its gallery's look)
         t: l.text ?? '', u: l.subtitle ?? '', i: l.icon && ICONS[l.icon] ? String.fromCodePoint(ICONS[l.icon]) : '',
         ...(l.type === 'morph' ? morphNumbers(l) : {}),  // (Dot morph: its own numbers — studio.py layer_numbers)
         ...(l.type === 'flow' ? flowNumbers(l) : {}),  // (Dot flow's)
         ...(l.type === 'shift' ? shiftNumbers(l) : {}),  // (Liquid's and Focus')
+        ...(l.type === 'talk' ? { ...talkNumbers(l), tf } : {}),  // (the Agent's: its margins; its seven fonts — talk.h tk_f)
       };
     }) }));
     const json = JSON.stringify(all);
@@ -365,9 +377,6 @@ export class Engine {
       const ql = sh?.items ? shadeLines(sh, screens) : ['default'];
       const q = ql.join('\n');
       if (q !== this.qs) this.qs = q, ql.forEach((x) => this.command('qs ' + x));
-      // the 2.06's phone chip beside the battery's: System → App (the board's own firmware knows it from FN_WXBLE)
-      const app = WATCH && BOARD.wxble === 'client' && !!fnOf('wx').on ? 1 : 0;
-      if (app !== this.qsApp) this.qsApp = app, this.command('qs app ' + app);
       // the page shown: the one being edited (a preview — its main one)
       const pages = sh ? pagesOf(sh) : [], show = Math.max(0, pages.findIndex((p) => p.id === (sh === screens[0]?.layers.find((l) => l.type === 'shade') && sh.id !== 'qsp' ? editPage(sh) : 'main')));
       if (show !== this.qshow || q !== this.qsShown) this.qshow = show, this.qsShown = q, this.command('qs show ' + show);

@@ -200,7 +200,7 @@ static bool finger_now(float *x, float *y, float *vx, float *vy) {
 }
 
 static volatile bool touch_on = true;
-static bool raw_was, touch_blocked;
+static bool raw_was, touch_blocked, raw_off;
 static bool swallow;  // касание разбудило плату (halo_power.cpp): не нажатие, пока палец не отпустят
 
 void hu_swallow_touch() {
@@ -215,7 +215,12 @@ void hu_cancel_touch() {
 }
 
 void halo_touch_on(bool on) {
+  if (on && !touch_on && raw_was) swallow = true;  // (a finger still down as the touch comes back: no press)
   touch_on = on;
+}
+
+bool halo_finger_off_down() {
+  return raw_off;
 }
 
 bool halo_touch_is_on() {
@@ -238,6 +243,7 @@ void halo_finger_update() {
   if (cut) cancel = false, swallow = swallow || raw;
   const bool down = raw && !swallow && halo_display_is_on() && touch_on;
   if (raw && !raw_was && !touch_on) touch_blocked = true;
+  raw_off = raw && !touch_on;
   raw_was = raw;
   const bool was = f.down;
   f.pressed = down && !was;

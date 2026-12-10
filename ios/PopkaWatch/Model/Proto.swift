@@ -21,6 +21,9 @@ enum Link {
   static let service = CBUUID(string: "8B3C0101-7A1E-4B5D-9C2F-504F504B5354")
   static let report = CBUUID(string: "8B3C0102-7A1E-4B5D-9C2F-504F504B5354")  // the watch notifies
   static let answer = CBUUID(string: "8B3C0103-7A1E-4B5D-9C2F-504F504B5354")  // the phone writes
+  // The Agent's question by voice (Voice.swift): only in a visit the watch makes for it
+  static let voice = CBUUID(string: "8B3C0104-7A1E-4B5D-9C2F-504F504B5354")  // the watch notifies its voice
+  static let text = CBUUID(string: "8B3C0105-7A1E-4B5D-9C2F-504F504B5354")   // the phone writes the words
   static let version: UInt8 = 1
   static let ahead = 24  // WX_AHEAD
   static let days = 7    // WX_DAYS

@@ -45,7 +45,7 @@ static uint32_t hclk_every = 6 * 3600;  // как часто включать Wi
 // Who keeps Wi-Fi connected (bits): the P4's Video (video_net.h), the Radio (radio_net.h), the Load over Wi-Fi
 // (ota.h), the Wi-Fi → Bluetooth bridge (bridge.h) — the clock leaves it connected, and one letting go leaves it to
 // the others
-enum : uint8_t { HCLK_HOLD_VIDEO = 1, HCLK_HOLD_RADIO = 2, HCLK_HOLD_OTA = 4, HCLK_HOLD_BRIDGE = 8 };
+enum : uint8_t { HCLK_HOLD_VIDEO = 1, HCLK_HOLD_RADIO = 2, HCLK_HOLD_OTA = 4, HCLK_HOLD_BRIDGE = 8, HCLK_HOLD_AGENT = 16 };
 static volatile uint8_t hclk_holds;
 static volatile bool hclk_busy;  // the clock's task has Wi-Fi on now (a sync or a scan): it turns it off itself
 static volatile bool hclk_force;       // sync now (halo_clock_now): not by the schedule
@@ -62,6 +62,17 @@ static volatile uint8_t hclk_chan;
 #define HCLK_JOIN_MS 15000  // no network this long — give up (a scan and a join take 2–5 s)
 #endif
 #define HCLK_DIRECT_MS 4000  // the remembered access point silent this long — join as usual (it moved, or a mesh's other)
+
+// Room for Wi-Fi: a Bluetooth controller sharing the board (the 4B's room receiver — receiver.h) steps aside first —
+// Wi-Fi and Bluetooth together don't fit in the S3's internal memory. Whoever turns Wi-Fi on asks (hclk_room): the flag
+// is seen by the owner's loop, which stops its controller; this waits for that, at most 1.5 s. None registered — at once
+static volatile bool hclk_room_ask;
+static bool (*hclk_room_busy)();  // the controller still on the air (receiver.h sets it)
+static void hclk_room() {
+  if (!hclk_room_busy) return;
+  hclk_room_ask = true;
+  for (int i = 0; i < 75 && hclk_room_busy(); i++) vTaskDelay(pdMS_TO_TICKS(20));
+}
 
 // Join the network: straight to the access point that answered last (direct), else as usual — every channel
 static bool halo_clock_join(bool direct = true) {
@@ -92,6 +103,7 @@ static void hclk_status() {
 static void hclk_scan() {
   hclk_busy = true;
   halo_stay_awake(true);
+  hclk_room();
   WiFi.mode(WIFI_STA);
   const int n = WiFi.scanNetworks();
   hclk_status();
@@ -118,6 +130,7 @@ static void hclk_sync(bool forced = false) {
   hclk_synced = false, hclk_busy = true;
   halo_stay_awake(true);  // пока Wi-Fi включён, плата не засыпает по-настоящему (halo_sleep): связь оборвалась бы
   LOG("clock: wifi on\n");
+  hclk_room();
   WiFi.mode(WIFI_STA);
   bool direct = false;
   if (WiFi.status() != WL_CONNECTED)  // (begin on a connected station drops it first: a stream would stop)

@@ -24,6 +24,13 @@
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>The watch's Agent asks a language model running on your Mac on this Wi-Fi.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>PopkaWatch talks to your watch over Bluetooth to give it the weather and the time and to read its battery and steps.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

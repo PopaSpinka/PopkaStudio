@@ -137,6 +137,7 @@ static HaloView v_face;
 const char *const HALO_FX_NAME[HALO_FX_COUNT] = {"Zoom", "Fade", "Slide"};
 static HaloScreen over;
 static bool over_on, over_drag, over_closing;
+static bool over_down_on, over_dn;  // halo_nav_over_down: back also by a swipe down from the top edge; this closing goes down
 static bool over_ax;  // closed sideways (halo_nav_side): to the right from the left edge, the screen goes along x
 static uint8_t over_fx;
 static float over_x, over_y, over_s;  // откуда открыли: центр элемента и его размер относительно экрана
@@ -346,15 +347,20 @@ static bool over_update(float dt) {
   const bool open = over_q.target > 0.5f;
   if (open && f.drag_start && !f.horiz && f.y < f.y0 && f.y0 > HALO_H - OVER_ZONE && !over_drag &&
       halo_finger_claim(&over_owner))
-    over_drag = over_closing = true, over_ax = false, over_y0 = f.y;
+    over_drag = over_closing = true, over_ax = over_dn = false, over_y0 = f.y;
+  // Down from the top edge too (halo_nav_over_down; started above face_zone, as the main's gesture to the face): the
+  // screen goes down with the finger, the face comes from above — the same path mirrored. Nothing is pulled
+  if (over_down_on && open && f.drag_start && !f.horiz && f.y > f.y0 && f.y0 < face_zone && !over_drag &&
+      halo_finger_claim(&over_owner))
+    over_drag = over_closing = over_dn = true, over_ax = false, over_y0 = f.y;
   // Sideways (halo_nav_side): back is also a swipe to the right from the left edge, as every screen's (the rest of the
   // screen is its own: the weather's pages start past it). over_y0 is then the finger's x
   if (nav_side && open && f.drag_start && f.horiz && f.x > f.x0 && f.x0 < back_zone && !over_drag &&
       halo_finger_claim(&over_owner))
-    over_drag = over_closing = over_ax = true, over_y0 = f.x;
+    over_drag = over_closing = over_ax = true, over_dn = false, over_y0 = f.x;
   if (cmd_back) {
     cmd_back = false;
-    if (!over_drag) over_closing = true, over_ax = nav_side, over_q.target = 0;
+    if (!over_drag) over_closing = true, over_ax = nav_side, over_dn = false, over_q.target = 0;
   }
   if (over_drag) {
     if (f.down && f.owner == &over_owner) {  // переход — за пальцем
@@ -362,6 +368,10 @@ static bool over_update(float dt) {
         const float d = fmaxf(0, f.x - over_y0);
         over_pull = {0, 0, 0};
         over_q.x = 1 - halo_clamp01(d / OVER_TRAVEL), over_q.v = -f.vx / OVER_TRAVEL;
+      } else if (over_dn) {  // (down)
+        const float d = fmaxf(0, f.y - over_y0);
+        over_pull = {0, 0, 0};
+        over_q.x = 1 - halo_clamp01(d / OVER_TRAVEL), over_q.v = -f.vy / OVER_TRAVEL;
       } else {
         const float d = fmaxf(0, over_y0 - f.y);
         over_pull.x = d, over_pull.v = -f.vy, over_pull.target = 0;
@@ -369,7 +379,7 @@ static bool over_update(float dt) {
       }
     } else {  // отпустили: дальше трети пути или бросок вверх (вбок — вправо) быстрее 700 px/с — закрыть, иначе обратно
       over_drag = false;
-      over_q.target = over_q.x < 0.67f || (over_ax ? f.vx > 700 : f.vy < -700) ? 0 : 1;
+      over_q.target = over_q.x < 0.67f || (over_ax ? f.vx > 700 : over_dn ? f.vy > 700 : f.vy < -700) ? 0 : 1;
     }
   }
   if (!over_drag) {
@@ -437,6 +447,7 @@ static void over_views(HaloView &vf, HaloView &vo) {
   // Closed sideways: the same path turned along x — the screen goes to the right with the finger, the face comes from
   // the left (Zoom goes back into its element as it is)
   if (over_ax && over_closing && over_fx != HALO_FX_ZOOM) vo.x = -vo.y, vo.y = 0, vf.x = -vf.y, vf.y = 0;
+  if (over_dn && over_closing && over_fx != HALO_FX_ZOOM) vo.y = -vo.y, vf.y = -vf.y;  // (closed downwards: mirrored)
   // Последние доли процента масштаба не видны, а рисовать с масштабом в разы дороже: у 1 — ровно 1
   if (fabsf(vo.s - 1) < 0.006f) vo.s = 1;
   if (fabsf(vf.s - 1) < 0.006f) vf.s = 1;
@@ -467,6 +478,9 @@ static void face_arrived() {
 
 // Сразу на циферблат (в Always On его и так уже видно одного): закрыть всё над ним, главный — в начало, а выход из
 // Always On — как с циферблата (сам циферблат из вида amb_v, без fade through)
+void halo_nav_over_down(bool on) {
+  over_down_on = on;
+}
 void halo_nav_home_now() {
   const HaloView hidden = {0, 0, 1, 0};
   if (over_on) over_forget();

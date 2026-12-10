@@ -867,10 +867,63 @@ static void dv_detail_layout(const FaceLayer &L, DvRun &d, const HaloView &v) {
 // green, with a bolt; low — red) with the percent; then a pill a number — the battery's, USB's and the system's voltage,
 // the power chip's temperature: its icon in a circle, its name, the value at the right
 extern const HaloFont gl_w_n30, gl_w_ic30;
+#ifdef HALO_BOARD_AMOLED206
+// Restart (8 Dec 2026, variant 2 of web/mockups/watch206-restart.html; the user's watch sits in a case — no buttons, no
+// battery plug): a pill of its own — under the four values, which stand two by two then (upright), beside the state
+// (wide). Held for CH_RS_HOLD_MS it fills from the left, then "Restarting" and the fullest restart the board has: the
+// power chip takes every rail down and up again (halo_power_cycle — lib/Halo's port; boards/amoled206/hardware.md).
+// A tap does nothing; a finger that slides off (a swipe) lets go. The commands: restart — the same, at once;
+// restart chip — the processor alone (esp_restart). In the page's engine the hold plays and the screen comes back
+#define CH_RESTART 1
+#define CH_RS_HOLD_MS 2000
+#define CH_RS_SAY_MS 700  // "Restarting" on the screen before the power goes
+#define CH_RS_RED 0xF28B82
+#define CH_RS_BG 0x3A2624
+#define CH_RS_FILL 0x9F5E58  // (the red at 55 % over the pill)
+static float ch_rs_box[4];              // the pill, as laid out last: x0, y0, x1, y1
+static bool ch_rs_held;
+static uint32_t ch_rs_ms, ch_rs_go_ms;  // held since; "Restarting" since (0 — not)
+static float ch_rs_frac() {
+  return ch_rs_held ? halo_clamp01((float)(halo_ms() - ch_rs_ms) / CH_RS_HOLD_MS) : 0;
+}
+static void ch_rs_now(bool chip) {
+#ifdef __EMSCRIPTEN__
+  (void)chip;
+#else
+  LOG("power: restart — %s\n", chip ? "the processor" : "the power chip takes every rail down and up");
+  delay(150);  // (the line out)
+  if (!chip && halo_power_cycle()) delay(500);  // (the power goes within a moment; still here — the chip's own restart)
+  esp_restart();
+#endif
+}
+// Every frame while Power is on top and still (face.h: screen_update)
+static void ch_rs_update(const FaceScreen &S) {
+  bool has = false;
+  for (int i = 0; i < S.n; i++) has |= S.layers[i].kind == FL_CHARGE && !S.layers[i].hidden;
+  const HaloFinger &f = halo_finger;
+  const uint32_t now = halo_ms();
+  if (ch_rs_go_ms) {
+    if (now - ch_rs_go_ms >= CH_RS_SAY_MS) {
+      ch_rs_now(false);
+      if (now - ch_rs_go_ms >= CH_RS_SAY_MS + 1200) ch_rs_go_ms = 0;  // (the page's engine: back to the screen)
+    }
+    return;
+  }
+  if (!has) return void(ch_rs_held = false);
+  if (f.pressed && f.x >= ch_rs_box[0] && f.x < ch_rs_box[2] && f.y >= ch_rs_box[1] && f.y < ch_rs_box[3])
+    ch_rs_held = true, ch_rs_ms = now;
+  if (ch_rs_held && (!f.down || f.dragging)) ch_rs_held = false;
+  if (ch_rs_held && now - ch_rs_ms >= CH_RS_HOLD_MS) ch_rs_held = false, ch_rs_go_ms = now | 1;
+}
+#endif
 static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
   static bool ready;
   static float mid_title, mid_name, mid_val, mid_ic, mid_st;
   static char val[4][16], st[40];
+#ifdef CH_RESTART
+  static float mid_rs;
+  if (!ready) mid_rs = halo_text_mid(gl_t24, "Restart");
+#endif
   if (!ready) {
     ready = true;
     mid_title = halo_text_mid(gl_title, "Power"), mid_name = halo_text_mid(gl_t20, "Battery");
@@ -893,8 +946,17 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
     q.kind = kind, q.x = cx, q.y = cy, q.w = w, q.h = h, q.r = r, q.scale = 1, q.color = c, q.alpha = 1, q.on_black = black, q.on = nullptr;
     return q;
   };
+#ifdef CH_RESTART
+  if (ch_rs_go_ms) {  // held to the end: the word alone, then the power goes (ch_rs_update)
+    dv_text(it[n++], gl_w_ic30, "\xEF\x80\x9E", mid_ic, CX, CY - 26, 1.6f, DV_TEXT, 1, 1, &halo_black);
+    text(gl_t24, "Restarting", mid_rs, CX, CY + 36, DV_TEXT, 1, &halo_black);
+    return dv_commit(d, n, v, nullptr);
+  }
+#endif
 #ifdef HALO_WATCH_WIDE  // (held wide, 5A of web/mockups/watch206-wide2.html: the state's pill taller, the four two by two)
   const float px = 22, pw = W - 44, sy = 122, sh = 92, tx0 = 36;
+#elif defined(CH_RESTART)  // (the state's pill lower: the four stand two by two under it, Restart under them)
+  const float px = 14, pw = W - 28, sy = 143, sh = 62, tx0 = 26;
 #else
   const float px = 14, pw = W - 28, sy = 149, sh = 74, tx0 = 26;
 #endif
@@ -903,7 +965,13 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
   // (under the title, from 112 down to 486 on the 2.06: on a shorter watch that stack in proportion, its top where it was)
   const float k = (WATCH_Y(486.0f) - 112) / 374;
   auto Y = [k](float y) { return 112 + (y - 112) * k; };
-  HaloItem &sp = shape(HI_RRECT, px + pw / 2, Y(sy), pw, sh * k, sh * k / 2, dv_mix(0x26292D, sc, 0.14f), true);
+#if defined(CH_RESTART) && defined(HALO_WATCH_WIDE)  // (half the row: the percent alone; Restart takes the other half)
+  const float sw = (pw - 10) / 2;
+  if (has) snprintf(st, sizeof st, "%d%%", b.percent);
+#else
+  const float sw = pw;
+#endif
+  HaloItem &sp = shape(HI_RRECT, px + sw / 2, Y(sy), sw, sh * k, sh * k / 2, dv_mix(0x26292D, sc, 0.14f), true);
   text(gl_w_ic30, "\xEF\x83\xA7", mid_ic, px + 40, Y(sy), sc, 1, &sp);
   it[n - 1].alpha = bolt ? 1 : 0;
   text(gl_t24, st, mid_st, px + (bolt ? 72 : 30), Y(sy), sc, 0, &sp);
@@ -918,6 +986,13 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
     dv_text(it[n++], gl_w_ic30, ICON[j], mid_ic, qx + 40, y, 0.8f, 0x1B1B1F, 1, 1, &c);
     text(gl_t20, NAME[j], mid_name, qx + 74, y - 15, 0xC9CACF, 0, &p);
     text(gl_w_n30, val[j], mid_val, qx + 74, y + 15, DV_TEXT, 0, &p);
+#elif defined(CH_RESTART)  // (a tile 187 × 90: the icon and the name, the value under them)
+    const float qw = (pw - 8) / 2, qx = px + (j % 2) * (qw + 8), y = Y(182 + (j / 2) * 98);
+    HaloItem &p = shape(HI_RRECT, qx + qw / 2, y + 45 * k, qw, 90 * k, 30 * k, 0x26292D, true);
+    HaloItem &c = shape(HI_CIRCLE, qx + 34, y + 30 * k, 0, 0, 19, COL[j], false);
+    dv_text(it[n++], gl_w_ic30, ICON[j], mid_ic, qx + 34, y + 30 * k, 0.7f, 0x1B1B1F, 1, 1, &c);
+    text(gl_t20, NAME[j], mid_name, qx + 62, y + 30 * k, 0xC9CACF, 0, &p);
+    text(gl_w_n30, val[j], mid_val, qx + 22, y + 66 * k, DV_TEXT, 0, &p);
 #else
     // (27 Nov 2026: 60 high, 66 apart — the last one's round ends inside the glass's R114 arc; 66 high, 74 apart
     // put them 12 px past it)
@@ -929,6 +1004,24 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
     text(gl_w_n30, val[j], mid_val, px + pw - 28, y, DV_TEXT, 2, &p);
 #endif
   }
+#ifdef CH_RESTART
+  {
+#ifdef HALO_WATCH_WIDE
+    const float bx = px + sw + 10, bw = sw, bh = sh * k, by = Y(sy) - bh / 2;
+#else  // (y 386…458: its round ends inside the glass's R114 corners)
+    const float bx = px, bw = pw, bh = 72 * k, by = Y(386);
+#endif
+    const float fr = ch_rs_frac(), cx = bx + bw / 2, cy = by + bh / 2;
+    ch_rs_box[0] = bx, ch_rs_box[1] = by, ch_rs_box[2] = bx + bw, ch_rs_box[3] = by + bh;
+    shape(HI_RRECT, cx, cy, bw, bh, bh / 2, CH_RS_BG, true);
+    const float fw = fmaxf(bh, bw * fr);  // (the fill: a pill growing from the left end)
+    shape(HI_RRECT, bx + fw / 2, cy, fw, bh, bh / 2, CH_RS_FILL, false).alpha = fr > 0 ? 1 : 0;
+    const uint32_t tc = fr > 0 ? DV_TEXT : CH_RS_RED;
+    const float off = fr > 0 ? 86 : 58;  // (the icon and the word, together about the middle)
+    dv_text(it[n++], gl_w_ic30, "\xEF\x80\x9E", mid_ic, cx - off, cy, 0.8f, tc, 1, 1, nullptr);
+    text(gl_t24, fr > 0 ? "Keep holding" : "Restart", mid_rs, cx - off + 24, cy, tc, 0, nullptr);
+  }
+#endif
   dv_commit(d, n, v, nullptr);
 }
 #elif defined(HALO_SQUARE)
@@ -1098,6 +1191,9 @@ static void dv_rect_update(const FaceScreen &, float) {}
 #endif
 
 static void dev_build() {
+#if defined(CH_RESTART) && !defined(__EMSCRIPTEN__)
+  halo_command("restart", [](const char *a) { ch_rs_now(strstr(a, "chip") != nullptr); });
+#endif
   dv_mid_t20 = halo_text_mid(gl_t20, "Processor");
   dv_mid_t24 = halo_text_mid(gl_t24, "Processor");
 #if HAS_ABOUT || HAS_CHARGE

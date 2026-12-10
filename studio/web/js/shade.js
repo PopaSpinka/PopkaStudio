@@ -43,7 +43,7 @@ export const BRANDS = new Set(['bluetooth']);
 export const glyph = (name) => (ICON_CP[name] ? String.fromCodePoint(ICON_CP[name]) : '');
 // What a tap or a hold does (shade_watch.h QA_*, SI_*); a screen of the project — 's:<id>'
 export const QS_ACTIONS = [['', 'Nothing'], ['wifi', 'Wi-Fi: sync now'], ['mute', 'Mute'], ['aod', 'Always On'], ['off', 'Screen off'],
-  ['lock', 'Lock'], ['vol', 'Volume screen'], ['studio', 'Studio']];
+  ['lock', 'Lock'], ['vol', 'Volume screen'], ['studio', 'Studio'], ['theme', 'Theme: one colour']];
 // The status line's pieces (shade_watch.h QP_NAME)
 export const QS_PIECES = [['time', 'Time'], ['date', 'Date'], ['bat', 'Battery'], ['pct', 'Battery %'], ['wifi', 'Wi-Fi'], ['bt', 'Bluetooth'],
   ['steps', 'Steps'], ['wx', 'Weather'], ['mute', 'Muted'], ['chg', 'Charging'], ['aod', 'Always On']];
@@ -142,6 +142,7 @@ export function shadeLines(l, screens) {
     const d = l.marks?.dots || {}, n = l.marks?.name || {}, v = (o, k) => (typeof o[k] === 'number' ? Math.round(o[k]) : '-');
     out.push(`pl ${v(d, 'x')} ${v(d, 'y')} ${v(d, 's')} ${v(n, 'x')} ${v(n, 'y')} ${v(n, 's')}`);  // (studio.py qs_lines — the same)
   }
+  if (typeof l.unlock === 'number' && Math.round(l.unlock) !== 6) out.push(`lk ${Math.max(0, Math.min(30, Math.round(l.unlock)))}`);  // (studio.py qs_lines — the same)
   const page = (it) => pi.get(it.pg || 'main') ?? main;
   const own = (l.own || []).slice(0, 12), oi = new Map(own.map((o, k) => [o.id, k]));
   own.forEach((o, k) => {  // (the masks first: three rows a line)
@@ -151,7 +152,7 @@ export function shadeLines(l, screens) {
   const iconOf = (it) => (it.icon?.startsWith('own:') ? (oi.has(it.icon.slice(4)) ? 'o' + oi.get(it.icon.slice(4)) : '0') : (ICON_CP[it.icon] || 0).toString(16));
   l.items.slice(0, 24).forEach((it, i) => {
     const box = ['x', 'y', 'w', 'h'].map((k) => Math.round(it[k])).join(' ');
-    if (it.k === 'v') out.push(`v ${i} ${box} ${it.look === 'b' || it.look === 't' ? it.look : 'c'} ${page(it)}`);  // (studio.py qs_lines — the same)
+    if (it.k === 'v') out.push(`v ${i} ${box} ${it.look === 'b' || it.look === 't' ? it.look : 'c'} ${page(it)} ${col(it.color)}`);  // (studio.py qs_lines — the same)
     else if (it.k === 'm') out.push(`m ${i} ${box} ${col(it.color)} ${col(it.on)} ${col(it.ink)} ${page(it)}`);
     else if (it.k === 's') out.push(`s ${i} ${box} ${it.look || 'seg'} ${it.what || 'b'} ${col(it.color)} ${col(it.on)} ${col(it.ink)} ${page(it)}`);
     else out.push(`b ${i} ${box} ${it.shape || 'p'} ${iconOf(it)} ${col(it.color)} ${col(it.on)} ${col(it.ink)} ${col(it.onink)} `
@@ -185,12 +186,14 @@ export function fromLines(lines, screens, own = []) {
       const v = (k) => (w[k] && w[k] !== '-' ? +w[k] : undefined), d = { x: v(1), y: v(2), s: v(3) }, n = { x: v(4), y: v(5), s: v(6) };
       const keep = (o) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined));
       out.marks = { dots: keep(d), name: keep(n) };
+    } else if (w[0] === 'lk') {
+      out.unlock = +w[1] || 0;
     } else if (w[0] === 'pg') {
       const n = +w[1], main = +w[2];
       pages = Array.from({ length: n }, (_, k) => ({ id: k === main ? 'main' : 'p' + k, name: (texts[k] || '').trim() }));
     } else if (w[0] === 'b' || w[0] === 's' || w[0] === 'm' || w[0] === 'v') {
       const [x, y, wd, ht] = w.slice(2, 6).map(Number), it = { k: w[0], x, y, w: wd, h: ht };
-      if (w[0] === 'v') Object.assign(it, { look: w[6] === 'b' || w[6] === 't' ? w[6] : 'c', pg: +w[7] || 0 });
+      if (w[0] === 'v') Object.assign(it, { look: w[6] === 'b' || w[6] === 't' ? w[6] : 'c', pg: +w[7] || 0, color: col(w[8]) });
       else if (w[0] === 'm') Object.assign(it, { color: col(w[6]), on: col(w[7]), ink: col(w[8]), pg: +w[9] || 0 });
       else if (w[0] === 's') Object.assign(it, { look: w[6], what: w[7], color: col(w[8]), on: col(w[9]), ink: col(w[10]), pg: +w[11] || 0 });
       else Object.assign(it, { shape: w[6], icon: w[7].startsWith('o') ? (own[+w[7].slice(1)] ? 'own:' + own[+w[7].slice(1)].id : 'star') : CP[parseInt(w[7], 16)] || 'star', color: col(w[8]), on: col(w[9]), ink: col(w[10]), onink: col(w[11]),

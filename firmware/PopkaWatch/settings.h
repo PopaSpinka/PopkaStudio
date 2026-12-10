@@ -49,6 +49,26 @@
 #else
 #define HAS_PHONE 0
 #endif
+// Watch (wlink.h): the room receiver's watch — the square 4B's, in a firmware with its layer and the receiver, and in
+// its page (its fonts: studio.py WLINK_FONTS; the page runs a made-up air)
+#if defined(HALO_SQUARE) && (defined(__EMSCRIPTEN__) || (defined(FN_WLINK) && FN_WLINK && defined(FN_RECEIVER) && FN_RECEIVER))
+#define HAS_WLINK 1
+#else
+#define HAS_WLINK 0
+#endif
+// Always On's settings on the watch (aodset.h): the 2.06's, held tall and wide, in a firmware with its layer
+// Theme's screen on the watch (themeset.h): the 2.06's, in a firmware with Theme and its layer; it is drawn with Always
+// On's pills and chips — aodset.h comes with it
+#if (defined(HALO_WATCH_WIDE) || defined(HALO_WATCH)) && HAS_THEME && (defined(__EMSCRIPTEN__) || (defined(FN_THEMESET) && FN_THEMESET))
+#define HAS_THEMESET 1
+#else
+#define HAS_THEMESET 0
+#endif
+#if (defined(HALO_WATCH_WIDE) || defined(HALO_WATCH)) && (defined(__EMSCRIPTEN__) || (defined(FN_AODSET) && FN_AODSET) || HAS_THEMESET)
+#define HAS_AODSET 1
+#else
+#define HAS_AODSET 0
+#endif
 // Vacuum (vacuum.h): the 2.06's, wide and upright, the round boards' (1.75C / 1.75G) and the square ones' (the 4B; 3 Dec
 // 2026), in a firmware with it and in its page (its fonts: studio.py WATCH_APP_FONTS, ROUND_APP_FONTS, SQUARE_APP_FONTS —
 // only the watch's, the round one's and the square's engines build them)
@@ -800,7 +820,7 @@ static void battery_draw() {
 #endif
 
 // ---------- Music: HaloWatch's player and its music, one to one; the Recorder ----------
-#if HAS_MUSIC || HAS_RECORDER || HAS_VIDEO || HAS_RADIO || (HAS_POMODORO && !defined(HALO_NO_SPEAKER))
+#if HAS_MUSIC || HAS_RECORDER || HAS_VIDEO || HAS_RADIO || (HAS_POMODORO && !defined(HALO_NO_SPEAKER)) || HAS_AGENT_NET
 #include "sound.h"   // one speaker for both: the recorder's playback first, else the music
 #endif
 #if HAS_MUSIC || HAS_RECORDER || HAS_SHADE || HAS_RADIO
@@ -821,6 +841,15 @@ static void rd_other_sound();  // (radio.h: the Music or the Recorder starts —
 #endif
 #if HAS_PHONE
 #include "phone.h"  // Phone: Pair and Unpair, whether the phone is linked
+#endif
+#if HAS_WLINK
+#include "wlink.h"  // Watch: the room receiver finds the watch and keeps it
+#endif
+#if HAS_AODSET
+#include "aodset.h"  // Always On's settings: the chips and switches of the editor's Always On, on the watch
+#endif
+#if HAS_THEMESET
+#include "themeset.h"  // Theme: its switch and schedule
 #endif
 #if HAS_VACUUM
 #include "vacuum.h"  // Vacuum: the status, the slider Mop · Dock · Vacuum, Popka on the vacuum or three pages
@@ -860,6 +889,9 @@ static void settings_load() {
   }
 #endif
 #endif
+#if HAS_AODSET
+  ao_load();  // (Always On's changed on the watch: over the editor's values, unless a Load brought other ones)
+#endif
 #if HAS_BATTERY
   bh_prefs.begin("battery", false);
   battery_read();
@@ -896,6 +928,15 @@ static void settings_build() {  // the fonts' middles (face_build)
 #endif
 #if HAS_PHONE
   phone_build();
+#endif
+#if HAS_WLINK
+  wlink_build();
+#endif
+#if HAS_AODSET
+  aodset_build();
+#endif
+#if HAS_THEMESET
+  themeset_build();
 #endif
 #if HAS_RADIO
   radio_build();
@@ -939,6 +980,9 @@ static void settings_poll() {
 #endif
 #if HAS_POMODORO
   pm_save_poll();  // its settings into flash
+#endif
+#if HAS_AODSET
+  ao_save_poll();  // Always On's, changed on the watch
 #endif
 }
 
@@ -1032,6 +1076,15 @@ static void settings_enter(const FaceScreen &S) {
 #if HAS_PHONE
   if (st_has(S, FL_PHONE)) phone_enter();
 #endif
+#if HAS_WLINK
+  if (st_has(S, FL_WLINK)) wlink_enter();
+#endif
+#if HAS_AODSET
+  if (st_has(S, FL_AODSET)) aodset_enter();
+#endif
+#if HAS_THEMESET
+  if (st_has(S, FL_THEMESET)) themeset_enter();
+#endif
 #if HAS_VACUUM
   for (int i = 0; i < S.n; i++)
     if (S.layers[i].kind == FL_VACUUM && !S.layers[i].hidden) vc_layer = &S.layers[i], vacuum_enter(vc_look_of(&S.layers[i]));
@@ -1063,6 +1116,15 @@ static void settings_update(const FaceScreen &S, float dt) {
 #endif
 #if HAS_PHONE
   if (st_has(S, FL_PHONE)) phone_update(dt);
+#endif
+#if HAS_WLINK
+  if (st_has(S, FL_WLINK)) wlink_update(dt);
+#endif
+#if HAS_AODSET
+  if (st_has(S, FL_AODSET)) aodset_update(dt);
+#endif
+#if HAS_THEMESET
+  if (st_has(S, FL_THEMESET)) themeset_update(dt);
 #endif
 #if HAS_VACUUM
   for (int i = 0; i < S.n; i++)
@@ -1098,6 +1160,15 @@ static void settings_layout(FaceRun &R, uint8_t kind, const HaloView &v) {
 #endif
 #if HAS_PHONE
   if (kind == FL_PHONE) phone_layout(v);
+#endif
+#if HAS_WLINK
+  if (kind == FL_WLINK) wlink_layout(v);
+#endif
+#if HAS_AODSET
+  if (kind == FL_AODSET) aodset_layout(v);
+#endif
+#if HAS_THEMESET
+  if (kind == FL_THEMESET) themeset_layout(v);
 #endif
 #if HAS_VACUUM
   if (kind == FL_VACUUM) vacuum_layout(v);
@@ -1141,6 +1212,15 @@ static void settings_draw(uint8_t kind) {
 #endif
 #if HAS_PHONE
   if (kind == FL_PHONE) phone_draw();
+#endif
+#if HAS_WLINK
+  if (kind == FL_WLINK) wlink_draw();
+#endif
+#if HAS_AODSET
+  if (kind == FL_AODSET) aodset_draw();
+#endif
+#if HAS_THEMESET
+  if (kind == FL_THEMESET) themeset_draw();
 #endif
 #if HAS_VACUUM
   if (kind == FL_VACUUM) vacuum_draw();

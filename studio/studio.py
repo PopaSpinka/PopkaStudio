@@ -82,7 +82,7 @@ def bring_old_data():
             os.rmdir(src)
 
 
-VERSION = "3.1"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.2"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -127,7 +127,8 @@ KINDS = {"date": 0, "clock": 1, "weather": 2,                                   
          "rbrowse": 52, "rfolder": 53, "rvolume": 54,
          "wxdigits": 55, "wxcurve": 56, "wxbaro": 57, "wxwear": 58, "wxbuddy": 59, "wxpixel": 60, "wxweek": 61,
          "pomodoro": 62, "agent": 63, "morph": 64, "flow": 65, "shift": 66, "fpart": 67, "vacuum": 68,
-         "vpart": 69, "phone": 70, "presence": 71}
+         "vpart": 69, "phone": 70, "presence": 71, "wface": 72, "aodset": 73,
+         "talk": 74, "wlink": 75, "themeset": 76}
 # The weather widgets (wxwidgets.h; web/mockups/weather-widgets.html, the variants the user kept on 14 Nov 2026): the
 # round board's; only those a project has go into its firmware (FN_WXW: a bit a widget, from wxdigits)
 WXW = ("wxdigits", "wxcurve", "wxbaro", "wxwear", "wxbuddy", "wxpixel", "wxweek")
@@ -200,6 +201,11 @@ LOOKS = {"shade": SHADE_LOOKS, "sclock": SC_NAMES}  # what a layer's look may be
 # shared axis (Slide)
 GAL_LOOKS = ("bento", "drum", "letters", "clock")
 GAL_OWN = len(GAL_LOOKS)  # (p3 of a gallery with no look of its own: the way's own)
+# The Weather screen's look on the watch held wide (wxscreen_rect.h RW_LOOKS; web/mockups/watch206-weather10.html — the
+# user kept 2 and 3 next to the pill on 7 Dec 2026; the picker — web/mockups/watch206-weather-look.html, 3): the screen's
+# "wlook", sent in its paged layers' p3 (its index; none — 0, the pill). Offered where the way's passport says "wxlooks"
+WX_SCREEN_LOOKS = ("pill", "curve", "row")
+WX_PAGED = ("city", "wxicon", "wxtemp", "wxhilo", "hourly", "feels")
 # The weather widgets' layouts on the 7-inch board (wxwidgets.h: p3 — the index; web/mockups/weather-widgets-rect.html:
 # 1A; 2A, 2B; 3A, 3B; 4A, 4B; 5A, 5B; 6A, 6B; 7A, 7B); the round watch has one and ignores it. The digits' "band" is the
 # WT32-SC01 Plus held wide's own (wt32-widgets.html 1B): the page offers a layout only where the passport's "wxlooks"
@@ -217,6 +223,13 @@ LOOKS["agent"] = AGENT_LOOKS
 # user's picks of 3 Dec 2026): its look — p2
 PRESENCE_LOOKS = ("list", "rails", "table")
 LOOKS["presence"] = PRESENCE_LOOKS
+# Watch face parts (wface.h WF_* — the same order; web/mockups/watch206-faces-wide10.html, the user's picks of 4 Dec
+# 2026 from faces 1, 2, 3, 4 and 8): which part — p2
+WFACE_PARTS = ("wxrow", "batpill", "wxstack", "datestack", "pxclock", "pxdate", "pxbat", "pxwx", "dateline", "frame",
+               "pct", "wclock",
+               # (the four styles of watch206-faces-styles10.html: cyberpunk, terminal, dots and glyphs, neon sign)
+               "cyclock", "cydate", "cybat", "cywx", "cydeco", "tmtabs", "tmclock", "tmdate", "tmwx", "tmpwr",
+               "dtclock", "dtdate", "dtpct", "dtglyph", "dtwx", "dtword", "nnclock", "nndate", "nnwx", "nnbat")
 # Vacuum's looks (vacuum.h VC_LOOK_*; web/mockups/watch206-vacuum2.html 6A and 9A, picked 30 Nov 2026): p2, its index
 VACUUM_LOOKS = ("popka", "pages")
 LOOKS["vacuum"] = VACUUM_LOOKS
@@ -349,9 +362,15 @@ MAX_SCREENS, MAX_LAYERS = 24, 32  # what the page's engine has room for (engine/
 # word: the first firmware is a base, the rest is added like Lego); Always On's burn-in shift (a few pixels every
 # minute) is on with it
 FUNCTIONS = {"aod": {"on": False, "idle": 15, "bright": 24, "tap": True, "raise": True, "btn": True, "home": False,
-                     "shift": True, "palm": True, "still": 5},
+                     "shift": True, "palm": True, "still": 5,
+                     # the Dock (the passport's "dock": the 2.06; power.h): Always On with the cable's power — the
+                     # watch face in one colour, the panel at its own brightness (of 255)
+                     "dock": False, "dockcolor": "#FF453A", "dockbright": 60},
              "boot": {"on": False, "act": "off"},
              "pwr": {"on": False, "act": "lock"}, "wifi": {"on": False}, "bt": {"on": False},
+             # Theme (theme.h; the passport's functions list has it: the 2.06): the whole interface in one colour, at
+             # its brightness (%); a schedule — from / to (minutes of the day), the days (bit 0 — Sunday)
+             "theme": {"on": False, "color": "#FF453A", "bright": 100, "sched": False, "from": 1080, "to": 360, "days": 127},
              # The passport's "wxble": "client" — a watch (System → App: the iPhone app brings the weather and the
              # time over Bluetooth, takes the battery and the steps — wxble.h; every > 0 — visits by time too, the
              # firmware's own 15 min worn / 1 h dark, 0 — only when woken); "station" — the C6 keeps and shows the
@@ -404,9 +423,23 @@ DEFAULTS = {
     "vacuum": {"name": "Vacuum", "look": "pages", "order": "mode,status,rooms", "color": "#FFB547", "color2": "#7CC4FF", "color3": "#6DD58C"},
     # Phone (phone.h): pairing with the phone app — the boards with System → App (the 2.06, the round 1.75C / 1.75G)
     "phone": {"name": "Phone"},
+    # Watch (wlink.h): the room receiver finds the watch and keeps it — the square 4B with System → Receiver
+    "wlink": {"name": "Watch"},
+    # Always On's settings on the watch (aodset.h): the editor's Always On as chips and switches (the 2.06)
+    "aodset": {"name": "Always On"},
+    # Theme's switch and schedule on the watch (themeset.h): with System → Theme (the 2.06)
+    "themeset": {"name": "Theme"},
+    # Agent (talk.h; App → Agent, the 2.06's home): hold a finger on the face — ask, the answer comes (a demo for now)
+    # Its screen (the studio's Agent screen, pages Question and Answer): the question's and the answer's sizes (their
+    # fonts), the top question's size, the margins — px; -1 — talk.h's own (the 2.06 wide's mockup, in proportion)
+    "talk": {"name": "Agent", "tk_qsize": 31, "tk_asize": 26, "tk_tsize": -1, "tk_qside": -1, "tk_left": -1, "tk_right": -1,
+             "tk_top": -1, "tk_bottom": -1},
     # Who is home (presence.h; Layers → Presence, the square's): its look, the two people's names and colors, the demo
     "presence": {"name": "Presence", "look": "list", "text": "Slava", "subtitle": "Nastya", "color": "#7CC4FF",
-                 "color2": "#FF9EC4", "demo": True},
+                 "color2": "#FF9EC4", "demo": True, "scale": 1},
+    # A watch face's part (wface.h; Layers → Watch faces, the 2.06): which, its size, its ink, the dim ink (the frame's
+    # track), the accent
+    "wface": {"name": "Watch face part", "part": "wxrow", "scale": 1, "color": "#FFF8EE", "color2": "#8D8A84", "color3": "#FFB547"},
     "vpart": {"name": "Vacuum part", "part": "title", "scale": 1, "color": "#FFF8EE", "color2": "#6B6E74", "color3": "#D9C7A6"},
     "video": {"name": "Video"},  # tiles and a player, clips from the microSD card (video.h): a board with a passport listing it
     # The Radio (radio.h, the round board's): the favourites — the tuner's scale at first — and Browse's folders of the
@@ -634,8 +667,8 @@ def compact_fonts(lines):
             for line in lines]
 
 
-def is_compact(board):
-    return bool(passport(board).get("compact"))
+def is_compact(board, way=None):
+    return bool(variant(board, way).get("compact"))
 
 
 # A square (the 4″ 480 x 480 board: a small rectangle as wide as it is tall — HALO_SQUARE in its port) has its own
@@ -661,8 +694,8 @@ SQUARE_APP_FONTS = {
 }
 
 
-def is_square(board):
-    p = passport(board)
+def is_square(board, way=None):
+    p = variant(board, way)
     return bool(p.get("compact")) and p.get("shape") == "rect" and p.get("w") == p.get("h")
 
 
@@ -671,7 +704,7 @@ def is_square(board):
 # they need beyond the small rectangle's: a pill's title, its icon (with the live weather's sky), the hourly pill's degrees
 WATCH_FONTS = [
     "font  gl_w_t28    GoogleSansFlex.ttf  28  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # a pill's title",
-    "font  gl_w_ic30   fa-solid-900.ttf    30  " + " ".join(f"0x{c:04x}" for c in ICONS.values()) + " 0xf6c4 0xf73d   # a pill's icon, the sky",
+    "font  gl_w_ic30   fa-solid-900.ttf    30  " + " ".join(f"0x{c:04x}" for c in ICONS.values()) + " 0xf6c4 0xf73d 0xf01e   # a pill's icon, the sky, Power's Restart",
     "font  gl_w_n26    GoogleSansFlex.ttf  26  digits \"°-\"  @wght=660,ROND=100   # Weather: the hourly pill's degrees",
     "font  gl_w_n30    GoogleSansFlex.ttf  30  digits \" .%°V—−-KBdg\"  @wght=660,ROND=100   # About's tiles, Power's pills: the values"]
 
@@ -681,11 +714,11 @@ WATCH_FONTS = [
 WATCH_WIDE_FONTS = [
     "font  gl_gw_t46   GoogleSansFlex.ttf  46  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # the Drum, Clock: a row's title",
     "font  gl_gw_t52   GoogleSansFlex.ttf  52  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # Band, Letters: a row's title",
-    "font  gl_gw_n40   GoogleSansFlex.ttf  40  digits \" .,%°:V\u2014\u2212-\"  @wght=660,ROND=100   # the Drum and its kin: a row's number",
+    "font  gl_gw_n40   GoogleSansFlex.ttf  40  digits \" .,%°:V\u2014\u2212-Ofms\"  @wght=660,ROND=100   # the Drum and its kin: a row's number",
     "font  gl_gw_ic38  fa-solid-900.ttf    38  " + " ".join(f"0x{c:04x}" for c in ICONS.values()) + " 0xf6c4 0xf73d   # the Drum: a row's icon, the sky",
     "font  gl_gw_t17   GoogleSansFlex.ttf  17  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # the gallery's looks: small lines",
-    "font  gl_gw_n22   GoogleSansFlex.ttf  22  digits \" .,%°:V\u2014\u2212-\"  @wght=660,ROND=100   # the gallery's looks: small numbers",
-    "font  gl_gw_n60   GoogleSansFlex.ttf  60  digits \" .,%°:V\u2014\u2212-\"  @wght=660,ROND=100   # the gallery's Bento: a tall tile's number",
+    "font  gl_gw_n22   GoogleSansFlex.ttf  22  digits \" .,%°:V\u2014\u2212-OfmsnAuto\"  @wght=660,ROND=100   # the gallery's looks: small numbers (Ofms: Always On's \"15 s\", \"1 m\", \"Off\"; nAuto: Theme's \"On\", \"Auto\")",
+    "font  gl_gw_n60   GoogleSansFlex.ttf  60  digits \" .,%°:V\u2014\u2212-Ofms\"  @wght=660,ROND=100   # the gallery's Bento: a tall tile's number",
 ]
 
 
@@ -695,6 +728,29 @@ WATCH_APP_FONTS = {
     "recorder": ["font  gl_q_n64    GoogleSansFlex.ttf  64  digits \":\"  @wght=660,ROND=100   # Recorder: the timer"],
     "pomodoro": ["font  gl_q_pm_n104  GoogleSansFlex.ttf  104  digits \":\" @wght=660,ROND=100   # Pomodoro: the time"],
     "display": ["font  gl_w_n76    GoogleSansFlex.ttf  76  digits \"%\" @wght=660,ROND=100   # Settings held wide: the percent"],
+    # Watch face parts (wface.h; the weights are the mockup's — watch206-faces-wide10.html — not the interface's one
+    # style: the user picked these faces by their type); Material Symbols outlined: partly, sunny, cloud, rainy, snowy
+    "wface": ["font  gl_wf_t27   GoogleSansFlex.ttf  27  latin digits \"°%-\"  @wght=420,ROND=100   # Watch faces: a row's words and numbers",
+              "font  gl_wf_b26   GoogleSansFlex.ttf  26  latin  @wght=700,ROND=100   # Watch faces: the date line's day",
+              "font  gl_wf_b34   GoogleSansFlex.ttf  34  latin digits  @wght=600,ROND=100   # Watch faces: the date stack's \"28 Aug\"",
+              "font  gl_wf_n50   GoogleSansFlex.ttf  50  digits \"°-\"  @wght=300,ROND=100   # Watch faces: the weather stack's degrees",
+              "font  gl_wf_t22   GoogleSansFlex.ttf  22  latin  @wght=450,ROND=100   # Watch faces: a stack's dim line",
+              "font  gl_wf_m23   JetBrainsMono.ttf   23  latin \"°\"  @wght=500   # Watch faces: the pixel date and percent, the terminal's rows",
+              "font  gl_wf_n20   GoogleSansFlex.ttf  20  digits \"%-\"  @wght=600,ROND=100   # Watch faces: the percent alone",
+              "font  gl_wf_w94   GoogleSansFlex.ttf  94  digits \":\"  @wght=260,wdth=151,ROND=100   # Watch faces: the wide clock",
+              "font  gl_wf_ic34  MaterialSymbolsRounded.ttf  34  0xf172 0xe81a 0xf15c 0xf176 0xe2cd  @FILL=0,wght=300   # Watch faces: the sky",
+              "font  gl_wf_ic46  MaterialSymbolsRounded.ttf  46  0xf172 0xe81a 0xf15c 0xf176 0xe2cd  @FILL=0,wght=300   # Watch faces: the stack's sky",
+              # (the four styles: the fonts' effects are baked — halo_assets.py +skew, +tube)
+              "font  gl_wf_cy172 GoogleSansFlex.ttf  172  digits \":\"  @wght=820,wdth=78,ROND=100  +skew=7   # Cyberpunk: the clock",
+              "font  gl_wf_cy21  GoogleSansFlex.ttf  21  latin  @wght=820,ROND=100   # Cyberpunk: the date, the percent",
+              "font  gl_wf_cy25  GoogleSansFlex.ttf  25  latin \"°\"  @wght=800,ROND=100   # Cyberpunk: the weather",
+              "font  gl_wf_m17   JetBrainsMono.ttf   17  latin  @wght=500   # Cyberpunk: SYS//OK",
+              "font  gl_wf_m19   JetBrainsMono.ttf   19  latin  @wght=700   # Terminal: the tabs",
+              "font  gl_wf_m122  JetBrainsMono.ttf   122  digits \":\"  @wght=300   # Terminal: the clock",
+              "font  gl_wf_m21   JetBrainsMono.ttf   21  latin  @wght=500   # Dots and glyphs: the date, the percent, the word",
+              "font  gl_wf_nn146 GoogleSansFlex.ttf  146  digits \":\"  @wght=560,ROND=100  +tube=3.5:2.5   # Neon: the clock",
+              "font  gl_wf_nn30  GoogleSansFlex.ttf  30  latin \"·\"  @wght=520,ROND=100  +tube=1.5:1.5   # Neon: the date",
+              "font  gl_wf_nn34  GoogleSansFlex.ttf  34  digits \"°%-\"  @wght=480,ROND=100  +tube=1.6:1.5   # Neon: the degrees, the percent"],
     # Vacuum (vacuum.h, the 2.06 held wide): the status, the lines under it and the slider's words, the pages' words, a
     # caption, the battery, the numbers; Font Awesome's couch, kitchen-set, bed, door-open — and check, bolt, angle-down
     "vacuum": ["font  gl_vc_t32   GoogleSansFlex.ttf  32  latin punct  @wght=620,wdth=104,ROND=100   # Vacuum: the status",
@@ -741,7 +797,7 @@ WATCH_SHADE_FONTS = [
     "font  gl_qs_n18   GoogleSansFlex.ttf  18  digits \":%°- \" @wght=660,ROND=100   # Shade: the status line's numbers",
     "font  gl_qs_n24   GoogleSansFlex.ttf  24  digits \":%°- \" @wght=660,ROND=100   # Shade: the big numbers",
 ]
-QS_ACTIONS = ("wifi", "mute", "aod", "off", "lock", "vol", "studio")
+QS_ACTIONS = ("wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme")
 QS_PIECES = ("time", "date", "bat", "pct", "wifi", "bt", "steps", "wx", "mute", "chg", "aod")
 
 
@@ -792,6 +848,8 @@ def qs_lines(layer, index):
         d, n = mk.get("dots") or {}, mk.get("name") or {}
         v = lambda o, k: str(int(round(float(o[k])))) if isinstance(o.get(k), (int, float)) else "-"
         lines.append(f"pl {v(d, 'x')} {v(d, 'y')} {v(d, 's')} {v(n, 'x')} {v(n, 'y')} {v(n, 's')}")
+    if isinstance(layer.get("unlock"), (int, float)) and int(layer["unlock"]) != 6:  # (locked: hold this long — shade.js)
+        lines.append(f"lk {max(0, min(30, int(layer['unlock'])))}")
     page = lambda it: pindex.get(it.get("pg") or "main", main)
     own = [o for o in (layer.get("own") or []) if isinstance(o, dict) and len(o.get("hex") or []) == 48][:12]
     oindex = {o.get("id"): k for k, o in enumerate(own)}
@@ -806,7 +864,7 @@ def qs_lines(layer, index):
     for i, it in enumerate(layer["items"][:24]):
         box = " ".join(str(int(round(float(it.get(k) or 0)))) for k in ("x", "y", "w", "h"))
         if it["k"] == "v":  # (the robot vacuum: c — the cell, b — the bar; its page)
-            lines.append(f"v {i} {box} {it.get('look') if it.get('look') in ('b', 't') else 'c'} {page(it)}")
+            lines.append(f"v {i} {box} {it.get('look') if it.get('look') in ('b', 't') else 'c'} {page(it)} {col(it.get('color'))}")
         elif it["k"] == "m":  # (the player: its colours, its page)
             lines.append(f"m {i} {box} {col(it.get('color'))} {col(it.get('on'))} {col(it.get('ink'))} {page(it)}")
         elif it["k"] == "s":
@@ -867,14 +925,14 @@ def ota_in(project, folder, meta, wifi):
             and bool(passport(project.get("board")).get("ota")))
 
 
-def is_watch(board):
-    return bool(passport(board).get("watch"))
+def is_watch(board, way=None):
+    return bool(variant(board, way).get("watch"))
 
 
-def shade_own(board):
+def shade_own(board, way=None):
     """A board whose quick settings panel is built in the studio (shade_watch.h): the 2.06, and since 2 Dec 2026 the round
     boards (their old Wear OS panel is its default)."""
-    return is_watch(board) or passport(board).get("shape") == "round"
+    return is_watch(board, way) or variant(board, way).get("shape") == "round"
 
 
 # The round board's apps of its own: only in a firmware with them; the page's engine — always (build.sh)
@@ -901,6 +959,41 @@ PHONE_FONTS = ["font  gl_ph_t28   GoogleSansFlex.ttf  28  latin punct  @wght=660
                "font  gl_ph_ic22  fa-solid-900.ttf    22  0xf00c   # Phone: a step done",
                "font  gl_ph_ic60  fa-solid-900.ttf    60  0xf00c   # Phone: paired"]
 WATCH_APP_FONTS["phone"] = ROUND_APP_FONTS["phone"] = PHONE_FONTS
+# Always On's settings (aodset.h): Font Awesome's moon, clock, arrows-left-right, hand — the pills' dots
+WATCH_APP_FONTS[("aodset", "themeset")] = ["font  gl_ao_ic22  fa-solid-900.ttf    22  0xf186 0xf017 0xf07e 0xf256 0xf53f   # Always On, Theme: the pills' icons"]
+# Agent (talk.h): the question in five weights (a word fills from the thin one to the bold one), the answer and its
+# letters with their glow baked (a new letter's flash)
+# letters with their glow baked (a new letter's flash) — at the sizes of the project's Agent (its Question size and
+# Answer size; the page's engine is built with 31 and 26 and asks /api/font for others: talk_font)
+TALK_PARTS = ("q0", "q1", "q2", "q3", "q4", "a", "ag")
+
+
+def talk_font(part, qsize=31, asize=26):
+    """One of the Agent's fonts as a halo.conf line without the name (part: TALK_PARTS)."""
+    # (Google Sans Flex has no Cyrillic — 7 Dec 2026, the Agent heard Russian and drew empty boxes: its letters come from
+    # Nunito, as the Radio's and the shade's do, each weight by its own)
+    if part in TALK_PARTS[:5]:
+        k = int(part[1])
+        return (f"GoogleSansFlex.ttf  {qsize}  latin cyrillic @wght={(110, 240, 370, 495, 620)[k]},wdth=104,ROND=100"
+                f" +else=Nunito.ttf:{(200, 300, 450, 600, 700)[k]}")
+    return (f"GoogleSansFlex.ttf  {asize}  latin cyrillic @wght=620,wdth=104,ROND=100 +else=Nunito.ttf:700"
+            + (" +glow=1.5:5" if part == "ag" else ""))
+
+
+def talk_fonts(qsize=31, asize=26):
+    return [f"font  gl_tk_{part}  {talk_font(part, qsize, asize)}   # Agent: " + (f"the question, weight {k}" if k < 5 else
+            "the answer" if part == "a" else "a new letter's flash") for k, part in enumerate(TALK_PARTS)]
+
+
+WATCH_APP_FONTS["talk"] = talk_fonts()
+SQUARE_APP_FONTS["talk"] = WATCH_APP_FONTS["talk"]  # (the 4B's Agent since 7 Dec 2026 — the watch's look one to one)
+# Watch (wlink.h, the 4B's room receiver — 9 Dec 2026): the kept watch's name and the button, the pills' words, the
+# small lines (the battery, "heard 2 s ago"), Font Awesome's magnifying-glass
+SQUARE_APP_FONTS["wlink"] = [
+    "font  gl_wl_t28   GoogleSansFlex.ttf  28  latin punct  @wght=660,wdth=104,ROND=100   # Watch: the name, Find watch",
+    "font  gl_wl_t22   GoogleSansFlex.ttf  22  latin punct \"·…\"  @wght=620,wdth=104,ROND=100   # Watch: the pills, Connect",
+    "font  gl_wl_t17   GoogleSansFlex.ttf  17  latin punct \"·\"  @wght=620,wdth=104,ROND=100   # Watch: the small lines",
+    "font  gl_wl_ic26  fa-solid-900.ttf    26  0xf002   # Watch: Find's magnifying glass"]
 ROUND_APP_FONTS["radio"] = [  # the Radio (radio.h): names and songs from anywhere in the world
     f"font  gl_ra_n52   GoogleSansFlex.ttf  52  {RADIO_LETTERS} @wght=620,wdth=104,ROND=100 +else=Nunito.ttf:700   # Radio: the station (big)",
     f"font  gl_ra_n32   GoogleSansFlex.ttf  32  {RADIO_LETTERS} @wght=620,wdth=104,ROND=100 +else=Nunito.ttf:700   # Radio: a long station, the lists' heads",
@@ -956,7 +1049,10 @@ LIMITS = {"size": (8, 300, int), "weight": (1, 1000, int), "width": (25, 151, in
           "goal": (100, 100000, int), "count": (10, 200, int), "twinkle": (0, 3, float), "meteors": (0, 30, float),
           "angle": (-180, 180, float), "rainbow": (1, 5, float), "gap": (40, 330, int), "span": (2, 466, int), "span2": (2, 466, int),
           "size2": (8, 120, int),
-          "pm_focus": (1, 90, int), "pm_short": (1, 30, int), "pm_long": (1, 60, int), "pm_after": (2, 8, int)}  # (pomodoro.h PM_ROWS)
+          "pm_focus": (1, 90, int), "pm_short": (1, 30, int), "pm_long": (1, 60, int), "pm_after": (2, 8, int),  # (pomodoro.h PM_ROWS)
+          # the Agent (talk.h): its sizes, its margins (-1 — its own)
+          "tk_qsize": (16, 60, int), "tk_asize": (14, 48, int), "tk_tsize": (-1, 40, int), "tk_qside": (-1, 160, int),
+          "tk_left": (-1, 160, int), "tk_right": (-1, 160, int), "tk_top": (-1, 160, int), "tk_bottom": (-1, 200, int)}
 
 
 SPARKLES = {"off": 0, "around": 1, "screen": 2}  # what is around a pixel art picture (pixelart.h: p2)
@@ -1005,7 +1101,7 @@ def migrate(project):
         layers = project.pop("face", {}).get("layers", [])
         project["screens"] = [{"id": "face", "name": "Watch face", "x": 0, "y": 0, "layers": layers}]
         project["format"] = "popkastudio/2"
-    if is_rect(project.get("board")):  # (a rectangle's Radio is one screen of one layer: radio_rect.h)
+    if is_rect(project.get("board"), orientation_of(project)):  # (a rectangle's Radio is one screen of one layer: radio_rect.h)
         return project
     for scr in project.get("screens", []):  # (a Radio screen of one layer, before 13 Nov 2026: its parts over it)
         layers = scr.get("layers") if isinstance(scr, dict) else None
@@ -1060,6 +1156,8 @@ def clean_layer(raw):
             name = "".join(c for c in str(layer[key]) if " " <= c <= "~").strip()[:12]
             layer[key] = name or DEFAULTS["presence"][key]
         layer["demo"] = bool(layer["demo"])
+    if kind == "wface" and layer["part"] not in WFACE_PARTS:
+        layer["part"] = DEFAULTS["wface"]["part"]
     if kind == "morph":  # (its own fonts have Cyrillic: up to 60 letters, one line of them)
         layer["text"] = utf8_cut("".join(c for c in " ".join(str(layer["text"]).split()) if c >= " ")[:MORPH_TEXT], 180)
         for key, names in (("picture", MORPH_PICS), ("weather", MORPH_WX), ("flight", MORPH_FLY), ("palette", MORPH_PALS),
@@ -1222,8 +1320,12 @@ def clean_screens(project):
         for layer in layers:  # (a gallery's look: in its cards' p3 — layer_numbers; Live sends it too)
             if layer["type"] == "card":
                 layer["glook"] = look
+        wlook = raw.get("wlook") if raw.get("wlook") in WX_SCREEN_LOOKS[1:] else None  # (none — the pill)
+        for layer in layers:  # (the Weather's look: in its paged layers' p3 — layer_numbers)
+            if layer["type"] in WX_PAGED:
+                layer["wlook"] = wlook
         out.append({"id": str(raw.get("id", f"screen{len(out)}")), "name": str(raw.get("name", "Screen")),
-                    "layers": layers, **({"look": look} if look else {})})
+                    "layers": layers, **({"look": look} if look else {}), **({"wlook": wlook} if wlook else {})})
     return out or [{"id": "face", "name": "Watch face", "layers": []}]
 
 
@@ -1268,6 +1370,17 @@ def clean_functions(project):
             for way in ("tap", "raise", "btn", "home", "shift", "palm"):
                 f[way] = bool(got.get(way, f[way]))
             f["still"] = int(min(max(float(got.get("still", f["still"])), 0), 60))
+            f["dock"] = bool(got.get("dock", f["dock"])) and bool(passport(project.get("board")).get("dock"))
+            f["dockcolor"] = got.get("dockcolor") if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(got.get("dockcolor"))) else f["dockcolor"]
+            f["dockbright"] = int(min(max(float(got.get("dockbright", f["dockbright"])), 1), 255))
+        elif "sched" in f:
+            f["on"] = f["on"] and "theme" in (passport(project.get("board")).get("functions") or [])
+            f["color"] = got.get("color") if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(got.get("color"))) else f["color"]
+            f["bright"] = int(min(max(float(got.get("bright", f["bright"])), 5), 100))
+            f["sched"] = bool(got.get("sched", f["sched"]))
+            for way in ("from", "to"):
+                f[way] = int(min(max(float(got.get(way, f[way])), 0), 1439))
+            f["days"] = (int(got.get("days", f["days"])) & 127) or 127
         elif "act" in f:
             f["act"] = got.get("act") if got.get("act") in ("off", "aod", "lock") else f["act"]
         elif "every" in f:
@@ -1712,7 +1825,7 @@ class LiveLink:
                 layer = mine.get(lid)
                 if layer is None or layer["hidden"]:
                     lines[(si, li)] = LiveLink.line(f"{si} {li} {kind} -")
-                elif KINDS.get(layer["type"]) != kind or live_key(layer, si == 0, is_rect(project.get("board"))) != key:
+                elif KINDS.get(layer["type"]) != kind or live_key(layer, si == 0, is_rect(project.get("board"), orientation_of(project))) != key:
                     needs.append(layer["name"])
                 else:
                     n = layer_numbers(layer)
@@ -1732,7 +1845,7 @@ class LiveLink:
         home_id = board["screens"][0][0] if board["screens"] else None
         shade = next((layer for layer in by_id[home_id]["layers"] if layer["type"] == "shade" and not layer["hidden"]), None) \
             if home_id in by_id else None
-        if shade and shade_own(project.get("board")):
+        if shade and shade_own(project.get("board"), orientation_of(project)):
             ql = qs_lines(shade, {scr["id"]: i for i, scr in enumerate(screens)})
             if ql:  # (each own icon apart, before the panel: only a changed one goes again — 17 lines each)
                 sent = lambda xs: "\n".join(f"qs {x} #{sum(x.encode()) & 255:02x}" for x in xs)
@@ -2030,9 +2143,10 @@ def c_string(text):
     return f'"{out}"'
 
 
-def is_rect(board):
-    """A rectangle's board → True, a rectangular watch's → "watch" (a rectangle too, with some of the round's ways)."""
-    p = passport(board)
+def is_rect(board, way=None):
+    """A rectangle's board → True, a rectangular watch's → "watch" (a rectangle too, with some of the round's ways). By
+    its way up when given: the round 1.75 G held as a rectangle in its circle ("rect", HALO_RECT_ROUND) is a watch."""
+    p = variant(board, way)
     return False if p.get("shape") == "round" else "watch" if p.get("watch") else True
 
 
@@ -2223,7 +2337,7 @@ def cached(key, make):
 
 
 # ---------- A layer's numbers on the board: what Load writes into layers.h and Live sends (live.h) ----------
-C3_KINDS = ("vacuum", "vpart", "steps", "weekarc", "dotclock", "infoline", "stchart", "sclock", "rrays", "wxbaro", "wxpixel", "wxweek")  # those that have a third color (FaceLayer.color3)
+C3_KINDS = ("vacuum", "vpart", "steps", "weekarc", "dotclock", "infoline", "stchart", "sclock", "rrays", "wxbaro", "wxpixel", "wxweek", "wface")  # those that have a third color (FaceLayer.color3)
 
 
 def layer_numbers(layer):
@@ -2236,6 +2350,8 @@ def layer_numbers(layer):
     elif kind == "card":  # (a rectangle's live weather card: gallery_rect.h; the watch held wide's look — gallery_wide.h)
         p2 = 1 if layer.get("live") else 0
         p3 = GAL_LOOKS.index(layer["glook"]) if layer.get("glook") in GAL_LOOKS else GAL_OWN
+    elif kind in WX_PAGED:  # the Weather screen's look (0 — the pill)
+        p3 = WX_SCREEN_LOOKS.index(layer["wlook"]) if layer.get("wlook") in WX_SCREEN_LOOKS else 0
     elif kind == "curve":  # what it says, where (degrees from 12 o'clock); the radius goes in p
         p2, p3 = CURVES.index(layer["what"]), layer["angle"]
     elif kind == "stepring":  # the radius; the goal goes in p
@@ -2254,6 +2370,8 @@ def layer_numbers(layer):
         p2 = SHADE_LOOKS.index(layer["look"])
     elif kind == "sclock":  # a clock of sclock.h: its look
         p2 = SC_NAMES.index(layer["look"])
+    elif kind == "wface":  # a watch face's part (wface.h WF_*): which
+        p2 = WFACE_PARTS.index(layer["part"])
     elif kind == "presence":  # who is home (presence.h): its look; p3 1 — the demo
         p2, p3 = PRESENCE_LOOKS.index(layer["look"]), 1 if layer.get("demo") else 0
     elif kind == "agent":  # the agent (agent.h): its look, its mood (12 — all in turn)
@@ -2303,6 +2421,11 @@ def layer_numbers(layer):
                + 1048576 * FLOW_ASIZES.index(layer.get("aqsize", "100")) + 8388608 * FLOW_ASIZES.index(layer.get("aasize", "100")))  # (fw_wxset)
         return {"dx": layer["dx"], "dy": layer["dy"], "k": layer.get("scale", 1), "c": pix, "c2": wxv, "sp": 0,
                 "p": layer["speed"], "c3": layer["ease_in"] + 256 * layer["ease_out"] + 65536 * layer["dots"], "p2": p2, "p3": p3}
+    if kind == "talk":  # (talk.h TkCfg: the question's sides in p, the answer's left and right in p2, p3, the top and the
+        # bottom in dx, dy, the top question's size in k; -1 — its own)
+        g = lambda key: layer.get(key, -1)
+        return {"dx": g("tk_top"), "dy": g("tk_bottom"), "k": g("tk_tsize"), "c": 0, "c2": 0, "sp": 0,
+                "p": g("tk_qside"), "c3": 0, "p2": g("tk_left"), "p3": g("tk_right")}
     if kind == "morph":  # (the palette in p, life in the spacing, the speed in color3)
         return {"dx": layer["dx"], "dy": layer["dy"], "k": layer.get("scale", 1), "c": color("color"), "c2": color("color2"),
                 "sp": layer["life"], "p": MORPH_PALS.index(layer["palette"]), "c3": layer["speed"], "p2": p2, "p3": p3}
@@ -2320,8 +2443,11 @@ def live_key(layer, home, rect=False):
     kind = layer["type"]
     tap = layer["tap"] if home or kind in TAPS or kind in RADIO_LINKED or kind == "display" else None  # (a rectangle's Settings: its row About)
     text = None if kind == "morph" else layer.get("text")  # (Dot morph's text: Live sends it — live.h "live T")
-    return live_hash([kind, font_spec(layer, rect), font2_spec(layer, rect), *(f for f in more_fonts(layer, rect) if f), icon_set(layer, rect), text,
-                      layer.get("subtitle"), layer.get("icon"), tap, uses_steps(layer, rect)], 4)
+    items = [kind, font_spec(layer, rect), font2_spec(layer, rect), *(f for f in more_fonts(layer, rect) if f), icon_set(layer, rect), text,
+             layer.get("subtitle"), layer.get("icon"), tap, uses_steps(layer, rect)]
+    if kind == "talk":  # (the Agent's fonts: its two sizes)
+        items.append([layer.get("tk_qsize", 31), layer.get("tk_asize", 26)])
+    return live_hash(items, 4)
 
 
 def live_shape(project, screens):
@@ -2366,11 +2492,11 @@ def write_sketch(project, folder, meta=None):
     main = main_index(project, screens)
     os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
     if os.path.abspath(folder) != os.path.abspath(FIRMWARE):
-        for name in ("PopkaWatch.ino", "face.h", "weather.h", "wxble.h", "beacon.h", "station.h", "station_proto.h", "wxscreen.h", "gallery.h", "wxscreen_rect.h", "gallery_rect.h", "player_rect.h", "recorder_rect.h", "settings_rect.h", "device_rect.h", "game_dots_rect.h", "power.h", "steps.h", "stars.h",
+        for name in ("PopkaWatch.ino", "face.h", "weather.h", "wxble.h", "voice.h", "agentnet.h", "beacon.h", "station.h", "station_proto.h", "wxscreen.h", "gallery.h", "wxscreen_rect.h", "gallery_rect.h", "player_rect.h", "recorder_rect.h", "settings_rect.h", "device_rect.h", "game_dots_rect.h", "power.h", "steps.h", "stars.h",
                      "pixelart.h", "parrot.h", "bt.h", "bridge.h", "wxfetch.h", "settings.h", "stepscreen.h", "widgets.h", "widgets_rect.h", "wxwidgets.h",
-                     "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "phone.h", "vacuum.h", "vacuum_px.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
-                     "game_space.h", "game_iso.h", "live.h", "device.h", "hello.h", "ota.h", "energy.h", "gallery_wide.h", "gallery_value.h", "wifiscan.h", "shade_rect.h", "shade_watch.h",
-                     "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h", "presence.h", "receiver.h"):
+                     "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "phone.h", "wlink.h", "aodset.h", "theme.h", "themeset.h", "vacuum.h", "vacuum_px.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
+                     "game_space.h", "game_iso.h", "live.h", "device.h", "hello.h", "ota.h", "energy.h", "boots.h", "gallery_wide.h", "gallery_value.h", "wifiscan.h", "shade_rect.h", "shade_watch.h",
+                     "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h", "presence.h", "receiver.h", "wface.h", "talk.h"):
             shutil.copy(os.path.join(FIRMWARE, name), os.path.join(folder, name))
     fonts, icons = {}, {}  # spec -> name, (set, scale) -> name
     all_layers = [layer for scr in screens for layer in scr["layers"]]
@@ -2378,9 +2504,9 @@ def write_sketch(project, folder, meta=None):
     shade_vac = any(layer["type"] == "shade" and not layer["hidden"] and any(it.get("k") == "v" for it in layer.get("items") or [])
                     for layer in all_layers)
     radio = any(layer["type"] == "radio" or layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS) for layer in all_layers)
-    ota = ota_in(project, folder, meta, clean_functions(project)["wifi"]["on"] or radio)  # (Load over Wi-Fi: ota.h)
+    ota = ota_in(project, folder, meta, (clean_functions(project)["wifi"]["on"] or radio) and not popkawatch(project))  # (Load over Wi-Fi: ota.h)
     pomo = next((layer for layer in all_layers if layer["type"] == "pomodoro" and not layer["hidden"]), None)  # (pomodoro.h)
-    rect = is_rect(project.get("board"))
+    rect = is_rect(project.get("board"), orientation_of(project))
     for layer in all_layers:
         if font_spec(layer, rect):
             fonts.setdefault(font_spec(layer, rect), f"font{len(fonts)}")
@@ -2400,10 +2526,10 @@ def write_sketch(project, folder, meta=None):
         conf.append(f"font  {name}  {spec}   # {used}")
     conf += GALLERY_FONTS
     if rect:
-        small = is_compact(project.get("board"))
+        small = is_compact(project.get("board"), orientation_of(project))
         fit = compact_fonts if small else (lambda lines: lines)
         conf += fit(RECT_FONTS) + (COMPACT_FONTS if small else [])
-        square = is_square(project.get("board"))
+        square = is_square(project.get("board"), orientation_of(project))
         # (a watch held its own way: its way's passport says — the 2.06 held wide lays out as a small wide rectangle,
         # its gallery as the square's launcher)
         way_watch = variant(project.get("board"), orientation_of(project)).get("watch")
@@ -2418,6 +2544,10 @@ def write_sketch(project, folder, meta=None):
         for key, lines in [*RECT_APP_FONTS.items(), *(SQUARE_APP_FONTS.items() if square else []),
                            *(WATCH_APP_FONTS.items() if watch else [])]:
             kinds = key if isinstance(key, tuple) else (key,)
+            if key == "talk":  # (the Agent: at its sizes)
+                talk = next((layer for layer in all_layers if layer["type"] == "talk"), None)
+                conf += talk_fonts(talk.get("tk_qsize", 31), talk.get("tk_asize", 26)) if talk else []
+                continue
             if any(layer["type"] in kinds for layer in all_layers) or ("vacuum" in kinds and shade_vac):
                 conf += (lines if lines in SQUARE_APP_FONTS.values() or lines in WATCH_APP_FONTS.values()
                          else COMPACT_APP_FONTS[key] if small and key in COMPACT_APP_FONTS else fit(lines))
@@ -2455,6 +2585,9 @@ def write_sketch(project, folder, meta=None):
         wifi = False
     if station:  # (the station's own weather and time come from the internet)
         wifi = True
+    pw_kind = popkawatch(project)  # (a PopkaWatch project: no Wi-Fi at all, not even the networks scan — 9 Dec 2026)
+    if pw_kind:
+        wifi = False
     stscreen = any(layer["type"] in STEPS_SCREEN for layer in all_layers)
     steps = any(uses_steps(layer, rect) for layer in all_layers)  # (the pedometer runs)
     act = lambda f: 0 if not f["on"] else {"off": 1, "lock": 2, "aod": 3}[f["act"]]
@@ -2468,6 +2601,9 @@ def write_sketch(project, folder, meta=None):
           f"#define FN_AOD_SHIFT {1 if fn['aod']['shift'] and 'burnin' not in without else 0} // Always On: a few pixels elsewhere every minute (burn-in)",
           f"#define FN_AOD_PALM {1 if fn['aod']['palm'] and passport(project.get('board')).get('palm') else 0} // a palm over the screen: Always On (or dark)",
           f"#define FN_AOD_STILL {fn['aod']['still'] if passport(project.get('board')).get('still') and not steps else 0} // minutes lying still: dark; moved — Always On again",
+          f"#define FN_DOCK {1 if fn['aod']['on'] and fn['aod']['dock'] else 0} // Always On with the cable's power: the watch face in one colour",
+          f"#define FN_DOCK_COLOR 0x{fn['aod']['dockcolor'][1:].upper()}",
+          f"#define FN_DOCK_BRIGHT {fn['aod']['dockbright']}",
           f"#define FN_BOOT {act(fn['boot'])}",
           f"#define FN_PWR {0 if 'pwr' in without else act(fn['pwr'])}",
           "// Waking up from Always On or dark (power.h): a touch, picking it up (off, or the Steps layer has the motion",
@@ -2483,6 +2619,9 @@ def write_sketch(project, folder, meta=None):
           f"#define FN_POMODORO {1 if pomo else 0}",
           f"#define FN_VACUUM {1 if shade_vac or any(layer['type'] == 'vacuum' and not layer['hidden'] for layer in all_layers) else 0}",
           f"#define FN_PHONE {1 if any(layer['type'] == 'phone' for layer in all_layers) else 0}",
+          f"#define FN_WLINK {1 if any(layer['type'] == 'wlink' for layer in all_layers) else 0}",
+          f"#define FN_AODSET {1 if any(layer['type'] == 'aodset' for layer in all_layers) else 0}",
+          f"#define FN_THEMESET {1 if fn['theme']['on'] and any(layer['type'] == 'themeset' for layer in all_layers) else 0}",
           *(["// Pomodoro's starting settings (pomodoro.h): minutes, the long break after N, the alert, Auto-start",
              f"#define FN_PM_FOCUS {pomo['pm_focus']}", f"#define FN_PM_SHORT {pomo['pm_short']}",
              f"#define FN_PM_LONG {pomo['pm_long']}", f"#define FN_PM_AFTER {pomo['pm_after']}",
@@ -2516,6 +2655,8 @@ def write_sketch(project, folder, meta=None):
            "// The Functions that decide what is built at all (included first): Wi-Fi (HaloClock: the time from the internet,",
            "// the networks the board sees), Bluetooth (bt.h); the time zone and the clock's 12 or 24 hours.",
            "#pragma once", f"#define FN_WIFI {1 if wifi else 0}",
+           "// The networks scan for the editor's Wi-Fi window (wifiscan.h): never in a PopkaWatch project (no Wi-Fi there)",
+           f"#define FN_WIFISCAN {0 if pw_kind else 1}",
            f"#define FN_BT {1 if fn['bt']['on'] and not radio and not (wxble or station) else 0}",
            "// The phone link (System → App): the watch visits the iPhone app over Bluetooth (wxble.h) — every",
            "// FN_WX_EVERY minutes in Always On if the home screen shows it (FN_WX_FACE), and when woken if it is that old;",
@@ -2538,6 +2679,15 @@ def write_sketch(project, folder, meta=None):
            f"#define FN_SHIFT {int(any(layer['type'] == 'shift' for layer in all_layers))}",
            "// Who is home (presence.h): the project has it",
            f"#define FN_PRESENCE {int(any(layer['type'] == 'presence' for layer in all_layers))}",
+           "// Watch face parts (wface.h): the project has one",
+           f"#define FN_WFACE {int(any(layer['type'] == 'wface' for layer in all_layers))}",
+           f"#define FN_THEME {1 if fn['theme']['on'] else 0}  // Theme: the whole interface in one colour (theme.h)",
+           f"#define FN_THEME_COLOR 0x{fn['theme']['color'][1:].upper()} // Theme (theme.h): its colour, brightness (%), schedule",
+           f"#define FN_THEME_BRIGHT {fn['theme']['bright']}", f"#define FN_THEME_SCHED {1 if fn['theme']['sched'] else 0}",
+           f"#define FN_THEME_FROM {fn['theme']['from']}", f"#define FN_THEME_TO {fn['theme']['to']}",
+           f"#define FN_THEME_DAYS {fn['theme']['days']}",
+           "// Agent (talk.h): the project has it on show",
+           f"#define FN_TALK {int(any(layer['type'] == 'talk' and not layer['hidden'] for layer in all_layers))}",
            "// A room's receiver (receiver.h): 0 — not one; 1 bedroom, 2 kitchen, 3 living room",
            f"#define FN_RECEIVER {RX_ROOMS.index(fn['rx']['room']) + 1 if fn['rx']['on'] and not (fn['bt']['on'] or wxble or station) else 0}"]
     if ota:  # (Load over Wi-Fi: listening while awake, this studio's key — ota.h)
@@ -2572,7 +2722,7 @@ def write_sketch(project, folder, meta=None):
     h += ["// Live (live.h): what this firmware has, for the editor's Live to check its project against",
           f"#define LIVE_SHAPE {c_string(live_shape(project, screens))}", f"#define LIVE_MAP {c_string(live_map)}"]
     shade = next((layer for layer in screens[0]["layers"] if layer["type"] == "shade"), None) if screens else None
-    if shade and shade_own(project.get("board")) and qs_lines(shade, index):  # (the watch's own panel: shade_watch.h)
+    if shade and shade_own(project.get("board"), orientation_of(project)) and qs_lines(shade, index):  # (the watch's own panel: shade_watch.h)
         h += ["// The quick settings panel as built in the editor (shade_watch.h: the command qs)",
               "#define QS_LINES " + ", ".join(c_string(line) for line in qs_lines(shade, index))]
     for i, scr in enumerate(screens):
@@ -2598,6 +2748,8 @@ def write_sketch(project, folder, meta=None):
             elif kind == "rbtn":  # (the Radio's button: its word and icon; p2 — what it opens)
                 text = (f", {c_string(layer.get('text') or '')}, nullptr, {c_string(chr(ICONS[layer['icon']]))}, 0x{n['c3']:06X}, "
                         f"nullptr, {cfloat(n['p2'])}, {cfloat(n['p3'])}")
+            elif kind == "wface":  # (a watch face's part: the accent in color3; p2 — which)
+                text = f", nullptr, nullptr, nullptr, 0x{n['c3']:06X}, nullptr, {cfloat(n['p2'])}, {cfloat(n['p3'])}"
             elif kind == "presence":  # (who is home: the two names; p2 — the look, p3 — the demo)
                 text = (f", {c_string(layer['text'])}, {c_string(layer['subtitle'])}, nullptr, 0x000000, nullptr, "
                         f"{cfloat(n['p2'])}, {cfloat(n['p3'])}")
@@ -2711,6 +2863,20 @@ def vkey(v):
 
 def current_version():
     return PRETEND or VERSION
+
+
+def git_head():
+    """The repository's commit now (short), or "" — no git, a copy without its history."""
+    try:
+        r = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True, timeout=3)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+# The commit this studio.py started with (9 Dec 2026): the editor's corner shows it, and "restart" when the repository has
+# moved on since — a running studio.py keeps its old code
+STARTED_AT = git_head()
 
 
 def installed_copy():
@@ -4002,6 +4168,8 @@ def youtube_cover(yid):
 
 def youtube_list():
     """The ready projects, the newest video first; one whose board this copy does not have is left out."""
+    def link(u):  # (only a web link goes to the page)
+        return u if isinstance(u, str) and re.match(r"https?://", u) else ""
     out = []
     for path in glob.glob(os.path.join(YOUTUBE, "*", "info.json")):
         yid = os.path.basename(os.path.dirname(path))
@@ -4021,6 +4189,13 @@ def youtube_list():
                     "video": str(info.get("video") or ""), "length": str(info.get("length") or ""),
                     "date": str(info.get("date") or ""), "color": str(info.get("color") or ""),
                     "has": [str(h) for h in info.get("has") or []], "demo": bool(info.get("demo")),
+                    # the project page's steps: the board's shop, the 3D models (no link yet — "soon"), the iPhone app
+                    "buy": link(info.get("buy")), "app": bool(info.get("app")),
+                    "models": [{"name": str(m.get("name") or "3D model"), "url": link(m.get("url")), "note": str(m.get("note") or "")}
+                               for m in info.get("models") or [] if isinstance(m, dict)],
+                    # what else to buy with the board (step 1): a name, the shop's link, which one to pick
+                    "more": [{"name": str(m.get("name") or "Part"), "url": link(m.get("url")), "note": str(m.get("note") or "")}
+                             for m in info.get("more") or [] if isinstance(m, dict) and link(m.get("url"))],
                     "screen": os.path.getmtime(screen) if os.path.exists(screen) else 0,
                     "cover": os.path.getmtime(cover) if cover else 0})
     return sorted(out, key=lambda p: (p["date"], p["id"]), reverse=True)
@@ -4136,7 +4311,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001 — no internet
                 return self.send(502, {"error": "No internet", "detail": str(e)[:200]})
         if url.path == "/api/about":
-            return self.send(200, {"version": current_version()})
+            return self.send(200, {"version": current_version(), "build": STARTED_AT, "head": git_head()})
         if url.path == "/api/update":  # what's newer on GitHub (?now=1 — ask it now); ?status=1 — how the update goes
             if q.get("status"):
                 with upd_lock:
@@ -4271,7 +4446,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     part = None  # (its "part" is which part of Vacuum it is, not which of its fonts)
                 if layer and layer["type"] == "vpart" and isinstance(data.get("fscale"), (int, float)):
                     layer["fscale"] = min(max(float(data["fscale"]), 0.1), 9)  # (its size × its block's)
-                spec = (font2_spec(layer, rect) if part == "icon" else more_fonts(layer, rect)[int(part[4]) - 3]
+                spec = (talk_font(part, layer["tk_qsize"], layer["tk_asize"]) if layer and layer["type"] == "talk" and part in TALK_PARTS
+                        else font2_spec(layer, rect) if part == "icon" else more_fonts(layer, rect)[int(part[4]) - 3]
                         if part in ("font3", "font4") else font_spec(layer, rect))
                 if not spec:
                     return self.send(400, {"error": "no font"})

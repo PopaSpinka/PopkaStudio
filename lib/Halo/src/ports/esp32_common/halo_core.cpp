@@ -99,6 +99,7 @@ void halo_serial_binary(bool on) {
 static char *log_ring;
 static size_t log_pos;
 static bool log_wrapped;
+static uint32_t log_total;  // bytes ever written (wraps at 4 GB: only differences are used) — halo_log_since
 static portMUX_TYPE log_mux = portMUX_INITIALIZER_UNLOCKED;
 
 void halo_logf(const char *fmt, ...) {
@@ -116,6 +117,7 @@ void halo_logf(const char *fmt, ...) {
   portENTER_CRITICAL(&log_mux);
   for (const char *p = line; *p && log_ring; p++) {
     log_ring[log_pos++] = *p;
+    log_total++;
     if (log_pos == LOG_SIZE) log_pos = 0, log_wrapped = true;
   }
   portEXIT_CRITICAL(&log_mux);
@@ -138,6 +140,36 @@ int halo_log_tail(char *out, int n) {
   memmove(out, out + s, k - s);
   out[k - s] = 0;
   return (int)(k - s);
+}
+
+// What was logged after mark (a log_total count; 0 at the first call — all there is), from the oldest such byte still
+// in the ring, up to n − 1 bytes ending at a line's end, 0-ended; *next — the mark to keep once the text has reached
+// its reader, *lost — the bytes overwritten before they were read (the phone's continuous log — firmware wxble.h,
+// 9 Dec 2026: the tail alone lost what came between two visits)
+int halo_log_since(uint32_t mark, char *out, int n, uint32_t *next, uint32_t *lost) {
+  if (next) *next = mark;
+  if (lost) *lost = 0;
+  if (!out || n < 2) return 0;
+  out[0] = 0;
+  if (!log_ring) return 0;
+  portENTER_CRITICAL(&log_mux);
+  const uint32_t total = log_total, have = log_wrapped ? LOG_SIZE : log_pos;
+  uint32_t ahead = total - mark;
+  if (mark == 0 || ahead > have) {
+    if (lost && mark) *lost = ahead - have;
+    ahead = have;
+  }
+  const uint32_t k = ahead < (uint32_t)n - 1 ? ahead : (uint32_t)n - 1;
+  const size_t start = (log_pos + LOG_SIZE - ahead) % LOG_SIZE;
+  for (uint32_t i = 0; i < k; i++) out[i] = log_ring[(start + i) % LOG_SIZE];
+  portEXIT_CRITICAL(&log_mux);
+  uint32_t end = k;
+  if (k < ahead)  // (cut: at the last whole line, the rest next time)
+    while (end > 0 && out[end - 1] != '\n') end--;
+  if (end == 0) end = k;
+  out[end] = 0;
+  if (next) *next = total - ahead + end;
+  return (int)end;
 }
 
 static void print_log(const char *) {

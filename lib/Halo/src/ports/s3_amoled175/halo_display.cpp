@@ -321,9 +321,10 @@ void hd_send(int x0, int y, int w, int rows) {
 #else
 void hd_send(int x0, int y, int w, int rows) {
   const bool cont = x0 == last_x && w == last_w && y == last_y;
-  const int x1 = x0 + X_OFFSET, x2 = x1 + w - 1, y2 = HALO_H - 1;  // окно — до низа экрана
+  // окно — до низа экрана (прямоугольник в круге — со сдвигом в середину панели: board.h)
+  const int x1 = x0 + X_OFFSET + HALO_PANEL_DX, x2 = x1 + w - 1, py = y + HALO_PANEL_Y, y2 = HALO_H - 1 + HALO_PANEL_Y;
   const uint8_t win[2][4] = {{(uint8_t)(x1 >> 8), (uint8_t)x1, (uint8_t)(x2 >> 8), (uint8_t)x2},
-                             {(uint8_t)(y >> 8), (uint8_t)y, (uint8_t)(y2 >> 8), (uint8_t)y2}};
+                             {(uint8_t)(py >> 8), (uint8_t)py, (uint8_t)(y2 >> 8), (uint8_t)y2}};
   last_x = x0, last_w = w, last_y = y + rows;
   Job j = {bufs[next_buf], w * rows * 2, !cont, 0, 0, (uint16_t)y};
   memcpy(&j.caset, win[0], 4);

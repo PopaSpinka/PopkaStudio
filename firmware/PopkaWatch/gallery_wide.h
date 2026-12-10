@@ -32,19 +32,19 @@
 #define GW_PCT_Y 110.0f
 #define GW_CLK_UNDER 148.0f  // the Clock: no row above this
 #else              // held wide: 502 × 410
-#define GW_WIN_W 466.0f
-#define GW_ROW_X 40.0f
-#define GW_BAR_X 34.0f
-#define GW_LET_X 56.0f
-#define GW_COL_W 218.0f
-#define GW_COL_R 256.0f
-#define GW_COL_L 28.0f
-#define GW_BENTO_TOP 72.0f
-#define GW_CLK_X 40.0f
-#define GW_CLK_Y 70.0f
-#define GW_DAY_Y 54.0f
-#define GW_PCT_Y 84.0f
-#define GW_CLK_UNDER 128.0f
+#define GW_WIN_W WATCH_X(466.0f)
+#define GW_ROW_X WATCH_X(40.0f)
+#define GW_BAR_X WATCH_X(34.0f)
+#define GW_LET_X WATCH_X(56.0f)
+#define GW_COL_W WATCH_X(218.0f)
+#define GW_COL_R WATCH_X(256.0f)
+#define GW_COL_L WATCH_X(28.0f)
+#define GW_BENTO_TOP WATCH_Y(72.0f)
+#define GW_CLK_X WATCH_X(40.0f)
+#define GW_CLK_Y WATCH_Y(70.0f)
+#define GW_DAY_Y WATCH_Y(54.0f)
+#define GW_PCT_Y WATCH_Y(84.0f)
+#define GW_CLK_UNDER WATCH_Y(128.0f)
 #endif
 
 enum : uint8_t { RL_TILES, RL_BENTO, RL_DRUM, RL_LETTERS, RL_CLOCK };  // (RL_TILES: a gallery of games — gallery_rect.h's own code)
@@ -67,7 +67,7 @@ extern const HaloFont gl_gw_t17, gl_gw_n22, gl_gw_n60, gl_gw_t46, gl_gw_t52, gl_
 extern const HaloFont gl_w_n30, gl_w_ic30;                                                       // (studio.py: WATCH_FONTS)
 extern const HaloFont gl_t20;                                                                    // (studio.py: GALLERY_FONTS)
 
-static void gw_value(const FaceLayer &L, bool live, char *out, int n);  // (gallery_value.h: after every screen's code)
+static void gw_value(const FaceLayer &L, bool live, char *out, int n, int depth = 0);  // (gallery_value.h: after every screen's code)
 
 // Items in PSRAM (zeroed, then made: their own defaults)
 static HaloItem *gw_items(int n) {
@@ -376,7 +376,7 @@ static void gw_card(const FaceScreen &S, int i, GalRun &g, int c, float a, const
     const float cx = q.x + w * 0.5f, cy = y + h * 0.5f, hw = w * 0.5f, hh = h * 0.5f;
     if (h < 150) {
       gw_rrect(it[0], cx, cy, w, h, GW_BENTO_R, k, L.color2, a);
-#ifdef HALO_WATCH  // held tall (a column 186 wide): the icon at the top left, the number at the top right, the title under them
+#if defined(HALO_WATCH) || defined(HALO_RECT_ROUND)  // held tall (a column 186 wide; the 1.75 G held as a rectangle: 182): the icon at the top left, the number at the top right, the title under them
       gw_circle(it[1], cx + (40 - hw) * k, cy + (36 - hh) * k, 24, k, acc, a);
       gw_text(it[2], gl_w_ic30, icon, gw_m_ic30, 1, it[1].x, it[1].y, k, GW_INK, a, &it[1]);
       if (hv) gw_text(it[4], gl_gw_n22, val, gw_m_n22, 2, cx + (hw - 18) * k, cy + (36 - hh) * k, k, acc, a, &it[0]);
@@ -388,7 +388,7 @@ static void gw_card(const FaceScreen &S, int i, GalRun &g, int c, float a, const
       if (hv) gw_text(it[4], gl_gw_n22, val, gw_m_n22, 0, cx + (84 - hw) * k, cy + 16 * k, k, acc, a, &it[0]);
 #endif
     } else {
-#ifdef HALO_WATCH  // held tall (a column 186 wide): the icon above the title — beside it a long one ran into it
+#if defined(HALO_WATCH) || defined(HALO_RECT_ROUND)  // held tall (a column 186 wide; the 1.75 G held as a rectangle: 182): the icon above the title — beside it a long one ran into it
       const float lx = 18, ty = 80, ny = 130, sy = 172, by0 = 194;
       gw_circle(it[1], cx + (40 - hw) * k, cy + (38 - hh) * k, 24, k, acc, a);
       gw_text(it[3], gl_t24, live ? wx_city[0].name : title, gw_m_t24, 0, cx + (lx - hw) * k, cy + (ty - hh) * k, k, GW_DATE, a, &it[0]);

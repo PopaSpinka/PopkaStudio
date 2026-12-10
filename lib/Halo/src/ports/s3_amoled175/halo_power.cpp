@@ -518,12 +518,25 @@ static bool cpu_pd_on;
 static void cpu_pd_apply() {
   if (cpu_pd_want == cpu_pd_on) return;
   const esp_err_t e = cpu_pd_want ? esp_sleep_cpu_retention_init() : esp_sleep_cpu_retention_deinit();
+  // A failure (no memory: the copy is taken again after every visit) no longer gives the wish up for good — until a
+  // restart the CPU slept powered (~+0.65 mA; the review of 9 Dec 2026): the next sleep tries again
+  static bool failed;
   if (e == ESP_OK) cpu_pd_on = cpu_pd_want;
-  else cpu_pd_want = cpu_pd_on;
 #ifdef HALO_BOARD_AMOLED206
-  static bool told;  // (taken again after every visit to the phone: said once, and when it fails)
-  if (told && e == ESP_OK) return;
-  told = true;
+  static bool told;  // (taken again after every visit to the phone: said once, and when it fails — once a streak)
+  if (e == ESP_OK) {
+    const bool say = !told || failed;
+    told = true, failed = false;
+    if (!say) return;
+  } else {
+    if (failed) return;
+    failed = true;
+  }
+#else
+  if (e != ESP_OK) {
+    if (failed) return;
+    failed = true;
+  } else failed = false;
 #endif
   LOG("sleep: the CPU %s in sleep%s (internal %u KB free)\n", cpu_pd_on ? "off" : "on", e == ESP_OK ? "" : " — not changed: no memory",
       (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
@@ -608,7 +621,11 @@ static volatile int rs_result;  // 0 — slept, 1 — the radio is at work, 2 �
 static void rs_task(void *) {
   for (;;) {
     xSemaphoreTake(rs_go, portMAX_DELAY);
-    if (halo_radio_busy()) {
+    // (holds: someone took the board up since this sleep began — 9 Dec 2026, the core dump of the 2.06: loop() ran in
+    // the 1-ms gap after a radio wake-up and started the phone's visit, the beacon stepped aside — "not busy" — and the
+    // chip was put to sleep while the visit's controller started: the slow clock's calibration read 0, assert in
+    // rtc_time_us_to_slowclk. Held — as the radio at work: up, the pins and the timer still looked at)
+    if (holds || halo_radio_busy()) {
       rs_result = 1;
     } else {
       esp_sleep_enable_bt_wakeup();
@@ -1195,6 +1212,10 @@ static void vl_note(bool woke) {
 uint16_t hp_vlog_last() {  // (the last note's voltage, 0 — none yet: BeaconLab's packet)
   return vl && vl_n ? vl[vl_n - 1].mv : 0;
 }
+uint16_t hp_vlog_rest(uint32_t max_age_s) {  // the last note if not older than max_age_s — the battery at rest (0 — none)
+  if (!vl || !vl_n) return 0;
+  return (uint32_t)(esp_timer_get_time() / 1000000) - vl[vl_n - 1].s <= max_age_s ? vl[vl_n - 1].mv : 0;
+}
 void hp_vlog_cmd(const char *a) {
   if (strstr(a, "clear")) return (void)(vl_n = 0, LOG("vlog: cleared\n"));
   LOG("vlog: %d notes\n", vl_n);
@@ -1216,6 +1237,9 @@ static uint8_t sleep_real() {
 #endif
   for (;;) {
 #ifdef HALO_BOARD_AMOLED206
+    // (someone took the board up since — the phone's visit from loop(): up for it, no wake-up for the sketch, as for USB;
+    // the sleep goes on once the hold is let go — hp_frame_end. 9 Dec 2026: see rs_task)
+    if (holds) return 0;
     if (sb_state == 2 && !sb_run()) return HALO_WAKE_BOOT;
     if (ds_state == 2) ds_go();
 #endif
@@ -1317,7 +1341,8 @@ void hp_frame_end() {
 #ifdef HALO_BOARD_AMOLED206
       vl_note(true);
       usb_rearm = true;
-      if (!w) LOG("sleep: %.1f s, USB put in — up for it (asleep for the screen)\n", (esp_timer_get_time() - asleep_at_us) / 1e6f);
+      if (!w) LOG("sleep: %.1f s, %s — up for it (asleep for the screen)\n", (esp_timer_get_time() - asleep_at_us) / 1e6f,
+                  holds ? "held up (a visit)" : "USB put in");
       else
 #endif
       LOG("sleep: %.1f s, woke by %s%s%s\n", (esp_timer_get_time() - asleep_at_us) / 1e6f, wake_name(w),

@@ -1,0 +1,1254 @@
+{
+ "format": "popkastudio/2",
+ "board": "amoled206",
+ "screens": [
+  {
+   "id": "face",
+   "name": "Home",
+   "x": -1431,
+   "y": -819,
+   "layers": [
+    {
+     "id": "shade1",
+     "type": "shade",
+     "name": "Quick settings",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#A8C7FA",
+     "look": "full",
+     "items": [
+      {
+       "k": "s",
+       "x": 45,
+       "y": 28,
+       "w": 412,
+       "h": 76,
+       "look": "seg",
+       "what": "b",
+       "color": "#1C1C1C",
+       "on": "#C7C7C7",
+       "ink": "#757575"
+      },
+      {
+       "k": "v",
+       "x": 11,
+       "y": 118,
+       "w": 480,
+       "h": 106,
+       "look": "t",
+       "color": "#1C1C1C"
+      },
+      {
+       "k": "b",
+       "x": 11,
+       "y": 239,
+       "w": 157,
+       "h": 100,
+       "shape": "p",
+       "icon": "lock",
+       "isize": 47,
+       "tsize": 21,
+       "label": "n",
+       "text": "5",
+       "sub": "",
+       "tap": "lock",
+       "hold": "",
+       "morph": true,
+       "color": "#1C1C1C"
+      },
+      {
+       "k": "b",
+       "x": 178,
+       "y": 232,
+       "w": 146,
+       "h": 100,
+       "shape": "p",
+       "icon": "moon",
+       "isize": 47,
+       "tsize": 19,
+       "label": "n",
+       "text": "",
+       "sub": "",
+       "tap": "theme",
+       "hold": "",
+       "morph": true
+      }
+     ],
+     "status": {
+      "where": "b",
+      "bat": "i",
+      "size": 18,
+      "ink": "",
+      "chip": "",
+      "left": [
+       "bat",
+       "pct",
+       "wifi"
+      ],
+      "right": []
+     },
+     "side": "wide",
+     "unlock": 6
+    },
+    {
+     "id": "wface1",
+     "type": "wface",
+     "name": "Dot clock",
+     "hidden": false,
+     "dx": 0,
+     "dy": -28,
+     "tap": null,
+     "scale": 1.17,
+     "color": "#FFFFFF",
+     "color2": "#8D8A84",
+     "color3": "#FFB547",
+     "part": "dtclock"
+    },
+    {
+     "id": "wface2",
+     "type": "wface",
+     "name": "Dot date",
+     "hidden": false,
+     "dx": -114,
+     "dy": -145,
+     "tap": null,
+     "scale": 1.12,
+     "color": "#FFFFFF",
+     "color2": "#8D8A84",
+     "color3": "#FFB547",
+     "part": "dtdate"
+    },
+    {
+     "id": "wface4",
+     "type": "wface",
+     "name": "Glyph strips",
+     "hidden": false,
+     "dx": 0,
+     "dy": 80,
+     "tap": null,
+     "scale": 1.14,
+     "color": "#FFFFFF",
+     "color2": "#8D8A84",
+     "color3": "#A80800",
+     "part": "dtglyph"
+    },
+    {
+     "id": "wface5",
+     "type": "wface",
+     "name": "Dot weather",
+     "hidden": false,
+     "dx": -149,
+     "dy": 141,
+     "tap": {
+      "to": "screen5",
+      "fx": "fade"
+     },
+     "scale": 1,
+     "color": "#FFFFFF",
+     "color2": "#8D8A84",
+     "color3": "#FFB547",
+     "part": "dtwx"
+    },
+    {
+     "id": "wface6",
+     "type": "wface",
+     "name": "Dot sky word",
+     "hidden": false,
+     "dx": 160,
+     "dy": 146,
+     "tap": null,
+     "scale": 1.06,
+     "color": "#FFF8EE",
+     "color2": "#E3E3E3",
+     "color3": "#FFB547",
+     "part": "dtword"
+    },
+    {
+     "id": "wface3",
+     "type": "wface",
+     "name": "Dot percent",
+     "hidden": false,
+     "dx": 174,
+     "dy": -143,
+     "tap": null,
+     "scale": 1.19,
+     "color": "#FFFFFF",
+     "color2": "#8D8A84",
+     "color3": "#FFB547",
+     "part": "dtpct"
+    }
+   ],
+   "face": "saved:sfmxcb64qd"
+  },
+  {
+   "id": "gallery1",
+   "name": "Gallery",
+   "x": -957,
+   "y": 712,
+   "layers": [
+    {
+     "id": "title1",
+     "type": "title",
+     "name": "Title",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#FFF8EE",
+     "text": "Gallery"
+    },
+    {
+     "id": "card9",
+     "type": "card",
+     "name": "Weather",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": {
+      "to": "screen5",
+      "fx": "a16"
+     },
+     "color": "#FFB030",
+     "color2": "#26292D",
+     "text": "Weather",
+     "subtitle": "now and hourly",
+     "icon": "sun",
+     "live": true
+    },
+    {
+     "id": "card1",
+     "type": "card",
+     "name": "Vacuum",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": {
+      "to": "screen1",
+      "fx": "a16"
+     },
+     "color": "#FFB547",
+     "color2": "#26292D",
+     "text": "Vacuum",
+     "subtitle": "robot vacuum",
+     "icon": "house"
+    },
+    {
+     "id": "card4",
+     "type": "card",
+     "name": "Settings",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": {
+      "to": "settings1",
+      "fx": "a16"
+     },
+     "color": "#A8C7FA",
+     "color2": "#26292D",
+     "text": "Settings",
+     "subtitle": "brightness and phone",
+     "icon": "gear"
+    },
+    {
+     "id": "scroll1",
+     "type": "scroll",
+     "name": "Scroll indicator",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#C6C6C6",
+     "color2": "#333333"
+    },
+    {
+     "id": "arc1",
+     "type": "arc",
+     "name": "Top clock",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "size": 22,
+     "weight": 620,
+     "width": 104,
+     "spacing": 0,
+     "radius": 219,
+     "color": "#C9CACF"
+    }
+   ]
+  },
+  {
+   "id": "screen1",
+   "name": "Vacuum",
+   "x": 127,
+   "y": 494,
+   "layers": [
+    {
+     "id": "vacuum1",
+     "type": "vacuum",
+     "name": "Vacuum",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#FFB547",
+     "color2": "#7CC4FF",
+     "color3": "#6DD58C",
+     "look": "pages"
+    },
+    {
+     "id": "vpart18",
+     "type": "vpart",
+     "name": "Status block",
+     "hidden": false,
+     "dx": 0,
+     "dy": -24.75,
+     "tap": null,
+     "scale": 1,
+     "color": "#FFF8EE",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "block0"
+    },
+    {
+     "id": "vpart19",
+     "type": "vpart",
+     "name": "Mode block",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#FFF8EE",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "block1"
+    },
+    {
+     "id": "vpart20",
+     "type": "vpart",
+     "name": "Rooms block",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#FFF8EE",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "block2"
+    },
+    {
+     "id": "vpart1",
+     "type": "vpart",
+     "name": "Robot",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#1B1D21",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "robot"
+    },
+    {
+     "id": "vpart2",
+     "type": "vpart",
+     "name": "Status",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#FFF8EE",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "title"
+    },
+    {
+     "id": "vpart3",
+     "type": "vpart",
+     "name": "Status line",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#9A9A9F",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "sub"
+    },
+    {
+     "id": "vpart4",
+     "type": "vpart",
+     "name": "Area and time",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#C9CACF",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "stats"
+    },
+    {
+     "id": "vpart21",
+     "type": "vpart",
+     "name": "Info",
+     "hidden": false,
+     "dx": 0,
+     "dy": 15,
+     "tap": null,
+     "scale": 1.08,
+     "color": "#FFF8EE",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "info"
+    },
+    {
+     "id": "vpart5",
+     "type": "vpart",
+     "name": "Slider",
+     "hidden": false,
+     "dx": 0,
+     "dy": 2,
+     "tap": null,
+     "scale": 1,
+     "color": "#191B1E",
+     "color2": "#3A3D43",
+     "color3": "#D9C7A6",
+     "part": "slider"
+    },
+    {
+     "id": "vpart6",
+     "type": "vpart",
+     "name": "Mop word",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#7CC4FF",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "wmop"
+    },
+    {
+     "id": "vpart7",
+     "type": "vpart",
+     "name": "Dock word",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#C9CACF",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "wdock"
+    },
+    {
+     "id": "vpart8",
+     "type": "vpart",
+     "name": "Vacuum word",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#FFB547",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "wvac"
+    },
+    {
+     "id": "vpart9",
+     "type": "vpart",
+     "name": "Page dots",
+     "hidden": false,
+     "dx": 0,
+     "dy": -6,
+     "tap": null,
+     "scale": 1,
+     "color": "#FFF8EE",
+     "color2": "#5E5F64",
+     "color3": "#D9C7A6",
+     "part": "dots"
+    },
+    {
+     "id": "vpart10",
+     "type": "vpart",
+     "name": "Suction caption",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#9A9A9F",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "lsuct"
+    },
+    {
+     "id": "vpart11",
+     "type": "vpart",
+     "name": "Suction",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#26292D",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "suct"
+    },
+    {
+     "id": "vpart12",
+     "type": "vpart",
+     "name": "Water caption",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#9A9A9F",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "lwater"
+    },
+    {
+     "id": "vpart13",
+     "type": "vpart",
+     "name": "Water",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#26292D",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "water"
+    },
+    {
+     "id": "vpart14",
+     "type": "vpart",
+     "name": "Living room",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#26292D",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "room0"
+    },
+    {
+     "id": "vpart15",
+     "type": "vpart",
+     "name": "Kitchen",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#26292D",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "room1"
+    },
+    {
+     "id": "vpart16",
+     "type": "vpart",
+     "name": "Bedroom",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#26292D",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "room2"
+    },
+    {
+     "id": "vpart17",
+     "type": "vpart",
+     "name": "Hall",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1,
+     "color": "#26292D",
+     "color2": "#6B6E74",
+     "color3": "#D9C7A6",
+     "part": "room3"
+    }
+   ]
+  },
+  {
+   "id": "screen2",
+   "name": "Phone",
+   "x": 416,
+   "y": 2680,
+   "layers": [
+    {
+     "id": "phone1",
+     "type": "phone",
+     "name": "Phone",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null
+    }
+   ]
+  },
+  {
+   "id": "screen3",
+   "name": "Power",
+   "x": -402,
+   "y": 3142,
+   "layers": [
+    {
+     "id": "charge1",
+     "type": "charge",
+     "name": "Power",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null
+    },
+    {
+     "id": "arc2",
+     "type": "arc",
+     "name": "Top clock",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "size": 22,
+     "weight": 620,
+     "width": 104,
+     "spacing": 0,
+     "radius": 219,
+     "color": "#C9CACF"
+    }
+   ]
+  },
+  {
+   "id": "settings1",
+   "name": "Settings",
+   "x": -228,
+   "y": 1896,
+   "layers": [
+    {
+     "id": "title2",
+     "type": "title",
+     "name": "Title",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#FFF8EE",
+     "text": "Settings"
+    },
+    {
+     "id": "card6",
+     "type": "card",
+     "name": "Display",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": {
+      "to": "display2",
+      "fx": "a16"
+     },
+     "color": "#A4A7F9",
+     "color2": "#26292D",
+     "text": "Display",
+     "subtitle": "brightness, always on",
+     "icon": "tv"
+    },
+    {
+     "id": "card3",
+     "type": "card",
+     "name": "Power",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": {
+      "to": "screen3",
+      "fx": "a16"
+     },
+     "color": "#6DD58C",
+     "color2": "#26292D",
+     "text": "Power",
+     "subtitle": "charge and voltages",
+     "icon": "bolt"
+    },
+    {
+     "id": "card2",
+     "type": "card",
+     "name": "Phone",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": {
+      "to": "screen2",
+      "fx": "a16"
+     },
+     "color": "#7FD49B",
+     "color2": "#26292D",
+     "text": "Phone",
+     "subtitle": "pair and status",
+     "icon": "phone"
+    },
+    {
+     "id": "scroll2",
+     "type": "scroll",
+     "name": "Scroll indicator",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#C6C6C6",
+     "color2": "#333333"
+    },
+    {
+     "id": "arc3",
+     "type": "arc",
+     "name": "Top clock",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "size": 22,
+     "weight": 620,
+     "width": 104,
+     "spacing": 0,
+     "radius": 219,
+     "color": "#C9CACF"
+    }
+   ]
+  },
+  {
+   "id": "display2",
+   "name": "Display",
+   "x": 762,
+   "y": 1333,
+   "layers": [
+    {
+     "id": "title3",
+     "type": "title",
+     "name": "Title",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#FFF8EE",
+     "text": "Display"
+    },
+    {
+     "id": "card5",
+     "type": "card",
+     "name": "Brightness",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": {
+      "to": "bright1",
+      "fx": "a16"
+     },
+     "color": "#A8C7FA",
+     "color2": "#26292D",
+     "text": "Brightness",
+     "subtitle": "screen",
+     "icon": "sun"
+    },
+    {
+     "id": "card7",
+     "type": "card",
+     "name": "Always On",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": {
+      "to": "aod1",
+      "fx": "a16"
+     },
+     "color": "#D7AEFB",
+     "color2": "#26292D",
+     "text": "Always On",
+     "subtitle": "settings",
+     "icon": "moon"
+    },
+    {
+     "id": "card8",
+     "type": "card",
+     "name": "Theme",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": {
+      "to": "screen4",
+      "fx": "a16"
+     },
+     "color": "#FF8A80",
+     "color2": "#26292D",
+     "text": "Theme",
+     "subtitle": "one colour",
+     "icon": "moon"
+    },
+    {
+     "id": "scroll3",
+     "type": "scroll",
+     "name": "Scroll indicator",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#C6C6C6",
+     "color2": "#333333"
+    },
+    {
+     "id": "arc5",
+     "type": "arc",
+     "name": "Top clock",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "size": 22,
+     "weight": 620,
+     "width": 104,
+     "spacing": 0,
+     "radius": 219,
+     "color": "#C9CACF"
+    }
+   ]
+  },
+  {
+   "id": "bright1",
+   "name": "Brightness",
+   "x": 2286,
+   "y": 2010,
+   "layers": [
+    {
+     "id": "display1",
+     "type": "display",
+     "name": "Display",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null
+    },
+    {
+     "id": "arc4",
+     "type": "arc",
+     "name": "Top clock",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "size": 22,
+     "weight": 620,
+     "width": 104,
+     "spacing": 0,
+     "radius": 219,
+     "color": "#C9CACF"
+    }
+   ]
+  },
+  {
+   "id": "aod1",
+   "name": "Always On",
+   "x": 2286,
+   "y": 1333,
+   "layers": [
+    {
+     "id": "aodset1",
+     "type": "aodset",
+     "name": "Always On",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null
+    }
+   ]
+  },
+  {
+   "id": "agent1",
+   "name": "Agent",
+   "x": 580,
+   "y": -629,
+   "layers": [
+    {
+     "id": "talk1",
+     "type": "talk",
+     "name": "Agent",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "tk_qsize": 31,
+     "tk_asize": 30,
+     "tk_tsize": 21,
+     "tk_qside": -1,
+     "tk_left": 28,
+     "tk_right": 28,
+     "tk_top": 33,
+     "tk_bottom": -1
+    }
+   ]
+  },
+  {
+   "id": "screen5",
+   "name": "Weather",
+   "x": -228,
+   "y": -1397,
+   "layers": [
+    {
+     "id": "arc7",
+     "type": "arc",
+     "name": "Top clock",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "size": 22,
+     "weight": 620,
+     "width": 104,
+     "spacing": 0,
+     "radius": 219,
+     "color": "#C9CACF"
+    },
+    {
+     "id": "city1",
+     "type": "city",
+     "name": "City",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "size": 32,
+     "weight": 620,
+     "width": 104,
+     "spacing": 0,
+     "color": "#F9F9F9"
+    },
+    {
+     "id": "wxicon1",
+     "type": "wxicon",
+     "name": "Weather icon",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 1.15
+    },
+    {
+     "id": "wxtemp1",
+     "type": "wxtemp",
+     "name": "Temperature",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "size": 110,
+     "weight": 660,
+     "width": 100,
+     "spacing": 0,
+     "color": "#FFF8EE"
+    },
+    {
+     "id": "wxhilo1",
+     "type": "wxhilo",
+     "name": "High / low",
+     "hidden": false,
+     "dx": 0,
+     "dy": 7,
+     "tap": null,
+     "size": 24,
+     "weight": 620,
+     "width": 104,
+     "spacing": 0,
+     "color": "#C9CACF",
+     "color2": "#C9CACF"
+    },
+    {
+     "id": "hourly1",
+     "type": "hourly",
+     "name": "Hourly",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "scale": 0.72,
+     "spacing": 0,
+     "color": "#141414",
+     "color2": "#9E9E9E"
+    },
+    {
+     "id": "feels1",
+     "type": "feels",
+     "name": "Feels like",
+     "hidden": false,
+     "dx": 0,
+     "dy": 21,
+     "tap": null,
+     "size": 23,
+     "weight": 620,
+     "width": 104,
+     "spacing": 0,
+     "color": "#9A9A9F"
+    },
+    {
+     "id": "dots1",
+     "type": "dots",
+     "name": "Page dots",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#FFFFFF",
+     "color2": "#FFFFFF"
+    }
+   ],
+   "wlook": "row"
+  },
+  {
+   "id": "screen4",
+   "name": "Theme",
+   "x": 1524,
+   "y": 1333,
+   "layers": [
+    {
+     "id": "themeset1",
+     "type": "themeset",
+     "name": "Theme",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null
+    }
+   ]
+  }
+ ],
+ "orientation": "landscape_r",
+ "kind": "popkawatch",
+ "main": "gallery1",
+ "functions": {
+  "aod": {
+   "on": true,
+   "home": true,
+   "raise": false,
+   "btn": false,
+   "shift": true,
+   "bright": 13,
+   "still": 5,
+   "dock": true,
+   "dockcolor": "#DF0C01",
+   "dockbright": 31
+  },
+  "wx": {
+   "on": true,
+   "beacon": 1,
+   "every": 15
+  },
+  "bt": {
+   "on": false
+  },
+  "wifi": {
+   "on": false
+  },
+  "theme": {
+   "on": true,
+   "sched": true,
+   "color": "#C20A00",
+   "days": 127
+  }
+ },
+ "faces": [
+  {
+   "id": "sfmxcb64qd",
+   "name": "Test",
+   "layers": [
+    {
+     "id": "shade1",
+     "type": "shade",
+     "name": "Quick settings",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#A8C7FA",
+     "look": "full",
+     "items": [
+      {
+       "k": "s",
+       "x": 45,
+       "y": 28,
+       "w": 412,
+       "h": 76,
+       "look": "seg",
+       "what": "b",
+       "color": "#1C1C1C",
+       "on": "#C7C7C7",
+       "ink": "#757575"
+      },
+      {
+       "k": "v",
+       "x": 11,
+       "y": 118,
+       "w": 480,
+       "h": 106,
+       "look": "t"
+      },
+      {
+       "k": "b",
+       "x": 11,
+       "y": 239,
+       "w": 146,
+       "h": 100,
+       "shape": "p",
+       "icon": "lock",
+       "isize": 47,
+       "tsize": 21,
+       "label": "n",
+       "text": "5",
+       "sub": "",
+       "tap": "lock",
+       "hold": "",
+       "morph": true,
+       "color": "#3E2D2D"
+      }
+     ],
+     "status": {
+      "where": "b",
+      "bat": "i",
+      "size": 18,
+      "ink": "",
+      "chip": "",
+      "left": [
+       "bat",
+       "pct",
+       "wifi"
+      ],
+      "right": []
+     },
+     "side": "wide",
+     "unlock": 6
+    },
+    {
+     "id": "wface1",
+     "type": "wface",
+     "name": "Dot clock",
+     "hidden": false,
+     "dx": 0,
+     "dy": -28,
+     "tap": null,
+     "scale": 1.17,
+     "color": "#FFFFFF",
+     "color2": "#8D8A84",
+     "color3": "#FFB547",
+     "part": "dtclock"
+    },
+    {
+     "id": "wface2",
+     "type": "wface",
+     "name": "Dot date",
+     "hidden": false,
+     "dx": -114,
+     "dy": -145,
+     "tap": null,
+     "scale": 1.12,
+     "color": "#FFFFFF",
+     "color2": "#8D8A84",
+     "color3": "#FFB547",
+     "part": "dtdate"
+    },
+    {
+     "id": "wface4",
+     "type": "wface",
+     "name": "Glyph strips",
+     "hidden": false,
+     "dx": 0,
+     "dy": 80,
+     "tap": null,
+     "scale": 1.14,
+     "color": "#FFFFFF",
+     "color2": "#8D8A84",
+     "color3": "#A80800",
+     "part": "dtglyph"
+    },
+    {
+     "id": "wface5",
+     "type": "wface",
+     "name": "Dot weather",
+     "hidden": false,
+     "dx": -137,
+     "dy": 141,
+     "tap": null,
+     "scale": 1,
+     "color": "#FFFFFF",
+     "color2": "#8D8A84",
+     "color3": "#FFB547",
+     "part": "dtwx"
+    },
+    {
+     "id": "wface6",
+     "type": "wface",
+     "name": "Dot sky word",
+     "hidden": false,
+     "dx": 160,
+     "dy": 146,
+     "tap": null,
+     "scale": 1.06,
+     "color": "#FFF8EE",
+     "color2": "#E3E3E3",
+     "color3": "#FFB547",
+     "part": "dtword"
+    },
+    {
+     "id": "wface3",
+     "type": "wface",
+     "name": "Dot percent",
+     "hidden": false,
+     "dx": 174,
+     "dy": -143,
+     "tap": null,
+     "scale": 1.19,
+     "color": "#FFFFFF",
+     "color2": "#8D8A84",
+     "color3": "#FFB547",
+     "part": "dtpct"
+    }
+   ]
+  }
+ ],
+ "weather": {
+  "cities": [
+   {
+    "name": "New York",
+    "where": "New York, United States",
+    "lat": 40.7128,
+    "lon": -74.006
+   },
+   {
+    "name": "London",
+    "where": "England, United Kingdom",
+    "lat": 51.5074,
+    "lon": -0.1278
+   }
+  ],
+  "units": "C"
+ }
+}

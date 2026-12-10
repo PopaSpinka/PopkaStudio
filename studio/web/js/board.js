@@ -18,6 +18,7 @@
 // first (a box in its question). A Load that couldn't reach the board's loader — the BOOT help: hold BOOT, plug in.
 import { BOARD, WAY, screenIcon } from './screen.js';
 import { state, emit, on, change, saveAndRemember } from './state.js';
+import { T, RU } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 let ports = [], boards = [];
@@ -85,7 +86,7 @@ export function boardState() {
 // "2026-11-06T12:03" → "6 Nov 12:03"
 function when(t) {
   const d = t && new Date(t);
-  return d && !isNaN(d) ? `${d.getDate()} ${d.toLocaleString('en', { month: 'short' })} ${d.toTimeString().slice(0, 5)}` : '';
+  return d && !isNaN(d) ? `${d.getDate()} ${d.toLocaleString(RU ? 'ru' : 'en', { month: 'short' })} ${d.toTimeString().slice(0, 5)}` : '';
 }
 
 // The tips, the dot; Load — enabled when there is a board and nothing runs
@@ -93,21 +94,21 @@ function mark() {
   const b = boards.find((q) => q.id === $('board-model').value), port = $('board-port').selectedOptions[0]?.text;
   const st = boardState();
   const what = {
-    none: 'not connected', wait: 'checking what is on it…',
-    ours: `PopkaStudio ${st.fw} · this project${st.loaded ? `, loaded ${when(st.loaded)}` : ''}`,
-    project: st.project ? `PopkaStudio ${st.fw} · ${st.project}${st.loaded ? `, loaded ${when(st.loaded)}` : ''} — Load this one for Live`
-      : 'PopkaStudio, an older firmware',
-    other: 'other firmware — Load PopkaStudio onto it to use Live',
-    legacy: 'connected',
+    none: T('not connected'), wait: T('checking what is on it…'),
+    ours: T`PopkaStudio ${st.fw} · this project` + (st.loaded ? T`, loaded ${when(st.loaded)}` : ''),
+    project: st.project ? T`PopkaStudio ${st.fw} · ${st.project}${st.loaded ? T`, loaded ${when(st.loaded)}` : ''} — Load this one for Live`
+      : T('PopkaStudio, an older firmware'),
+    other: T('other firmware — Load PopkaStudio onto it to use Live'),
+    legacy: T('connected'),
   }[st.state];
-  $('board-btn').title = (b ? b.name : 'Board') + (ports.length ? ` · ${port} · ${what}` : ' · not connected');
+  $('board-btn').title = (b ? b.name : T('Board')) + (ports.length ? ` · ${port} · ${what}` : ' · ' + T('not connected'));
   $('board-name').textContent = b ? b.short || b.name : 'Board';
   const btn = $('board-btn'), p = current();
   // Over Wi-Fi (web/mockups/ota206.html 1A): the waves instead of the board's icon; asleep — the gray dot, Load still on
   const air = !!p?.wifi, icon = btn.querySelector('svg');
   if (icon.dataset.air !== String(air)) icon.outerHTML = air ? WAVES : CHIP;
   btn.querySelector('svg').dataset.air = String(air);
-  if (air && !p.awake) btn.title = `${b ? b.name : 'Board'} · Wi-Fi · not listening — charge it or turn Studio on, or Load and it waits`;
+  if (air && !p.awake) btn.title = T`${b ? b.name : 'Board'} · Wi-Fi · not listening — charge it or turn Studio on, or Load and it waits`;
   const nap = air && !p.awake;  // (a watch asleep: the gray dot)
   btn.classList.toggle('on', st.state !== 'none' && !nap);
   for (const k of ['ours', 'project', 'other', 'wait']) btn.classList.toggle('st-' + k, st.state === k && !nap);
@@ -176,7 +177,7 @@ function show(kind, progress = 0, tip = '') {
   phase = kind;
   const btn = $('flash');
   btn.className = 'sq-btn ' + kind;
-  $('load-txt').textContent = { idle: 'Load', running: `${Math.round(progress)}%`, done: 'Done', error: 'Failed' }[kind];
+  $('load-txt').textContent = { idle: T('Load'), running: `${Math.round(progress)}%`, done: T('Done'), error: T('Failed') }[kind];
   $('load-fill').style.width = progress + '%';
   btn.title = tip;
   mark();
@@ -246,7 +247,7 @@ async function saveFirmware(thenLoad = false) {
     saved = j.result;
     showCheck();
     if (thenLoad) phase = 'idle', loadNow();
-    else finish('done', `Saved in ${j.result}`);
+    else finish('done', T`Saved in ${j.result}`);
   });
 }
 // The Load the first one asks for: its firmware saved first, or not
@@ -256,7 +257,7 @@ export function loadOrSave(save) {
 
 // ---------- The board's check: its rows in the board menu ----------
 let checking = false, checked = null, saved = '';
-const MB = (n) => `${n} MB`;
+const MB = (n) => T`${n} MB`;
 function showCheck() {
   const box = $('check-rows'), p = current(), c = checked || p?.check;
   $('check-btn').disabled = checking || !p || phase === 'running';
@@ -264,11 +265,11 @@ function showCheck() {
   if (!c) return box.replaceChildren();
   const st = boardState().state, fw = c.firmware;
   const what = st === 'ours' || st === 'project' ? 'PopkaStudio' + (p?.fw ? ` ${p.fw}` : '')
-    : c.empty ? 'none' : fw ? [fw.family === 'Arduino' ? 'An Arduino sketch' : fw.project || 'Unnamed', fw.version && fw.family !== 'Arduino' ? fw.version : '',
-      fw.idf ? `(IDF ${fw.idf.replace(/^v/, '').split('-')[0]})` : ''].filter(Boolean).join(' ') : 'unknown';
+    : c.empty ? T('none') : fw ? [fw.family === 'Arduino' ? T('An Arduino sketch') : fw.project || T('Unnamed'), fw.version && fw.family !== 'Arduino' ? fw.version : '',
+      fw.idf ? `(IDF ${fw.idf.replace(/^v/, '').split('-')[0]})` : ''].filter(Boolean).join(' ') : T('unknown');
   const fits = (c.fits || []).map((id) => boards.find((b) => b.id === id)?.short).filter(Boolean);
-  const rows = [['Chip', `${c.chip}${c.rev ? ` · ${c.rev}` : ''}`], ['Memory', `PSRAM ${c.psram ? MB(c.psram) : '—'} · flash ${MB(c.flash)}`],
-    ['Firmware', what], ['Fits', fits.length ? fits.join(', ') : 'none of these boards']];
+  const rows = [['Chip', `${c.chip}${c.rev ? ` · ${c.rev}` : ''}`], ['Memory', T`PSRAM ${c.psram ? MB(c.psram) : '—'} · flash ${MB(c.flash)}`],
+    ['Firmware', what], ['Fits', fits.length ? fits.join(', ') : T('none of these boards')]];
   if (saved) rows.push(['Saved', saved]);
   box.replaceChildren(...rows.map(([k, v]) => {
     const r = document.createElement('div');
@@ -280,8 +281,8 @@ function showCheck() {
   if (st === 'other' && !c.empty && !saved) {  // (not ours: a copy of it can be kept)
     const b = document.createElement('button');
     b.className = 'ghost small save-fw';
-    const est = c.copy ? ` · ${(c.copy.bytes / 1048576).toFixed(1)} MB, ~${c.copy.seconds < 90 ? `${c.copy.seconds} s` : `${Math.round(c.copy.seconds / 60)} min`}` : '';
-    b.textContent = 'Save its firmware' + est;  // (how much and how long: ~40 KB/s)
+    const est = c.copy ? ` · ${T`${(c.copy.bytes / 1048576).toFixed(1)} MB`}, ~${c.copy.seconds < 90 ? T`${c.copy.seconds} s` : T`${Math.round(c.copy.seconds / 60)} min`}` : '';
+    b.textContent = T('Save its firmware') + est;  // (how much and how long: ~40 KB/s)
     b.disabled = phase === 'running';
     b.onclick = () => { $('board-pop').hidden = true; saveFirmware(false); };
     box.append(b);

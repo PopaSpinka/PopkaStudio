@@ -15,9 +15,18 @@ final class WatchLink: NSObject {
   private var found: [UUID: CBPeripheral] = [:]
   private var reportChar: CBCharacteristic?
   private var answerChar: CBCharacteristic?
+  private var voiceChar: CBCharacteristic?
+  private var textChar: CBCharacteristic?
+  private var voice: VoiceSession?
+  private var textMsgs: [Data] = []    // messages to the watch's text characteristic, in order
+  private var textPieces: [Data] = []  // the one going now, in pieces
   private var pieces = Assembler()
   private var outbox: [Data] = []
   private var started: Date?
+  private var stepsAt: [String] = []  // this exchange's steps, ms after the connection (the voice log)
+  private func step(_ s: String) {
+    if let t = started { stepsAt.append("\(s) \(Int(Date().timeIntervalSince(t) * 1000))") }
+  }
   private var rssiNow: Int?  // this exchange's signal (the visits log)
   private var pairing = false
   private var wantScan = false
@@ -88,23 +97,67 @@ final class WatchLink: NSObject {
 
   private func begin(_ p: CBPeripheral) {
     started = Date()
+    stepsAt = []
     rssiNow = nil
     pieces = Assembler()
     outbox = []
     reportChar = nil
     answerChar = nil
+    voiceChar = nil
+    textChar = nil
+    voice?.cancel()
+    voice = nil
+    textMsgs = []
+    textPieces = []
     model.link = .exchanging
     if bgTask == .invalid {
       bgTask = UIApplication.shared.beginBackgroundTask(withName: "watch exchange") { [weak self] in self?.endBackground() }
     }
+    keepAlive(p)
+    p.discoverServices([Link.service])
+    p.readRSSI()
+  }
+
+  // (an exchange takes 1–2 s; the watch hangs up itself — this is in case it doesn't; a voice session moves it on. A voice
+  // visit's link stands while the Agent is on the watch's screen — voice.h: half an hour from its last sign — its reports by time come every 15 min)
+  private func keepAlive(_ p: CBPeripheral) {
     safety?.cancel()
-    safety = Task { [weak self] in  // (an exchange takes 1–2 s; the watch hangs up itself — this is in case it doesn't)
-      try? await Task.sleep(for: .seconds(25))
+    let wait: Duration = voiceChar != nil ? .seconds(1800) : .seconds(25)
+    safety = Task { [weak self] in
+      try? await Task.sleep(for: wait)
       guard !Task.isCancelled, let self, let c = self.central, p.state != .disconnected else { return }
       c.cancelPeripheralConnection(p)
     }
-    p.discoverServices([Link.service])
-    p.readRSSI()
+  }
+
+  private func startVoice(_ p: CBPeripheral) {
+    voice?.cancel()
+    voice = VoiceSession { [weak self, weak p] d in
+      guard let self, let p, p.state == .connected else { return }
+      self.sendText(d, to: p)
+    }
+  }
+
+  // The Agent's words to the watch: a newer question replaces one still waiting (only the latest guess matters)
+  private func sendText(_ d: Data, to p: CBPeripheral) {
+    if d.first == UInt8(ascii: "Q") { textMsgs.removeAll { $0.first == UInt8(ascii: "Q") } }
+    textMsgs.append(d)
+    nextText(p)
+  }
+
+  private func nextText(_ p: CBPeripheral) {
+    guard let ch = textChar else { return }
+    if textPieces.isEmpty {
+      guard !textMsgs.isEmpty else { return }
+      textPieces = Pieces.split(textMsgs.removeFirst(), size: p.maximumWriteValueLength(for: .withoutResponse))
+    }
+    // (without a response: a write waiting for one stalls the link when the watch's buffers are full of its voice)
+    while !textPieces.isEmpty && p.canSendWriteWithoutResponse {
+      p.writeValue(textPieces.removeFirst(), for: ch, type: .withoutResponse)
+      if textPieces.isEmpty, !textMsgs.isEmpty {
+        textPieces = Pieces.split(textMsgs.removeFirst(), size: p.maximumWriteValueLength(for: .withoutResponse))
+      }
+    }
   }
 
   private func endBackground() {
@@ -114,6 +167,7 @@ final class WatchLink: NSObject {
 
   private func got(_ bytes: [UInt8], from p: CBPeripheral) {
     guard let r = try? WatchReport.parse(bytes) else { return }
+    keepAlive(p)
     if r.linkState == 3 {  // Unpair on the watch: it says goodbye — forgotten here too
       if pairing || model.pairedID == p.identifier {
         forget()
@@ -212,6 +266,8 @@ extension WatchLink: CBCentralManagerDelegate {
   nonisolated func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
     MainActor.assumeIsolated {
       safety?.cancel()
+      voice?.cancel()
+      voice = nil
       if let s = started, model.lastSeen.map({ $0 >= s }) == true {
         model.exchanged(seconds: Date().timeIntervalSince(s), rssi: rssiNow)
       }
@@ -229,28 +285,69 @@ extension WatchLink: CBCentralManagerDelegate {
 extension WatchLink: CBPeripheralDelegate {
   nonisolated func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
     MainActor.assumeIsolated {
+      step("services")
       guard let s = p.services?.first(where: { $0.uuid == Link.service }) else { return }
-      p.discoverCharacteristics([Link.report, Link.answer], for: s)
+      p.discoverCharacteristics([Link.report, Link.answer, Link.voice, Link.text], for: s)
     }
   }
 
   nonisolated func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
     MainActor.assumeIsolated {
+      step("characteristics")
       reportChar = s.characteristics?.first { $0.uuid == Link.report }
       answerChar = s.characteristics?.first { $0.uuid == Link.answer }
+      voiceChar = s.characteristics?.first { $0.uuid == Link.voice }
+      textChar = s.characteristics?.first { $0.uuid == Link.text }
+      if let v = voiceChar {  // (a voice visit: its voice subscribed first — a finger may be on the watch already)
+        keepAlive(p)
+        p.setNotifyValue(true, for: v)
+      }
       if let r = reportChar { p.setNotifyValue(true, for: r) }  // (the subscription is the watch's cue to report)
     }
   }
 
   nonisolated func peripheral(_ p: CBPeripheral, didUpdateValueFor ch: CBCharacteristic, error: Error?) {
     MainActor.assumeIsolated {
+      if ch.uuid == Link.voice, let v = ch.value {
+        let b = [UInt8](v)
+        switch b.first {
+        case UInt8(ascii: "P"):  // (a finger pressed: Soniox opened now — the voice comes ~0.35 s later, if it holds)
+          if voice == nil || voice?.began == true || voice?.closed == true { startVoice(p) }
+          voice?.note("pressed" + (stepsAt.isEmpty ? "" : " (connected: " + stepsAt.joined(separator: ", ") + " ms)"))
+          stepsAt = []
+          voice?.prepare()
+        case UInt8(ascii: "C"):  // (a tap after all, or the Agent left: nothing more)
+          voice?.cancel("dropped by the watch")
+          voice = nil
+        case UInt8(ascii: "S"):
+          if voice == nil || voice?.began == true || voice?.closed == true { startVoice(p) }
+          voice?.packet(b)
+        default:
+          voice?.packet(b)
+        }
+        keepAlive(p)
+        return
+      }
       guard ch.uuid == Link.report, let v = ch.value, let whole = pieces.add(v) else { return }
       got(whole, from: p)
     }
   }
 
   nonisolated func peripheral(_ p: CBPeripheral, didWriteValueFor ch: CBCharacteristic, error: Error?) {
-    MainActor.assumeIsolated { writeNext(p) }
+    MainActor.assumeIsolated {
+      if ch.uuid == Link.text { nextText(p) } else { writeNext(p) }
+    }
+  }
+
+  nonisolated func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor ch: CBCharacteristic, error: Error?) {
+    MainActor.assumeIsolated {
+      step(ch.uuid == Link.voice ? "voice subscribed" : "report subscribed")
+      if ch.uuid == Link.report { voice?.note("subscribed: " + stepsAt.joined(separator: ", ") + " ms") }
+    }
+  }
+
+  nonisolated func peripheralIsReady(toSendWriteWithoutResponse p: CBPeripheral) {
+    MainActor.assumeIsolated { nextText(p) }
   }
 
   nonisolated func peripheral(_ p: CBPeripheral, didReadRSSI rssi: NSNumber, error: Error?) {

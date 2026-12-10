@@ -94,6 +94,53 @@ static void pmu_set_bits(uint8_t r, uint8_t bits) {
   i2c_master_transmit(pmu, w, 2, 20);
 }
 
+#ifdef HALO_BOARD_AMOLED206
+// The percent of the 2.06 — our own, not the power chip's (0xA4). The chip's gauge runs on its own generic curve: it
+// fell from 100 at once after charging and stood for hours at ~20 % and on 3.6 V (the user, 6 Dec 2026). So: a LiPo
+// table "rest voltage → percent" (21 points, each 5 %; 100 % from 4.08 V — where the 2.06 settles after a full charge),
+// the voltage at rest (the sleep's own reading, vlog — not the live one, which the screen and the radio pull down),
+// a slow average, and the shown percent moves one way only — down on battery, up while charging — at 1 % a minute at
+// most (2 while charging). ~0 cost: a few integer operations every 2 s, no I2C beyond what was read anyway.
+// The table is a starting one (typical small LiPo, low current): refit it from a full discharge by vlog
+// (boards/amoled206/hardware.md, "Процент батареи")
+uint16_t hp_vlog_rest(uint32_t max_age_s);  // halo_power.cpp
+static const uint16_t bp_tab[21] = {3400, 3620, 3680, 3710, 3730, 3750, 3770, 3785, 3800, 3815, 3835,
+                                    3855, 3875, 3900, 3925, 3950, 3975, 4000, 4025, 4050, 4080};
+static int bp_of_mv(int mv) {  // tenths of a percent, 0..1000
+  if (mv <= bp_tab[0]) return 0;
+  if (mv >= bp_tab[20]) return 1000;
+  int i = 0;
+  while (mv >= bp_tab[i + 1]) i++;
+  return i * 50 + 50 * (mv - bp_tab[i]) / (bp_tab[i + 1] - bp_tab[i]);
+}
+static int16_t bp_shown = -1;  // tenths of a percent; −1 — not yet
+static uint16_t bp_mv;         // the averaged voltage
+static uint32_t bp_at;         // the rate's clock (runs only while the shown percent catches up)
+static bool bp_rested;         // a rest reading seen since the start (before it — the live one, both ways)
+static int8_t battery_percent(const HaloBattery &b, uint8_t s2) {  // s2 — the status byte 0x01
+  const uint32_t now = millis();
+  const uint16_t rest = b.usb ? 0 : hp_vlog_rest(180);  // at rest: the sleep's reading of the last 3 min
+  const uint16_t mv = rest ? rest : b.mv;
+  if (mv < 2500) return bp_shown < 0 ? -1 : (int8_t)((bp_shown + 5) / 10);
+  bp_mv = bp_shown >= 0 ? (uint16_t)((bp_mv * 3 + mv + 2) / 4) : mv;
+  const bool done = b.usb && (s2 & 0x07) == 4;  // the charger: "charge done"
+  // (charging: the voltage stands above rest by the current through the battery — ~80 mV at 100–200 mA; 100 % — only
+  // when the charger says done)
+  int want = done ? 1000 : b.charging ? min(990, bp_of_mv(bp_mv - 80)) : bp_of_mv(bp_mv);
+  if (!b.usb && !rest && bp_rested && want > bp_shown - 50) want = bp_shown;  // the screen on long: the live voltage
+  if (bp_shown < 0) return bp_shown = (int16_t)want, bp_at = now, (int8_t)((want + 5) / 10);  // is pulled down — hold
+  if (!b.usb && rest && !bp_rested) bp_rested = true, bp_mv = rest, want = bp_of_mv(rest), bp_shown = (int16_t)want;
+  const bool down = !b.usb && want < bp_shown, up = b.usb && (b.charging || done) && want > bp_shown;
+  if (!down && !up) bp_at = now;
+  const int step = (int)((now - bp_at) / 6000);  // tenths: 1 % a minute
+  if (step > 0) {
+    bp_at += (uint32_t)step * 6000;
+    bp_shown = (int16_t)(down ? max(want, bp_shown - step) : min(want, bp_shown + 2 * step));
+  }
+  return (int8_t)(bp_shown >= 995 ? 100 : min(99, (bp_shown + 5) / 10));
+}
+#endif
+
 static void battery_poll() {
   if (!pmu || (batt.ok && millis() - batt_at < 2000)) return;
   batt_at = millis();
@@ -112,8 +159,13 @@ static void battery_poll() {
 #endif
   HaloBattery b;
   b.ok = true, b.present = s1 & 0x08, b.usb = (s1 & 0x20) && !(s2 & 0x08), b.charging = (s2 >> 5) == 1;
+#ifndef HALO_BOARD_AMOLED206
   b.percent = b.present ? (int8_t)min(100, (int)pmu_reg(0xA4)) : -1;
+#endif
   b.mv = b.present ? (uint16_t)((pmu_reg(0x34) & 0x1F) << 8 | pmu_reg(0x35)) : 0;
+#ifdef HALO_BOARD_AMOLED206
+  b.percent = b.present ? battery_percent(b, s2) : -1;
+#endif
   b.vbus_mv = b.usb ? pmu_adc(0x38) : 0;
   b.vsys_mv = pmu_adc(0x3A);
   b.temp10 = (int16_t)(220 + (7274 - (int)pmu_adc(0x3C)) / 2);  // (22 + (7274 − x) / 20) · 10
@@ -289,6 +341,22 @@ uint8_t halo_pwr_event() {
 }
 
 #ifdef HALO_BOARD_AMOLED206
+// The fullest restart the watch has (8 Dec 2026; its case hides the buttons and the battery's plug): REG 0x10 bit 1 —
+// "restart the SoC system, POWOFF/POWON and reset the related registers". The chip takes every rail down (VCC3V3: the
+// ESP32, the panel, the touch, the motion sensor, the codec) and brings them up again by itself, its own registers back
+// at the factory's (pmu_rails puts ours at the start). Checked on the cable: USB gone and back in under a second, the
+// start's line "on by ? (0x00)", the clock chip kept its time. true — the order went out (the power goes in a moment)
+bool halo_power_cycle() {
+  if (!pmu) return false;
+  ht_bus_lock();
+  const uint8_t w[2] = {0x10, (uint8_t)(pmu_reg(0x10) | 0x02)};
+  const bool ok = i2c_master_transmit(pmu, w, 2, 20) == ESP_OK;
+  ht_bus_unlock();
+  return ok;
+}
+#endif
+
+#ifdef HALO_BOARD_AMOLED206
 // (debug) What the FT3168 says beyond the first finger — a palm, its proximity mode (0xB0; FocalTech's phones read
 // "near"/"far" at 0x01). tpwatch on|off — every 20 ms read 0x00..0x0E, 0xB0, 0xD3 and 0x80..0xCF and log what changes,
 // and 0x01 with every report;
@@ -450,7 +518,10 @@ static void touch_task(void *) {
       release("lift");
       continue;
     }
-    const int x = HALO_W - ((b[1] << 4) | (b[3] >> 4)), y = HALO_H - ((b[2] << 4) | (b[3] & 0x0F));
+    // (the rect inside the round: the panel's point less where our screen starts on it — board.h; outside it the
+    // finger is held to the screen's edge below, so a swipe from the circle's rim is a swipe from the screen's edge)
+    const int x = HALO_PANEL_W - ((b[1] << 4) | (b[3] >> 4)) - HALO_PANEL_DX,
+              y = HALO_PANEL_H - ((b[2] << 4) | (b[3] & 0x0F)) - HALO_PANEL_Y;
 #endif
     const HaloTouchSample s = {(int16_t)constrain(x, 0, HALO_W - 1), (int16_t)constrain(y, 0, HALO_H - 1), t};
     portENTER_CRITICAL(&hist_mux);

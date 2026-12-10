@@ -63,6 +63,38 @@ enum : uint8_t { VC_LOOK_POPKA, VC_LOOK_PAGES };
 #define VC_SQ 0
 #endif
 
+// The round 1.75 G held as a rectangle in its circle (HALO_RECT_ROUND, 420 x 342): Vacuum is laid out as on the
+// 2.06 held wide, in 502 x 410 — its view shrinks it to the screen (HaloView's scale), the finger is taken back into
+// those 502 x 410 while Vacuum reads it (the pager's swipe — with the screen's own finger). Elsewhere: the screen itself
+#ifdef HALO_RECT_ROUND
+#define VC_VW 502.0f
+#define VC_K (HALO_W / 502.0f)
+static HaloFinger vc_fing;  // the finger as the screen has it
+static void vc_finger_virtual() {
+  vc_fing = halo_finger;
+  HaloFinger &f = halo_finger;
+  const float ix = 1 / VC_K;
+  f.x = (f.x - HALO_W * 0.5f) * ix + 251, f.x0 = (f.x0 - HALO_W * 0.5f) * ix + 251;
+  f.y = (f.y - HALO_H * 0.5f) * ix + 205, f.y0 = (f.y0 - HALO_H * 0.5f) * ix + 205;
+  f.vx *= ix, f.vy *= ix;
+}
+static void vc_finger_real() {
+  HaloFinger &f = halo_finger;
+  f.x = vc_fing.x, f.y = vc_fing.y, f.x0 = vc_fing.x0, f.y0 = vc_fing.y0, f.vx = vc_fing.vx, f.vy = vc_fing.vy;
+}
+static HaloView vc_view(const HaloView &v) {  // 502 x 410 → the screen, then the screen's own view
+  return {v.x + (HALO_W * 0.5f - 251) * VC_K * v.s, v.y + (HALO_H * 0.5f - 205) * VC_K * v.s, VC_K * v.s, v.a, v.over};
+}
+#else
+#define VC_VW ((float)HALO_W)
+static inline void vc_finger_virtual() {}
+static inline void vc_finger_real() {}
+static inline const HaloView &vc_view(const HaloView &v) { return v; }
+#endif
+static inline float vc_pager_x(const HaloPager &p, int i) {  // a page's offset in x (Vacuum's width)
+  return (i - p.off.x) * VC_VW;
+}
+
 // ---------- small helpers ----------
 static uint32_t vc_seed = 7;
 static inline float vc_rnd() {
@@ -632,7 +664,7 @@ static void vc_scene_layout(const HaloView &v, float t, uint32_t col) {
   VcScene &z = vp;
   HaloItem *it = z.it;
   const float wd = vs.w[VC_DOCK], wm = vs.w[VC_MOP];
-  vc_sq(it[VC_PI_FLOOR], 0, VC_FL, HALO_W, 3, 0x2A2C30, 1, v);
+  vc_sq(it[VC_PI_FLOOR], 0, VC_FL, VC_VW, 3, 0x2A2C30, 1, v);
   // the wet floor: runs of cells of one wetness — a few items instead of a cell each
   int run = 0, i = 0;
   while (i < VC_NWET && run < VC_NRUN) {
@@ -911,7 +943,9 @@ static inline float vc_fla(float y) {  // the floor fades near the top and above
 }
 static void vc_pages_update(float dt, bool slider_has_finger) {
   const HaloFinger &f = halo_finger;
+  vc_finger_real();  // (the pager: the screen's own finger, a page is the screen's width)
   halo_pager_update(vg.pg, dt, !slider_has_finger);
+  vc_finger_virtual();
   const float off = vg.pg.off.x;
   // taps on page 2 (the mode) and page 3 (the rooms) — only when that page stands still
   const bool still = !vg.pg.drag && fabsf(off - vg.pg.page) < 0.02f;
@@ -1036,7 +1070,7 @@ static void vc_puck_layout(const HaloView &v, float cx, float cy, float t, uint3
 }
 static void vc_pages_layout(const HaloView &v, float t, uint32_t col, char *areabuf) {
   HaloItem *it = vg.gi;
-  const float o1 = halo_pager_x(vg.pg, vc_slot[1]), o2 = halo_pager_x(vg.pg, vc_slot[2]);
+  const float o1 = vc_pager_x(vg.pg, vc_slot[1]), o2 = vc_pager_x(vg.pg, vc_slot[2]);
   const VcPart &LSU = vpt[VP_LSUCT], &LWA = vpt[VP_LWATER];
   vc_txt(it[VC_GI_SUCT], vp_font(VP_LSUCT, &gl_vc_t18), "Suction", VP_MID[VP_LSUCT][0] + o1 + LSU.dx, VP_MID[VP_LSUCT][1] + LSU.dy, 0, LSU.c, LSU.on ? 1 : 0, v);
   vc_txt(it[VC_GI_WATER], vp_font(VP_LWATER, &gl_vc_t18), "Water", VP_MID[VP_LWATER][0] + o1 + LWA.dx, VP_MID[VP_LWATER][1] + LWA.dy, 0, LWA.c, LWA.on ? 1 : 0, v);
@@ -1108,7 +1142,7 @@ static void vc_pages_layout(const HaloView &v, float t, uint32_t col, char *area
   const float K = D.k;
   for (int i = 0; i < 3; i++) {
     const float near = vc_clamp(1 - fabsf(vg.pg.off.x - i)), dw = (8 + 14 * near) * K;
-    float x = HALO_W * 0.5f + D.dx - (3 * 8 + 14 + 2 * 7) * K * 0.5f;
+    float x = VC_VW * 0.5f + D.dx - (3 * 8 + 14 + 2 * 7) * K * 0.5f;
     for (int j = 0; j < i; j++) x += (8 + 14 * vc_clamp(1 - fabsf(vg.pg.off.x - j)) + 7) * K;
     HaloItem &d = it[VC_GI_DOT0 + i];
     d.kind = HI_RRECT, d.x = x + dw * 0.5f, d.y = VP_MID[VP_DOTS][1] + D.dy, d.w = dw, d.h = 8 * K, d.r = 4 * K, d.color = vc_mix(D.c2, D.c, near);
@@ -1145,13 +1179,30 @@ struct VcLook {
   int bat_shown;    // the battery the words show (the roll's, so the line under the status agrees with it)
   char sub_s[48], bat_s[8], stats_s[32], mins_s[8], area_s[4 * 24];
 };
-static VcLook vl[2];
+#if (defined(HALO_SQUARE) || defined(HALO_BOARD_AMOLED206)) && !defined(__EMSCRIPTEN__)
+// The square: the internal memory is Wi-Fi's and the receiver's Bluetooth (receiver.h), and the two looks are 19.5 KB
+// of it — so there they live in the PSRAM, made at the first call (9 Dec 2026). They are read a few times a frame.
+// The 2.06 too (9 Dec 2026, the firmware's review): its internal memory is the phone's visits' and the voice's
+#include <new>
+static VcLook *vc_looks() {
+  static VcLook *q;
+  if (!q) {
+    q = (VcLook *)heap_caps_malloc_prefer(sizeof(VcLook) * 2, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT);
+    if (!q) abort();  // (8 MB of PSRAM, 19.5 KB: never — but not a write through a null pointer)
+    new (&q[0]) VcLook(), new (&q[1]) VcLook();
+  }
+  return q;
+}
+#else
+static VcLook vc_looks_at[2];
+static inline VcLook *vc_looks() { return vc_looks_at; }
+#endif
 static volatile int vc_cmd_page = -1, vc_cmd_go = -1;
 static inline uint8_t vc_look_of(const FaceLayer *L) {
   return L && L->p2 > 0.5f ? VC_LOOK_PAGES : VC_LOOK_POPKA;
 }
 static VcLook &vc_get(uint8_t look) {
-  VcLook &l = vl[look];
+  VcLook &l = vc_looks()[look];
   if (!l.ready) {
     l.ready = true;
     vc_slider_begin(l.sl, look == VC_LOOK_PAGES ? &vc_cfg_live : &VC_SL_CFG[look]);
@@ -1288,13 +1339,19 @@ static void vacuum_enter(uint8_t look) {  // opened: the first page, the knob wh
   halo_spring_set(l.show, vs.st != VC_DOCK ? 1 : 0);
 }
 // Still and on top: the finger, the springs, the scene
+static void vacuum_update_in(float dt, uint8_t look);
 static void vacuum_update(float dt, uint8_t look) {
+  vc_finger_virtual();
+  vacuum_update_in(dt, look);
+  vc_finger_real();
+}
+static void vacuum_update_in(float dt, uint8_t look) {
   vc_parts_apply();
   VcLook &l = vc_get(look);
   const bool pages = look == VC_LOOK_PAGES;
   if (pages && vc_cmd_page >= 0) halo_pager_go(vg.pg, vc_cmd_page > 2 ? 2 : vc_cmd_page), vc_cmd_page = -1;
   if (pages) vc_order_read(vc_layer);
-  const float ox = pages ? halo_pager_x(vg.pg, vc_slot[0]) : 0;
+  const float ox = pages ? vc_pager_x(vg.pg, vc_slot[0]) : 0;
   vc_slider_update(l.sl, dt, ox, !pages || fabsf(vg.pg.off.x - vc_slot[0]) < 0.05f);
   if (pages) vc_pages_update(dt, halo_finger.owner == &l.sl);
   else vc_scene_update(dt);
@@ -1327,13 +1384,14 @@ static void vc_sub_line(VcLook &l, uint8_t look) {
     snprintf(o, n, "%s \xC2\xB7 %d m\xC2\xB2", vc_room(vs.area), (int)vs.area);
   }
 }
-static void vacuum_layout(const HaloView &v) {
+static void vacuum_layout(const HaloView &v0) {
+  const HaloView &v = vc_view(v0);  // (the round 1.75 G held as a rectangle: 502 x 410 shrunk to its screen)
   const uint8_t look = vc_look_of(vc_layer);
   VcLook &l = vc_get(look);
   const float t = (halo_ms() % 600000u) * 0.001f;
   const uint32_t col = vc_state_col();
   const bool pages = look == VC_LOOK_PAGES;
-  const float ox = pages ? halo_pager_x(vg.pg, vc_slot[0]) : 0;
+  const float ox = pages ? vc_pager_x(vg.pg, vc_slot[0]) : 0;
   vc_sub_line(l, look);
   if (pages) {
     vc_parts_apply();
@@ -1381,7 +1439,7 @@ static void vacuum_pin_page(const FaceScreen &S, int p) {
       const int pg = p < 0 ? 0 : p > 2 ? 2 : p;
       if (vg.pg.page != pg || fabsf(vg.pg.off.x - pg) > 0.001f) halo_pager_go(vg.pg, pg), halo_spring_set(vg.pg.off, pg);
       vc_parts_apply();  // (the knob where its mark is now — the slider moved or sized; no springs while pinned)
-      VcLook &l = vl[VC_LOOK_PAGES];
+      VcLook &l = vc_looks()[VC_LOOK_PAGES];
       if (!l.sl.held) halo_spring_set(l.sl.x, vc_cfg_live.det[vc_det_of(vs.st)]);
       return;
     }

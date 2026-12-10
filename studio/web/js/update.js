@@ -10,11 +10,13 @@
 // that runs goes on, and the window shows it again when opened.
 import { sync as saved } from './state.js';
 import { openAbout } from './about.js';
+import { T, RU } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const X = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"/></svg>';
 const COPY = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.5v-.3A1.2 1.2 0 0 0 9.3 2H3.2A1.2 1.2 0 0 0 2 3.2v6.1a1.2 1.2 0 0 0 1.2 1.2h.3"/></svg>';
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MON = RU ? ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
+  : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = (d, year = false) => {  // (GitHub's time, UTC → this computer's day: "6 Nov", "6 Nov 2026")
   const t = new Date(d || '');
   return isNaN(t) ? '' : `${t.getDate()} ${MON[t.getMonth()]}${year ? ' ' + t.getFullYear() : ''}`;
@@ -100,7 +102,7 @@ function badge() {
     if (!n) { b?.remove(); continue; }
     if (!b) b = Object.assign(document.createElement('span'), { className: 'upd-badge' }), btn.append(b);
     b.textContent = n > 9 ? '9+' : String(n);
-    btn.title = `PopkaStudio ${info.newer[0].v} is out — what's new`;
+    btn.title = T`PopkaStudio ${info.newer[0].v} is out — what's new`;
   }
 }
 const listeners = [];
@@ -127,7 +129,7 @@ export function openUpdates(i = info) {
   ov.className = 'upd-ov';
   ov.innerHTML = `<section class="upd-win" role="dialog" aria-label="What's new" tabindex="-1">
       <button class="upd-x" aria-label="Close">${X}</button>
-      <div class="upd-h"><b>What's new</b><span>${n} update${n > 1 ? 's' : ''} since your ${esc(i.version)}</span></div>
+      <div class="upd-h"><b>What's new</b><span>${n > 1 ? T('{0} updates since your {1}', n, esc(i.version)) : T('{0} update since your {1}', n, esc(i.version))}</span></div>
       <div class="upd-two"><div class="upd-vers"></div><div class="upd-notes"></div></div>
       <div class="upd-err" hidden></div>
       <div class="upd-foot"><button class="ghost upd-about">About PopkaStudio</button><span class="upd-step"></span>
@@ -171,8 +173,8 @@ export function openUpdates(i = info) {
   const show = (s) => {
     go.className = 'primary upd-go' + (s.state === 'running' ? ' running' : s.state === 'done' ? ' ok' : '');
     fill.style.width = s.state === 'running' ? s.pct + '%' : '0';
-    t.textContent = s.state === 'running' ? `Updating ${s.pct}%` : s.state === 'done' ? 'Restart PopkaStudio'
-      : s.state === 'error' ? 'Try again' : s.state === 'restarting' ? 'Restarting…' : `Update to ${newer[0].v}`;
+    t.textContent = s.state === 'running' ? T`Updating ${s.pct}%` : s.state === 'done' ? 'Restart PopkaStudio'
+      : s.state === 'error' ? 'Try again' : s.state === 'restarting' ? 'Restarting…' : T`Update to ${newer[0].v}`;
     go.disabled = s.state === 'running' || s.state === 'restarting';
     step.textContent = s.state === 'running' ? s.step || '' : '';
     const err = q('.upd-err');  // (a row of its own: what went wrong, and the command — a click copies it)
@@ -181,7 +183,7 @@ export function openUpdates(i = info) {
     if (s.state === 'error') {
       err.append(Object.assign(document.createElement('span'), { textContent: s.error || 'The update stopped' }));
       if (s.command) {
-        const c = Object.assign(document.createElement('button'), { className: 'upd-cmd', title: `Copy — then paste it into ${/Win/.test(navigator.platform) ? 'PowerShell' : 'Terminal'}` });
+        const c = Object.assign(document.createElement('button'), { className: 'upd-cmd', title: T`Copy — then paste it into ${/Win/.test(navigator.platform) ? 'PowerShell' : 'Terminal'}` });
         c.innerHTML = `<code></code>${COPY}`;
         c.querySelector('code').textContent = s.command;
         c.onclick = () => navigator.clipboard?.writeText(s.command).then(() => c.classList.add('copied'));
@@ -244,6 +246,6 @@ export function initUpdate() {
   fetch('/api/update').then((r) => r.json()).then((i) => {
     setUpdates(i);
     if (WAS && (!WAS.to || WAS.to === i.version))  // (once the editor shows the project again)
-      setTimeout(() => { saved.note = `Updated to ${i.version} — Load to bring it to the watch`; }, 2500);
+      setTimeout(() => { saved.note = T`Updated to ${i.version} — Load to bring it to the watch`; }, 2500);
   }).catch(() => {});
 }

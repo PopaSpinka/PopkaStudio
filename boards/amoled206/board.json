@@ -46,6 +46,7 @@
       "screen": "502 × 410",
       "watch": "wide",
       "gallooks": true,
+      "wxlooks": true,
       "engine": "build/amoled206-land",
       "defines": [
         "HALO_BOARD_AMOLED206",
@@ -237,6 +238,7 @@
       "screen": "502 × 410",
       "watch": "wide",
       "gallooks": true,
+      "wxlooks": true,
       "engine": "build/amoled206-land",
       "defines": [
         "HALO_BOARD_AMOLED206",
@@ -485,8 +487,8 @@
       "steps",
       "pStepsRing",
       "pBatRing",
-      "display",
-      "battery"
+      "battery",
+      "radio"
     ]
   },
   "w": 410,
@@ -498,6 +500,7 @@
   "watch": true,
   "palm": true,
   "still": true,
+  "dock": true,
   "ota": true,
   "engine": "build/amoled206",
   "defines": [
@@ -525,7 +528,11 @@
     "display",
     "pomodoro",
     "vacuum",
+    "wface",
     "phone",
+    "aodset",
+    "themeset",
+    "talk",
     "agent",
     "morph",
     "flow",
@@ -579,7 +586,8 @@
     "buttons",
     "wifi",
     "bt",
-    "wx"
+    "wx",
+    "theme"
   ],
   "wxble": "client",
   "beacon": true,

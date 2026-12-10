@@ -10,6 +10,7 @@
 		03FC5B1279D8DD833D61D16C /* Proto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A155397E2FE07987AC4F0C0 /* Proto.swift */; };
 		192946C47EE80364E7BBE3E7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 55391B215BC50D2DC64D23C7 /* Assets.xcassets */; };
 		1B3282FACADB4AD6716DD419 /* WatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 091BBD6923BB1C37965DA3C0 /* WatchLink.swift */; };
+		212B641173CD89310FE9F544 /* Voice.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD3C18BA683F9B1CC27E1893 /* Voice.swift */; };
 		2EBFCAD813D85B2EDCC96846 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1900B190394C177D47C840A8 /* HomeView.swift */; };
 		2F4E10D02501A74AB7DECCEE /* CitiesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ED9C10FAAD5C34C7CB013EF /* CitiesView.swift */; };
 		41D2C437A88A2E192D1D3009 /* Alerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8035EE3255A43096EFF00110 /* Alerts.swift */; };
@@ -45,6 +46,7 @@
 		DCB9DA12AFE01A44A59E15EB /* PopkaWatch.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PopkaWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E86BB8D0327C3861E26D7545 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		EBD60307D95903A52B1F9113 /* PopkaWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopkaWatchApp.swift; sourceTree = "<group>"; };
+		FD3C18BA683F9B1CC27E1893 /* Voice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Voice.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -80,6 +82,7 @@
 				636B57C42D14E1475FE7D525 /* Locator.swift */,
 				13A0C67A407FBF26E3AE702A /* OpenMeteo.swift */,
 				4A155397E2FE07987AC4F0C0 /* Proto.swift */,
+				FD3C18BA683F9B1CC27E1893 /* Voice.swift */,
 				091BBD6923BB1C37965DA3C0 /* WatchLink.swift */,
 			);
 			path = Model;
@@ -221,6 +224,7 @@
 				03FC5B1279D8DD833D61D16C /* Proto.swift in Sources */,
 				4ABB50BAA02EC10567BCEA7C /* SettingsView.swift in Sources */,
 				AE2CC7234ABF09C395318899 /* Theme.swift in Sources */,
+				212B641173CD89310FE9F544 /* Voice.swift in Sources */,
 				45B55E1EE29CDF016FD96EAD /* WatchDrawing.swift in Sources */,
 				1B3282FACADB4AD6716DD419 /* WatchLink.swift in Sources */,
 			);

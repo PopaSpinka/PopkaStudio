@@ -6,8 +6,9 @@
 // the networks for a board that has no Wi-Fi yet — macOS hides the networks' names from programs (location access).
 // With Bluetooth on there is no room for Wi-Fi (bt.h): the scan finds nothing. Included from PopkaWatch.ino when
 // FN_WIFI is 0; the editor's page has no radio — nothing there.
+// A PopkaWatch project (FN_WIFISCAN 0, 9 Dec 2026): no Wi-Fi in the firmware at all — the command only answers "off".
 #pragma once
-#ifndef __EMSCRIPTEN__
+#if !defined(__EMSCRIPTEN__) && (!defined(FN_WIFISCAN) || FN_WIFISCAN)
 #include <WiFi.h>
 
 static TaskHandle_t ws_task;
@@ -45,6 +46,10 @@ static void wifiscan_build() {
     if (!ws_task) xTaskCreatePinnedToCore(ws_scan, "wifiscan", 6144, nullptr, 1, &ws_task, 0);
 #endif
   });
+}
+#elif !defined(__EMSCRIPTEN__)
+static void wifiscan_build() {
+  halo_command("wifi", [](const char *a) { LOG(strncmp(a, "scan", 4) ? "wifi: status off\n" : "wifi: status off\nwifi: scan done 0\n"); });
 }
 #else
 static void wifiscan_build() {}

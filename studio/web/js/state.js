@@ -16,7 +16,7 @@
 // of 255), tap, raise, btn (what wakes it), home (out of it on the watch face)}, boot: {on, act}, pwr: {on, act}}; act —
 // 'off' (the screen off) or 'lock' (Always On, locked).
 // Anything that changes the project goes through change(): it keeps the undo history and saves (to studio.py).
-import { BOARD, TW, TH, ROUND, allowed } from './screen.js';
+import { BOARD, TW, TH, ROUND, allowed, POPKAWATCH } from './screen.js';
 
 // HaloWatch's look of each kind (studio.py: DEFAULTS — the same numbers); group — where the Elements rail has it
 export const KINDS = {
@@ -48,6 +48,20 @@ export const KINDS = {
   // Phone (phone.h; web/mockups/watch206-connect.html take E, 2 Dec 2026): pairing with the phone app — the boards with
   // System → App; its card comes to the gallery when App is turned on (panels.js)
   phone: { group: 'section', fixed: true, round: true, name: 'Phone', sub: 'Pair the watch with the PopkaWatch app, see whether the phone is linked, Unpair' },
+  // Watch (wlink.h; web/mockups/square-watch-pair.html take 1, 9 Dec 2026): the room receiver finds the watch and keeps
+  // it — the square 4B with System → Receiver; its card comes to the gallery when Receiver is turned on (panels.js)
+  wlink: { group: 'section', fixed: true, name: 'Watch', sub: 'Find your PopkaWatch and connect: who is home and the vacuum come from it' },
+  // Always On's settings on the watch (aodset.h; web/mockups/watch206-alwayson.html variant 4, 6 Dec 2026): the 2.06's;
+  // its card comes to Gallery › Settings › Display when System → Always On is turned on (panels.js)
+  // Theme's switch and schedule on the watch (themeset.h): its card comes to Gallery › Settings › Display with System → Theme
+  themeset: { group: 'section', fixed: true, name: 'Theme', sub: 'Theme on the watch: one colour on or off, its schedule' },
+  aodset: { group: 'section', fixed: true, name: 'Always On', sub: 'Always On\'s settings on the watch: After, Brightness, Dark if still, Wake up and the switches' },
+  // Agent (talk.h; web/mockups/watch206-agentchat-below.html, question way 4, 6 Dec 2026): the 2.06's home — hold a
+  // finger on the face, the question appears, the answer comes letter by letter (a demo: a random question and answer)
+  // Since 7 Dec 2026 on a screen of its own (Agent: pages Question and Answer, still — talkPaged); the watch draws it over
+  // the home all the same. Its sizes and margins, px; -1 — talk.h's own (talkDefault)
+  talk: { group: 'talk', fixed: true, name: 'Agent', sub: 'Hold a finger on the watch face: ask the agent, the answer comes (a demo)',
+    tk_qsize: 31, tk_asize: 26, tk_tsize: -1, tk_qside: -1, tk_left: -1, tk_right: -1, tk_top: -1, tk_bottom: -1 },
   // Vacuum (vacuum.h; web/mockups/watch206-vacuum2.html 6A and 9A, 30 Nov 2026): the 2.06's — wide, and upright since 2 Dec
   // (watch206-vacuum-tall.html layout 4; Pages only); the round boards' since 2 Dec (round-vacuum.html layout 3)
   vacuum: { group: 'section', fixed: true, name: 'Vacuum', sub: 'A robot vacuum: its status and a slider Mop · Dock · Vacuum', look: 'pages',
@@ -244,7 +258,40 @@ export const shiftNumbers = (l) => ({ p2: mIndex(SHIFT_LOOKS, l.look) + 8 * mInd
 // two people (text, subtitle — their names; color, color2 — theirs), Bedroom / Kitchen / Living room / Away; its look —
 // List, Rails or Table; the demo moves them by itself (no real source yet; on the board: the command "who")
 KINDS.presence = { group: 'presence', name: 'Presence', sub: 'Who is home and in which room: two people, animated moves', look: 'list',
-  text: 'Slava', subtitle: 'Nastya', color: '#7CC4FF', color2: '#FF9EC4', demo: true };
+  text: 'Slava', subtitle: 'Nastya', color: '#7CC4FF', color2: '#FF9EC4', demo: true, scale: 1 };
+// Watch face parts (wface.h; Layers → Watch faces; web/mockups/watch206-faces-wide10.html — the user's picks of 4 Dec
+// 2026 from faces 1, 2, 3, 4 and 8): one kind, which part — "part" (studio.py WFACE_PARTS, wface.h WF_* — the same
+// order). A part: its key, its name, the colors it has (ink, dim, accent), where its piece stands on the 2.06 held wide
+KINDS.wface = { group: 'wface', name: 'Watch face part', sub: 'A piece of a watch face: weather, date, battery or a clock', part: 'wxrow',
+  scale: 1, color: '#FFF8EE', color2: '#8D8A84', color3: '#FFB547' };
+// (a part: key, name, its colors, dx, dy on the 2.06 held wide, its shelf — clock, date, weather, battery, decor — and
+// the colors it starts with, if not the kind's)
+export const WFACE_PARTS = [
+  ['wxrow', 'Weather row', 'id', -70, 112, 'weather'], ['batpill', 'Battery pill', 'i', 110, 112, 'battery'],
+  ['wxstack', 'Weather stack', 'id', 130, -70, 'weather'], ['datestack', 'Date stack', 'id', 130, 40, 'date'],
+  ['pxclock', 'Pixel clock', 'i', 0, 0, 'clock'], ['pxdate', 'Pixel date', 'i', -118, -104, 'date'], ['pxbat', 'Pixel battery', 'ia', 98, -104, 'battery'],
+  ['pxwx', 'Pixel weather', 'ia', 0, 106, 'weather'], ['dateline', 'Date line', 'id', 0, -128, 'date'],
+  ['frame', 'Battery frame', 'da', 0, 0, 'battery', { color2: '#24231F' }], ['pct', 'Battery percent', 'a', 0, 112, 'battery'], ['wclock', 'Wide clock', 'i', 0, 0, 'clock'],
+  // 1 cyberpunk
+  ['cyclock', 'Cyber clock', 'id', 0, -2, 'clock', { color: '#19E6FF', color2: '#FF2D95' }],
+  ['cydate', 'Cyber date', 'i', -97, -142, 'date', { color: '#19E6FF' }],
+  ['cybat', 'Cyber battery', 'id', 129, -142, 'battery', { color: '#F7EF2A', color2: '#3A3810' }],
+  ['cywx', 'Cyber weather', 'i', 101, 143, 'weather', { color: '#FF2D95' }],
+  ['cydeco', 'Cyber status', 'id', -146, 143, 'decor', { color: '#19E6FF', color2: '#3D6F78' }],
+  // 2 green terminal
+  ['tmtabs', 'Terminal tabs', 'id', -83, -144, 'decor', { color: '#39FF7A', color2: '#1FAE52' }],
+  ['tmclock', 'Terminal clock', 'i', 0, -47, 'clock', { color: '#39FF7A' }],
+  ['tmdate', 'Terminal date', 'id', -77, 54, 'date', { color: '#39FF7A', color2: '#1FAE52' }],
+  ['tmwx', 'Terminal weather', 'id', -77, 94, 'weather', { color: '#39FF7A', color2: '#1FAE52' }],
+  ['tmpwr', 'Terminal battery', 'id', -77, 134, 'battery', { color: '#39FF7A', color2: '#1FAE52' }],
+  // 3 dots and glyphs
+  ['dtclock', 'Dot clock', 'i', 0, -16, 'clock', { color: '#FFFFFF' }], ['dtdate', 'Dot date', 'i', -111, -143, 'date', { color: '#FFFFFF' }],
+  ['dtpct', 'Dot percent', 'i', 165, -143, 'battery', { color: '#FFFFFF' }],
+  ['dtglyph', 'Glyph strips', 'ia', 0, 63, 'battery', { color: '#FFFFFF', color3: '#FF2A1F' }],
+  ['dtwx', 'Dot weather', 'i', -129, 138, 'weather', { color: '#FFFFFF' }], ['dtword', 'Dot sky word', 'd', 158, 138, 'weather', { color2: '#8B8B8B' }],
+  // 4 neon sign
+  ['nnclock', 'Neon clock', 'i', 0, -6, 'clock', { color: '#FF4FA3' }], ['nndate', 'Neon date', 'i', 0, -98, 'date', { color: '#FFD84A' }],
+  ['nnwx', 'Neon weather', 'i', -80, 93, 'weather', { color: '#35E0FF' }], ['nnbat', 'Neon battery', 'i', 67, 93, 'battery', { color: '#7CFF9B' }]];
 export const PRESENCE_LOOKS = [['list', 'List'], ['rails', 'Rails'], ['table', 'Table']];  // (studio.py PRESENCE_LOOKS — the same order)
 // The agent's looks and moods (studio.py AGENT_MOODS, agent.h AG_NAMES — the same order); 'all' — all of them in turn
 export const AGENT_LOOKS = [['face', 'Dot face'], ['orb', 'Dot orb']];
@@ -360,7 +407,7 @@ export const clockLook = (l) => CLOCK_LOOKS.find(([k]) => k === l.look) || CLOCK
 export const DEVS = [['cpu', 'Processor'], ['mem', 'Memory'], ['bat', 'Battery'], ['temp', 'Temperature'], ['snd', 'Sound'], ['mot', 'Motion']];
 export const KIND_INDEX = { date: 0, clock: 1, weather: 2, arc: 3, city: 4, wxicon: 5, wxtemp: 6, wxhilo: 7, hourly: 8, dots: 9, title: 10, card: 11, edge: 12, scroll: 13, steps: 14, stars: 15, feels: 17, display: 18, battery: 19, stnum: 20, stcap: 21, stfoot: 22, stchart: 23, curve: 24, stepring: 25, weekarc: 26, infoline: 27, forecast: 28, dateframe: 29, dotclock: 30, music: 31, recorder: 32, snkdots: 33, snkspace: 34, snkiso: 35, batring: 36, parrot: 37, devcard: 38, device: 39, charge: 40, video: 41, shade: 42, sclock: 43, radio: 44,
   rtime: 45, rname: 46, rsong: 47, rbtn: 48, rline: 49, rrays: 50, rplay: 51, rbrowse: 52, rfolder: 53, rvolume: 54,
-  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, morph: 64, flow: 65, shift: 66, fpart: 67, vacuum: 68, vpart: 69, phone: 70, presence: 71 };
+  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, morph: 64, flow: 65, shift: 66, fpart: 67, vacuum: 68, vpart: 69, phone: 70, presence: 71, wface: 72, aodset: 73, talk: 74, wlink: 75, themeset: 76 };
 export const WXW = ['wxdigits', 'wxcurve', 'wxbaro', 'wxwear', 'wxbuddy', 'wxpixel', 'wxweek'];  // the weather widgets
 // Their layouts on the 7-inch board (studio.py WXLOOKS — the same names, in the same order: wxwidgets.h p3;
 // web/mockups/weather-widgets-rect.html 1A; 2A, 2B; 3A, 3B; 4A, 4B; 5A, 5B; 6A, 6B; 7A, 7B). A third element true — a
@@ -414,6 +461,26 @@ FACE_PRESETS.pAgentOrb = { name: 'Dot orb', icon: 'agent', parts: [['agent', { n
 FACE_PRESETS.pPresList = { name: 'Presence list', icon: 'presence', parts: [['presence', { name: 'Presence list', look: 'list' }]] };
 FACE_PRESETS.pPresRails = { name: 'Presence rails', icon: 'presence', parts: [['presence', { name: 'Presence rails', look: 'rails' }]] };
 FACE_PRESETS.pPresTable = { name: 'Presence table', icon: 'presence', parts: [['presence', { name: 'Presence table', look: 'table' }]] };
+// Watch face parts: a piece a part (in Layers' shelves by what it shows: panels.js), and whole faces of them (Layers →
+// Presets): a click adds every part as a layer of its own — each can be moved, sized and colored
+const wfPart = (key, over = {}) => {
+  const [part, name, , dx, dy, , own] = WFACE_PARTS.find(([k]) => k === key);
+  return ['wface', { name, part, dx, dy, ...(own || {}), ...over }];
+};
+for (const [part, name] of WFACE_PARTS) FACE_PRESETS['pWf' + part] = { name, icon: 'wface', parts: [wfPart(part)] };
+export const WFACE_FACES = [
+  ['pFaceCyber', 'Cyberpunk', ['cyclock', 'cydate', 'cybat', 'cywx', 'cydeco']],
+  ['pFaceTerminal', 'Terminal', ['tmtabs', 'tmclock', 'tmdate', 'tmwx', 'tmpwr']],
+  // (6 Dec 2026: the places, sizes and colors the user fitted on the 2.06 — PopkaWatch's face "Test")
+  ['pFaceDots', 'Dots and glyphs', [['dtclock', { dy: -28, scale: 1.17 }], ['dtdate', { dx: -114, dy: -145, scale: 1.12 }],
+    ['dtpct', { dx: 174, dy: -143, scale: 1.19 }], ['dtglyph', { dy: 80, scale: 1.14, color3: '#A80800' }],
+    ['dtwx', { dx: -137, dy: 141 }], ['dtword', { dx: 160, dy: 146, scale: 1.06, color: '#FFF8EE', color2: '#E3E3E3' }]]],
+  ['pFaceNeon', 'Neon sign', ['nnclock', 'nndate', 'nnwx', 'nnbat']],
+  ['pFacePixels', 'Pixels', ['pxclock', 'pxdate', 'pxbat', 'pxwx']],
+  ['pFaceOutline', 'Outline', ['frame', 'wclock', ['dateline', { dy: -96 }], ['wxrow', { dx: 0, dy: 76 }], ['pct', { dy: 122 }]]]];
+for (const [key, name, parts] of WFACE_FACES) {
+  FACE_PRESETS[key] = { name, icon: 'wface', parts: parts.map((q) => (Array.isArray(q) ? wfPart(q[0], q[1]) : wfPart(q))) };
+}
 FACE_PRESETS.pAgentMorph = { name: 'Dot morph', icon: 'morph', parts: [['morph', {}]] };
 // Dot watch face (morph.h MO_FACE; web/mockups/watch206-face.html): the clock, the date, the weather and the orb by
 // swipes, the orb's smart-home lines; colors by meaning
@@ -491,7 +558,8 @@ export const LOOK = ['size', 'weight', 'width', 'scale', 'spacing', 'radius', 'c
   'pm_focus', 'pm_short', 'pm_long', 'pm_after', 'pm_sound', 'pm_auto',
   'picture', 'weather', 'flight', 'palette', 'life', 'speed', 'density', 'replay', 'lang',  // (Dot morph's)
   'face', 'bg', 'pairing', 'parts', 'refill', 'ease_in', 'ease_out', 'dots', 'part', 'pfont', 'pdot', 'pfill', 'pbig', 'wview', 'wsky', 'plook', 'ptop', 'avar', 'atext', 'avoice', 'aqsize', 'aasize',
-  'tempo'];  // (Liquid and Focus')  // (Dot flow's; speed — Dot morph's too)  // what a layer copies from its kind (Pomodoro's settings too)
+  'tempo',  // (Liquid and Focus')
+  'tk_qsize', 'tk_asize', 'tk_tsize', 'tk_qside', 'tk_left', 'tk_right', 'tk_top', 'tk_bottom'];  // (the Agent's)  // (Dot flow's; speed — Dot morph's too)  // what a layer copies from its kind (Pomodoro's settings too)
 export const TEXTS = ['text', 'subtitle', 'icon'];  // and its text (a new layer only: "HaloWatch look" keeps it)
 // The gallery: a screen with any of these is a list, in the order of its layers (gallery.h); a tap on these opens
 export const LISTED = new Set(['title', 'card', 'devcard']);
@@ -526,7 +594,7 @@ export const FX = {
 // The Functions, as power.h has them by default (studio.py: FUNCTIONS — the same)
 export const FUNCTIONS = {
   // (a new project: Always On and the buttons off — switched on when wanted; the burn-in shift on with Always On)
-  aod: { name: 'Always On', on: false, idle: 15, bright: 24, tap: true, raise: true, btn: true, home: false, shift: true, palm: true, still: 5 },  // + how it wakes, on the face or not; a palm over the screen
+  aod: { name: 'Always On', on: false, idle: 15, bright: 24, tap: true, raise: true, btn: true, home: false, shift: true, palm: true, still: 5, dock: false, dockcolor: '#FF453A', dockbright: 60 },  // + how it wakes, on the face or not; a palm over the screen
   boot: { name: 'BOOT button', on: false, act: 'off' },
   pwr: { name: 'PWR button', on: false, act: 'lock' },
   wifi: { name: 'Wi-Fi', on: false },      // the time from the internet; the network — kept by studio.py, not here (wifi.js)
@@ -537,6 +605,9 @@ export const FUNCTIONS = {
   wx: { name: 'Weather', on: false, every: 15, beacon: 0 },  // beacon — Presence (the passport's "beacon": the 2.06)
   // A room's receiver (the passport's "receiver": the 4B; receiver.h): hears the watch's beacon — who is home
   rx: { name: 'Receiver', on: false, room: 'living' },
+  // Theme (theme.h; the passport's functions list: the 2.06): the whole interface in one colour at its brightness (%);
+  // a schedule — from / to in minutes of the day, the days a bit each (bit 0 — Sunday)
+  theme: { name: 'Theme', on: false, color: '#FF453A', bright: 100, sched: false, from: 1080, to: 360, days: 127 },
 };
 // The time (studio.py: ZONES, TIME): the zone the board keeps (iana — for the page's copies of the board) and 12 or
 // 24 hours. From Wi-Fi (the Wi-Fi function on) or from the computer (over USB after Flash)
@@ -558,6 +629,10 @@ export const GAL_LOOKS = [['bento', 'Bento'], ['drum', 'Drum'], ['letters', 'Dru
 export const GAL_LOOK_NAMES = { list: 'List', ...Object.fromEntries(GAL_LOOKS) };
 export const galLooks = (gl) => (Array.isArray(gl) ? gl.filter((k) => GAL_LOOK_NAMES[k]).map((k) => [k, GAL_LOOK_NAMES[k]]) : GAL_LOOKS);
 export const galLook = (s) => { const i = GAL_LOOKS.findIndex(([k]) => k === s?.look); return i < 0 ? GAL_LOOKS.length : i; };
+// The Weather screen's look on the watch held wide (studio.py WX_SCREEN_LOOKS — the same order: its paged layers' p3;
+// wxscreen_rect.h RW_LOOKS): the screen's "wlook" (none — the pill). A picture each in the panel (panels.js lookList)
+export const WX_LOOKS = [['pill', 'Pill', 'Hours in a pill at the right'], ['curve', 'Curve', 'The next eight hours as a line'], ['row', 'Row', 'Five hours along the bottom']];
+export const wxLook = (s) => Math.max(0, WX_LOOKS.findIndex(([k]) => k === s?.wlook));
 export const swipeOf = () => (state.project?.swipe === 'side' ? 'side' : 'up');
 export const swipeSide = () => (swipeOf() === 'side' ? 1 : 0);
 export const swipeWords = () => (swipeOf() === 'side' ? 'a swipe to the left' : 'a swipe up');
@@ -616,14 +691,38 @@ export const STEPS_PARTS = new Set(['stnum', 'stcap', 'stfoot', 'stchart']);  //
 export const STEPS_SCREEN = ['stchart', 'stnum', 'stcap', 'stfoot', 'dots', 'arc'];  // a new one, bottom to top
 export const stepsPaged = (s) => !!s && s.layers.some((l) => STEPS_PARTS.has(l.type));
 export const vacuumPaged = (s) => !!s && s.layers.some((l) => l.type === 'vacuum' && l.look === 'pages' && !l.hidden);  // (vacuum.h: its own pager)
-export const paged = (s) => weatherPaged(s) || stepsPaged(s) || vacuumPaged(s);
-export const pagesOf = (s) => (weatherPaged(s) ? PAGES : stepsPaged(s) ? STEP_PAGES.length : vacuumPaged(s) ? VACUUM_PAGES.length : 1);
-export const pageName = (s, k) => (weatherPaged(s) ? citiesOf()[k]?.name : stepsPaged(s) ? STEP_PAGES[k] : vacuumPaged(s) ? VACUUM_PAGES[vacuumOrder(s)[k]] : '') || `Page ${k + 1}`;
+// The Agent's screen (talk.h): two pages, each a still moment of the talk — the question heard, the answer given
+export const TALK_PAGES = ['Question', 'Answer'];
+export const talkPaged = (s) => !!s && s.layers.some((l) => l.type === 'talk');
+export const paged = (s) => weatherPaged(s) || stepsPaged(s) || vacuumPaged(s) || talkPaged(s);
+export const pagesOf = (s) => (weatherPaged(s) ? PAGES : stepsPaged(s) ? STEP_PAGES.length : vacuumPaged(s) ? VACUUM_PAGES.length : talkPaged(s) ? TALK_PAGES.length : 1);
+export const pageName = (s, k) => (weatherPaged(s) ? citiesOf()[k]?.name : stepsPaged(s) ? STEP_PAGES[k] : vacuumPaged(s) ? VACUUM_PAGES[vacuumOrder(s)[k]] : talkPaged(s) ? TALK_PAGES[k] : '') || `Page ${k + 1}`;
+// talk.h's own margins and top size at this screen's size (TK_K, TK_KH: the 2.06 wide's mockup, 502 × 410, in proportion)
+export function talkDefault(key) {
+  const K = TW / 502, KH = TH / 410, left = TW / 2 - 195 * K;
+  return { tk_tsize: 20, tk_qside: (TW - 400 * K) / 2, tk_left: left, tk_right: TW - left - 392 * K, tk_top: 30 * KH, tk_bottom: 88 * KH }[key];
+}
+export const talkValue = (l, key) => (l[key] ?? -1) >= 0 ? l[key] : Math.round(talkDefault(key));
+// Its numbers to the engine (studio.py layer_numbers "talk"; talk.h TkCfg)
+export const talkNumbers = (l) => {
+  const v = (key) => l[key] ?? -1;
+  return { dx: v('tk_top'), dy: v('tk_bottom'), k: v('tk_tsize'), p: v('tk_qside'), p2: v('tk_left'), p3: v('tk_right'), c: 0, c2: 0, c3: 0, sp: 0 };
+};
+// A screen of its own for the Agent, beside the home (its layer: the one given, or a new one)
+export function newTalkScreen(layer = null, p = state.project) {
+  const home = p.screens[0], [x, y] = freeSpot(home, p.screens);
+  const s = { id: nextId('agent'), name: 'Agent', x, y, layers: [] };
+  s.layers.push(layer || newLayer('talk', null, s));
+  return s;
+}
 export const span = (s) => (paged(s) ? TW + (pagesOf(s) - 1) * PAGE_STEP : TW);  // how wide a screen is on the map
 
 // sel: {type: 'layer' | 'screen' | 'link' | 'main' | 'fn', id} — a layer, a screen, a link (by its layer), the swipe up
 // to the gallery, a function (its key in FUNCTIONS); screen — the screen the Layers panel and the Elements work on
 // page — the active screen's page picked (a screen with the Weather screen's parts: its city; Edit and Try show it)
+// A copy of a ready project from the YouTube tab ("from": "youtube/<id>", studio.py youtube_use): what is in it can be
+// moved, changed and removed, nothing new added — the build checked on the real board (start.js: ytPage)
+export const fromYoutube = () => /^youtube\//.test(state.project?.from || '');
 export const state = { pid: 'main', project: null, rev: 0, sel: null, screen: 'face', page: 0, mode: 'edit', view: { x: 0, y: 0, z: 1 } };
 
 const listeners = new Set();
@@ -967,6 +1066,11 @@ export const SECTIONS = {
   pomodoro: { text: 'Pomodoro', subtitle: 'focus timer', icon: 'stopwatch', color: '#FF6B4A' },
   vacuum: { text: 'Vacuum', subtitle: 'robot vacuum', icon: 'house', color: '#FFB547' },
   phone: { text: 'Phone', subtitle: 'pair and status', icon: 'phone', color: '#7FD49B' },
+  wlink: { text: 'Watch', subtitle: 'find and connect', icon: 'clock', color: '#8FB6FF' },
+  themeset: { text: 'Theme', subtitle: 'one colour', icon: 'moon', color: '#FF8A80', tile: 'Theme',
+    sub: 'Theme on the watch: One colour on or off, Schedule, From, To, Days' },
+  aodset: { text: 'Always On', subtitle: 'settings', icon: 'moon', color: '#D7AEFB', tile: 'Always On',
+    sub: 'Always On on the watch: After, Brightness, Dark if still, Wake up, Back to face, Burn-in shift, Cover to sleep' },
   video: { text: 'Video', subtitle: 'clips from the card', icon: 'play', color: '#8FB6FF' },
   radio: { text: 'Radio', subtitle: 'stations of the world', icon: 'radio', color: '#FF8A3D' },
   snkdots: { text: 'Dot Snake', subtitle: 'LED matrix', icon: 'gamepad', color: '#FFF8EE' },
@@ -991,6 +1095,11 @@ if (!ROUND) {
   Object.assign(SECTIONS.about, { subtitle: 'this board, live', sub: 'About this board: the processor, the memory, the temperature, the sound' });
   Object.assign(SECTIONS.battery, { icon: 'battery', sub: 'The battery: the percent, how long it lasts, the last 24 hours' });  // (Power keeps the bolt)
   Object.assign(SECTIONS.charge, { sub: 'Power: the charge, the voltages of the battery, USB and the system, the power chip' });
+}
+// A PopkaWatch project (web/mockups/watch206-brightness.html, 6 Dec 2026): Display is Brightness again — its card in
+// Gallery › Settings (a Bento gallery of its own, SECTION_PATH), the big slider tile and − / + behind it
+if (POPKAWATCH) {
+  Object.assign(SECTIONS.display, { text: 'Brightness', subtitle: 'screen', icon: 'sun', tile: 'Brightness', sub: 'The screen\'s brightness: a big slider tile, − and +' });
 }
 // About's cards (device.h), top to bottom: what each shows, its label, icon and accent
 export const ABOUT_CARDS = [
@@ -1036,10 +1145,16 @@ export const sectionPart = partOf;
 // Settings as on a phone: Battery and Display go into General — the gallery behind the card "General" (all settings);
 // Display one deeper: General › Display › Brightness (its slider's screen). The looks — as the user made them by hand
 // (5 Nov 2026: Project 1)
-export const SECTION_PATH = ROUND ? { battery: ['General'], display: ['General', 'Display'], charge: ['General'], about: ['General'], phone: ['General'] } : {};
+// A PopkaWatch project: Gallery › Settings › Display › Brightness and Always On, Phone in Settings (6 Dec 2026, the
+// user's word — the Phone switch of System → App and the Always On switch put theirs there too); made the first time
+// one comes; Display first in Settings, Brightness first in Display (panels.js toGallery)
+export const SECTION_PATH = ROUND ? { battery: ['General'], display: ['General', 'Display'], charge: ['General'], about: ['General'], phone: ['General'] }
+  : POPKAWATCH ? { display: ['Settings', 'Display'], aodset: ['Settings', 'Display'], themeset: ['Settings', 'Display'], phone: ['Settings'] } : {};
 const SUB_GALLERIES = {
   General: { text: 'General', subtitle: 'all settings', icon: 'gear', color: '#A8C7FA' },
-  Display: { text: 'Display', subtitle: 'brightness', icon: 'tv', color: '#A4A7F9' },
+  Display: POPKAWATCH ? { text: 'Display', subtitle: 'brightness, always on', icon: 'tv', color: '#A4A7F9' }
+    : { text: 'Display', subtitle: 'brightness', icon: 'tv', color: '#A4A7F9' },
+  Settings: { text: 'Settings', subtitle: 'display and phone', icon: 'gear', color: '#A8C7FA' },
 };
 export const titleOf = (s) => s?.layers.find((l) => l.type === 'title')?.text;
 // The gallery that gallery g's card `name` opens (General, Display); none — it is made: its title, the top clock, More
@@ -1381,6 +1496,16 @@ function radioParts(p) {
   return n;
 }
 
+// The Agent on the home (6 Dec 2026): onto a screen of its own (Agent, its pages) — how many moved
+function talkScreen(p) {
+  const home = p.screens[0], at = home.layers.findIndex((l) => l.type === 'talk');
+  if (at < 0) return 0;
+  const [l] = home.layers.splice(at, 1);
+  for (const k of LOOK) if (!(k in l) && k in KINDS.talk) l[k] = KINDS.talk[k];
+  if (!p.screens.some(talkPaged)) p.screens.push(newTalkScreen(l, p));
+  return 1;
+}
+
 // A Dot flow made before its parts (28 Nov 2026): its face's parts after it, each a layer; made before On battery (29
 // Nov 2026): Big gets it after its last part — how many changed
 function flowParts(p) {
@@ -1430,7 +1555,7 @@ async function fetchProject(pid) {
     }
   }
   state.screen = p.screens[0].id;
-  if (dropUnknown(p) + dropPlaceholders(p) + splitSteps(p) + headFirst(p) + radioParts(p) + flowParts(p) + vacuumParts(p)) save();
+  if (dropUnknown(p) + dropPlaceholders(p) + splitSteps(p) + headFirst(p) + radioParts(p) + flowParts(p) + vacuumParts(p) + talkScreen(p)) save();
   try { localStorage.setItem('popka.project', pid); } catch (e) { /* not kept: the newest one next time */ }
   return true;
 }

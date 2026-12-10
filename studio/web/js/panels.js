@@ -4,15 +4,16 @@
 // screen, a link, the way to the gallery or a function: what can be set, no more).
 import { BOARD, ROUND, WATCH, TW, TH, CY, CORNER, HIDDEN, POPKAWATCH, allowed, lacks, screenIcon } from './screen.js';
 import {
-  state, screens, home, screenById, activeScreen, layers, selected, select, change, KINDS, layerById, screenOf,
+  state, fromYoutube, screens, home, screenById, activeScreen, layers, selected, select, change, KINDS, layerById, screenOf,
   linkedScreens, links, newScreen, emit, PAGED, sync as saved, mainScreen, canLink, targetsFor, ICONS, TAPS, PAGES, paged,
   pagesOf, pageName, weatherPaged,
   LISTED, listed, moveInList, newLayer, FACE_SCREEN, FUNCTIONS, fnOf, setFn, ZONES, timeOf, setTime, citiesOf, unitsOf,
   setWeather, WX_MAX, moveCity, isGallery, galleryFor, SECTIONS, sectionParts, sectionPart, addSection, addAbout, DEVS, SECTION_PATH, titleOf, subGallery, keepHead, gamesGallery, newList, stepsSet, STEP_FAMILY,
-  savedFaces, saveFace, removeFace, faceLayers, SWIPES, swipeOf, setSwipe, swipeWords, GAL_LOOKS, galLooks,
+  savedFaces, saveFace, removeFace, faceLayers, SWIPES, swipeOf, setSwipe, swipeWords, GAL_LOOKS, galLooks, WX_LOOKS, wxLook,
   roomFor, relayClock, relaySizes, WXW, wxLooksOf, FACE_PRESETS, FOUR_SIDES, CURVES, INFOS, PIXEL_ART, SHADE_LOOKS, CLOCK_LOOKS, clockLook,
-  RADIO_PARTS, isRadio, allowedOn, RADIO_LINKED, radioTarget, AGENT_LOOKS, AGENT_MOODS, PRESENCE_LOOKS, vpartOf, VACUUM_ORDERS, orderName,
+  RADIO_PARTS, isRadio, allowedOn, RADIO_LINKED, radioTarget, AGENT_LOOKS, AGENT_MOODS, PRESENCE_LOOKS, WFACE_PARTS, WFACE_FACES, vpartOf, VACUUM_ORDERS, orderName,
   MORPH_PICS, MORPH_WX, MORPH_FLY, MORPH_PALS, MORPH_DENS, MORPH_LANGS, FLOW_FACES, FLOW_BGS, FLOW_PAIRS, FLOW_PARTS, FLOW_PFONTS, FLOW_PDOTS, FLOW_PBIG, FLOW_WVIEWS, FLOW_WSKIES, FLOW_PLOOKS, FLOW_PTOPS, FLOW_AVARS, FLOW_ATEXTS, FLOW_AVOICES, FLOW_ASIZES, setFlowParts, SHIFT_LOOKS, SHIFT_TEMPOS,
+  newTalkScreen, talkValue,
 } from './state.js';
 import { thumb } from './previews.js';
 import {
@@ -22,6 +23,7 @@ import {
 } from './shade.js';
 import { openWifi, needWifi } from './wifi.js';
 import { clipsGroup, streamGroup } from './video.js';
+import { T } from './i18n.js';
 
 // A layer's icon: its kind's (a part of Dot flow's face — its part's)
 const PART_ICON = { clock: 'clock', date: 'date', weather: 'weather', battery: 'battery', steps: 'steps', heart: 'flow', next: 'date', run: 'battery' };
@@ -77,8 +79,10 @@ const ICON = {
   forecast: '<svg viewBox="0 0 16 16"><path d="M3 11a2 2 0 0 1 .4-4 3 3 0 0 1 5.8.9A1.6 1.6 0 1 1 9.6 11z"/><path d="M11.5 3.5v1M14 6h-1M13.3 4.2l-.7.7"/></svg>',
   dateframe: '<svg viewBox="0 0 16 16"><path d="M4 4.5h8M4 11.5h8M6 2.5h4M6 13.5h4"/></svg>',
   dotclock: '<svg viewBox="0 0 16 16"><path d="M3 5h.01M3 8h.01M3 11h.01M6 5h.01M6 11h.01M8 6.5h.01M8 9.5h.01M10 5h.01M10 8h.01M10 11h.01M13 5h.01M13 8h.01M13 11h.01"/></svg>',
+  wface: '<svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="3.5"/><path d="M5 8h2.2M9 8h2M5 10.5h6"/></svg>',  // (Watch faces: the watch held wide, its lines)
   presence: '<svg viewBox="0 0 16 16"><path d="M2.5 7.5 8 3l5.5 4.5V13h-11z"/><circle cx="6.2" cy="9.6" r="1.1"/><circle cx="9.8" cy="9.6" r="1.1"/></svg>',  // (Presence: a house, two people)
   agent: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.8 7h.01M10.2 7h.01M5.9 10c1.2 1 3 1 4.2 0"/></svg>',
+  talk: '<svg viewBox="0 0 16 16"><path d="M3 4.5h10a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H8l-3 2.5v-2.5H3A1.5 1.5 0 0 1 1.5 10V6A1.5 1.5 0 0 1 3 4.5z"/><path d="M5 8h.01M8 8h.01M11 8h.01"/></svg>',
   dev: '<svg viewBox="0 0 16 16"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5M9.2 3 6.8 13"/></svg>',  // (Development: what is being tried)
   flow: '<svg viewBox="0 0 16 16"><path d="M2.5 5.5h.01M4.5 4h.01M6.5 5h.01M3.5 8h.01M5.5 7.2h.01M8 8h.01M10 9h.01M12 7.5h.01M13.5 9.5h.01M11.5 11h.01M9.5 12h.01M7.5 11.2h.01"/><path d="M5 10.5c1.5-.8 3-.8 4.5 0" opacity=".5"/></svg>',
   liquid: '<svg viewBox="0 0 16 16"><path d="M8 2.5c2.2 2.9 4 5.1 4 7.2a4 4 0 0 1-8 0c0-2.1 1.8-4.3 4-7.2Z"/><path d="M6.3 10.2a1.8 1.8 0 0 0 1.6 1.6" opacity=".6"/></svg>',
@@ -129,6 +133,9 @@ const ICON = {
   // System (the watch's functions: the fourth tile at the top of the left card): a chip
   system: '<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.6"/><path d="M6.5 1.8V4M9.5 1.8V4M6.5 12v2.2M9.5 12v2.2M1.8 6.5H4M1.8 9.5H4M12 6.5h2.2M12 9.5h2.2"/></svg>',
   aod: '<svg viewBox="0 0 16 16"><path d="M13 9.6A5.5 5.5 0 1 1 6.4 3a4.3 4.3 0 0 0 6.6 6.6z"/></svg>',
+  aodset: '<svg viewBox="0 0 16 16"><path d="M13 9.6A5.5 5.5 0 1 1 6.4 3a4.3 4.3 0 0 0 6.6 6.6z"/></svg>',  // (Always On's settings screen)
+  themeset: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11"/><path d="M8 5.2 12.6 5.2M8 8h5.4M8 10.8h4.6"/></svg>',  // (Theme's screen)
+  theme: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11"/><path d="M8 5.2 12.6 5.2M8 8h5.4M8 10.8h4.6"/></svg>',
   boot: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><circle cx="8" cy="8" r="2"/></svg>',
   pwr: '<svg viewBox="0 0 16 16"><path d="M8 2.5V8M4.6 4.6a4.8 4.8 0 1 0 6.8 0"/></svg>',
   display: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.6"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>',
@@ -163,6 +170,8 @@ const ICON = {
   app: '<svg viewBox="0 0 16 16"><rect x="4.4" y="1.8" width="7.2" height="12.4" rx="1.8"/><path d="M7.2 12h1.6"/></svg>',
   // Phone (the pairing screen): a phone and the link's two waves
   phone: '<svg viewBox="0 0 16 16"><rect x="2.6" y="2.2" width="6.4" height="11.6" rx="1.6"/><path d="M5.2 11.8h1.2M11 6a2.8 2.8 0 0 1 0 4M12.8 4.4a5 5 0 0 1 0 7.2"/></svg>',
+  // Watch (the room receiver's watch): the watch standing and the air it is heard by
+  wlink: '<svg viewBox="0 0 16 16"><rect x="2.4" y="4" width="7" height="8" rx="2"/><path d="M4 4V2.4h3.8V4M4 12v1.6h3.8V12M11.6 6.2a2.6 2.6 0 0 1 0 3.6M13.2 4.6a4.8 4.8 0 0 1 0 6.8"/></svg>',
   wx: '<svg viewBox="0 0 16 16"><path d="M4.6 12.6h6.6a2.7 2.7 0 0 0 .2-5.4 3.6 3.6 0 0 0-6.9.9 2.3 2.3 0 0 0 .1 4.5z"/><path d="M11.6 3.2l.6-1M13.6 5l1-.5"/></svg>',
   lock: '<svg viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5.3a2.5 2.5 0 0 1 5 0V7"/></svg>',
   refresh: '<svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.8v2.7h-2.7"/></svg>',
@@ -202,8 +211,8 @@ const SCREEN_CARDS = {
   fempty: { name: 'Empty', icon: 'empty', kind: 'blankface', sub: 'An empty watch face: nothing on it — put on it what you like (Layers) — in place of the one before' },
   fscreen: { name: 'Watch face', icon: 'clock', kind: 'face', sub: FACE_SUB },
   gscreen: { name: 'Gallery', icon: 'gallery', kind: 'gallery', get sub() {  // (the project's swipes: up or to the left)
-    return ROUND ? `A new gallery: the title, the top clock, one card and More; ${swipeWords()} on the face opens it`
-      : `A new gallery: the title, the time and a card; ${swipeWords()} on the home screen opens it`;
+    return ROUND ? T`A new gallery: the title, the top clock, one card and More; ${swipeWords()} on the face opens it`
+      : T`A new gallery: the title, the time and a card; ${swipeWords()} on the home screen opens it`;
   } },
   empty: { name: 'Empty', icon: 'empty', kind: 'empty', sub: 'A blank screen' },
 };
@@ -213,31 +222,36 @@ if (!ROUND) {
   SCREEN_CARDS.fours.sub = 'The clock, and the weekday, the date, the weather and the city along the four sides — becomes the home screen in place of the one before';
 }
 // A folder's tiles by category (the column at the left of its content: a click shows that category's tiles)
+// Watch face parts (wface.h) of one shelf: Clock, Date, Weather, Battery, Decor
+const wfShelf = (shelf) => WFACE_PARTS.filter((q) => q[5] === shelf).map(([k]) => 'pWf' + k);
 const SHELVES = {
   faces: [
     { name: 'Built-in', icon: 'watch', items: ['fwhole', 'fours', 'fempty'] },
     { name: 'Saved', icon: 'saved', items: [] },  // (the project's own faces and Add: savedFaces)
   ],
   face: [
-    { name: 'Clock', icon: 'clock', items: ['clock', 'pDotClock', ...CLOCK_LOOKS.map(([k]) => 'pc' + k[0].toUpperCase() + k.slice(1))] },
-    { name: 'Date', icon: 'date', items: ['date', 'pDateArc', 'pWeekday', 'pDayMonth', 'pWeek', 'pDateFrame'] },
-    { name: 'Weather', icon: 'weather', items: ['weather', 'pWxArc', 'pForecast', ...WXW] },
+    { name: 'Presets', icon: 'wface', items: WFACE_FACES.map(([k]) => k) },  // (whole faces of wface.h's parts: every part a layer — the 2.06)
+    { name: 'Clock', icon: 'clock', items: ['clock', 'pDotClock', ...CLOCK_LOOKS.map(([k]) => 'pc' + k[0].toUpperCase() + k.slice(1)), ...wfShelf('clock')] },
+    { name: 'Date', icon: 'date', items: ['date', 'pDateArc', 'pWeekday', 'pDayMonth', 'pWeek', 'pDateFrame', ...wfShelf('date')] },
+    { name: 'Weather', icon: 'weather', items: ['weather', 'pWxArc', 'pForecast', ...WXW, ...wfShelf('weather')] },
     { name: 'Steps', icon: 'steps', items: ['steps', 'pStepsRing', 'pStepsArc'] },
-    { name: 'Battery', icon: 'battery', items: ['pBatRing', 'pBatArc'] },
+    { name: 'Battery', icon: 'battery', items: ['pBatRing', 'pBatArc', ...wfShelf('battery')] },
     { name: 'Combined', icon: 'infoline', items: ['pDateSteps', 'pInfoWords', 'pInfoShort', 'pInfoIcons'] },  // (several at once)
     { name: 'Backgrounds', icon: 'stars', items: ['stars', 'parrot'] },
+    { name: 'Decor', icon: 'wface', items: wfShelf('decor') },  // (wface.h: a style's small pieces — tabs, a status line)
     { name: 'Presence', icon: 'presence', items: ['pPresList', 'pPresRails', 'pPresTable'] },  // (presence.h: who is home, a look each)
     { name: 'Agent', icon: 'agent', items: ['pAgentFace', 'pAgentOrb', 'pAgentMorph', 'pAgentMorphFace'] },  // (agent.h: a look each, its moods in the panel; morph.h)
     // the Radio's main screen's parts: onto its screen only (state.js allowedOn)
     { name: 'Radio', icon: 'radio', items: ['rtime', 'rname', 'rsong', 'rbtn', 'rline', 'rrays', 'rplay'] },
   ],
   app: [
-    { name: 'Gallery', icon: 'gallery', items: ['gscreen', 'display', 'battery', 'charge', 'about', 'phone'] },  // (Phone: only with System → App on — fits)
+    { name: 'Gallery', icon: 'gallery', items: ['gscreen', 'display', 'aodset', 'themeset', 'battery', 'charge', 'about', 'phone', 'wlink'] },  // (Watch: only with System → Receiver on)  // (Phone: only with System → App on — fits)
     { name: 'Shade', icon: 'shade', items: ROUND ? ['shWear'] : ['shFull', 'shDual', 'shCorner', 'shStrip'] },  // (the home's quick settings: SHADES)
     { name: 'Media', icon: 'music', items: ['music', 'recorder', 'radio', 'video'] },
     { name: 'Info', icon: 'info', items: ['wxscreen', 'stepscreen'] },
     { name: 'Games', icon: 'games', items: ['snkdots', 'snkspace', 'snkiso'] },  // (in the Games gallery: toGames)
-    { name: 'Tools', icon: 'tools', items: ['pomodoro', 'vacuum'] },  // (Pomodoro: every board's — a rectangle's in its shorter side's square)
+    { name: 'Tools', icon: 'tools', items: ['pomodoro', 'vacuum'] },
+    { name: 'Agent', icon: 'talk', items: ['talk'] },  // (talk.h: onto the home, one — a finger held on the face asks it)  // (Pomodoro: every board's — a rectangle's in its shorter side's square)
   ],
 };
 // A face part or piece not put in a category yet (a new one) — in "More" at the end of Face, never lost
@@ -269,7 +283,7 @@ const SHADES = Object.fromEntries(SHADE_LOOKS.map(([look, name]) => ['sh' + look
 // the layers of its kind; a ready piece (Curved date…) — the layers of its kind with its "what" / "format"; an app —
 // the screens with its own layer (Weather — a city, Steps — the number…); a watch face — when the home is that one
 // (Empty — only while the home has nothing on it)
-const sig = (l) => `${l.type}|${l.what ?? ''}|${l.format ?? ''}|${l.type === 'sclock' || l.type === 'agent' || l.type === 'shift' || l.type === 'presence' ? l.look : ''}${l.type === 'morph' && l.picture === 'face' ? 'face' : ''}`;
+const sig = (l) => `${l.type}|${l.what ?? ''}|${l.format ?? ''}|${l.type === 'sclock' || l.type === 'agent' || l.type === 'shift' || l.type === 'presence' ? l.look : ''}${l.type === 'wface' ? l.part : ''}${l.type === 'morph' && l.picture === 'face' ? 'face' : ''}`;
 const presetSigs = new Map();
 const presetSig = (key) => presetSigs.get(key) ?? presetSigs.set(key, sig(apart([FACE_PRESETS[key].parts[0]])()[0])).get(key);
 function placesOf(key) {
@@ -293,14 +307,15 @@ function onWatch(b, where) {
   for (const w of where) n.set(w, (n.get(w) || 0) + 1);
   const list = [...n].map(([w, k]) => (k > 1 ? `${w} ×${k}` : w)).join(', ');
   b.classList.add('on');
-  b.title = `On the watch${where.length > 1 ? ` ${where.length} times` : ''}: ${list}\n${b.title}`;
+  b.title = where.length > 1 ? T('On the watch {0} times: {1}\n{2}', where.length, list, b.title) : T('On the watch: {0}\n{1}', list, b.title);
   b.firstChild.after(h('span', { class: 'on-watch', html: ICON.watch + where.length }));
   return b;
 }
 // A folder's categories: how many each holds and its tiles (Faces → Saved: the project's own faces, then Add)
 const saved_ = (id, cat) => id === 'faces' && cat.name === 'Saved';
 // What this board offers (its passport's lists: none — everything)
-const fits = (key) => !HIDDEN.has(key) && (key === 'phone' ? BOARD.wxble === 'client' && allowed('layers', key) && !!fnOf('wx').on : SCREEN_CARDS[key] ? allowed('screens', SCREEN_CARDS[key].kind) : SHADES[key] ? allowed('layers', 'shade')
+const fits = (key) => !HIDDEN.has(key) && (key === 'themeset' ? allowed('layers', key) && allowed('functions', 'theme') && !!fnOf('theme').on : key === 'phone' ? BOARD.wxble === 'client' && allowed('layers', key) && !!fnOf('wx').on
+  : key === 'wlink' ? !!BOARD.receiver && allowed('layers', key) && !!fnOf('rx').on : SCREEN_CARDS[key] ? allowed('screens', SCREEN_CARDS[key].kind) : SHADES[key] ? allowed('layers', 'shade')
   : FACE_PRESETS[key] ? FACE_PRESETS[key].parts.every(([k, look]) => allowed('layers', k) && (k !== 'curve' || !BOARD.curves || BOARD.curves.includes(look.what)))
     : RADIO_PARTS.has(key) ? allowed('layers', key) && screens().some(isRadio)  // (the Radio's parts: with a Radio screen)
     : allowed('layers', key));
@@ -327,6 +342,9 @@ function setShelf(id) {
 
 let PALETTE_STAGE = null;  // (the stage, for what a panel adds by itself: the App's Phone screen)
 const hasPhone = () => screens().some((s) => s.layers.some((l) => l.type === 'phone'));
+const hasWlink = () => screens().some((s) => s.layers.some((l) => l.type === 'wlink'));
+const hasAodset = () => screens().some((s) => s.layers.some((l) => l.type === 'aodset'));
+const hasThemeset = () => screens().some((s) => s.layers.some((l) => l.type === 'themeset'));
 export function renderPalette(stage) {
   PALETTE_STAGE = stage;
   if (!paletteStage) {
@@ -354,7 +372,7 @@ export function renderPalette(stage) {
   const row = h('div', { class: 'folders-row', style: `--n:${n}` + (sep ? '' : ';--sys:0') },
     ...folders.map((f) => folderTile(f.id, f.name, f.icon, f.title)),
     ...(sep ? [h('i', { class: 'folders-sep', 'aria-hidden': 'true' })] : []),
-    ...(rows.length ? [folderTile(SYSTEM, 'System', 'system', `How the watch works: ${rows.map((id) => fnRow(id).name).join(', ')}`)] : []));
+    ...(rows.length ? [folderTile(SYSTEM, 'System', 'system', T('How the watch works: {0}', rows.map((id) => T(fnRow(id).name)).join(', ')))] : []));
   $('palette').replaceChildren(...[heads, row].filter(Boolean));
   renderShelf(stage);
 }
@@ -363,16 +381,17 @@ export function renderPalette(stage) {
 // row each: its icon, its name over how it is set, On / Off; a click — its settings in the right card (its switch in
 // their head). The menu stays while they are set there; a click anywhere else, Esc or the tile again close it ----------
 const SYSTEM = 'system';
-const sysRows = () => FN_ROWS.filter((id) => allowed('functions', id) && (id !== 'wx' || BOARD.wxble) && (id !== 'rx' || BOARD.receiver));
+const sysRows = () => FN_ROWS.filter((id) => allowed('functions', id) && (id !== 'wifi' || !POPKAWATCH) && (id !== 'wx' || BOARD.wxble) && (id !== 'rx' || BOARD.receiver));
 const sysCount = () => { const r = sysRows(); return `${r.filter((id) => fnRow(id).on).length}/${r.length}`; };
 function sysSub(id) {
   const f = fnRow(id);
   if (!f.on) return 'Off';
-  if (id === 'aod') return 'After ' + ((AFTER.find(([v]) => v === f.idle) || [])[1] || f.idle + ' s');
+  if (id === 'aod') return T('After {0}', (AFTER.find(([v]) => v === f.idle) || [])[1] || T('{0} s', f.idle));
   if (id === 'buttons') return ['pwr', 'boot'].filter((b) => fnOf(b).on && !(b === 'pwr' && lacks('pwr'))).map((b) => b.toUpperCase()).join(' · ');
   if (id === 'wifi') return wifi.current || 'No network';
   if (id === 'wx') return BOARD.wxble === 'station' ? 'The station' : f.every ? 'iPhone · weather, time' : 'iPhone · when woken';
   if (id === 'rx') return (RX_ROOMS.find(([v]) => v === f.room) || [])[1] || '';
+  if (id === 'theme') return f.sched ? `${hhmm(f.from)} – ${hhmm(f.to)}` : 'By hand';
   return 'Visible';
 }
 function sysMenu() {
@@ -459,11 +478,20 @@ export function initSplit() {
 
 function elementCard(stage, kind) {
   const d = KINDS[kind];
-  const b = h('button', { class: 'tool', draggable: 'true', title: `${d.name} — ${d.sub}. Drag onto a screen, or click: onto the active one, at its place on HaloWatch` },
+  const b = h('button', { class: 'tool', draggable: 'true', title: T`${d.name} — ${d.sub}. Drag onto a screen, or click: onto the active one, at its place on HaloWatch` },
     thumb('kind:' + kind, ICON[kind], apart(kind === 'dots' ? [['stnum', { hidden: true }], ['dots', null]] : [[kind, null]]),
       kind === 'stars'), d.name);  // (the dots show on a screen with pages: a hidden part of the Steps screen gives two)
   b.addEventListener('click', () => {
     if (IN_GALLERY.has(kind)) return toGallery(stage, kind);
+    if (kind === 'talk') {  // (the Agent: one, on a screen of its own — Agent, its pages Question and Answer)
+      const was = screens().flatMap((q) => q.layers).find((l) => l.type === 'talk');
+      if (was) return select({ type: 'layer', id: was.id });
+      const s = newTalkScreen();
+      change((p) => { p.screens.push(s); }, { structure: true });
+      state.screen = s.id;
+      select({ type: 'layer', id: s.layers[0].id });
+      return emit('screen');
+    }
     const s = RADIO_PARTS.has(kind) && !isRadio(activeScreen()) ? screens().find(isRadio) : activeScreen();
     if (s) stage.add(kind, s);
   });
@@ -494,8 +522,19 @@ export function toGallery(stage, kind, quiet = false) {
     const at = path.indexOf(titleOf(g));
     if (at >= 0) path = path.slice(at + 1);
     else if (path.length && isGallery(mainScreen())) g = mainScreen();
-    for (const name of path) g = g && subGallery(g, name, key);
+    // PopkaWatch's galleries are Bento: a gallery's first card is the tall one — Display's in Settings, Brightness's in
+    // Display (their percent and bar)
+    const first = (gal, card) => card && change(() => {
+      gal.layers.splice(gal.layers.indexOf(card), 1);
+      gal.layers.splice(gal.layers.findIndex((l) => l.type === 'title') + 1, 0, card);
+    }, { structure: true, key });
+    for (const name of path) {
+      const up = g;
+      g = g && subGallery(g, name, key);
+      if (g && POPKAWATCH && name === 'Display') first(up, up.layers.find((l) => l.type === 'card' && l.tap?.to === g.id));
+    }
     const card = g && (kind === 'about' && ROUND ? addAbout(g, key) : addSection(g, kind, key));
+    if (POPKAWATCH && kind === 'display') first(g, card);
     if (card && !quiet) select({ type: 'layer', id: card.id });
   } else if (!fresh) {
     stage.add(kind, g);
@@ -520,7 +559,7 @@ export function toGames(stage, kind) {
 // A ready piece of a face (state.js FACE_PRESETS): its layers onto the active screen, in their looks
 function presetCard(stage, key) {
   const p = FACE_PRESETS[key];
-  const b = h('button', { class: 'tool', title: `${p.name} — ${KINDS[p.parts[0][0]].sub}. Click: onto the active screen` },
+  const b = h('button', { class: 'tool', title: T`${p.name} — ${KINDS[p.parts[0][0]].sub}. Click: onto the active screen` },
     thumb('preset:' + key, ICON[p.icon], apart(p.parts)), p.name);
   b.addEventListener('click', () => {
     const s = activeScreen(), tmp = { id: '', layers: [...s.layers] }, shifts = roomFor(p.parts[0][0], s);
@@ -536,7 +575,7 @@ function presetCard(stage, key) {
 // the home (the one panel: another look there before is replaced) and selects it — the map shows it open
 function shadeCard(stage, key) {
   const c = SHADES[key];
-  const b = h('button', { class: 'tool', title: `${c.name} — ${KINDS.shade.sub}. Click: onto the home screen` },
+  const b = h('button', { class: 'tool', title: T`${c.name} — ${KINDS.shade.sub}. Click: onto the home screen` },
     thumb('shade:' + key, ICON.shade, apart([['date', {}], ['clock', {}], ['shade', { look: c.look }]]), true), c.name);
   b.addEventListener('click', () => {
     const s = home(), was = s.layers.find((l) => l.type === 'shade');
@@ -552,14 +591,14 @@ function shadeCard(stage, key) {
 function byLine(by) {
   const a = h('span', { class: 'by-link', role: 'link', title: by.url }, by.name);
   a.addEventListener('click', (e) => { e.stopPropagation(), e.preventDefault(), window.open(by.url, '_blank', 'noopener'); });
-  return h('span', { class: 'tool-by' }, 'by ', a);
+  return h('span', { class: 'tool-by' }, T('by') + ' ', a);
 }
 
 function sectionCard(stage, kind) {
-  const sub = SECTIONS[kind].sub || KINDS[kind].sub, what = sub.startsWith('HaloWatch') ? `HaloWatch's ${sub.replace(/^HaloWatch's \w+: /, '')}` : sub;
-  const where = SECTION_PATH[kind] ? `Gallery › ${SECTION_PATH[kind].join(' › ')}` : KINDS[kind]?.game ? 'the Games gallery' : 'the gallery';
+  const sub = SECTIONS[kind].sub || KINDS[kind].sub, what = sub.startsWith('HaloWatch') ? T`HaloWatch's ${sub.replace(/^HaloWatch's \w+: /, '')}` : sub;
+  const where = SECTION_PATH[kind] ? [T('Gallery'), ...SECTION_PATH[kind].map((q) => T(q))].join(' › ') : KINDS[kind]?.game ? T('the Games gallery') : T('the gallery');
   const by = KINDS[kind]?.by;
-  const b = h('button', { class: 'tool', title: `${SECTIONS[kind].tile || SECTIONS[kind].text} — ${what}: its card in ${where} and its screen${by ? ` · Community · by ${by.name}` : ''}` },
+  const b = h('button', { class: 'tool', title: T`${SECTIONS[kind].tile || SECTIONS[kind].text} — ${what}: its card in ${where} and its screen` + (by ? T` · Community · by ${by.name}` : '') },
     thumb('section:' + kind, ICON[SECTIONS[kind].tile ? 'whole' : kind],
       apart(sectionParts(kind).map(sectionPart)), true),
     SECTIONS[kind].tile || SECTIONS[kind].text, by ? byLine(by) : null);
@@ -570,7 +609,7 @@ function sectionCard(stage, kind) {
 function screenCard(stage, key, i) {
   const c = SCREEN_CARDS[key];
   const face = c.kind === 'face' || c.kind === 'foursides' || c.kind === 'blankface';  // (Faces: the home's)
-  const b = h('button', { class: 'tool' + (i === 0 && key.endsWith('whole') ? ' main' : ''), title: `${c.sub}. Click: ${face ? 'it becomes the watch face' : 'a new screen on the map'}` },
+  const b = h('button', { class: 'tool' + (i === 0 && key.endsWith('whole') ? ' main' : ''), title: T('{0}. Click: {1}', c.sub, face ? 'it becomes the watch face' : 'a new screen on the map') },
     c.kind === 'empty' ? h('span', { html: ICON[c.icon] }) : thumb('screen:' + c.kind, ICON[c.icon], () => newScreen(c.kind).layers, true), c.name);
   b.addEventListener('click', () => {
     if (face) toHomeFace(stage, c.kind);
@@ -607,7 +646,7 @@ export function toHomeFace(stage, kind) {
   if (weather && pill) pill.tap = { to: weather.id, fx: 'fade' };
   const plain = (a) => JSON.stringify(a.map(({ id, ...l }) => l));
   if (hm.face === kind && plain(ls) === plain(old)) {
-    saved.note = `${hm.name} is the watch face already`;
+    saved.note = T`${hm.name} is the watch face already`;
     return stage.focus(hm);
   }
   const again = hm.face === kind;
@@ -617,8 +656,8 @@ export function toHomeFace(stage, kind) {
     hm.name = title;
     for (let k = 2; screens().some((q) => q !== hm && q.name === hm.name); k++) hm.name = `${title} ${k}`;
   }, { structure: true });
-  saved.note = kind === 'blankface' ? `${hm.name}: empty — put on it what you like (Layers)` : again ? `${hm.name}: back as it was`
-    : was === hm.name ? `${hm.name}: the watch face` : `${hm.name}: the watch face now, in place of ${was}`;
+  saved.note = kind === 'blankface' ? T`${hm.name}: empty — put on it what you like (Layers)` : again ? T`${hm.name}: back as it was`
+    : was === hm.name ? T`${hm.name}: the watch face` : T`${hm.name}: the watch face now, in place of ${was}`;
   select({ type: 'screen', id: hm.id });
   state.screen = hm.id;
   emit('screen');
@@ -627,13 +666,13 @@ export function toHomeFace(stage, kind) {
 }
 // A face saved from the project: its picture, its name; the bin — out of Faces (Undo brings it back)
 function savedFaceCard(stage, f) {
-  const b = h('button', { class: 'tool', title: `${f.name} — saved from this project. Click: it becomes the watch face` },
+  const b = h('button', { class: 'tool', title: T`${f.name} — saved from this project. Click: it becomes the watch face` },
     thumb('saved:' + f.id, ICON.whole, () => f.layers, true), f.name);
   const del = h('span', { class: 'tool-del', title: 'Delete this watch face', role: 'button', html: ICON.trash });
   del.addEventListener('click', (e) => {
     e.stopPropagation();
     removeFace(f.id);
-    saved.note = `${f.name}: deleted from Faces`;
+    saved.note = T`${f.name}: deleted from Faces`;
     renderPalette(stage);
   });
   b.append(del);
@@ -653,7 +692,7 @@ function addFaceCard(stage) {
     input.focus(), input.select();
     const done = (ok) => {
       const v = input.value.trim();
-      if (ok && v) saveFace(v), (saved.note = `${v}: saved in Faces`);
+      if (ok && v) saveFace(v), (saved.note = T`${v}: saved in Faces`);
       renderPalette(stage);
     };
     input.addEventListener('keydown', (e) => {
@@ -674,7 +713,7 @@ export function makeHome(stage, s) {
     p.screens.splice(p.screens.indexOf(s), 1), p.screens.unshift(s);
     [s.x, was.x] = [was.x, s.x], [s.y, was.y] = [was.y, s.y];
   }, { structure: true });
-  saved.note = `${s.name}: the watch face now · ${was.name} stays on the map`;
+  saved.note = T`${s.name}: the watch face now · ${was.name} stays on the map`;
   select({ type: 'screen', id: s.id });
   state.screen = s.id;
   emit('screen');
@@ -702,7 +741,7 @@ export function renderFunctions() {
 }
 
 // The rows: the buttons are one row — Buttons (both on its switch, each its own action in Properties)
-const FN_ROWS = ['aod', 'buttons', 'wifi', 'bt', 'wx', 'rx'];
+const FN_ROWS = ['aod', 'theme', 'buttons', 'wifi', 'bt', 'wx', 'rx'];
 // Receiver (the passport's "receiver" — the 4B; receiver.h): the board's room, as the Presence layer names them
 const RX_ROOMS = [['bed', 'Bedroom'], ['kitchen', 'Kitchen'], ['living', 'Living room']];
 // System → App (the passport's "wxble": "client" — a watch): the PopkaWatch app on the iPhone is the watch's one gate
@@ -864,11 +903,11 @@ export function addScreen(stage, linkFrom, kind = 'empty', opts = {}) {
     if (from) from.tap = { to: s.id, fx: TAPS.has(from.type) ? 'a16' : 'fade' };
     if (main) p.main = s.id;
   }, { structure: true });
-  if (kind === 'weather') saved.note = `${s.name}: HaloWatch's Weather screen` + (linkFrom ? ` · ${layerById(linkFrom).name} on ${home().name} opens it` : '');
-  if (kind === 'face') saved.note = `${s.name}: HaloWatch's watch face on a screen of its own (the home is ${home().name})`;
-  if (kind === 'foursides') saved.note = `${s.name}: the clock and four curved lines (the home is ${home().name})`;
-  if (kind === 'gallery') saved.note = `${s.name}: the title, the top clock, a card and More` + (main ? ` · ${swipeWords()} on ${home().name} opens it` : '');
-  if (kind === 'list') saved.note = `${s.name}: the title, the top clock, a card and More · ${layerById(linkFrom).name} opens it`;
+  if (kind === 'weather') saved.note = T`${s.name}: HaloWatch's Weather screen` + (linkFrom ? T` · ${layerById(linkFrom).name} on ${home().name} opens it` : '');
+  if (kind === 'face') saved.note = T`${s.name}: HaloWatch's watch face on a screen of its own (the home is ${home().name})`;
+  if (kind === 'foursides') saved.note = T`${s.name}: the clock and four curved lines (the home is ${home().name})`;
+  if (kind === 'gallery') saved.note = T`${s.name}: the title, the top clock, a card and More` + (main ? T` · ${swipeWords()} on ${home().name} opens it` : '');
+  if (kind === 'list') saved.note = T`${s.name}: the title, the top clock, a card and More · ${layerById(linkFrom).name} opens it`;
   select(linkFrom && kind === 'empty' ? { type: 'link', id: linkFrom } : { type: 'screen', id: s.id });
   state.screen = s.id;
   emit('screen');
@@ -885,7 +924,7 @@ function fillHome(kind = 'face') {
     const pill = s.layers.find((l) => l.type === 'weather');
     if (weather && pill) pill.tap = { to: weather.id, fx: 'fade' };
   }, { structure: true });
-  saved.note = `${s.name}: HaloWatch's watch face` + (weather ? ` · its pill opens ${weather.name}` : '');
+  saved.note = T`${s.name}: HaloWatch's watch face` + (weather ? T` · its pill opens ${weather.name}` : '');
   select({ type: 'screen', id: s.id });
   state.screen = s.id;
   emit('screen');
@@ -908,7 +947,7 @@ export function removeScreen(id) {
     if (gone.has(p.main)) p.main = null;
   }, { structure: true });
   if (gone.has(state.screen)) state.screen = home().id, emit('screen');
-  if (gone.size > 1) saved.note = `${s.name} and ${gone.size - 1} under it: deleted · Undo brings them back`;
+  if (gone.size > 1) saved.note = T`${s.name} and ${gone.size - 1} under it: deleted · Undo brings them back`;
   select(null);
 }
 
@@ -970,7 +1009,10 @@ export function renderScreens(stage) {
     // folded: lit when the active screen is in it (its pages, or a screen under the gallery)
     let inside = cur && pages && !open;
     for (let j = i + 1; !open && n.kids && j < list.length && list[j].depth > n.depth; j++) inside ||= list[j].s.id === state.screen;
-    const row = h('li', { class: 'layer' + ((cur && !(pages && open)) || inside ? ' sel' : ''), style: `padding-left: ${8 + n.depth * 16}px` },
+    const qsOn = s === home() && qsSel();  // (its Quick settings picked: that row is lit, not the home's)
+    // (pages open: the row is lit when the screen itself was picked — a click on it; a page picked — that page's row)
+    const whole = cur && state.sel?.type === 'screen' && state.sel.whole;
+    const row = h('li', { class: 'layer' + (((cur && (!(pages && open) || whole)) || inside) && !qsOn ? ' sel' : ''), style: `padding-left: ${8 + n.depth * 16}px` },
       h('span', { class: 'layer-icon', html: s === home() ? ICON.home : n.kids || isGallery(s) ? ICON.gallery : ICON.screen }),
       h('span', { class: 'layer-name', ondblclick: (e) => rename(e, s.name, (v) => { s.name = v; }) }, s.name),
       twist ? h('button', {
@@ -980,11 +1022,11 @@ export function renderScreens(stage) {
       }) : h('span', { class: 'tag' }, s === home() || linkedScreens().includes(s) ? '' : 'not linked'),
       s === home() ? h('span') : h('button', {
         class: 'icon-btn', html: ICON.trash,
-        title: n.kids ? `Delete it and the ${under(i)} screens under it` : 'Delete the screen',
+        title: n.kids ? T`Delete it and the ${under(i)} screens under it` : 'Delete the screen',
         onclick: (e) => { e.stopPropagation(); removeScreen(s.id); },
       }));
     // (Map: only picked, as a click on it there — the map stays still; Edit, Try: shown in the screen's place)
-    row.addEventListener('click', () => { select({ type: 'screen', id: s.id }); if (state.mode !== 'map') stage.focus(s); });
+    row.addEventListener('click', () => { select({ type: 'screen', id: s.id, ...(pages ? { whole: true } : {}) }); if (state.mode !== 'map') stage.focus(s); });
     rows.push(row);
     const block = { node: n, row, pages: [], open: n.kids && open };
     treeBlocks.push(block);
@@ -995,10 +1037,11 @@ export function renderScreens(stage) {
         treeDrag = { block, id: e.pointerId, x0: e.clientX, y0: e.clientY, live: false, to: null };
       });
     }
+    if (s === home() && homeShade()) rows.push(shadeRow(stage));  // (the home's quick settings: a row under it, not a layer)
     if (n.kids && !open) shut = n.depth;
     if (!pages || !open) return;
     const subs = Array.from({ length: pagesOf(s) }, (_, k) => {
-      const sub = h('li', { class: 'layer sub' + (cur && state.page === k ? ' sel' : ''), style: `padding-left: ${30 + n.depth * 16}px` },
+      const sub = h('li', { class: 'layer sub' + (cur && !whole && state.page === k ? ' sel' : ''), style: `padding-left: ${30 + n.depth * 16}px` },
         h('span', { class: 'page-dot' }), h('span', { class: 'layer-name' }, pageName(s, k)));
       sub.addEventListener('click', () => stage.showPage(s, k));
       return sub;
@@ -1010,22 +1053,38 @@ export function renderScreens(stage) {
   $('screens').replaceChildren(...rows);
 }
 
+// The home's quick settings panel (6 Dec 2026, the user's word): in Screens, a row under Home — it is a screen of its own
+// on the watch (down from the top edge), not a part of the face; Layers don't list it. A click picks it (its panel on
+// the right, the stage shows it open); the bin deletes it. In the project it stays the home's `shade` layer
+const homeShade = () => home()?.layers.find((l) => l.type === 'shade') || null;
+const qsSel = () => { const l = homeShade(); return !!l && state.sel?.type === 'layer' && state.sel.id === l.id; };
+function shadeRow(stage) {
+  const l = homeShade();
+  const row = h('li', { class: 'layer' + (qsSel() ? ' sel' : ''), style: 'padding-left: 24px' },
+    h('span', { class: 'layer-icon', html: ICON.shade }),
+    h('span', { class: 'layer-name', ondblclick: (e) => rename(e, l.name, (v) => { l.name = v; }) }, l.name || 'Quick settings'),
+    h('span', { class: 'tag' }, ''),
+    h('button', { class: 'icon-btn', html: ICON.trash, title: 'Delete the quick settings', onclick: (e) => { e.stopPropagation(); remove(l.id); } }));
+  row.addEventListener('click', () => { select({ type: 'layer', id: l.id }); if (state.mode !== 'map') stage.focus(home()); });
+  return row;
+}
+
 // ---------- Layers of the active screen: the top row is drawn last (in front) ----------
 
 export function renderLayers() {
   const list = $('layers'), s = activeScreen();
   $('layers-title').textContent = s.name;
-  if (!s.layers.length) {
+  const shown = s.layers.filter((l) => l.type !== 'shade').reverse();  // (the top row — drawn last, in front; the shade — in Screens)
+  if (!shown.length) {
     list.replaceChildren(h('li', { class: 'empty' }, 'The screen is empty — add elements from above or drag them onto it.'));
     return;
   }
-  const shown = s.layers.slice().reverse();  // (the top row — drawn last, in front)
   const rows = shown.map((l) => {
     const sel = state.sel && state.sel.type === 'layer' && state.sel.id === l.id;
     const row = h('li', { class: 'layer' + (sel ? ' sel' : '') + (l.hidden ? ' off' : '') },
       h('span', { class: 'layer-icon', html: iconOf(l) }),
       h('span', { class: 'layer-name', ondblclick: (e) => rename(e, l.name, (v) => { l.name = v; }) },
-        l.name, l.tap && screenById(l.tap.to) ? h('span', { class: 'link-dot', title: 'A tap opens ' + screenById(l.tap.to).name, html: ICON.link }) : null),
+        l.name, l.tap && screenById(l.tap.to) ? h('span', { class: 'link-dot', title: T('A tap opens {0}', screenById(l.tap.to).name), html: ICON.link }) : null),
       h('button', {
         class: 'icon-btn eye', title: l.hidden ? 'Show' : 'Hide', html: l.hidden ? ICON.eyeOff : ICON.eye,
         onclick: (e) => { e.stopPropagation(); toggleHidden(l.id); },
@@ -1172,7 +1231,7 @@ export function moveScreen(s, from, to) {
     g.layers.splice(k, 0, card);
     keepHead(g, card);
   }, { structure: true });
-  if (to.into && to.into !== from) saved.note = `${s.name}: in ${to.into.name} now`;
+  if (to.into && to.into !== from) saved.note = T`${s.name}: in ${to.into.name} now`;
 }
 
 // ---------- A short list put in order by dragging a row (the layers, the cities): the row lifts and follows the
@@ -1276,7 +1335,7 @@ export function remove(id) {
 
 export function duplicate(id) {
   const l = layerById(id), s = screenOf(id);
-  if (!l) return;
+  if (!l || fromYoutube()) return;
   const copy = JSON.parse(JSON.stringify(l));
   const used = new Set(screens().flatMap((q) => q.layers.map((v) => v.id)));
   let n = 1;
@@ -1324,6 +1383,21 @@ function slider(label, get, set, { min, max, step = 1, unit = '', key, wide = fa
   return h('div', { class: 'slider' + (wide ? ' wide' : '') }, h('label', {}, label), range, num('', get, set, { step, min, max, unit, key }));
 }
 
+// Copy and paste a colour (6 Dec 2026, the user's word: "copy the brightness slider's colour, paste it into a button or
+// the vacuum"): every colour field has both at its right end, shown on hover — copy takes its colour into the studio's
+// own clipboard (kept after a restart: localStorage 'popka.color'; also the computer's, as text), paste puts that one in
+// (a "#RRGGBB" copied elsewhere — the computer's clipboard first). The paste button shows the colour it holds
+let colorClip = (() => { try { return localStorage.getItem('popka.color') || ''; } catch { return ''; } })();
+const clipFields = new Set();  // (the paste buttons on the panel now: their swatch follows a copy)
+const hexOf = (t) => { const m = /^\s*#?([0-9a-fA-F]{6})\s*$/.exec(t || ''); return m ? '#' + m[1].toUpperCase() : ''; };
+function setClip(v) {
+  colorClip = v;
+  try { localStorage.setItem('popka.color', v); } catch (e) { /* only for now */ }
+  navigator.clipboard?.writeText(v).catch(() => {});
+  for (const f of clipFields) f.isConnected ? f() : clipFields.delete(f);
+}
+const COPY_SVG = '<svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2V3a1 1 0 0 0-1-1H3.5a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.3"/></svg>';
+const PASTE_SVG = '<svg viewBox="0 0 16 16"><path d="M5.6 2.6H4a1.4 1.4 0 0 0-1.4 1.4v8.6A1.4 1.4 0 0 0 4 14h8a1.4 1.4 0 0 0 1.4-1.4V4A1.4 1.4 0 0 0 12 2.6h-1.6"/><rect x="5.6" y="1.6" width="4.8" height="2.4" rx="1"/></svg>';
 function color(label, get, set, key) {
   const pick = h('input', { type: 'color' });
   const text = h('input', { type: 'text', spellcheck: 'false', maxlength: '7' });
@@ -1338,7 +1412,30 @@ function color(label, get, set, key) {
   text.addEventListener('keydown', (e) => e.stopPropagation());
   text.addEventListener('blur', show);
   refreshers.push(show);
-  return h('div', { class: 'color' }, h('label', {}, label), h('label', { class: 'field' }, pick, text));
+  const copy = h('button', { class: 'clip', title: 'Copy the colour', html: COPY_SVG });
+  const paste = h('button', { class: 'clip', html: PASTE_SVG });
+  const chip = h('span', { class: 'clip-chip' });
+  paste.append(chip);
+  const mark = () => {
+    paste.disabled = !colorClip, chip.style.background = colorClip || 'transparent';
+    paste.title = colorClip ? T`Paste ${colorClip}` : T('Paste a colour: copy one first');
+  };
+  mark();
+  clipFields.add(mark);
+  copy.addEventListener('click', (e) => {
+    e.preventDefault();
+    setClip(get().toUpperCase());
+    copy.classList.add('done'), setTimeout(() => copy.classList.remove('done'), 700);
+  });
+  paste.addEventListener('click', async (e) => {
+    e.preventDefault();
+    let v = colorClip;
+    try { v = hexOf(await navigator.clipboard.readText()) || v; } catch (err) { /* the studio's own */ }
+    if (!v) return;
+    if (v !== colorClip) setClip(v);
+    set(v, null), show();
+  });
+  return h('div', { class: 'color' }, h('label', {}, label), h('div', { class: 'field' }, pick, text, copy, paste));
 }
 
 // A row of choices, one lit: options [[value, label], ...]; value — or a getter (the lit one follows it)
@@ -1369,7 +1466,7 @@ const clamp = (v, lo, hi) => Math.min(hi ?? Infinity, Math.max(lo ?? -Infinity, 
 const fmt = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1));
 const NEW = '__new__', NEW_LIST = '__list__';
 // Go to's last choices: a new empty screen; for a card or the button — also a new gallery under it (newList)
-const newChoices = (l) => [[NEW, '+ New screen'], ...(TAPS.has(l.type) ? [[NEW_LIST, '+ New gallery']] : [])];
+const newChoices = (l) => fromYoutube() ? [] : [[NEW, '+ New screen'], ...(TAPS.has(l.type) ? [[NEW_LIST, '+ New gallery']] : [])];
 
 let refreshers = [];
 let shownFor;
@@ -1415,7 +1512,7 @@ function layerProps(stage, l) {
   refreshers.push(() => { title.textContent = l.name; });  // (a card's name follows its title)
   // (an app someone sent: "Community · by <name>", the name — a link to their GitHub, as a community board's mark)
   const kindLine = d.by ? h('div', { class: 'props-kind' }, 'Community · by ', h('a', { href: d.by.url, target: '_blank', rel: 'noopener' }, d.by.name))
-    : `${d.name} · ${scr.name}`;
+    : T`${d.name} · ${scr.name}`;
   const groups = [head(iconOf(l), title, kindLine, { title: 'Delete', fn: () => remove(l.id) })];
   if (canLink(l) && !RADIO_LINKED.has(l.type)) groups.push(onTap(stage, l));  // (the Radio's: set by what it opens)
   if (LISTED.has(l.type)) {
@@ -1520,10 +1617,17 @@ function layerProps(stage, l) {
     const [, , , names] = clockLook(l), keys = ['color', 'color2', 'color3'];
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Clock'), scale('Size'),
       ...names.map((name, j) => (name ? color(name, () => l[keys[j]], upd(keys[j]), keys[j]) : null))));
+  } else if (l.type === 'wface') {  // a watch face's part (wface.h): its size, the colors that part has
+    const [, name, cols] = WFACE_PARTS.find(([k]) => k === l.part) || WFACE_PARTS[0];
+    groups.push(h('div', { class: 'group' }, h('h3', {}, name), scale('Size'),
+      cols.includes('i') ? color('Color', () => l.color, upd('color'), 'color') : null,
+      cols.includes('d') ? color(l.part === 'frame' ? 'Track' : 'Dim', () => l.color2, upd('color2'), 'color2') : null,
+      cols.includes('a') ? color('Accent', () => l.color3, upd('color3'), 'color3') : null));
   } else if (l.type === 'presence') {  // who is home (presence.h): its look, the two people, the demo
     const name = (key) => textField(key === 'text' ? 'First' : 'Second', () => l[key], (v, k) => upd(key)(v.slice(0, 12), k), key);
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Presence'),
       segmented('Look', () => l.look, PRESENCE_LOOKS, (v) => change(() => { l.look = v; }, { structure: true })),
+      scale('Size'),
       segmented('Demo', () => (l.demo ? 'on' : 'off'), [['on', 'On'], ['off', 'Off']], (v) => change(() => { l.demo = v === 'on'; }))),
     h('div', { class: 'group' }, h('h3', {}, 'People'),
       name('text'), color('Color', () => l.color, upd('color'), 'color'),
@@ -1568,13 +1672,14 @@ function layerProps(stage, l) {
       pal === 'gradient' ? color('To', () => l.color2, upd('color2'), 'color2') : null));
   } else if (l.type === 'flow') {  // Dot flow (flow.h): the stand's buttons — over Live each goes to the board at once
     const grid = (el, c) => (el.querySelector('.seg').classList.add(c), el);
+    // (Notes here — the notifications: T's key of their own, the parrot's Notes are music; English shows "Notes")
     const press = (label, word, fn) => h('div', { class: 'color' }, h('label', {}, label), h('button', { class: 'say-send', onclick: fn }, word));
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Dot flow'),
       grid(segmented('Face', () => l.face, FLOW_FACES, (v) => change(() => { l.face = v; if (l.parts) setFlowParts(screenOf(l.id), l); },
         { structure: !!l.parts })), 'grid3'),  // (its parts: the new face's own, at their places)
       segmented('Backdrop', () => l.bg, FLOW_BGS, (v) => change(() => { l.bg = v; })),
       scale('Size'),
-      press('Notes', 'Bring back', () => change(() => { l.refill = ((l.refill ?? 0) + 1) % 16; }))),
+      press(T('Notes{0}', ''), 'Bring back', () => change(() => { l.refill = ((l.refill ?? 0) + 1) % 16; }))),
     h('div', { class: 'group' }, h('h3', {}, 'Motion'),  // (one flight: Swarm — its spring by these; flow.h fw_motion)
       slider('Speed', () => l.speed ?? 200, (v, k) => upd('speed')(Math.round(v), k), { min: 50, max: 200, unit: '%', key: 'speed' }),
       slider('Start', () => l.ease_in ?? 41, (v, k) => upd('ease_in')(Math.round(v), k), { min: 0, max: 100, unit: '', key: 'ease_in' }),
@@ -1612,7 +1717,7 @@ function layerProps(stage, l) {
       segmented('Tempo', () => l.tempo, SHIFT_TEMPOS, (v) => change(() => { l.tempo = v; })),
       l.look === 'glow' ? slider('Grain', () => l.grain ?? 35, (v, k) => upd('grain')(Math.round(v), k), { min: 0, max: 100, key: 'grain' }) : null,
       scale('Size'),
-      press('Notes', 'Bring back', () => change(() => { l.refill = ((l.refill ?? 0) + 1) % 16; }))));
+      press(T('Notes{0}', ''), 'Bring back', () => change(() => { l.refill = ((l.refill ?? 0) + 1) % 16; }))));
   } else if (l.type === 'dotclock') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Dots'), scale('Size'),
       color('Lit', () => l.color, upd('color'), 'color'),
@@ -1728,6 +1833,13 @@ function layerProps(stage, l) {
   } else if (l.type === 'display' || l.type === 'battery' || l.type === 'music' || l.type === 'recorder' || l.type === 'radio' || l.type === 'charge' || KINDS[l.type]?.game
     || l.type === 'rbrowse' || l.type === 'rfolder' || l.type === 'rvolume') {
     // (HaloWatch's screen as it is: nothing to set)
+  } else if (l.type === 'talk') {  // (talk.h TkCfg: the sizes — its fonts, the rest its numbers; -1 — its own, shown as it is)
+    const px = (label, key, min, max) => slider(label, () => talkValue(l, key), (v, k) => upd(key)(Math.round(v), k), { min, max, unit: 'px', key, wide: true });
+    groups.push(h('div', { class: 'group' }, h('h3', {}, 'Question'),
+      px('Size', 'tk_qsize', 16, 60), px('Sides', 'tk_qside', 0, 160)),
+    h('div', { class: 'group' }, h('h3', {}, 'Answer'),
+      px('Question size', 'tk_tsize', 10, 40), px('Size', 'tk_asize', 14, 48),
+      px('Left', 'tk_left', 0, 160), px('Right', 'tk_right', 0, 160), px('Top', 'tk_top', 0, 160), px('Bottom', 'tk_bottom', 0, 200)));
   } else if (l.type === 'pomodoro') {  // the watch's starting settings (pomodoro.h: its Settings change them there)
     const mins = (label, prop, max) => slider(label, () => l[prop], (v, k) => upd(prop)(Math.round(v), k), { min: 1, max, unit: 'min', key: prop, wide: true });
     const sw = (label, prop) => h('div', { class: 'switch-row' }, h('label', {}, label),
@@ -1785,7 +1897,7 @@ function layerProps(stage, l) {
 const TIMED = new Set(['date', 'clock', 'arc']);
 function timeGroup() {
   return h('div', { class: 'group' }, h('h3', {}, 'Time'),
-    segmented('From', () => (fnOf('wifi').on ? 'wifi' : 'computer'), [['wifi', 'Wi-Fi'], ['computer', 'Computer']],
+    POPKAWATCH ? null : segmented('From', () => (fnOf('wifi').on ? 'wifi' : 'computer'), [['wifi', 'Wi-Fi'], ['computer', 'Computer']],
       (v) => (v === 'wifi' ? openWifi() : setFn('wifi', { on: false }, { structure: true }))),
     choice('Zone', timeOf().zone, ZONES.map(([n]) => [n, n]), (v) => setTime({ zone: v })),
     segmented('Clock', () => (timeOf().h24 ? '24' : '12'), [['12', '12 h'], ['24', '24 h']], (v) => setTime({ h24: v === '24' })));
@@ -1814,11 +1926,11 @@ function textField(label, get, set, key) {
 // The cards' icons (Font Awesome, as gl_ic24 has them) in a grid
 function iconPicker(get, set) {
   const grid = h('div', { class: 'icons' }, ...Object.entries(ICONS).map(([k, code]) => {
-    const b = h('button', { class: 'icon-pick', title: k, 'aria-label': k }, String.fromCodePoint(code));
+    const b = h('button', { class: 'icon-pick', title: k, 'aria-label': k, 'data-k': k }, String.fromCodePoint(code));
     b.addEventListener('click', () => set(k));
     return b;
   }));
-  const mark = () => { for (const b of grid.children) b.classList.toggle('on', b.title === get()); };
+  const mark = () => { for (const b of grid.children) b.classList.toggle('on', b.dataset.k === get()); };  // (data-k: the title may be translated)
   mark();
   refreshers.push(mark);
   return h('div', { class: 'color' }, h('label', {}, 'Icon'), grid);
@@ -1840,7 +1952,7 @@ function onTap(stage, l) {
 function linkProps(stage, l) {
   const to = screenById(l.tap.to), from = screenOf(l.id);
   return [
-    head(ICON.link, `${l.name} → ${to.name}`, `Link · ${from.name}`,
+    head(ICON.link, `${l.name} → ${to.name}`, T`Link · ${from.name}`,
       { title: 'Remove the link', fn: () => { change(() => { l.tap = null; }, { structure: true }); select(null); } }),
     h('div', { class: 'group' }, choice('Go to', to.id, [...targetsFor(l).map((s) => [s.id, s.name]), ...newChoices(l)], (v) => {
       if (v === NEW) return addScreen(stage, l.id);
@@ -1961,7 +2073,39 @@ function pressOf(id) {
   refreshers.push(mark);
   return h('div', { class: 'seg grid2', role: 'radiogroup', 'aria-label': FUNCTIONS[id].name }, ...buttons);
 }
+// Theme (theme.h): the whole interface in one colour. Its hours — whole ones, as the watch's own screen has them
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const THEME_HOURS = Array.from({ length: 24 }, (_, k) => [String(k * 60), hhmm(k * 60)]);
+// Where a section's screen is, for a note: "Gallery › Settings › Display" (or "gallery")
+const galPath = (k) => (SECTION_PATH[k] ? [T('Gallery'), ...SECTION_PATH[k].map((q) => T(q))].join(' › ') : T('gallery'));
+const THEME_DAYS = [[1, 'Mo'], [2, 'Tu'], [3, 'We'], [4, 'Th'], [5, 'Fr'], [6, 'Sa'], [0, 'Su']];
+function themeProps() {
+  const id = 'theme', f = fnOf(id), set = (v) => setFn(id, v, { structure: true });
+  // (its screen comes to Gallery › Settings › Display with it, once — as Always On's)
+  const turn = (on) => {
+    set({ on });
+    if (on && PALETTE_STAGE && fits('themeset') && !hasThemeset()) toGallery(PALETTE_STAGE, 'themeset', true);
+  };
+  const days = h('div', { class: 'seg', role: 'group', 'aria-label': 'Days' }, ...THEME_DAYS.map(([bit, t]) => {
+    const b = h('button', { class: f.days >> bit & 1 ? 'on' : '', 'aria-pressed': String(!!(f.days >> bit & 1)) }, t);
+    b.addEventListener('click', () => set({ days: (fnOf(id).days ^ (1 << bit)) || 127 }));
+    return b;
+  }));
+  return [head(ICON.theme, 'Theme', 'Function', toggle(f.on, turn, 'Theme')),
+    h('div', { class: 'group' + (f.on ? '' : ' dim-off') },
+      color('Color', () => fnOf(id).color, (v, key) => setFn(id, { color: v }, { key }), 'theme-color'),
+      slider('Brightness', () => fnOf(id).bright, (v, key) => setFn(id, { bright: Math.round(v) }, { key }), { min: 5, max: 100, unit: '%', key: 'theme-bright' })),
+    h('div', { class: 'group' + (f.on ? '' : ' dim-off') },
+      h('div', { class: 'switch-row' }, h('label', {}, 'Schedule'), toggle(!!f.sched, (v) => set({ sched: v }), 'Schedule')),
+      f.sched ? choice('From', String(f.from - f.from % 60), THEME_HOURS, (v) => set({ from: +v })) : null,
+      f.sched ? choice('To', String(f.to - f.to % 60), THEME_HOURS, (v) => set({ to: +v })) : null,
+      f.sched ? h('div', { class: 'color' }, h('label', {}, 'Days'), days) : null),
+    !f.on || !fits('themeset') ? null : hasThemeset()
+      ? h('div', { class: 'wifi-note' }, T('The Theme screen is in the watch\'s {0}. For a button in the quick settings pick its action Theme.', galPath('themeset')))
+      : h('button', { class: 'btn', onclick: () => PALETTE_STAGE && toGallery(PALETTE_STAGE, 'themeset') }, 'Add the Theme screen')];
+}
 function fnProps(id) {
+  if (id === 'theme') return themeProps();
   if (id === 'buttons') {
     const f = fnRow(id);
     // as on the board (and on Try's bezel): PWR above, BOOT under it
@@ -1998,7 +2142,7 @@ function fnProps(id) {
             h('div', { class: 'wifi-note' }, PRESENCE_NOTE[fnOf('wx').beacon || 0])] : []),
           h('div', { class: 'wifi-note' }, 'To pair: Load the watch, open the app, then on the watch open Phone and tap Pair. Keep the app in the background — a swiped-away app can\'t be reached.'),
           !f.on || !fits('phone') ? null : hasPhone()
-            ? h('div', { class: 'wifi-note' }, 'The Phone screen (Pair, Unpair, the link\'s state) is in the watch\'s gallery.')
+            ? h('div', { class: 'wifi-note' }, T('The Phone screen (Pair, Unpair, the link\'s state) is in the watch\'s {0}.', galPath('phone')))
             : h('button', { class: 'btn', onclick: () => PALETTE_STAGE && toGallery(PALETTE_STAGE, 'phone') }, 'Add the Phone screen'))];
     }
     return [head(ICON.wx, 'Weather', 'Function', toggle(f.on, turn, 'Weather')),
@@ -2006,12 +2150,27 @@ function fnProps(id) {
         h('div', { class: 'wifi-note' }, 'This board is the weather station: it keeps your watch\'s weather fresh over Wi-Fi (its cities come from the watch), shares it over Bluetooth and shows it — with the watch\'s battery.'))];
   }
   if (id === 'rx') {
-    return [head(ICON.rx, 'Receiver', 'Function', toggle(f.on, (on) => set({ on }), 'Receiver')),
+    // The Watch screen comes with it (the user, 9 Dec 2026: "a button on the board itself, in the gallery — Find watch,
+    // Connect"): its card into the project's gallery, once; taken out by hand, the button below brings it back
+    const turn = (on) => {
+      set({ on });
+      if (on && PALETTE_STAGE && fits('wlink') && !hasWlink()) toGallery(PALETTE_STAGE, 'wlink', true);
+    };
+    return [head(ICON.rx, 'Receiver', 'Function', toggle(f.on, turn, 'Receiver')),
       h('div', { class: 'group' + (f.on ? '' : ' dim-off') },
         segmented('Room', () => fnOf('rx').room, RX_ROOMS, (v) => set({ room: v })),
-        h('div', { class: 'wifi-note' }, 'This board listens for your PopkaWatch (its Presence set to Saver). While it hears the watch, the first person of the Presence layer is home, in this room; silent for 40 seconds — Away. Nothing to pair.'))];
+        h('div', { class: 'wifi-note' }, 'This board listens for your PopkaWatch (its Presence set to Saver). While it hears the watch, the first person of the Presence layer is home, in this room; silent for 40 seconds — Away. On the board, Watch › Find watch picks your watch: then only it counts.'),
+        !f.on || !fits('wlink') ? null : hasWlink()
+          ? h('div', { class: 'wifi-note' }, 'The Watch screen (Find watch, Connect, Forget) is in the board\'s gallery.')
+          : h('button', { class: 'btn', onclick: () => PALETTE_STAGE && toGallery(PALETTE_STAGE, 'wlink') }, 'Add the Watch screen'))];
   }
-  const parts = [head(ICON[id], f.name, 'Function', toggle(f.on, (on) => set({ on }), f.name))];
+  // Always On turned on: its settings' screen comes to the watch's gallery (the user, 6 Dec 2026: "when I turn Always On
+  // on, it adds itself to Gallery › Settings › Display › Always On"), once; taken out by hand, the button brings it back
+  const turnOn = (on) => {
+    set({ on });
+    if (id === 'aod' && on && PALETTE_STAGE && fits('aodset') && !hasAodset()) toGallery(PALETTE_STAGE, 'aodset', true);
+  };
+  const parts = [head(ICON[id], f.name, 'Function', toggle(f.on, turnOn, f.name))];
   if (id === 'wifi' && f.on) parts.push(wifiBox());
   if (id === 'aod') {
     parts.push(h('div', { class: 'group' + (f.on ? '' : ' dim-off') },
@@ -2026,10 +2185,19 @@ function fnProps(id) {
         toggle(f.home, (v) => set({ home: v }), BOARD.home ? 'Back to home screen' : 'Back to watch face')),
       lacks('burnin') ? null : h('div', { class: 'switch-row' }, h('label', {}, 'Burn-in shift'),  // (a few pixels elsewhere every minute: AMOLED)
         toggle(f.shift !== false, (v) => set({ shift: v }), 'Burn-in shift'))),
+      // The Dock (the passport's "dock"): Always On with the cable's power — the face in one colour, its own brightness
+      BOARD.dock ? h('div', { class: 'group' + (f.on ? '' : ' dim-off') },
+        h('div', { class: 'switch-row' }, h('label', {}, 'Dock'), toggle(!!f.dock, (v) => set({ dock: v }), 'Dock')),
+        f.dock ? color('Color', () => fnOf(id).dockcolor || '#FF453A', (v, key) => setFn(id, { dockcolor: v }, { key }), 'dock-color') : null,
+        f.dock ? slider('Brightness', () => Math.round((fnOf(id).dockbright ?? 60) * 100 / 255),
+          (v, key) => setFn(id, { dockbright: Math.max(1, Math.round(v * 255 / 100)) }, { key }), { min: 2, max: 100, unit: '%', key: 'dock-bright' }) : null) : null,
       // A palm over the screen: Always On, or dark with it off — so not dimmed with Always On (the passport's "palm")
       BOARD.palm ? h('div', { class: 'group' }, h('div', { class: 'switch-row' }, h('label', {}, 'Cover to sleep'),
         toggle(f.palm !== false, (v) => set({ palm: v }), 'Cover to sleep'))) : null,
-      wakeGroup());
+      wakeGroup(),
+      !f.on || !fits('aodset') ? null : hasAodset()
+        ? h('div', { class: 'wifi-note' }, T('The Always On screen is in the watch\'s {0}.', galPath('aodset')))
+        : h('button', { class: 'btn', onclick: () => PALETTE_STAGE && toGallery(PALETTE_STAGE, 'aodset') }, 'Add the Always On screen'));
   }
   return parts;
 }
@@ -2052,12 +2220,30 @@ function screenProps(stage, s) {
         return h('div', { class: 'group' }, choice('Look', looks.some(([k]) => k === s.look) ? s.look : own, looks, (v) => change(() => { s.look = v === own ? undefined : v; }, { structure: true })));
       })()
       : null,
-    !face && !main && !isGallery(s) && !s.layers.some((l) => KINDS[l.type]?.group === 'section')
+    !face && !main && !isGallery(s) && !weatherPaged(s) && !s.layers.some((l) => KINDS[l.type]?.group === 'section')  // (Weather: an app, never the home)
       ? h('div', { class: 'group' }, h('button', { class: 'primary', onclick: () => makeHome(stage, s) }, BOARD.home ? 'Make it the home screen' : 'Make it the watch face')) : null,
+    BOARD.wxlooks && weatherPaged(s) ? wxLookGroup(s) : null,
     weatherPaged(s) ? citiesGroup(stage, s) : null,
     s.layers.some((l) => l.type === 'video') ? clipsGroup(h, ICON) : null,
     s.layers.some((l) => l.type === 'video') ? streamGroup(h, ICON) : null,
   ];
+}
+
+// The Weather screen's look (the watch held wide: wxscreen_rect.h RW_LOOKS; variant 3 of
+// web/mockups/watch206-weather-look.html): a row each — its picture (this screen's own layers, drawn in that look by the
+// board's code), its name and a line; a click picks it (the pill — no "wlook", the way's own)
+function wxLookGroup(s) {
+  const cur = wxLook(s), sig = JSON.stringify(s.layers);
+  let hash = 0;
+  for (let i = 0; i < sig.length; i++) hash = (hash * 31 + sig.charCodeAt(i)) | 0;  // (the layers changed — a new picture)
+  const rows = WX_LOOKS.map(([k, name, sub], i) => {
+    const make = () => { const ls = s.layers.map((l) => ({ ...l })); ls.wlook = k; return ls; };
+    const row = h('button', { class: 'look-row' + (i === cur ? ' on' : ''), 'aria-pressed': String(i === cur) },
+      thumb(`wxlook:${k}:${hash}`, ICON.screen, make, true), h('span', { class: 'look-txt' }, h('b', {}, name), h('span', {}, sub)));
+    row.addEventListener('click', () => i !== cur && change(() => { if (i) s.wlook = k; else delete s.wlook; }, { structure: true }));
+    return row;
+  });
+  return h('div', { class: 'group' }, h('h3', {}, 'Look'), h('div', { class: 'look-list' }, ...rows));
 }
 
 // ---------- The weather's cities: the Weather screen's pages, one each (the first is the face's pill too). A click on
@@ -2202,7 +2388,7 @@ function qsText(label, get, set) {
 }
 const qsGroup = (title, ...kids) => h('div', { class: 'group' }, h('h3', {}, title), ...kids);
 // What a tap or a hold may do: the actions, and opening a screen of the project (not the home, not the gallery)
-const qsActions = () => [...QS_ACTIONS, ...screens().slice(1).filter((s) => s.id !== state.project.main).map((s) => ['s:' + s.id, 'Open: ' + s.name])];
+const qsActions = () => [...QS_ACTIONS, ...screens().slice(1).filter((s) => s.id !== state.project.main).map((s) => ['s:' + s.id, T('Open: {0}', s.name)])];
 // The vacuum's bar in the shade: the Vacuum app's slider, its size fixed (shade_watch.h QV_BAR)
 const VAC_BAR = () => (TW > TH ? [458, 84] : [382, 80]);  // (as wide as the panel's sliders)
 const VAC_BOX = (look) => (look === 'b' ? VAC_BAR() : look === 't' ? [TW - (TW > TH ? 44 : 28), 96] : TW > TH ? [146, 100] : [122, 108]);
@@ -2241,13 +2427,14 @@ function shadeProps(stage, l) {
   };
   const row = (...kids) => h('div', { style: 'display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px' }, ...kids);
   return [
-    head(ICON.shade, 'Quick settings', `Quick settings · ${scr.name}`, { title: 'Delete', fn: () => remove(l.id) }),
+    head(ICON.shade, 'Quick settings', T`Quick settings · ${scr.name}`, { title: 'Delete', fn: () => remove(l.id) }),
     qsPagesGroup(stage, l, edit),
-    qsGroup('Add', row(btn('Button', ICON.plus, () => addItem('b')),  // (the 2.06 since 3 Dec 2026: buttons only)
+    fromYoutube() ? null : qsGroup('Add', row(btn('Button', ICON.plus, () => addItem('b')),  // (the 2.06 since 3 Dec 2026: buttons only)
       ...(ROUND ? [btn('Slider', ICON.plus, () => addItem('s')), btn('Music', ICON.plus, () => addItem('m'))] : []))),
     // the robot vacuum (3 Dec 2026, web/mockups/watch206-shade-vacuum5.html): the board has Vacuum — the project needn't
-    ...(!ROUND && allowed('layers', 'vacuum') ? [qsGroup('Vacuum', row(btn('Cell', ICON.plus, () => addItem('v', 'c')), btn('Slider', ICON.plus, () => addItem('v', 'b')), btn('Taffy', ICON.plus, () => addItem('v', 't'))))] : []),
-    qsGroup('Panel', color('Accent', () => l.color, (v, key) => change(() => { l.color = v; }, { key: l.id + 'color' }), 'color')),
+    ...(!ROUND && !fromYoutube() && allowed('layers', 'vacuum') ? [qsGroup('Vacuum', row(btn('Cell', ICON.plus, () => addItem('v', 'c')), btn('Slider', ICON.plus, () => addItem('v', 'b')), btn('Taffy', ICON.plus, () => addItem('v', 't'))))] : []),
+    qsGroup('Panel', color('Accent', () => l.color, (v, key) => change(() => { l.color = v; }, { key: l.id + 'color' }), 'color'),
+      ...(shadeItems(l).some((it) => it.tap === 'lock' || it.hold === 'lock') ? [qsUnlock(l)] : [])),
     qsGroup('Preset', row(btn('Export', '', () => qsExport(l), 'Save this panel as a file'), btn('Import', '', () => qsImport(l), 'Open a panel saved as a file'),
       btn('Reset', '', () => edit(() => applyPreset(l, builtinPresets()[0])), 'Back to the default panel'))),
   ];
@@ -2305,6 +2492,9 @@ function qsPagesGroup(stage, l, edit) {
   return qsGroup('Pages', ...rows);
 }
 
+// Locked (a button's Lock): a finger held on the glass this long unlocks — the panel's own (shade_watch.h qs lk N)
+const qsUnlock = (l) => slider('Unlock', () => l.unlock ?? 6, (v) => change(() => { l.unlock = Math.round(v); }, { key: l.id + 'unlock' }), { min: 2, max: 10, unit: 's', key: 'qunlock' });
+
 function shadeItemProps(l, i, edit) {
   const it = () => shadeItems(l)[i];
   const set = (k, typing) => (v) => edit(() => { l.items[i][k] = v; }, typing ? `qs${i}${k}` : null);
@@ -2331,6 +2521,8 @@ function shadeItemProps(l, i, edit) {
         Object.assign(o, { look: v, w, h: hgt, x: Math.min(o.x, TW - w) });
       }))),
       (it().look || 'c') === 'b' ? (place.children[2].remove(), place) : place,  // (the bar: the app's slider — its size fixed)
+      // its ground (6 Dec 2026): the bar's — the Vacuum app's track (vacuum.h VC_TRACK), the cell's and the taffy's — the panel's box
+      qsGroup('Colors', col('Base', 'color', () => ((it().look || 'c') === 'b' ? '#191B1E' : auto().box))),
     ];
   }
   if (it().k === 'm') {  // the player (2nd round's 2A): what plays — the radio while it plays, else the watch's music
@@ -2391,7 +2583,8 @@ function shadeItemProps(l, i, edit) {
   }));
   return [
     head(icon(it().icon).outerHTML, qsItemName(it()), 'Button · Quick settings', { title: 'Delete', fn: delItem }),
-    qsGroup('Action', choice('Tap', it().tap || '', qsActions(), (v) => set('tap')(v)), choice('Hold', it().hold || '', qsActions(), (v) => set('hold')(v))),
+    qsGroup('Action', choice('Tap', it().tap || '', qsActions(), (v) => { set('tap')(v); renderPropsAgain(); }), choice('Hold', it().hold || '', qsActions(), (v) => { set('hold')(v); renderPropsAgain(); }),
+      ...(it().tap === 'lock' || it().hold === 'lock' ? [qsUnlock(l)] : [])),
     qsGroup('Shape', qsCards(SHAPES.map(([k, n]) => [k, n, qsShapePic(k)]), () => it().shape || 'p', (v) => set('shape')(v))),
     place,
     qsGroup('Icon', iconGrid, h('div', { style: 'color: var(--dim); font-size: 12px; margin: 2px 0 6px' }, 'Mine'), mine, slider('Size', () => it().isize || 30, (v) => set('isize', true)(Math.round(v)), { min: 14, max: 64, unit: 'px', key: 'qis' })),
@@ -2423,11 +2616,11 @@ function shadeStatusProps(l, edit) {
     draw();
     refreshers.push(draw);
     const add = choice('Add', '', [['', '…'], ...QS_PIECES.filter(([k]) => !ks().includes(k))], (v) => v && edit(() => { l.status[side] = [...ks(), v]; }));
-    return h('div', {}, title ? h('div', { style: 'color: var(--dim); font-size: 12px; margin: 2px 0 6px' }, title) : null, rows, h('div', { style: 'margin-top: 8px' }, add));
+    return h('div', {}, title ? h('div', { style: 'color: var(--dim); font-size: 12px; margin: 2px 0 6px' }, title) : null, rows, fromYoutube() ? null : h('div', { style: 'margin-top: 8px' }, add));
   };
   const auto = qsAuto(l.color || '#A8C7FA');
   return [
-    head(h('span', { style: `${QS_FA('battery-full')}; font-size: 14px` }, glyph('battery-full')).outerHTML, 'Status line', `Quick settings · ${screenOf(l.id).name}`),
+    head(h('span', { style: `${QS_FA('battery-full')}; font-size: 14px` }, glyph('battery-full')).outerHTML, 'Status line', T`Quick settings · ${screenOf(l.id).name}`),
     qsGroup('Place', qsCards([['t', 'Top', qsWherePic('t')], ['b', 'Bottom', qsWherePic('b')], ['n', 'None', qsWherePic('n')]], () => st().where || 'b',
       (v) => { set('where')(v); renderPropsAgain(); })),
     st().where === 'n' ? null : qsGroup('Pieces', ...(st().where === 't' ? [list('left', 'Left'), h('div', { style: 'height: 10px' }), list('right', 'Right')] : [list('left')])),
@@ -2456,7 +2649,7 @@ function qsImport(l) {
       change(() => applyPreset(l, p), { structure: true });
       qsShelf.mine = [...qsShelf.mine, { ...p, id: 'sh' + Date.now().toString(36), name: p.name || 'Imported' }];
       qsSaveMine();
-      saved.note = `${p.name || 'The panel'}: imported`;
+      saved.note = T`${p.name || 'The panel'}: imported`;
     } catch (e) {
       saved.note = 'Not a panel saved by PopkaStudio';
     }
@@ -2487,12 +2680,12 @@ function qsApply(stage, p) {
   }, { structure: true });
   select({ type: 'layer', id: l.id });
   stage.focus(s);
-  saved.note = `${p.name}: the quick settings panel now`;
+  saved.note = T`${p.name}: the quick settings panel now`;
 }
 function qsTile(stage, p) {
   const layer = { id: 'qsp', type: 'shade', name: '', hidden: false, dx: 0, dy: 0, tap: null, look: 'full', color: p.color, items: convertItems(p.items, p.side, sideNow()), status: p.status, side: sideNow() };
   const key = 'qsp:' + JSON.stringify([p.color, layer.items, p.status]).length + ':' + p.id + ':' + JSON.stringify(layer.items).slice(0, 400);
-  const b = h('button', { class: 'tool', title: `${p.name}. Click: the quick settings panel becomes this one` }, thumb(key, ICON.shade, () => [layer], true), p.name);
+  const b = h('button', { class: 'tool', title: T`${p.name}. Click: the quick settings panel becomes this one` }, thumb(key, ICON.shade, () => [layer], true), p.name);
   b.addEventListener('click', () => qsApply(stage, p));
   if (!p.builtin) {  // a saved one: to the release (into the repository's built-in ones), or away
     const rel = h('span', { class: 'tool-del', title: 'To the release: a built-in preset in the repository', role: 'button', style: 'right: 26px',
@@ -2502,16 +2695,16 @@ function qsTile(stage, p) {
       fetch('/api/shades/release', { method: 'PUT', body: JSON.stringify({ board: BOARD.id, preset: p }) }).then((r) => {
         if (!r.ok) throw new Error();
         qsShelf.mine = qsShelf.mine.filter((q) => q.id !== p.id), qsShelf.builtin = [...qsShelf.builtin.filter((q) => q.id !== p.id), p];
-        saved.note = `${p.name}: built-in now (studio/presets/shades.json) — it goes out with the next release`;
+        saved.note = T`${p.name}: built-in now (studio/presets/shades.json) — it goes out with the next release`;
         renderPalette(stage);
-      }).catch(() => { saved.note = `${p.name}: could not be moved`; });
+      }).catch(() => { saved.note = T`${p.name}: could not be moved`; });
     });
     const del = h('span', { class: 'tool-del', title: 'Delete this preset', role: 'button', html: ICON.trash });
     del.addEventListener('click', (e) => {
       e.stopPropagation();
       qsShelf.mine = qsShelf.mine.filter((q) => q.id !== p.id);
       qsSaveMine();
-      saved.note = `${p.name}: deleted from the presets`;
+      saved.note = T`${p.name}: deleted from the presets`;
       renderPalette(stage);
     });
     b.append(rel, del);
@@ -2536,7 +2729,7 @@ function qsAddTile(stage) {
       if (ok && v) {
         qsShelf.mine = [...qsShelf.mine, { id: 'sh' + Date.now().toString(36), ...presetOf(l, v) }];
         qsSaveMine();
-        saved.note = `${v}: saved in Shade`;
+        saved.note = T`${v}: saved in Shade`;
       }
       renderPalette(stage);
     };
@@ -2561,6 +2754,8 @@ window.addEventListener('qs-pulled', (e) => {
     else delete l.pages;
     if (got.marks) l.marks = got.marks;
     else delete l.marks;
+    if (got.unlock !== undefined) l.unlock = got.unlock;
+    else delete l.unlock;
   }, { structure: true });
   setEditPage('main');
   saved.note = 'The quick settings panel: taken from the watch';

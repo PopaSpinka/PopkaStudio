@@ -11,6 +11,8 @@ halo.conf — по строке на ресурс (# — комментарий;
                                               # запечь эффект в буквы: +glow=3:12 — свечение (два размытия, как
                                               # у неона); +shadow=64:0.85 — длинная тень вниз-вправо на 64 px (яркость
                                               # от буквы к концу тени падает со степенью 0,85); рисуется под буквами
+                                              # +tube=3.5:2 — буква контуром-трубкой 3,5 px со свечением 2 px (неон);
+                                              # +skew=7 — наклон вправо на 7°
                                               # запасной шрифт: +else=Nunito.ttf:700 — буквы, которых нет в основном
                                               # (кириллица у Google Sans Flex), из него: та же высота заглавных,
                                               # та же базовая линия; :700 — его вес (ось wght)
@@ -167,6 +169,30 @@ def glow(a, sd1, sd2):
     return np.clip(np.round(g * 255), 0, 255).astype(np.uint8), pad
 
 
+def tube(a, w, g):
+    """A letter as a neon tube: only its outline, w px thick (the middle of the line on the letter's edge), with a soft
+    glow of g px baked around it. Made 4 times bigger and brought back, so the line's edges are smooth. → (mask, pad)."""
+    pad = int(np.ceil(w / 2 + 3 * g)) + 2
+    big = Image.fromarray(np.pad(a, pad)).resize(((a.shape[1] + 2 * pad) * 4, (a.shape[0] + 2 * pad) * 4), Image.BICUBIC)
+    big = big.point(lambda v: 255 if v >= 128 else 0)
+    k = max(1, int(round(w * 2))) * 2 + 1  # (the line's half on each side, at 4 x)
+    ring = np.minimum(np.asarray(big.filter(ImageFilter.MaxFilter(k)), np.float32),
+                      255 - np.asarray(big.filter(ImageFilter.MinFilter(k)), np.float32))
+    ring = np.asarray(Image.fromarray(ring.astype(np.uint8)).resize((a.shape[1] + 2 * pad, a.shape[0] + 2 * pad), Image.BOX), np.float32) / 255
+    halo = np.asarray(Image.fromarray((ring * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(g)), np.float32) / 255 if g > 0 else 0
+    return np.clip(np.round((1 - (1 - ring) * (1 - 0.55 * halo)) * 255), 0, 255).astype(np.uint8), pad
+
+
+def skew(a, deg, base):
+    """A letter leaning to the right by deg degrees about its baseline (row base of the mask). → (mask, its left pad)."""
+    t = float(np.tan(np.radians(deg)))
+    h, w = a.shape
+    left = int(np.ceil(max(0.0, (h - 1 - base) * t))) + 1
+    right = int(np.ceil(max(0.0, base * t))) + 1
+    im = Image.fromarray(a).transform((w + left + right, h), Image.AFFINE, (1, t, -left - base * t, 0, 1, 0), Image.BICUBIC)
+    return np.asarray(im), left
+
+
 def long_shadow(a, n, power):
     """Длинная тень вниз-вправо: копии буквы со сдвигом d = 1…n по диагонали, ближняя поверх дальней; яркость копии —
     1 − (d/n)^power. → маска того же левого верхнего угла, шире и выше на n."""
@@ -261,6 +287,15 @@ def do_font(out, name, path, size, chars, preview, axes="", fx="", alt=""):
             n, power = fx[7:].split(":")
             a, tx2, ty2 = trim(dither(long_shadow(a, int(n), float(power))))
             tx, ty = tx + tx2, ty + ty2
+        elif fx.startswith("tube=") and a.any():
+            w, g = (float(v) for v in fx[5:].split(":"))
+            a, pad = tube(a, w, g)
+            a, tx2, ty2 = trim(a)
+            tx, ty = tx - pad + tx2, ty - pad + ty2
+        elif fx.startswith("skew=") and a.any():
+            a, pad = skew(a, float(fx[5:]), -(y0 + ty))
+            a, tx2, ty2 = trim(a)
+            tx, ty = tx - pad + tx2, ty + ty2
         a4 = q4(a)
         b, e = pack4(a4)
         adv = int(round(f.getlength(ch, features=feats)))
@@ -360,7 +395,7 @@ def do_line(out, sketch, raw, preview):
         for s in p[4:]:
             if s.startswith("@"):
                 axes = s[1:]
-            elif re.fullmatch(r"\+(glow|shadow)=[\d.:]+", s):
+            elif re.fullmatch(r"\+(glow|shadow|tube|skew)=[\d.:]+", s):
                 fx = s[1:]
             elif re.fullmatch(r"\+else=[\w.-]+\.ttf(:\d+)?", s):
                 alt = s[6:]

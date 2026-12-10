@@ -8,7 +8,8 @@
 //                     person's color slides to the place and shows its icon; the name and the room's word above
 //   Table (PR_TABLE)  rows — people, columns — places (icons on top, Away behind a line); the person's dot stretches
 //                     like a drop into the new column; under the name — the room's word
-// The layer (FaceLayer): dx, dy — moved from its place (the middle, 3/4 down the screen); color, color2 — the first and
+// The layer (FaceLayer): dx, dy — moved from its place (the middle, 3/4 down the screen); k — its size (1 as made, from
+// its middle; 7 Dec 2026); color, color2 — the first and
 // the second person's color; text, sub — their names; p2 — the look; p3 1 — the demo (people move by themselves every
 // few seconds: there is no real source yet). The people are the board's, not a layer's: every Presence layer shows the
 // same two. The command "who": who <1|2|name> <bed|kitchen|living|away|0..3> · who demo on|off · who stat.
@@ -195,12 +196,16 @@ static void pr_roll(PrRun &P, int k, float x, float y, uint32_t col, float a, fl
   halo_roll_layout(P.roll[k], x, y, col, a, nullptr, v);
 }
 
-static void pr_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
+static void pr_layout(const FaceScreen &S, int i, float a, const HaloView &v0) {
   const FaceLayer &L = S.layers[i];
   FaceRun &R = S.run[i];
   R.box[0] = R.box[1] = 0, R.box[2] = R.box[3] = -1;
-  const float ax = CX + L.dx, ay = PR_Y + L.dy;
+  const float ax = CX + L.dx, ay = PR_Y + L.dy, s = L.k > 0.05f ? L.k : 1;
   R.ax = ax, R.ay = ay;
+  // Its size (k, the panel's Size): the screen's view scaled round the layer's middle — every item, letter and roll
+  // grows from (ax, ay); the layout below stays in its own px
+  HaloView v = v0;
+  v.s = v0.s * s, v.x = v0.x + (ax - HALO_W * 0.5f) * (1 - s) * v0.s, v.y = v0.y + (ay - HALO_H * 0.5f) * (1 - s) * v0.s;
   PrRun *Pp = R.pr;
   if (!Pp) return;
   PrRun &P = *Pp;

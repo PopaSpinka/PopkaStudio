@@ -186,7 +186,8 @@ static bool bcn_work() {
 #endif
   if ((fresh || now - bcn_fresh_ms >= bcn_fresh_every) && esp_vhci_host_check_send_available()) {
     const uint64_t s = halo_sleep_us();
-    bcn_slept = (uint8_t)constrain((int)((s - bcn_slept_at) / ((uint64_t)(now - bcn_fresh_ms) * 10)), 0, 100);
+    // (the vacuum's status changed twice in one millisecond: no division by zero — 9 Dec 2026, the firmware's review)
+    bcn_slept = (uint8_t)constrain((int)((s - bcn_slept_at) / ((uint64_t)max<uint32_t>(1, now - bcn_fresh_ms) * 10)), 0, 100);
     bcn_slept_at = s, bcn_fresh_ms = now, bcn_seq++;
     static uint8_t data[32];
     bcn_send(0x2008, data, bcn_data(data), false);

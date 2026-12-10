@@ -268,6 +268,15 @@ static DRAM_ATTR volatile uint32_t empty_t, vs_isr_t, gap_max, gap_early, from_v
 static volatile bool no_writes;
 static void *volatile bb_seen[2];  // the driver's bounce buffers (they come to the fill callback)  // (debug: lcd nowrite — bands are dropped, not written)
 
+// The room beside the bounce buffers (the gap below, free after the start, and the buffers themselves): whoever takes
+// memory for something read and written all the time (a radio's controller — receiver.h) keeps out of it
+static void *hd_gap_at;
+void hd_quiet_zone(uintptr_t *from, uintptr_t *to) {
+  uintptr_t a = (uintptr_t)hd_gap_at, b = a + HD_GAP;
+  for (int i = 0; i < 2; i++)
+    if (bb_seen[i]) a = min(a, (uintptr_t)bb_seen[i]), b = max(b, (uintptr_t)bb_seen[i] + HALO_W * BB_ROWS * 2);
+  *from = a > 16384 ? a - 16384 : 0, *to = b;
+}
 static bool IRAM_ATTR on_bounce_empty(esp_lcd_panel_handle_t, void *buf, int pos_px, int, void *) {
   fills = fills + 1;
   const uint32_t t_in = (uint32_t)esp_timer_get_time(), gap = t_in - empty_t;
@@ -571,6 +580,7 @@ bool hd_begin(uint32_t, int buffers, uint8_t brightness) {
   // The band buffers — away from the bounce buffers: internal memory is in blocks, and in a block the processors go
   // before DMA. Two cores blending a band right next to a bounce buffer held the LCD's DMA up to 0.6 ms (a late fill)
   void *gap = heap_caps_malloc(HD_GAP, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+  hd_gap_at = gap;
   nbufs = constrain(buffers, 2, MAX_BUFS);
   for (int i = 0; i < nbufs; i++) {
     bufs[i] = (uint16_t *)heap_caps_aligned_alloc(64, MAX_PX * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);

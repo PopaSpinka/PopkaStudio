@@ -1,14 +1,17 @@
 // gallery_value.h — a gallery card's number on the watch held wide (gallery_wide.h): what the screen it opens shows, in
-// a few characters — the battery's percent, Power's voltage, Settings' brightness, Pomodoro's time left, the vacuum's battery, the
+// a few characters — the battery's percent, Power's voltage, Settings' brightness, Always On's time, Pomodoro's time left, the vacuum's battery, the
 // weather's temperature. "" — the screen has none of these (the look shows the card's line instead). Here, after every screen's
 // code: it reads their state (settings.h, pomodoro.h, the power chip's last reading — no bus in the frame).
 // Included from face.h (HALO_WATCH_WIDE).
 
-static void gw_value(const FaceLayer &L, bool live, char *out, int n) {
+static void gw_value(const FaceLayer &L, bool live, char *out, int n, int depth) {
   out[0] = 0;
   if (live) return (void)snprintf(out, n, "%s", fc_temp);
   if (L.tap <= 0 || L.tap >= face_scr_n) return;
   const FaceScreen &T = face_scr[L.tap];
+  if (depth < 2)  // a gallery of its own (Settings → Display → Brightness): its first card's number, two galleries deep
+    for (int j = 0; j < T.n; j++)
+      if (!T.layers[j].hidden && T.layers[j].kind == FL_CARD) return gw_value(T.layers[j], false, out, n, depth + 1);
   for (int j = 0; j < T.n; j++) {
     const FaceLayer &M = T.layers[j];
     if (M.hidden) continue;
@@ -31,6 +34,20 @@ static void gw_value(const FaceLayer &L, bool live, char *out, int n) {
 #if HAS_DISPLAY
       case FL_DISPLAY:
         snprintf(out, n, "%d%%", (int)(halo_clamp01((dp_fine >= 0 ? (float)dp_fine : (float)dp_value) * (1.0f / DP_STEPS)) * 100 + 0.5f));
+        return;
+#endif
+#if HAS_AODSET
+      case FL_AODSET: {  // Always On: after how long, or Off
+        const int t = pw_ao_get(AO_IDLE);
+        if (!pw_ao_get(AO_ON)) snprintf(out, n, "Off");
+        else if (t % 60 == 0) snprintf(out, n, "%d m", t / 60);
+        else snprintf(out, n, "%d s", t);
+        return;
+      }
+#endif
+#if HAS_THEMESET
+      case FL_THEMESET:  // Theme: on now, or waiting for its hour
+        snprintf(out, n, "%s", th_on ? "On" : th_sched ? "Auto" : "Off");
         return;
 #endif
 #if HAS_POMODORO

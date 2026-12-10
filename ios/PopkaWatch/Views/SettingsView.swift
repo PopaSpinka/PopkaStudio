@@ -1,11 +1,13 @@
-// SettingsView.swift — the watch (its connection), the weather (cities, units), the time; Agent and Radio come later.
+// SettingsView.swift — only Watch, About and Developer (the user, 7 Dec 2026: "clean Settings, keep Watch, About and
+// Developer"). Weather (cities, units, fresh for), "Set the watch's time" and "Coming later" are gone from the screen;
+// what they kept stays as it was saved (the cities the app has or the watch's own, the time set on each visit), and
+// CitiesView stays in the code.
 import SwiftUI
 
 struct SettingsView: View {
   @Environment(AppModel.self) private var model
 
   var body: some View {
-    @Bindable var model = model
     List {
       Section("Watch") {
         NavigationLink(value: Route.watch) {
@@ -21,47 +23,6 @@ struct SettingsView: View {
           }
           .padding(.vertical, 4)
         }
-      }
-
-      Section {
-        NavigationLink(value: Route.cities) {
-          LabeledContent {
-            Text(citiesText)
-          } label: {
-            Label { Text("Cities") } icon: { IconTile(symbol: "cloud.fill", color: Color(hex: 0x0A84FF)) }
-          }
-        }
-        HStack {
-          Label { Text("Units") } icon: { IconTile(symbol: "thermometer.medium", color: Color(hex: 0x5E5CE6)) }
-          Spacer()
-          Picker("Units", selection: $model.fahrenheit) {
-            Text("°C").tag(false)
-            Text("°F").tag(true)
-          }
-          .pickerStyle(.segmented)
-          .fixedSize()
-          .labelsHidden()
-        }
-        LabeledContent {
-          Text("45 min")
-        } label: {
-          Label { Text("Fresh for") } icon: { IconTile(symbol: "clock.fill", color: Color(hex: 0x30B0C7)) }
-        }
-      } header: {
-        Text("Weather")
-      } footer: {
-        Text("The watch asks for new weather when it is older than this — on its own and when you raise it. Units here are for the phone; the watch keeps its own.")
-      }
-
-      Section("Time") {
-        Toggle(isOn: $model.setTime) {
-          Label { Text("Set the watch’s time") } icon: { IconTile(symbol: "clock.arrow.circlepath", color: Color(hex: 0xFF9F0A)) }
-        }
-      }
-
-      Section("Coming later") {
-        soon("Agent", symbol: "circle.grid.3x3.fill", color: Color(hex: 0xBF5AF2))
-        soon("Radio", symbol: "radio.fill", color: Color(hex: 0xFF6B3D))
       }
 
       Section("About") {
@@ -98,12 +59,6 @@ struct SettingsView: View {
     return "Updated " + Fmt.ago(s) + (model.report?.percent.map { " · \($0) %" } ?? "")
   }
 
-  private var citiesText: String {
-    let c = model.watchCities
-    guard let first = c.first else { return "None" }
-    return c.count > 1 ? "\(first.name) +\(c.count - 1)" : first.name
-  }
-
   // what is on: "Reports · 15 min" (nothing — all as the watch has it)
   private var devSummary: String {
     let d = model.dev
@@ -114,15 +69,6 @@ struct SettingsView: View {
   private var appVersion: String {
     let i = Bundle.main.infoDictionary
     return "\(i?["CFBundleShortVersionString"] as? String ?? "?") (\(i?["CFBundleVersion"] as? String ?? "?"))"
-  }
-
-  private func soon(_ name: String, symbol: String, color: Color) -> some View {
-    LabeledContent {
-      Text("Soon")
-    } label: {
-      Label { Text(name) } icon: { IconTile(symbol: symbol, color: color) }
-    }
-    .opacity(0.45)
   }
 }
 

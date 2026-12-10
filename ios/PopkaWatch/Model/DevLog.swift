@@ -39,6 +39,8 @@ enum DevFiles {
     append(row.joined(separator: ",") + "\n", to: visits, header: "time,percent,mv,charging,usb,exchange_s,rssi\n")
   }
 
+  static func addText(_ s: String, to name: String) { append(s, to: name) }
+
   // ISO 8601, local time with its offset: 2026-12-01T12:41:05-05:00
   static func stamp(_ t: Date) -> String {
     let f = ISO8601DateFormatter()

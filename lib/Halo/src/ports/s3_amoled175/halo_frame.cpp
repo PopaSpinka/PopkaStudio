@@ -57,9 +57,13 @@ static inline void band_cols(int b, int &x0, int &x1) {  // our columns of band 
   x0 = r0, x1 = r1;
 #endif
 }
+#define BAND_ROWS SCAN_ROWS  // rows the bands cover
+#define SCAN_Y0 0             // the pass's row of the bands' first
 #else
 #define SPAN_LEN HALO_W
-#define SCAN_ROWS HALO_H
+#define SCAN_ROWS HALO_PANEL_H  // rows of the panel's pass (the rect inside the round: more than ours — board.h)
+#define BAND_ROWS HALO_H
+#define SCAN_Y0 HALO_PANEL_Y    // our row 0 is the pass's row SCAN_Y0
 #define BAND_T HALO_ROWS
 #endif
 
@@ -307,7 +311,19 @@ static void render_cols(uint16_t *dst, bool swap) {  // (shot cols: the same pic
 
 static void render_full(uint16_t *dst, bool swap) {  // dst — 466×466 в PSRAM
   // Пачка — во внутренней памяти, как у настоящего кадра: иначе замер bench врёт (запись в PSRAM медленная)
-  static uint16_t *tmp = (uint16_t *)heap_caps_malloc(HALO_ROWS * HALO_W * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  // (asked again while there is none: a first shot taken during a Bluetooth visit found no 16 KB of internal memory,
+  // and with the pointer set once every later shot sent the buffer undrawn, till a restart — 8 Dec 2026)
+#ifdef HALO_BOARD_AMOLED206
+  // (the 2.06, 9 Dec 2026: the band is taken for this call alone and given back. Kept for good, the first shot cost the
+  // watch 16 KB of internal memory till a restart — 63 KB free became 47, what the phone's visits and the voice live
+  // on; and with Bluetooth up there is no 16 KB piece at all — the shot came back undrawn, an old picture or noise.
+  // Then the band is in PSRAM: slower, the same picture)
+  uint16_t *tmp = (uint16_t *)heap_caps_malloc(HALO_ROWS * HALO_W * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (!tmp) tmp = (uint16_t *)heap_caps_malloc(HALO_ROWS * HALO_W * 2, MALLOC_CAP_SPIRAM);
+#else
+  static uint16_t *tmp;
+  if (!tmp) tmp = (uint16_t *)heap_caps_malloc(HALO_ROWS * HALO_W * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+#endif
   if (!tmp) return;
   const HaloBand saved = hb;
   for (int y = 0; y < HALO_H; y += HALO_ROWS) {
@@ -318,6 +334,9 @@ static void render_full(uint16_t *dst, bool swap) {  // dst — 466×466 в PSRA
     for (int i = 0; i < hb.rows * HALO_W; i++) dst[y * HALO_W + i] = swap ? __builtin_bswap16(tmp[i]) : tmp[i];
   }
   hb = saved;
+#ifdef HALO_BOARD_AMOLED206
+  heap_caps_free(tmp);
+#endif
 }
 
 // ---------- Задача кадров ----------
@@ -362,6 +381,14 @@ static int16_t split[HALO_BANDS];
 // Когда граница пачки делилась в последний раз (номер кадра): старая граница — от другой картинки (экран стоял, потом
 // сменился целиком: первый кадр перехода Settings — правое ядро 18 мс, левое 6), начинать с середины
 static uint32_t split_seq[HALO_BANDS], frame_seq;
+#ifdef HALO_TALL_BANDS
+// Held wide a band is cut into pieces (~100 rows each) of different work — the shade's slider, its vacuum, its lock, its
+// ground: one border for all of them followed the last piece and fitted none, a core waited ~3.8 ms a frame of a pull
+// for the other (8 Dec 2026). Each piece keeps its own (the k-th piece of the band, as the spans lie this frame)
+#define SPLIT_PIECES 8
+static int16_t split_p[HALO_BANDS][SPLIT_PIECES];
+static uint32_t split_pseq[HALO_BANDS][SPLIT_PIECES];
+#endif
 // Сколько рисовалась каждая пачка в прошлых кадрах, мкс: середина с кольцами и цифрами в разы дороже краёв — по
 // среднему выбор ошибался. Только рисование: ожидание буфера (очередь на шине) оценка считает сама — вслед за
 // проходом его нет, и по такой цене кадр «впереди» казался легче, чем есть
@@ -390,14 +417,14 @@ static bool fits_ahead(const HaloSpans *fd, float start, float blank, float row_
       xs0[0] = chord_x0[b], m = 1, tw = xs1[0] - xs0[0] + 1;
     }
 #endif
-    const int rows = min(BAND_T, SCAN_ROWS - b * BAND_T);
+    const int rows = min(BAND_T, BAND_ROWS - b * BAND_T);
     for (int i = 0; i < m; i++) {
       const int w = xs1[i] - xs0[i] + 1;
       if (n >= nb) draw = fmaxf(draw, ends[n % nb]);
       draw += band_cost[b] * k * w / tw + 20;
       float go = fmaxf(draw, bus);
-      if (behind > 0) go = draw = fmaxf(go, blank + (b * BAND_T + rows) * row_us + 40);
-      if (go + 250 > behind + blank + b * BAND_T * row_us) return false;
+      if (behind > 0) go = draw = fmaxf(go, blank + (SCAN_Y0 + b * BAND_T + rows) * row_us + 40);
+      if (go + 250 > behind + blank + (SCAN_Y0 + b * BAND_T) * row_us) return false;
       bus = go + w * rows * us_per_px + 10;
       ends[n++ % nb] = bus;
     }
@@ -552,6 +579,7 @@ static void frame_task(void *) {
         band_cols(b, bx0, bx1);
         const int bw = bx1 - bx0 + 1, pr = b * BAND_T, most = (HALO_ROWS * HALO_W / bw) & ~1;
         uint32_t band_us = 0;
+        int piece = 0;
         for (int sp = 0; sp < m; sp++) {
           const int n_all = xs1[sp] - xs0[sp] + 1, k = (n_all + most - 1) / most, per = ((n_all + k - 1) / k + 1) & ~1;
           for (int y0 = xs0[sp]; y0 <= xs1[sp]; y0 += per) {
@@ -561,7 +589,8 @@ static void frame_task(void *) {
             bool turned = false;
             if (cfg.two_cores && n >= 32) {
               // the border: the share of the piece's rows this core drew in time as much as the helper did (per band)
-              const float f = frame_seq - split_seq[b] <= 3 ? split[b] * (1.0f / 1024) : 0.5f;
+              const int pk = min(piece, SPLIT_PIECES - 1);
+              const float f = frame_seq - split_pseq[b][pk] <= 3 ? split_p[b][pk] * (1.0f / 1024) : 0.5f;
               const int sy = y0 + (constrain((int)(n * f), 8, n - 8) & ~1);
               job_base = buf, job_n = n, job_k0 = sy - y0, job_k1 = n;
               job_buf = buf + (sy - y0) * bw, job_y = sy, job_rows = y0 + n - sy, job_x0 = bx0, job_x1 = bx1, job_bx = bx0, job_w = bw;
@@ -579,7 +608,7 @@ static void frame_task(void *) {
               // rows a µs each side: the border where both take as long
               const float top = fmaxf(1, c1 - c0) / (sy - y0), bot = fmaxf(1, job_us) / (y0 + n - sy);
               const float fn = bot / (top + bot);
-              split[b] = (int16_t)(1024 * constrain(f + (fn - f) * 0.5f, 0.1f, 0.9f)), split_seq[b] = frame_seq;
+              split_p[b][pk] = (int16_t)(1024 * constrain(f + (fn - f) * 0.5f, 0.1f, 0.9f)), split_pseq[b][pk] = frame_seq;
             } else {
               hb = {buf, y0, n, bx0, bx1, bx0, bw};
               clear_part();
@@ -590,7 +619,7 @@ static void frame_task(void *) {
             if (chase) wait_until(scan + (uint32_t)((pr + bw) * row_us) + 40);  // текущий проход миновал пачку
             if (turned) hd_send_turned(bx0, y0, bw, n);
             else hd_send(bx0, y0, bw, n);
-            bands++, px += bw * n;
+            bands++, px += bw * n, piece++;
           }
         }
         band_cost[b] = band_cost[b] * 0.5f + 0.5f * (float)band_us;
@@ -601,7 +630,7 @@ static void frame_task(void *) {
 #define BAND_PASSED (pr + rows)  // the pass's row past the band
 #else
       const int y = b * HALO_ROWS, rows = min(HALO_ROWS, HALO_H - y);
-#define BAND_PASSED (y + rows)
+#define BAND_PASSED (SCAN_Y0 + y + rows)
 #endif
       uint32_t band_us = 0;
       for (int sp = 0; sp < m; sp++) {

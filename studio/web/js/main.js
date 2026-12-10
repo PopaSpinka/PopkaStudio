@@ -1,6 +1,6 @@
 // main.js — PopkaStudio's page: the project, the map of screens drawn by the board's code, the panels around it.
 import {
-  state, on, load, screens, home, selected, select, change, doUndo, doRedo, canUndo, canRedo, resetToDefault, emit,
+  fromYoutube, state, on, load, screens, home, selected, select, change, doUndo, doRedo, canUndo, canRedo, resetToDefault, emit,
   sync as saved, activeScreen, layerById, screenOf, KINDS, LISTED, listed, moveInList, refreshWeather,
 } from './state.js';
 import { engines, runAll } from './engine.js';
@@ -12,6 +12,7 @@ import { initLive } from './live.js';
 import { initStart, startOpen, thumbSoon } from './start.js';
 import { initAbout } from './about.js';
 import { initUpdate } from './update.js';
+import { initI18n, T } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 let stage;
@@ -23,6 +24,10 @@ async function start() {
   if (!/Mac|iPhone|iPad/.test(navigator.platform)) {  // (Windows, Linux: Ctrl, not ⌘, in the buttons' hints)
     for (const id of ['undo', 'redo']) $(id).title = $(id).title.replace('⇧⌘', 'Ctrl+Shift+').replace('⌘', 'Ctrl+');
   }
+  initI18n();  // (the language: Russian — the page's texts as they appear)
+  // (the options' words change width — the language, Live's switch: the plate follows)
+  const ro = new ResizeObserver(() => state.mode && markMode());
+  $('mode-slide').querySelectorAll('.slide-opt').forEach((b) => ro.observe(b));
   initAbout();
   initUpdate();  // (a newer PopkaStudio: the number on the heart)
   initStart((fresh) => {
@@ -38,7 +43,7 @@ async function start() {
   await stage.start();
   stage.live.onAssets = () => stage.live.sync(screens());
   on((what) => {
-    if (what === 'project') stage.sync(), renderFunctions(), renderProps(stage), history(), refreshWeather();
+    if (what === 'project') ytCopy(), stage.sync(), renderFunctions(), renderProps(stage), history(), refreshWeather();
     if (what === 'weather') stage.sync();  // (the cities' numbers came)
     if (what === 'structure') renderScreens(stage), renderLayers(), renderProps(stage, true), refreshShelf();
     if (what === 'select') renderFunctions(), renderScreens(stage), renderLayers(), renderProps(stage), stage.reveal(), stage.ensureTiles();  // (the page picked: its frame, its row)
@@ -49,6 +54,7 @@ async function start() {
   markMode();
   emit('view');  // the zoom kept from the last time — next to its buttons
   renderPalette(stage);
+  ytCopy();
   initSplit();
   renderScreens(stage);
   renderLayers();
@@ -63,6 +69,11 @@ async function start() {
   refreshWeather();
   setInterval(refreshWeather, 60000);  // (asks again only every 10 minutes, or when the cities change)
   built();
+}
+
+// A copy from the YouTube tab: no Add palette, no + New screen, no Reset (studio.css: body.yt-copy)
+function ytCopy() {
+  document.body.classList.toggle('yt-copy', fromYoutube());
 }
 
 function history() {
@@ -107,7 +118,7 @@ function setMode(m) {
     stage.live.command('wake'), stage.live.skip(700);
     const s = activeScreen();
     stage.inView(s);
-    if (!stage.tryGo(s)) saved.note = `Nothing opens ${s.name} yet — Try starts on ${home().name}`;
+    if (!stage.tryGo(s)) saved.note = T`Nothing opens ${s.name} yet — Try starts on ${home().name}`;
   } else {
     if (state.mode === 'try') {
       // Back from Try: on the screen that was open on the board (selected — its layers in Layers, ready to edit)
@@ -133,7 +144,7 @@ $('undo').onclick = doUndo;
 $('redo').onclick = doRedo;
 $('add-screen').onclick = () => { const s = addScreen(stage); select({ type: 'screen', id: s.id }); stage.focus(s); };
 $('reset').onclick = () => {
-  if (confirm('Start again from an empty watch face? (Undo brings your screens back.)')) resetToDefault();
+  if (confirm(T('Start again from an empty watch face? (Undo brings your screens back.)'))) resetToDefault();
 };
 
 // ---------- Keys ----------
@@ -145,6 +156,7 @@ document.addEventListener('keydown', (e) => {
   if (cmd && e.key.toLowerCase() === 'y') return e.preventDefault(), doRedo();
   if (state.mode === 'try') return;
   const l = selected();
+  if (cmd && e.key.toLowerCase() === 'd' && fromYoutube()) return e.preventDefault();  // (nothing new in a YouTube copy)
   if (cmd && e.key.toLowerCase() === 'd' && l) return e.preventDefault(), duplicate(l.id);
   // The watch's own quick settings panel (shade.js): an item of it — Delete, ⌘D, the arrows, Esc are the item's
   const qi = state.sel?.item;
@@ -201,6 +213,6 @@ window.popka = { state, get stage() { return stage; }, engines };  // for the co
 
 start().catch((e) => {
   noteUntil = Infinity;
-  $('status').textContent = 'Could not start: ' + e.message + ' — is studio.py running?';
+  $('status').textContent = T('Could not start: {0} — is studio.py running?', e.message);
   console.error(e);
 });

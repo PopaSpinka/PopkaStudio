@@ -10,6 +10,7 @@ import { BOARD, WAY, TW, TH, cornerCss } from './screen.js';
 import { engines } from './engine.js';
 import { preview } from './previews.js';
 import { justUpdated } from './update.js';
+import { T, RU } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 let boards = [], projects = [], board = null, way = null, kind = null, opened = false, onOpen = null, ready = null;
@@ -76,10 +77,10 @@ const current = () => boards.find((b) => b.id === board);
 function when(t) {
   const s = Date.now() / 1000 - t, d = new Date(t * 1000), today = new Date();
   if (s < 60) return 'Now';
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (d.toDateString() === today.toDateString()) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 3600) return T`${Math.floor(s / 60)} min ago`;
+  if (d.toDateString() === today.toDateString()) return T`${Math.floor(s / 3600)} h ago`;
   if (new Date(today - 864e5).toDateString() === d.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== today.getFullYear() && { year: 'numeric' }) });
+  return d.toLocaleDateString(RU ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== today.getFullYear() && { year: 'numeric' }) });
 }
 
 function names(b) {
@@ -90,7 +91,7 @@ function names(b) {
   t.children[1].textContent = b.title || b.name;
   t.children[2].textContent = b.spec || b.screen || '';
   if (b.community?.by) {  // a board someone else added (its passport's "community"): they tested it on the real board, not PopaSpinka
-    const by = Object.assign(document.createElement('span'), { className: 'by', textContent: `Community · by ${b.community.by}` });
+    const by = Object.assign(document.createElement('span'), { className: 'by', textContent: T`Community · by ${b.community.by}` });
     t.append(by);
   }
   return t;
@@ -105,15 +106,20 @@ function setTab(t) {
   tab = t === 'yt' && yt.length ? 'yt' : 'boards';
   $('start-win').dataset.tab = tab;
   for (const b of $('start-tabs').children) b.classList.toggle('on', b.dataset.tab === tab), b.setAttribute('aria-selected', String(b.dataset.tab === tab));
-  ytMenu(false);
+  ytMenu(false), ytPage(null);
 }
 
-const ytMenu = (on) => { $('yt-menu').hidden = !on, $('yt-chip').setAttribute('aria-expanded', String(on)); };
+// The coin's menu (About's three services): on the cards' head (yt-chip) or on a project's page (ytp-chip)
+const MENUS = [['yt-chip', 'yt-menu'], ['ytp-chip', 'ytp-menu']];
+const ytMenu = (on, chip = null) => {
+  for (const [c, m] of MENUS) $(m).hidden = !(on && c === chip), $(c).setAttribute('aria-expanded', String(on && c === chip));
+};
+const ytMenuOpen = () => MENUS.some(([, m]) => !$(m).hidden);
 
 function ytDate(iso) {
   const d = new Date(iso + 'T12:00');
   if (!iso || isNaN(d)) return '';
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
+  return d.toLocaleDateString(RU ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
 }
 
 function ytCard(p) {
@@ -124,7 +130,9 @@ function ytCard(p) {
   if (/^#[0-9a-f]{6}$/i.test(p.color)) cover.style.setProperty('--c', p.color);
   if (p.cover) cover.append(Object.assign(new Image(), { className: 'whole', alt: '', draggable: false, src: `/api/youtube/pic?p=${p.id}&f=cover&v=${p.cover}` }));
   else {
-    cover.append(make('b', '', p.title));
+    const name = make('b', '', p.title), long = Math.max(...p.title.split(/\s+/).map((w) => w.length));
+    if (long > 6) name.style.fontSize = `${(8.8 * 6.6 / long).toFixed(2)}cqw`;  // (a long word stays whole, smaller)
+    cover.append(name);
     if (p.screen) {  // its watch face in its glass: 68 % of the cover's height, no wider than 38 % of it
       const scr = make('span', 'yt-scr');
       scr.style.height = `${Math.min(68, 38 * (16 / 9) * h / w).toFixed(1)}%`;
@@ -146,9 +154,86 @@ function ytCard(p) {
   t.append(make('b', '', p.title), make('span', '', ytDate(p.date)));
   el.append(cover, t, make('div', 's', b.title || b.name));
   if (p.tagline) el.title = p.tagline;
-  el.onclick = () => ytUse(p, el);
-  el.onkeydown = (e) => { if (e.key === 'Enter' && e.target === el) ytUse(p, el); };
+  el.onclick = () => ytPage(p);
+  el.onkeydown = (e) => { if (e.key === 'Enter' && e.target === el) ytPage(p); };
   return el;
+}
+
+// A project's page (web/mockups/yt-project2.html, variant 5): its name, the steps to make one's own — buy the board
+// (the shop's link with a fair note), print the case (its 3D models; no link yet — "soon"), load it (Open project: the
+// user's own copy, ytUse), the iPhone app — and its watch face with what is inside. null — back to the cards.
+const SVG = {
+  out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5"/></svg>',
+  load: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  leaf: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15"/><path d="M5 19 13 11"/></svg>',
+  apple: '<svg class="f" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 8.5c0-1.6 1.3-2.4 1.4-2.4-.8-1.1-2-1.3-2.4-1.3-1-.1-2 .6-2.5.6s-1.3-.6-2.2-.6C4.4 4.8 3.3 5.5 2.7 6.6c-1.2 2.1-.3 5.2.9 6.9.6.8 1.2 1.7 2.1 1.7.8 0 1.2-.5 2.2-.5s1.3.5 2.2.5c.9 0 1.5-.8 2-1.7.6-.9.9-1.8.9-1.9 0 0-1.8-.7-1.8-3.1zM9.6 3.6c.5-.6.8-1.4.7-2.2-.7 0-1.5.5-2 1.1-.4.5-.8 1.3-.7 2.1.8.1 1.5-.4 2-1z"/></svg>',
+};
+const IPHONE_APP = 'https://github.com/PopaSpinka/PopkaStudio#the-iphone-app';
+const SUBSCRIBE = 'https://www.youtube.com/@PopaSpinka?sub_confirmation=1';
+
+function ytLink(text, url, cls = '') {
+  const a = Object.assign(make('a', 'ytp-btn' + cls), { href: url, target: '_blank', rel: 'noopener' });
+  a.innerHTML = text;
+  return a;
+}
+
+function ytPage(p) {
+  ytMenu(false);
+  $('yt-page').hidden = !p;
+  if (!p) return;
+  const b = boards.find((x) => x.id === p.board), o = b.orientations?.[p.orientation], w = o?.w || b.w, h = o?.h || b.h;
+  $('ytp-title').textContent = p.title;
+  $('ytp-tag').textContent = p.tagline;
+  const v = $('ytp-video');
+  v.hidden = !p.video;
+  if (p.video) v.href = /^https?:/.test(p.video) ? p.video : `https://youtu.be/${encodeURIComponent(p.video)}`;
+  const steps = [];
+  const step = (title, sub, acts, go = false, fair = false) => {
+    const li = make('li', go ? 'go' : ''), txt = make('div'), act = make('div', 'ytp-acts');
+    txt.append(make('b', '', title), make('div', 's', sub));
+    if (fair) {
+      const f = make('div', 'ytp-fair');
+      f.innerHTML = SVG.leaf;
+      // (only the board's link pays a share: with more to buy, say which button)
+      f.append(make('span', '', p.more.length ? T('Buy the board with the Board button and a fair share of the sale goes to me — that keeps PopkaStudio free')
+        : T('Buy it through this link and a fair share of the sale goes to me — that keeps PopkaStudio free')));
+      txt.append(f);
+    }
+    act.append(...acts);
+    li.append(make('span', 'ytp-n', String(steps.length + 1)), txt, act);
+    steps.push(li);
+  };
+  // a part's line: "Case · Wall stand (IKEA SKÅDIS)"
+  const named = (list) => list.map((m) => m.note ? `${m.name} (${m.note})` : m.name).join(' · ');
+  if (p.buy) step(p.more.length ? T('Buy the parts') : 'Buy the board', [`${b.maker || ''} ${b.title || b.name}`.trim(), ...(p.more.length ? [named(p.more)] : [])].join(' · '),
+    [ytLink((p.more.length ? T('Board') : T('Buy')) + ' ' + SVG.out, p.buy), ...p.more.map((m) => ytLink(`${m.name} ${SVG.out}`, m.url))], false, true);
+  if (p.models.length) step('Print the case', p.models.some((m) => m.note) ? named(p.models) : p.models.length === 1 ? 'A 3D model' : RU ? T('{0} 3D models', p.models.length) : `${['', '', 'Two', 'Three', 'Four'][p.models.length] || p.models.length} 3D models`, p.models.map((m) => {
+    if (m.url) return ytLink(`${m.name} ${SVG.out}`, m.url);
+    const s = make('span', 'ytp-btn', m.name + ' ');
+    s.append(make('span', 'ytp-soon', 'soon'));
+    return s;
+  }));
+  const open = make('button', 'ytp-btn pri');
+  open.innerHTML = SVG.load + 'Open project';
+  open.onclick = () => ytUse(p, open);
+  step('Load the firmware', 'My build, ready to go. Move or remove things, then Load', [open], true);
+  if (p.app) step('Get the iPhone app', 'The weather and the time over Bluetooth', [ytLink(SVG.apple + ' How to', IPHONE_APP)]);
+  // the last step: the video (no link yet — "soon"), a like and the channel
+  let watch;
+  const WATCH = RU ? T('Watch the video') : 'Watch';  // (not the word alone: "Watch" is the watch elsewhere)
+  if (p.video) watch = ytLink('<i class="yt-mark" aria-hidden="true"></i>' + WATCH, v.href);
+  else watch = make('span', 'ytp-btn', WATCH + ' '), watch.append(make('span', 'ytp-soon', 'soon'));
+  step('Watch, like, subscribe', 'The full build on YouTube — a like and a subscribe help a lot', [watch, ytLink('Subscribe', SUBSCRIBE, ' yt')]);
+  $('ytp-steps').replaceChildren(...steps);
+  const r = $('ytp-scr').parentElement;
+  if (/^#[0-9a-f]{6}$/i.test(p.color)) r.style.setProperty('--c', p.color); else r.style.removeProperty('--c');
+  const scr = $('ytp-scr');
+  scr.style.aspectRatio = `${w} / ${h}`;
+  scr.style.width = `min(82%, ${Math.round(300 * w / h)}px)`;
+  scr.style.borderRadius = b.shape === 'round' ? '50%' : b.corner ? cornerCss(w, h, b.corner) : '5%';
+  scr.replaceChildren(...(p.screen ? [Object.assign(new Image(), { alt: '', draggable: false, src: `/api/youtube/pic?p=${p.id}&f=screen&v=${p.screen}` })] : []));
+  $('ytp-has').textContent = p.has.join(' · ');
+  open.focus({ preventScroll: true });
 }
 
 function renderYt() {
@@ -293,7 +378,7 @@ function go(n, instant = false, k = null) {
   if (instant) win.getBoundingClientRect(), win.classList.remove('instant');
   if (n === 2) {  // the name: the first free Project N (PopkaWatch N), picked so typing replaces it
     kind = k;
-    const watch = kind === 'popkawatch', base = watch ? 'PopkaWatch' : 'Project';
+    const watch = kind === 'popkawatch', base = watch ? 'PopkaWatch' : T('Project');
     $('start-ttl').textContent = watch ? 'New PopkaWatch' : 'New project';
     $('start-newbox').classList.toggle('watch', watch);
     const taken = new Set(projects.map((p) => p.name));
@@ -438,11 +523,15 @@ export function initStart(open, built) {
   $('start-back').onclick = () => go(1);
   $('start-tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); };
   // The coin: About's own menu of the three services, under it; a click elsewhere, a pick or Esc closes it
-  $('yt-menu').innerHTML = $('about-menu').innerHTML;
-  $('yt-chip').onclick = () => ytMenu($('yt-menu').hidden);
-  $('yt-menu').onclick = (e) => { if (e.target.closest('a')) ytMenu(false); };
-  $('start').addEventListener('pointerdown', (e) => { if (!$('yt-menu').hidden && !e.target.closest('#yt-chip, #yt-menu')) ytMenu(false); });
+  for (const [c, m] of MENUS) {
+    $(m).innerHTML = $('about-menu').innerHTML;
+    $(c).onclick = () => ytMenu($(m).hidden, c);
+    $(m).onclick = (e) => { if (e.target.closest('a')) ytMenu(false); };
+  }
+  $('start').addEventListener('pointerdown', (e) => { if (ytMenuOpen() && !e.target.closest('#yt-chip, #yt-menu, #ytp-chip, #ytp-menu')) ytMenu(false); });
+  $('ytp-back').onclick = () => ytPage(null);
   $('start-create').onclick = create;
+  $('start-name').setAttribute('aria-label', T('Name'));  // (an input: i18n.js leaves it, so here)
   $('start-name').onkeydown = (e) => {
     if (e.key === 'Enter') e.preventDefault(), create();
     if (e.key === 'Escape') e.preventDefault(), e.stopPropagation(), go(1);
@@ -450,7 +539,7 @@ export function initStart(open, built) {
   $('start').addEventListener('pointerdown', (e) => { if (e.target === $('start')) hideStart(); });
   document.addEventListener('keydown', (e) => {  // (the editor's own keys wait while it is open: startOpen)
     if (!startOpen() || e.target.closest?.('input')) return;
-    if (e.key === 'Escape') !$('yt-menu').hidden ? ytMenu(false) : step() === 2 ? go(1) : hideStart();
+    if (e.key === 'Escape') ytMenuOpen() ? ytMenu(false) : !$('yt-page').hidden ? ytPage(null) : step() === 2 ? go(1) : hideStart();
   });
   let resumed = null;  // (reloaded for another board's project: straight into it)
   try { resumed = sessionStorage.getItem('popka.opening'), sessionStorage.removeItem('popka.opening'); } catch (e) { /* no storage */ }

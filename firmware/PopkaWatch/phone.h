@@ -59,28 +59,28 @@ extern const HaloFont gl_ph_t28, gl_ph_ic22, gl_ph_ic60;
 #define PH_L2_Y 288.0f
 #elif defined(HALO_WATCH_WIDE)  // 502 x 410: the time by the title, the tick at the left of its words
 #define PH_TITLE_AL 0
-#define PH_TITLE_X 54.0f
-#define PH_TITLE_Y 76.0f
-#define PH_STEP_X 72.0f
-#define PH_STEP_Y 142.0f
-#define PH_STEP_DY 52.0f
-#define PH_BAR_X 54.0f
-#define PH_BAR_W (W - 108.0f)
-#define PH_BAR_Y 290.0f
-#define PH_BAR_H 8.0f
+#define PH_TITLE_X WATCH_X(54.0f)
+#define PH_TITLE_Y WATCH_Y(76.0f)
+#define PH_STEP_X WATCH_X(72.0f)
+#define PH_STEP_Y WATCH_Y(142.0f)
+#define PH_STEP_DY WATCH_Y(52.0f)
+#define PH_BAR_X WATCH_X(54.0f)
+#define PH_BAR_W (W - WATCH_X(108.0f))
+#define PH_BAR_Y WATCH_Y(290.0f)
+#define PH_BAR_H WATCH_Y(8.0f)
 #define PH_TIME_AL 2
-#define PH_TIME_X (W - 54.0f)
-#define PH_TIME_Y 77.0f
-#define PH_BTN_W (W - 88.0f)
-#define PH_BTN_H 62.0f
-#define PH_BTN_Y 347.0f
-#define PH_OK_X 112.0f
-#define PH_OK_Y 196.0f
-#define PH_OK_R 54.0f
+#define PH_TIME_X (W - WATCH_X(54.0f))
+#define PH_TIME_Y WATCH_Y(77.0f)
+#define PH_BTN_W (W - WATCH_X(88.0f))
+#define PH_BTN_H WATCH_Y(62.0f)
+#define PH_BTN_Y WATCH_Y(347.0f)
+#define PH_OK_X WATCH_X(112.0f)
+#define PH_OK_Y WATCH_Y(196.0f)
+#define PH_OK_R WATCH_X(54.0f)
 #define PH_L_AL 0
-#define PH_L_X 192.0f
-#define PH_L1_Y 180.0f
-#define PH_L2_Y 218.0f
+#define PH_L_X WATCH_X(192.0f)
+#define PH_L1_Y WATCH_Y(180.0f)
+#define PH_L2_Y WATCH_Y(218.0f)
 #else  // the 2.06 held tall, 410 x 502
 #define PH_TITLE_AL 0
 #define PH_TITLE_X 52.0f
@@ -110,7 +110,23 @@ extern const HaloFont gl_ph_t28, gl_ph_ic22, gl_ph_ic60;
 #define PH_STEP_TX 34.0f  // from a step's circle to its words
 
 #define PH_IT 20
+#if defined(HALO_BOARD_AMOLED206) && !defined(__EMSCRIPTEN__)
+#ifndef ITEMS_PSRAM
+#define ITEMS_PSRAM
+#include <new>
+// (the 2.06, 9 Dec 2026, the firmware's review: the items in the PSRAM, made at the first layout — the internal memory
+// is the phone's visits' and the voice's. The PSRAM joins the heap in setup(): not a static array there)
+template <int N> static HaloItem *items_psram() {
+  HaloItem *q = (HaloItem *)heap_caps_malloc(sizeof(HaloItem) * N, MALLOC_CAP_SPIRAM);
+  if (!q) abort();
+  for (int i = 0; i < N; i++) new (&q[i]) HaloItem();
+  return q;
+}
+#endif
+static HaloItem *ph_it;  // (2.3 KB in the PSRAM, made at the first layout)
+#else
 static HaloItem ph_it[PH_IT];
+#endif
 static int ph_n;
 static Press ph_press;
 static HaloSpring ph_in;      // a state just shown: 0 → 1
@@ -184,6 +200,9 @@ static uint32_t ph_mix(uint32_t a, uint32_t b, float k) {
 }
 
 static void phone_layout(const HaloView &view) {
+#if defined(HALO_BOARD_AMOLED206) && !defined(__EMSCRIPTEN__)
+  if (!ph_it) ph_it = items_psram<PH_IT>();
+#endif
   ph_n = 0;
   const int st = ph_state < 0 ? wxb_pair_state() : ph_state;
   const float in = halo_clamp01(ph_in.x), pr = halo_clamp01(ph_press.s.x);

@@ -1,0 +1,37 @@
+{
+ "title": "PopkaWatch",
+ "tagline": "A smartwatch on the AMOLED 2.06 — the one I wear every day",
+ "date": "2026-12-09",
+ "color": "#ff4a3d",
+ "has": [
+  "Dot watch face",
+  "Quick settings",
+  "Weather from iPhone",
+  "Always On",
+  "Dark when still",
+  "Charging dock",
+  "Theme colour",
+  "Brightness",
+  "Phone pairing"
+ ],
+ "buy": "https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm?&aff_id=115935",
+ "models": [
+  {
+   "name": "Case",
+   "url": "https://makerworld.com/en/models/3784951-popkawatch#profileId-4360903"
+  },
+  {
+   "name": "Wall stand",
+   "url": "https://makerworld.com/en/models/3784904-popkawatch-ikea-scadis-stand",
+   "note": "IKEA SKÅDIS"
+  }
+ ],
+ "app": true,
+ "more": [
+  {
+   "name": "Charger",
+   "url": "https://www.amazon.com/dp/B0FF1TRLVW?th=1",
+   "note": "magnetic, 2Pin/2.5mm/N"
+  }
+ ]
+}

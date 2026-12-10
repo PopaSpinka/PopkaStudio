@@ -39,7 +39,7 @@ export function preview(key, make, whole = false, px = 0) {
 
 async function draw(layers, whole, px) {
   const e = await engine();
-  const screens = [{ id: 'pv-home', name: '', layers: [] }, { id: 'pv', name: '', layers }];
+  const screens = [{ id: 'pv-home', name: '', layers: [] }, { id: 'pv', name: '', layers, ...(layers.wlook ? { wlook: layers.wlook } : {}) }];  // (a Weather look's picture)
   e.last = '';
   e.sync(screens);
   for (let i = 0; i < 200 && e.loading > 0; i++) await sleep(25);  // its fonts and icons from studio.py
