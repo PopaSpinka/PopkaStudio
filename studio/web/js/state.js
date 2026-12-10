@@ -746,8 +746,31 @@ export function emit(what) {
 // for itself over Wi-Fi ----------
 export const WX_MAX = 6;
 export const CITY = { name: 'New York', where: 'New York, United States', lat: 40.71427, lon: -74.00597 };
-export const citiesOf = () => (state.project?.weather?.cities?.length ? state.project.weather.cities : [CITY]);
+let AUTO_CITY = null;
+export const citiesOf = () => (state.project?.weather?.cities?.length ? state.project.weather.cities : [AUTO_CITY || CITY]);
 export const unitsOf = () => (state.project?.weather?.units === 'F' ? 'F' : 'C');
+export async function detectAutoCity(apply = false) {
+  try {
+    const r = await fetch(`/api/geo/auto${apply ? '?force=1' : ''}`);
+    const d = await r.json();
+    if (!r.ok || !d.city) return null;
+    AUTO_CITY = d.city;
+    if (apply && state.project) {
+      setWeather((w) => {
+        const c = { name: d.city.name, where: d.city.where, lat: d.city.lat, lon: d.city.lon };
+        if (w.cities.length) w.cities[0] = c;
+        else w.cities.push(c);
+      });
+    } else if (state.project && !state.project.weather?.cities?.length) {
+      emit('structure');
+      refreshWeather(true);
+    }
+    return d.city;
+  } catch (e) {
+    return null;
+  }
+}
+detectAutoCity(false);
 export function setWeather(fn) {
   change((p) => {
     const w = { cities: citiesOf().map((c) => ({ ...c })), units: unitsOf() };

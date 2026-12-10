@@ -1527,6 +1527,40 @@ def fetch_json(url):
         return json.loads(r.read().decode())
 
 
+_geo_auto_cache = None
+
+
+def geo_auto(force=False):
+    """Auto-detect this computer's city via IP geolocation (free, no key; cached for the session)."""
+    global _geo_auto_cache
+    if _geo_auto_cache and not force:
+        return dict(_geo_auto_cache)
+    providers = [
+        ("https://ipwho.is/", lambda d: d.get("success") is not False and d.get("city"),
+         lambda d: (d.get("city"), d.get("region"), d.get("country"), d.get("latitude"), d.get("longitude"))),
+        ("http://ip-api.com/json/?fields=status,city,regionName,country,lat,lon",
+         lambda d: d.get("status") == "success" and d.get("city"),
+         lambda d: (d.get("city"), d.get("regionName"), d.get("country"), d.get("lat"), d.get("lon"))),
+    ]
+    last_err = None
+    for url, ok_fn, extract in providers:
+        try:
+            d = fetch_json(url)
+            if not ok_fn(d):
+                continue
+            city, region, country, lat, lon = extract(d)
+            lat_f, lon_f = float(lat), float(lon)
+            if not (-90 <= lat_f <= 90 and -180 <= lon_f <= 180):
+                continue
+            name = ascii_name(city) or "City"
+            where = ", ".join(x for x in (ascii_name(region), ascii_name(country)) if x)
+            _geo_auto_cache = {"name": name, "where": where, "lat": round(lat_f, 4), "lon": round(lon_f, 4)}
+            return dict(_geo_auto_cache)
+        except Exception as e:  # noqa: BLE001 — try next provider
+            last_err = e
+    raise RuntimeError(f"Could not detect location ({last_err or 'no answer'})")
+
+
 def geo_search(q):
     """A city by its name (Open-Meteo geocoding), or a US ZIP (5 digits — Zippopotam: the ZIP's own middle)."""
     q = q.strip()
@@ -4386,6 +4420,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, default_project(board, (q.get("orientation") or [None])[0]))
         if url.path == "/api/wifi":
             return self.send(200, wifi_info())
+        if url.path == "/api/geo/auto":  # auto-detect this computer's city via IP geolocation
+            try:
+                return self.send(200, {"city": geo_auto(bool(q.get("force")))})
+            except Exception as e:  # noqa: BLE001 — no internet
+                return self.send(502, {"error": "No internet", "detail": str(e)[:200]})
         if url.path == "/api/geo":  # ?q= a city or a US ZIP
             try:
                 return self.send(200, {"results": geo_search(q.get("q", [""])[0])})

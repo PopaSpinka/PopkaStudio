@@ -8,7 +8,7 @@ import {
   linkedScreens, links, newScreen, emit, PAGED, sync as saved, mainScreen, canLink, targetsFor, ICONS, TAPS, PAGES, paged,
   pagesOf, pageName, weatherPaged,
   LISTED, listed, moveInList, newLayer, FACE_SCREEN, FUNCTIONS, fnOf, setFn, ZONES, timeOf, setTime, citiesOf, unitsOf,
-  setWeather, WX_MAX, moveCity, isGallery, galleryFor, SECTIONS, sectionParts, sectionPart, addSection, addAbout, DEVS, SECTION_PATH, titleOf, subGallery, keepHead, gamesGallery, newList, stepsSet, STEP_FAMILY,
+  setWeather, detectAutoCity, WX_MAX, moveCity, isGallery, galleryFor, SECTIONS, sectionParts, sectionPart, addSection, addAbout, DEVS, SECTION_PATH, titleOf, subGallery, keepHead, gamesGallery, newList, stepsSet, STEP_FAMILY,
   savedFaces, saveFace, removeFace, faceLayers, SWIPES, swipeOf, setSwipe, swipeWords, GAL_LOOKS, galLooks, WX_LOOKS, wxLook,
   roomFor, relayClock, relaySizes, WXW, wxLooksOf, FACE_PRESETS, FOUR_SIDES, CURVES, INFOS, PIXEL_ART, SHADE_LOOKS, CLOCK_LOOKS, clockLook,
   RADIO_PARTS, isRadio, allowedOn, RADIO_LINKED, radioTarget, AGENT_LOOKS, AGENT_MOODS, PRESENCE_LOOKS, WFACE_PARTS, WFACE_FACES, vpartOf, VACUUM_ORDERS, orderName,
@@ -1500,7 +1500,7 @@ export function renderProps(stage, force = false) {
   if (s && s.type === 'link' && layerById(s.id)?.tap) return show(linkProps(stage, layerById(s.id)));
   if (s && s.type === 'main' && mainScreen()) return show(mainProps(stage, mainScreen()));
   if (s && (s.type === 'screen' || s.type === 'back') && screenById(s.id)) return show(screenProps(stage, screenById(s.id)));
-  if (s && s.type === 'fn' && FN_ROWS.includes(fnRowOf(s.id))) return show(fnProps(fnRowOf(s.id)), true);  // (Bluetooth: its switch alone)
+  if (s && s.type === 'fn' && FN_ROWS.includes(fnRowOf(s.id))) return show(fnProps(fnRowOf(s.id), stage), true);  // (Bluetooth: its switch alone)
   show([]);  // nothing selected: the head alone
 }
 
@@ -2287,9 +2287,15 @@ function citiesGroup(stage, s, first = false) {
     return cityEdit.at === k ? [row, citySearch(stage, k)] : [row];
   });
   if (!first && cityEdit.at === null) sortable(cityRows, (from, to) => { moveCity(from, to); stage.keepPage(); });
+  const autoBtn = h('button', { class: 'btn', title: 'Detect city automatically', onclick: async () => {
+    autoBtn.disabled = true;
+    await detectAutoCity(true);
+    autoBtn.disabled = false;
+    renderProps(stage, true);
+  } }, 'Auto');
   const add = !first && cities.length < WX_MAX
     ? h('button', { class: 'icon-btn' + needs, title: wifi ? 'Add a city' : 'Add a city — needs Wi-Fi', 'aria-label': 'Add a city', html: ICON.plus, onclick: () => open(-1) }) : null;
-  return h('div', { class: 'group' }, h('h3', {}, first ? 'City' : 'Cities', add),
+  return h('div', { class: 'group' }, h('h3', {}, first ? 'City' : 'Cities', h('span', { class: 'acts' }, autoBtn, add)),
     h('ul', { class: 'layers cities' }, ...rows, cityEdit.at === -1 && !first ? citySearch(stage, -1) : null),
     first ? null : segmented('Units', unitsOf, [['C', '°C'], ['F', '°F']], (v) => setWeather((w) => { w.units = v; })));
 }
