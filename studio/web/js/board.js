@@ -23,7 +23,7 @@ import { T, RU } from './i18n.js';
 const $ = (id) => document.getElementById(id);
 let ports = [], boards = [];
 let phase = 'idle', idleAt = 0;  // 'idle' | 'running' | 'done' | 'error'
-let userPickedPort = false, lastPid = '';
+let userPickedPort = '', lastPid = '';
 const picked = new Set();  // the boards whose model was picked by itself once (the user may change it after)
 // The boards offered a Load: MAC → when (seconds) — again once it was ours and has other firmware again (its "since")
 const offered = (() => {
@@ -48,12 +48,15 @@ function boundSummary(t) {
 function rememberTarget(p) {
   if (!p || !state.project) return;
   const prev = targetOf();
+  const prevMac = (prev.mac || '').toUpperCase();
+  const nextMac = (p.mac || '').toUpperCase();
+  const sameDev = !prevMac || !nextMac || prevMac === nextMac;
   const next = {
-    port: p.port || prev.port || '',
-    mac: (p.mac || prev.mac || '').toUpperCase(),
-    com: p.wifi ? (prev.com || '') : (p.port || prev.com || ''),
-    ip: p.wifi ? (p.ip || prev.ip || '') : (prev.ip || ''),
-    label: p.label || prev.label || '',
+    port: p.port || (sameDev ? prev.port : '') || '',
+    mac: nextMac || prevMac || '',
+    com: p.wifi ? (sameDev ? prev.com || '' : '') : (p.port || (sameDev ? prev.com || '' : '')),
+    ip: p.wifi ? (p.ip || (sameDev ? prev.ip || '' : '')) : (sameDev ? prev.ip || '' : ''),
+    label: p.label || (sameDev ? prev.label || '' : ''),
   };
   if (prev.port === next.port && prev.mac === next.mac && prev.com === next.com && prev.ip === next.ip && prev.label === next.label) return;
   change((proj) => { proj.target = next; }, { history: false });
@@ -61,13 +64,13 @@ function rememberTarget(p) {
 
 function pickBestPort(list, prevPort) {
   if (!list.length) return '';
-  if (userPickedPort && prevPort && list.some((p) => p.port === prevPort)) return prevPort;
+  if (userPickedPort && list.some((p) => p.port === userPickedPort)) return userPickedPort;
   const t = targetOf();
   const tMac = (t.mac || '').toUpperCase();
   const byTarget = (t.port && list.find((p) => p.port === t.port))
     || (tMac && list.find((p) => (p.mac || '').toUpperCase() === tMac))
     || (t.ip && list.find((p) => p.ip && p.ip === t.ip))
-    || (t.com && list.find((p) => !p.wifi && p.port === t.com));
+    || (t.com && list.find((p) => !p.wifi && p.port === t.com && (!tMac || !p.mac || p.mac.toUpperCase() === tMac)));
   if (byTarget) return byTarget.port;
   const byProject = state.pid && list.find((p) => p.state === 'ours' && p.project === state.pid);
   if (byProject) return byProject.port;
@@ -262,6 +265,7 @@ export async function loadNow(confirmed = false) {
       return;
     }
   }
+  userPickedPort = p.port;
   rememberTarget(p);
   clearTimeout(idleAt);
   show('running', 0, 'Starting');
@@ -273,7 +277,7 @@ export async function loadNow(confirmed = false) {
     return finish('error', e.error || 'Could not start');
   }
   follow((j) => {
-    if (j.state === 'done') rememberTarget(current() || p);
+    if (j.state === 'done') rememberTarget(ports.find((x) => x.port === p.port) || p);
     finish(j.state, j.step.replace(/^Failed: /, ''), j.hint);
   });
 }
@@ -433,7 +437,7 @@ export function initBoard() {
       showTurn();
       if (state.pid !== lastPid) {
         lastPid = state.pid;
-        userPickedPort = false;
+        userPickedPort = '';
         const best = pickBestPort(ports, '');
         if (best && ports.some((p) => p.port === best)) $('board-port').value = best;
         mark();
@@ -449,7 +453,7 @@ export function initBoard() {
   $('check-btn').onclick = check;
   $('board-model').onchange = () => { mark(); showCheck(); };
   $('board-port').onchange = () => {
-    userPickedPort = true;
+    userPickedPort = $('board-port').value;
     const p = current();
     if (p && p.state !== 'other') rememberTarget(p);
     mark();
