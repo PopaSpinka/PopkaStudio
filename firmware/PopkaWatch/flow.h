@@ -856,7 +856,9 @@ static FwG *fw_find(FwRun &M, uint32_t key) {
   return nullptr;
 }
 static void fw_take(FwBuild &b, FwG *g) {
-  if (g && b.n < FW_GRP) g->part = b.part, b.out[b.n++] = g;
+  if (!g) return;
+  for (int i = 0; i < b.n; i++) if (b.out[i] == g) return;  // already in this build: never duplicate pointer (prevents double-free)
+  if (b.n < FW_GRP) g->part = b.part, b.out[b.n++] = g;
   else fw_group_free(g);
 }
 static void fw_add(FwBuild &b, const FwItem &it0) {

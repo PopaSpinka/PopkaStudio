@@ -78,14 +78,21 @@ function askWifiNet() {
   }).catch(() => {});
 }
 
-// The engine's code, compiled once for all copies
-let factory = null, wasmModule = null;
-async function loadCode() {
-  if (!factory) {
-    const v = Date.now();
-    factory = (await import(`../${BOARD.engine}/PopkaWatch.js?v=${v}`)).default;
-    wasmModule = await WebAssembly.compileStreaming(fetch(`${BOARD.engine}/PopkaWatch.wasm?v=${v}`));
+// The engine's code, compiled once for all copies (shared promise prevents concurrent callers seeing wasmModule == null)
+let factory = null, wasmModule = null, codeReady = null;
+function loadCode() {
+  if (!codeReady) {
+    codeReady = (async () => {
+      const v = Date.now();
+      const [mod, wasm] = await Promise.all([
+        import(`../${BOARD.engine}/PopkaWatch.js?v=${v}`),
+        WebAssembly.compileStreaming(fetch(`${BOARD.engine}/PopkaWatch.wasm?v=${v}`)),
+      ]);
+      factory = mod.default;
+      wasmModule = wasm;
+    })();
   }
+  return codeReady;
 }
 
 // The palette's pictures' weather (Engine.demo): made up, the same in every picture, no digit 1 in it (the user's word,
@@ -260,13 +267,18 @@ export class Engine {
     this.loading++;
     fetchBlob(kind, key, body).then((bytes) => {
       const ptr = this.M._malloc(bytes.length);
+      if (!ptr) throw new Error('wasm malloc failed');
       this.M.HEAPU8.set(bytes, ptr);
-      this.slots.set(key, kind === 'font' ? this.M._studio_font(ptr, bytes.length) : this.M._studio_icons(ptr, bytes.length));
+      const slot = kind === 'font' ? this.M._studio_font(ptr, bytes.length) : this.M._studio_icons(ptr, bytes.length);
       this.M._free(ptr);
-    }).catch((e) => {  // refused (4xx: no such font) — not asked again; studio.py not there — asked with the next change
+      this.slots.set(key, slot);
+    }).catch((e) => {  // refused (4xx) or WASM error — mark -1 so onAssets() never loops infinitely
       console.error(e);
-      if (e.status >= 400 && e.status < 500) this.slots.set(key, -1);
-      else this.slots.delete(key);
+      if ((e.status >= 400 && e.status < 500) || e instanceof WebAssembly.RuntimeError || e instanceof RangeError || e instanceof TypeError) {
+        this.slots.set(key, -1);
+      } else {
+        this.slots.delete(key);
+      }
     })
       .finally(() => { this.loading--; if (this.onAssets) this.onAssets(); });
     return undefined;
