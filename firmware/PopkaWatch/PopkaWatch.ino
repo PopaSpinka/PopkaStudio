@@ -151,6 +151,13 @@ void setup() {
 #endif
     LOG("time: set by the computer\n");
   });
+  halo_command("tz", [](const char *a) {
+    if (!a || !*a) return;
+    static char tz_buf[64];
+    snprintf(tz_buf, sizeof(tz_buf), "%s", a);
+    setenv("TZ", tz_buf, 1), tzset();
+    LOG("tz: set %s\n", tz_buf);
+  });
   rx_seat_take();  // (the receiver's Bluetooth piece, while the memory is whole — before the first Wi-Fi; receiver.h)
 #if FN_WIFI
   wx_begin();  // the weather with every Wi-Fi wake (every 30 minutes)

@@ -612,11 +612,14 @@ export const FUNCTIONS = {
 // The time (studio.py: ZONES, TIME): the zone the board keeps (iana — for the page's copies of the board) and 12 or
 // 24 hours. From Wi-Fi (the Wi-Fi function on) or from the computer (over USB after Flash)
 export const ZONES = [
-  ['New York', 'America/New_York'], ['Chicago', 'America/Chicago'], ['Denver', 'America/Denver'],
-  ['Los Angeles', 'America/Los_Angeles'], ['London', 'Europe/London'], ['Berlin', 'Europe/Berlin'], ['Kyiv', 'Europe/Kyiv'],
-  ['Moscow', 'Europe/Moscow'], ['Dubai', 'Asia/Dubai'], ['Tokyo', 'Asia/Tokyo'], ['Sydney', 'Australia/Sydney'], ['UTC', 'UTC'],
+  ['Auto', 'AUTO'], ['New York', 'America/New_York'], ['Chicago', 'America/Chicago'], ['Denver', 'America/Denver'],
+  ['Los Angeles', 'America/Los_Angeles'], ['London', 'Europe/London'], ['Paris', 'Europe/Paris'],
+  ['Berlin', 'Europe/Berlin'], ['Warsaw', 'Europe/Warsaw'], ['Kyiv', 'Europe/Kyiv'],
+  ['Moscow', 'Europe/Moscow'], ['Istanbul', 'Europe/Istanbul'], ['Dubai', 'Asia/Dubai'],
+  ['Almaty', 'Asia/Almaty'], ['Bangkok', 'Asia/Bangkok'], ['Singapore', 'Asia/Singapore'],
+  ['Tokyo', 'Asia/Tokyo'], ['Sydney', 'Australia/Sydney'], ['UTC', 'UTC'],
 ];
-export const TIME = { zone: 'New York', h24: false };
+export const TIME = { zone: 'Auto', h24: false };
 // The project's swipes (project.swipe; idea and first code — dimonmontana, PR #4), on every board: 'up' (none — as before)
 // — the gallery by a swipe up on the home screen, back down from the top edge; 'side' — by a swipe to the left anywhere
 // on it, back to the right from the left edge (as every screen's back), and a screen opened by a tap on the home screen
@@ -654,7 +657,9 @@ export function zoneShift(name) {
   return v;
 }
 function zoneShiftNow(name) {
-  const iana = (ZONES.find(([n]) => n === name) || ZONES[0])[1], now = new Date();
+  const entry = ZONES.find(([n]) => n === name) || ZONES[0];
+  if (!entry || entry[0] === 'Auto' || entry[1] === 'AUTO') return 0;
+  const iana = entry[1], now = new Date();
   try {
     if (!zoneFormats.has(iana)) zoneFormats.set(iana, new Intl.DateTimeFormat('en-US', {
       timeZone: iana, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
