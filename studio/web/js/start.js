@@ -488,14 +488,16 @@ async function pick(pid, fresh = false) {
   await ready;  // (the editor still being built behind: the project it loads first, then this one)
   const other = pid !== state.pid;  // (asked before opening it: then state.pid is this one)
   if (other && !(await openProject(pid))) return refresh();
-  if (other || !opened || fresh) onOpen?.(fresh);
+  if (other || !opened || fresh) onOpen?.(fresh, other);
   opened = true;
+  try { localStorage.setItem('popka.inEditor', '1'); } catch (e) { /* no storage */ }
   showName();
   hideStart();
 }
 
 // At the boards and projects, the open project's board picked (this page's)
 export function showStart() {
+  try { localStorage.setItem('popka.inEditor', '0'); } catch (e) { /* no storage */ }
   board = BOARD.id;
   go(1, true);
   $('start').classList.add('on');
@@ -541,10 +543,13 @@ export function initStart(open, built) {
     if (!startOpen() || e.target.closest?.('input')) return;
     if (e.key === 'Escape') ytMenuOpen() ? ytMenu(false) : !$('yt-page').hidden ? ytPage(null) : step() === 2 ? go(1) : hideStart();
   });
-  let resumed = null;  // (reloaded for another board's project: straight into it)
-  try { resumed = sessionStorage.getItem('popka.opening'), sessionStorage.removeItem('popka.opening'); } catch (e) { /* no storage */ }
+  let resumed = null, inEditor = false;  // (reloaded for another board's project or page refresh: straight back into it)
+  try {
+    resumed = sessionStorage.getItem('popka.opening'), sessionStorage.removeItem('popka.opening');
+    inEditor = localStorage.getItem('popka.inEditor') === '1';
+  } catch (e) { /* no storage */ }
   if (resumed) ready.then(async () => { await refresh(); return state.pid ? pick(state.pid, resumed === 'fresh') : showStart(); });
-  else if (justUpdated()) ready.then(() => (state.pid ? pick(state.pid) : showStart()));  // (back from an update: the same project)
+  else if (justUpdated() || inEditor) ready.then(() => (state.pid ? pick(state.pid) : showStart()));  // (back from update or reload: same project & screen)
   else showStart();
 }
 
