@@ -103,11 +103,11 @@ static bool th_in(const struct tm &t) {  // inside the window now (a window over
   if (from < to) return today && m >= from && m < to;
   return (today && m >= from) || (yesterday && m < to);
 }
-static void theme_tick() {  // update(): once a second
+static void theme_tick() {  // update(): once a second, and at once after a wake-up (halo_ms stands still in sleep)
   static uint32_t at;
   if (!th_ready) return;
   const uint32_t ms = halo_ms();
-  if (at && ms - at < 1000) return;
+  if (at && ms - at < 1000 && !halo_woke()) return;
   at = ms ? ms : 1;
   if (!th_sched) return (void)(th_was_in = -1);
   const time_t now = time(nullptr);

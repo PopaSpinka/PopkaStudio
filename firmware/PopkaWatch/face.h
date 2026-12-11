@@ -449,6 +449,9 @@ static bool fc_still;  // Always On (power.h): the clock and the date change wit
 // The layers' animations (the stars, the pixel art) stand still: from the moment the watch starts going into Always On
 // until the moment it starts coming back — in step with the move's start both ways (power.h sets it every frame)
 static bool fc_calm;
+// Always On's own check (the developer's text, wxble.h): minutes that turned while the face stood still, and how many of
+// them the Watch faces parts read (wface.h wf_read) — equal when every minute reached the screen (10 Dec 2026)
+static uint32_t fc_aod_turned, fc_aod_shown;
 // A float's own bits — for a view's hash: the layers drawn of their own records (agent.h, morph.h, flow.h, shift.h) draw
 // everything again when it changes, so the least change must count. At 1/64 (before 29 Nov 2026) Always On's 5 % zoom
 // was 3–4 steps: the dots stood still between them, then jumped — "it zooms, freezes, then snaps"
@@ -859,6 +862,7 @@ static void face_tick(float dt) {
     struct tm t;
     localtime_r(&now, &t);
     if (t.tm_min != fc_min || t.tm_hour != fc_hour) {
+      if (fc_still && fc_min >= 0) fc_aod_turned++;  // (not the first look on the way into Always On: face_still)
       fc_min = t.tm_min, fc_hour = t.tm_hour;
       snprintf(fc_time, sizeof(fc_time), "%02d:%02d", fc_shown_hour(fc_hour), fc_min);
       face_set_all(FL_CLOCK, fc_time, !fc_still);

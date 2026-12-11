@@ -176,8 +176,7 @@ static bool wxv_send(const uint8_t *b, int n) {
 }
 
 // ---------- the voice's task: the microphones, the ring, the packets ----------
-static void wxv_task(void *) {
-  wxv_task_on = true;
+static void wxv_run() {
   bool mic = false, began = false, ended = false, told = false;
   uint16_t seq = 0;
   static int16_t chunk[256];
@@ -286,14 +285,23 @@ static void wxv_task(void *) {
   if (dropped) {
     LOG("voice: a tap after all — dropped (%lu ms of voice)\n", (unsigned long)(wxv_w * 1000ull / max(1, (int)wxv_rate)));
     wxv_task_on = false;
-    vTaskDeleteWithCaps(nullptr);
+    return;
   }
   LOG("voice: over (held at %lu ms) — phone at %lu ms, first words %lu, final %lu, answer %lu; %lu packets (%lu bytes, %lu waits), %lu "
       "samples lost%s\n", (unsigned long)wxv_commit_ms, (unsigned long)wxv_link_ms, (unsigned long)wxv_first_word_ms, (unsigned long)wxv_final_ms,
       (unsigned long)wxv_answer_ms, (unsigned long)wxv_sent, (unsigned long)wxv_bytes, (unsigned long)wxv_busy_n,
       (unsigned long)wxv_lost, wxv_fail ? " — failed" : "");
   wxv_task_on = false;
-  vTaskDeleteWithCaps(nullptr);
+}
+// The voice's task stays: parked between holds, woken by a notify. (9 Dec 2026, worn on the hand: a tap that dropped the
+// voice → deleting itself with caps hung in IDF's prvTaskDeleteWithCapsTask → the interrupt watchdog, a reboot — the
+// same trap as wxble's and audio's tasks, 74512da; the crash line came to the phone, boots_crash.)
+static TaskHandle_t wxv_th;
+static void wxv_task(void *) {
+  for (;;) {
+    wxv_run();
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+  }
 }
 
 // ---------- talk.h's side ----------
@@ -326,7 +334,10 @@ static bool wxv_arm() {
     if (!wxb_busy) wxv_fail = 3;  // (no room for Bluetooth now)
   }
   // (its stack in PSRAM: the visit's Bluetooth and the microphones' bus leave the internal memory ~15 KB)
-  if (xTaskCreatePinnedToCoreWithCaps(wxv_task, "voice", 4096, nullptr, 3, nullptr, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
+  wxv_task_on = true;  // (before the task runs: the press's own checks see it at once)
+  if (wxv_th) xTaskNotifyGive(wxv_th);
+  else if (xTaskCreatePinnedToCoreWithCaps(wxv_task, "voice", 4096, nullptr, 3, &wxv_th, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
+    wxv_th = nullptr, wxv_task_on = false;
     wxv_want = wxv_mic = false, wxv_pending = false;
     return LOG("voice: no task\n"), false;
   }

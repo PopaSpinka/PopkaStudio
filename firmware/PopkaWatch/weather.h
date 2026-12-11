@@ -98,6 +98,10 @@ static WxDay wx_day(int page) {
   int k = 0;
   if (time(nullptr) > (time_t)c.t0) k = (int)((time(nullptr) - (time_t)c.t0) / 3600);
   for (int j = 0; j < WX_HOURS; j++) d.hour_kind[j] = c.hk[k + j < WX_AHEAD ? k + j : WX_AHEAD - 1];
+  // "Now" from an hour on: the forecast's own hour, not the hour the weather came in (10 Dec 2026: the phone away for
+  // hours — the face showed the morning's degrees in the evening); past the forecast — nothing known: "--"
+  if (k >= WX_AHEAD) d.now = WX_NONE;
+  else if (k >= 1 && c.ht[k] != WX_NONE) d.now = c.ht[k], d.kind = c.hk[k];
   return d;
 }
 

@@ -82,7 +82,7 @@ def bring_old_data():
             os.rmdir(src)
 
 
-VERSION = "3.2"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.2.1"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code

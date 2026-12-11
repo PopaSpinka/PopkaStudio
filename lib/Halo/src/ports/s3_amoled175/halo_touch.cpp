@@ -142,7 +142,23 @@ static int8_t battery_percent(const HaloBattery &b, uint8_t s2) {  // s2 — the
 #endif
 
 static void battery_poll() {
-  if (!pmu || (batt.ok && millis() - batt_at < 2000)) return;
+  if (!pmu) return;
+#ifdef HALO_BOARD_AMOLED206
+  // The power plug between the full reads: its two status bytes every 250 ms — a charger put on or taken off is known
+  // in a quarter of a second (10 Dec 2026, the dock: the full read every 2 s made it wait up to 2 s); a change — the full
+  // read now (it reads them twice and must agree)
+  if (batt.ok && millis() - batt_at < 2000) {
+    static uint32_t quick_at;
+    if (millis() - quick_at < 250) return;
+    quick_at = millis();
+    const uint8_t r0 = 0x00;
+    uint8_t st[2] = {};
+    if (i2c_master_transmit_receive(pmu, &r0, 1, st, 2, 20) != ESP_OK) return;
+    if (((st[0] & 0x20) && !(st[1] & 0x08)) == batt.usb) return;
+  }
+#else
+  if (batt.ok && millis() - batt_at < 2000) return;
+#endif
   batt_at = millis();
 #ifdef HALO_BOARD_AMOLED206
   // (a read that failed is no news: 1 Dec 2026 a sleeping 2.06 once got "USB, no battery, 0 mV" out of a bad exchange —
@@ -187,6 +203,21 @@ bool ht_usb_now() {
   if ((batt.ok && batt.usb) != was) batt_at = millis() - 2001, battery_poll();  // (a change — only if read so again)
   ht_bus_unlock();
   return batt.ok && batt.usb;
+}
+#endif
+#ifdef HALO_BOARD_AMOLED206
+// Asleep, the looks for a cable (halo_power.cpp, every few seconds): the status bytes once — the same as before: done;
+// a change (or no answer) — read in full, as ht_usb_now
+bool ht_usb_quick() {
+  if (!pmu) return false;
+  const uint8_t r0 = 0x00;
+  uint8_t st[2] = {};
+  ht_bus_lock();
+  const bool ok = i2c_master_transmit_receive(pmu, &r0, 1, st, 2, 20) == ESP_OK;
+  ht_bus_unlock();
+  const bool usb = (st[0] & 0x20) && !(st[1] & 0x08);
+  if (ok && batt.ok && usb == batt.usb) return usb;
+  return ht_usb_now();
 }
 #endif
 HaloBattery halo_battery() {

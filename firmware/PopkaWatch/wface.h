@@ -96,7 +96,7 @@ static const char *const WF_PX_SKY[WFS_N][10] = {
 
 // What the parts show now: read once a second for all of them
 struct WfNow {
-  uint32_t at;
+  uint32_t at;  // (the second it was read: time())
   struct tm t;
   int8_t pct;   // -1 — no number yet
   bool chg;
@@ -104,12 +104,16 @@ struct WfNow {
   char deg[8];  // "-3°", "--°"
 };
 static WfNow wf_now;
+// Read again once a real second, by the wall clock — not by halo_ms: that is the frames' clock, it steps at most 0.1 s a
+// frame, and Always On draws a frame or two a minute — the minute was read again only every ~10 minutes (10 Dec 2026,
+// on the hand: Always On showed :33 at :40, a tap brought :40; the log: most minute wake-ups drew nothing)
 static void wf_read() {
-  const uint32_t ms = halo_ms();
-  if (wf_now.at && ms - wf_now.at < 1000) return;
-  wf_now.at = ms ? ms : 1;
   const time_t now = time(nullptr);
+  if (wf_now.at && (time_t)wf_now.at == now) return;
+  const int was = wf_now.at ? wf_now.t.tm_min : -1;
+  wf_now.at = (uint32_t)now ? (uint32_t)now : 1;
   localtime_r(&now, &wf_now.t);
+  if (fc_calm && was >= 0 && was != wf_now.t.tm_min) fc_aod_shown++;  // (Always On's check: face.h)
 #ifdef __EMSCRIPTEN__
   wf_now.pct = 86, wf_now.chg = false;  // (the editor's made-up battery)
 #else

@@ -103,7 +103,7 @@ static bool an_send(WiFiClient &c, char kind, const void *b = nullptr, int n = 0
   if (c.write(h, 3) != 3) return false;
   return !n || c.write((const uint8_t *)b, n) == (size_t)n;
 }
-static void an_task(void *) {
+static void an_run() {
   an_task_on = true;
   static WiFiClient cli;
   static WiFiUDP udp;
@@ -237,7 +237,14 @@ static void an_task(void *) {
   }
   LOG("agent: Wi-Fi off — the Agent left\n");
   an_task_on = false;
-  vTaskDeleteWithCaps(nullptr);
+}
+// Parked between calls, woken by a notify: a task deleting itself with caps can hang IDF (voice.h, 9 Dec 2026)
+static TaskHandle_t an_th;
+static void an_task(void *) {
+  for (;;) {
+    an_run();
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+  }
 }
 static bool an_task_up() {
   if (an_task_on) return true;
@@ -246,8 +253,9 @@ static bool an_task_up() {
   if (!an_tx) an_tx = (AnText *)heap_caps_calloc(1, sizeof(AnText), MALLOC_CAP_SPIRAM);
   if (!an_ring || !an_spk || !an_tx) return LOG("agent: no PSRAM\n"), false;
   an_task_on = true;  // (before it runs: no second one)
-  if (xTaskCreatePinnedToCoreWithCaps(an_task, "agent", 6144, nullptr, 3, nullptr, 0, MALLOC_CAP_SPIRAM) != pdPASS)
-    return an_task_on = false, LOG("agent: no task\n"), false;
+  if (an_th) xTaskNotifyGive(an_th);
+  else if (xTaskCreatePinnedToCoreWithCaps(an_task, "agent", 6144, nullptr, 3, &an_th, 0, MALLOC_CAP_SPIRAM) != pdPASS)
+    return an_th = nullptr, an_task_on = false, LOG("agent: no task\n"), false;
   return true;
 }
 

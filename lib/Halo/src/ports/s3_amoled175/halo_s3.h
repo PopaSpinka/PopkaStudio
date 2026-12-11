@@ -150,6 +150,7 @@ uint8_t hd_brightness();                               // the brightness the eng
 void hf_bench_hold(bool on);                           // pbench: frames held (only the queued commands each TE)
 void hd_set_idle(bool on);                             // Idle on / off (0x39 / 0x38) — between frames
 bool ht_usb_now();                                     // USB power now, the power chip read anew (halo_touch.cpp)
+bool ht_usb_quick();                                   // the same in one read when nothing changed (asleep: the looks)
 void hp_usb_kick();                                    // as if unplugged a moment: the computer sees the board anew
 uint32_t ht_vbat_uv(int ms);
 void hp_cpu_pd_release();                              // the CPU's sleep copy (~13 KB) let go — a visit's Bluetooth                           // the battery's mean voltage over ms, µV (pbench's)

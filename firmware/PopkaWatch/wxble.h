@@ -226,6 +226,9 @@ static int wxb_dev_text(char *out, int n) {  // the developer's: its lines go to
   );
   LOG("dev: visits %lu (%lu with the weather), the last %lu ms (%s), every %d min%s, fails %d\n", (unsigned long)wxb_count,
       (unsigned long)wxb_ok_n, (unsigned long)wxb_last_ms, wxb_why, wxb_every_s / 60, wxb_dark_on ? ", also dark" : "", wxb_fails);
+#if HAS_WFACE
+  if (fc_aod_turned) LOG("dev: Always On — %lu minutes turned, the face's parts showed %lu\n", (unsigned long)fc_aod_turned, (unsigned long)fc_aod_shown);
+#endif
   uint32_t lost = 0;
   const int k = halo_log_since(wxb_log_mark, out, n, &wxb_log_next, &lost);
   if (lost) LOG("dev: %lu bytes of the log were lost before this report (more than the ring holds since the last)\n", (unsigned long)lost);

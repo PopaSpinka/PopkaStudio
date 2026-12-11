@@ -147,6 +147,12 @@ static volatile int pw_aod_shift = FN_AOD_SHIFT;
 #endif
 #if HAS_WFACE && !defined(__EMSCRIPTEN__)
 #define PW_DOCK 1
+#define PW_DOCK_MS 1000  // awake when the cable comes: the dock this long after — if no computer answered by then
+#ifdef HALO_BOARD_AMOLED206
+bool hp_usb_computer();  // a computer on the cable — its frames come (halo_power.cpp)
+#else
+static inline bool hp_usb_computer() { return false; }
+#endif
 static volatile int pw_dock_on = FN_DOCK, pw_dock_level = FN_DOCK_BRIGHT;
 static float pw_dock_mix;  // 0 — Always On as ever … 1 — the dock (0.6 s on the cable; off the cable — 0 at once)
 static inline bool pw_docked() {
@@ -214,8 +220,8 @@ static void pw_fade(bool to_aod, bool quick = false) {
 }
 
 static void pw_wake(uint8_t w) {  // the screen where it was: back along the same spring
-  static const char *const NAMES[] = {"button", "touch", "BOOT", "motion", "timer", "command"};
-  LOG("power: woke by %s\n", NAMES[w < 6 ? w : 0]);
+  static const char *const NAMES[] = {"button", "touch", "BOOT", "motion", "timer", "command", "taken off the charger"};
+  LOG("power: woke by %s\n", NAMES[w < 7 ? w : 0]);
   pw_wdiag = 40, pw_wdiag_max = 0, pw_wdiag_at = 0, pw_wdiag_us = pw_wdiag_t0 = esp_timer_get_time();  // (the way out: timed)
   energy_wake();  // (the hours' log: how often it was woken)
   // (aod test, woken before its minute — a touch, a button, motion: the test is over, USB stays up again. 9 Dec 2026,
@@ -393,6 +399,29 @@ static void power_tick(float dt) {
   if (pwr) pw_button(2, pw_pwr, pwr & HALO_PWR_LONG, now);
 #if FN_AOD_PALM
   if (halo_touch_palm() && PW_PALM_ON) pw_palm();
+#endif
+#if PW_DOCK
+  // The charger (USB or the back's pins: the same VBUS; the power chip's plug read every 250 ms, asleep every 3 s):
+  // - put on awake: the dock in PW_DOCK_MS, not after the whole idle (10 Dec 2026, the user: "the watch knows it charges
+  //   at once, the dock comes much later"); a computer that answers by then (its frames — the Mac, the studio, a flash)
+  //   — no dock: the usual idle, the screen for whoever works with it; a touch since the cable came — the usual idle too
+  // - taken off in Always On (the dock): the screen comes on — the hand took it (the phone's visit: wxble, "unplugged");
+  //   locked — stays as it is. Taken off awake: the idle from now
+  {
+    static int8_t was = -1;
+    static int64_t dock_at;
+    const bool d = pw_docked();
+    if (was == 0 && d && pw_mode == PW_ACTIVE && pw_aod_on && !pw_locked) dock_at = now + PW_DOCK_MS * 1000ll;
+    if (!d || f.down || pw_mode != PW_ACTIVE) dock_at = 0;
+    else if (dock_at && hp_usb_computer()) dock_at = 0, LOG("dock: a computer on the cable — no dock\n");
+    else if (dock_at && now >= dock_at && pw_amb.x == 0) dock_at = 0, pw_cmd_sleep = true, LOG("dock: on the charger — the dock\n");
+    if (was == 1 && !d) {
+      LOG("dock: off the charger\n");
+      if (pw_mode == PW_AOD && !pw_locked) w = 0, pw_wake(6);
+      else if (pw_mode == PW_ACTIVE) pw_active_us = now;
+    }
+    was = d;
+  }
 #endif
   switch (pw_mode) {
     case PW_ACTIVE:

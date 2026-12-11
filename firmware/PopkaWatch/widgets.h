@@ -181,22 +181,28 @@ static void wg_layer_build(const FaceScreen &S, int i) {
 }
 
 // Every frame (face_tick): curved text whose words changed (a minute, a day, the steps, the weather) — baked again, one
-// layer a frame (each ~3 ms: not all in one frame)
+// layer a frame (each ~3 ms: not all in one frame). Right after a wake-up at once, and in Always On all of them: the minute
+// gets one frame there — and halo_ms(), the frames' clock, stands still in sleep (10 Dec 2026: wface.h's minute was ~10
+// minutes late in Always On for the same reason)
 static void wg_tick() {
   static uint32_t at;
-  if (halo_ms() - at < 250) return;
+  if (halo_ms() - at < 250 && !halo_woke()) return;
   at = halo_ms();
+  const bool all = fc_calm;
   for (int k = 0; k < face_scr_n; k++)
     for (int i = 0; i < face_scr[k].n; i++) {
       const FaceLayer &L = face_scr[k].layers[i];
       FaceRun &R = face_scr[k].run[i];
 #ifndef HALO_ROUND
-      if (L.kind == FL_FORECAST && wgr_fc_tick(L, R)) return;
+      if (L.kind == FL_FORECAST && wgr_fc_tick(L, R) && !all) return;
 #endif
       if (L.kind != FL_CURVE || !R.txt || !L.font) continue;
       char s[40];
       wg_curve_text(s, sizeof(s), (int)L.p2);
-      if (strcmp(s, R.txt)) return wg_curve_bake(L, R, s);
+      if (strcmp(s, R.txt)) {
+        wg_curve_bake(L, R, s);
+        if (!all) return;
+      }
     }
 }
 

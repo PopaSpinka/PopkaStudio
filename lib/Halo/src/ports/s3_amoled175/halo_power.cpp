@@ -358,7 +358,7 @@ static bool motion_new() {  // the board was lying still, and then it moved — 
 // pad stayed off — the board gone for good, even for a cable put in by hand (1 Dec 2026, the 2.06)
 #include <hal/usb_serial_jtag_ll.h>
 #include <driver/usb_serial_jtag.h>
-#define USB_LOOK_MS 20000
+#define USB_LOOK_MS 3000  // (20 s, then 10, now 3: the dock as the watch is put on it; a look — one read of two bytes, ~1 ms)
 static void dr_tick(bool usb);  // (drain, below)
 static void sb_tick(bool usb);  // (sbench, below)
 static void ds_tick(bool usb);  // (dsleep, below)
@@ -372,21 +372,34 @@ void hp_usb_kick() {  // as if unplugged a moment: the computer sees the board a
   usb_serial_jtag_ll_phy_disable_pull_override();
 }
 static volatile bool usb_rearm;  // (a real sleep just ended: the cable may be a new one — tries anew)
+// A charger or the dock (power only: VBUS and ground, no data lines — 10 Dec 2026, the user's dock on the back's pins)
+// looks the same to the power chip: the 3 tries go by (~11 s, each a 100-ms pull-up off — nothing else changes), then
+// one line says so and nothing more is done till the cable goes. Nothing on the watch waits for a computer: the port's
+// writes are dropped when no one reads (HWCDC), and "on USB" elsewhere means power — the dock, the hours' log
+bool hp_usb_computer() {  // a computer on the cable (its frames come): not a charger (power.h, the dock)
+  return usb_serial_jtag_is_connected();
+}
 static void usb_watch() {
   static uint32_t since, kicked;
   static uint8_t kicks;
-  if (usb_rearm) usb_rearm = false, since = 0, kicks = 0;
+  static bool told;
+  if (usb_rearm) usb_rearm = false, since = 0, kicks = 0, told = false;
   const HaloBattery b = halo_battery();
   if (b.ok) dr_tick(b.usb), sb_tick(b.usb), ds_tick(b.usb);
-  if (!b.ok || !b.usb) return (void)(since = 0, kicks = 0);
-  if (usb_serial_jtag_is_connected()) return (void)(since = 0);
+  if (!b.ok || !b.usb) return (void)(since = 0, kicks = 0, told = false);
+  if (usb_serial_jtag_is_connected()) {
+    if (kicks) LOG("usb: the computer answered (after %d tries)\n", kicks);
+    return (void)(since = 0, kicks = 0, told = false);
+  }
   const uint32_t now = millis();
   if (!since) return (void)(since = now | 1);
+  if (kicks >= 3 && !told && now - kicked >= 5000)
+    told = true, LOG("usb: power only, no computer — a charger or the dock (no more tries on this cable)\n");
   if (now - since < 1500 || kicks >= 3 || (kicks && now - kicked < 5000)) return;
   if (!ht_usb_now()) return (void)(since = 0);  // (the cable just pulled: the 2-s old reading still said USB)
   kicks++, kicked = now;
   hp_usb_kick();
-  LOG("usb: power, but no word from the computer — connected again (%d)\n", kicks);
+  LOG("usb: power, no computer yet — calling it again (%d of 3)\n", kicks);
 }
 
 // The current while really asleep, read off the battery (1 Dec 2026: the 2.06 asleep 98 % of a night and still ~40 mA).
@@ -1234,6 +1247,9 @@ static uint8_t sleep_real() {
   int quiet = 0;
 #ifdef HALO_BOARD_AMOLED206
   int noted = 0, looks = 0;  // motion only noted (halo_motion_listen); looks for USB
+  // A look 1.5 s after motion: a watch set down on its charger is seen in ~1.5 s (10 Dec 2026, the dock came late: the
+  // next 20-s look). Noted motion is deaf 30 s after (NOTED_DEAF_US) — at most one such look in 30 s while worn
+  static int64_t settle_look;  // (kept across sleeps: a minute's wake-up between the motion and its look lost it — 10 Dec)
 #endif
   for (;;) {
 #ifdef HALO_BOARD_AMOLED206
@@ -1254,6 +1270,10 @@ static uint8_t sleep_real() {
 #ifdef HALO_BOARD_AMOLED206
     bool look = false;  // (this sleep ends for a look at USB)
     if (!on_usb_ok && (!ms || ms > USB_LOOK_MS)) ms = USB_LOOK_MS, look = true;
+    if (!on_usb_ok && settle_look) {
+      const uint32_t d = settle_look > now ? (uint32_t)((settle_look - now) / 1000) + 1 : 1;
+      if (!ms || d <= ms) ms = d, look = true;
+    }
     const uint32_t dms = dr_due_ms();  // (drain: the next sample)
     const bool sample = dms && (!ms || dms <= ms);
     if (sample) ms = dms;
@@ -1265,8 +1285,10 @@ static uint8_t sleep_real() {
     if (w == HALO_WAKE_TIMER && !(sleep_ms && (esp_timer_get_time() - asleep_at_us) / 1000 >= sleep_ms)) {
 #ifdef HALO_BOARD_AMOLED206
       if (look || sample) {
-        vl_note(false);
-        const bool usb = ht_usb_now();
+        settle_look = 0;
+        static int64_t vl_at;  // (vlog: a note each ~20 s as it was — the looks come every 10 s now, and after motion)
+        if (esp_timer_get_time() - vl_at >= 19000000) vl_at = esp_timer_get_time(), vl_note(false);
+        const bool usb = ht_usb_quick();
         dr_tick(usb), sb_tick(usb), ds_tick(usb);
         if (usb) return 0;  // (USB: up for it — no wake-up for the sketch)
         if (sample && dr_state == 2) dr_sample();
@@ -1280,11 +1302,15 @@ static uint8_t sleep_real() {
 #ifdef HALO_BOARD_AMOLED206
     if (w == HALO_WAKE_MOTION && !motion_listen) {  // (noted — its edge counted — new or not: deaf a while)
       deaf_until = esp_timer_get_time() + NOTED_DEAF_US, noted++;
+      settle_look = esp_timer_get_time() + 1500000;
       continue;
     }
 #endif
     if (w == HALO_WAKE_MOTION && !motion_new()) {
       deaf_until = esp_timer_get_time() + 300000, quiet++;
+#ifdef HALO_BOARD_AMOLED206
+      settle_look = esp_timer_get_time() + 1500000;
+#endif
       continue;
     }
     if (w == HALO_WAKE_TOUCH && ht_palm_wake()) {  // a palm still on the screen: it wakes nothing
@@ -1334,8 +1360,17 @@ void hp_frame_end() {
   } else {
     const HaloBattery b = halo_battery();
     const bool usb = !b.ok || b.usb;  // no data yet — as on USB: stay up
+#ifdef HALO_BOARD_AMOLED206
+    // (the cable just gone: one more frame up — the sketch sees it first, its own frame before this one may have read
+    // the plug still in: taken off the dock, it wakes the screen — power.h. 10 Dec 2026)
+    static bool usb_prev;
+    const bool usb_was = usb_prev;
+    usb_prev = usb;
+#else
+    const bool usb_was = false;
+#endif
     // Really asleep: nobody holds the board up, it is not on USB (or allowed), BOOT and the finger are up
-    if (!holds && (!usb || on_usb_ok) && boot_up && !finger) {
+    if (!holds && (!usb || on_usb_ok) && !(usb_was && !on_usb_ok) && boot_up && !finger) {
       sleep_palm_skips = 0;
       w = sleep_real();
 #ifdef HALO_BOARD_AMOLED206
