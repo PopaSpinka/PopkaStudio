@@ -33,7 +33,7 @@ function fetchBlob(kind, key, body) {
 // A layer's font (null — it has none: the icon, the dots, the Steps chart — its letters are the board's own) and icons
 // (the face's pill, the big icon, the hourly pill's)
 const PILLS = new Set(['weather', 'hourly', 'steps']), WX_ICONS = new Set(['weather', 'wxicon', 'hourly']);
-const NO_FONT = new Set(['wxicon', 'dots', 'parrot', 'stchart', 'stepring', 'batring', 'dotclock', 'rline', 'fpart', 'presence', 'wface']);  // (Dot flow's parts: its fonts)
+const NO_FONT = new Set(['wxicon', 'dots', 'parrot', 'stchart', 'stepring', 'batring', 'dotclock', 'rline', 'fpart', 'presence', 'agent', 'wface']);  // (Dot flow's parts: its fonts; the Agent has no font)
 // A clock of sclock.h: font n of its look (studio.py SC_LOOKS), at its size
 const scKey = (l, n) => (clockLook(l)[4] > n ? `font${n + 1}|sclock|${l.look}|${l.scale}` : null);
 export const fontKey = (l) => (l.type === 'vpart' ? (vpartOf(l)[3] ? `font|vpart|${l.part}|${vpartFontScale(l)}` : null) : l.type === 'sclock' ? scKey(l, 0) : l.type === 'morph' ? 'font|morph' : l.type === 'flow' ? 'font|flow' : l.type === 'shift' ? 'font|shift' : NO_FONT.has(l.type) || KINDS[l.type].fixed ? null
@@ -78,14 +78,21 @@ function askWifiNet() {
   }).catch(() => {});
 }
 
-// The engine's code, compiled once for all copies
-let factory = null, wasmModule = null;
-async function loadCode() {
-  if (!factory) {
-    const v = Date.now();
-    factory = (await import(`../${BOARD.engine}/PopkaWatch.js?v=${v}`)).default;
-    wasmModule = await WebAssembly.compileStreaming(fetch(`${BOARD.engine}/PopkaWatch.wasm?v=${v}`));
+// The engine's code, compiled once for all copies (shared promise prevents concurrent callers seeing wasmModule == null)
+let factory = null, wasmModule = null, codeReady = null;
+function loadCode() {
+  if (!codeReady) {
+    codeReady = (async () => {
+      const v = Date.now();
+      const [mod, wasm] = await Promise.all([
+        import(`../${BOARD.engine}/PopkaWatch.js?v=${v}`),
+        WebAssembly.compileStreaming(fetch(`${BOARD.engine}/PopkaWatch.wasm?v=${v}`)),
+      ]);
+      factory = mod.default;
+      wasmModule = wasm;
+    })();
   }
+  return codeReady;
 }
 
 // The palette's pictures' weather (Engine.demo): made up, the same in every picture, no digit 1 in it (the user's word,
@@ -260,13 +267,17 @@ export class Engine {
     this.loading++;
     fetchBlob(kind, key, body).then((bytes) => {
       const ptr = this.M._malloc(bytes.length);
+      if (!ptr) throw new Error('wasm malloc failed');
       this.M.HEAPU8.set(bytes, ptr);
-      this.slots.set(key, kind === 'font' ? this.M._studio_font(ptr, bytes.length) : this.M._studio_icons(ptr, bytes.length));
+      const slot = kind === 'font' ? this.M._studio_font(ptr, bytes.length) : this.M._studio_icons(ptr, bytes.length);
       this.M._free(ptr);
-    }).catch((e) => {  // refused (4xx: no such font) — not asked again; studio.py not there — asked with the next change
+      this.slots.set(key, slot);
+    }).catch((e) => {  // never asked again at once: onAssets() would ask in a loop (issue #16: 15,000 requests in 10 s)
       console.error(e);
-      if (e.status >= 400 && e.status < 500) this.slots.set(key, -1);
-      else this.slots.delete(key);
+      this.slots.set(key, -1);
+      // refused (4xx: no such font) or the engine's own error — for good; the studio failing (5xx) or not there — in 3 s
+      const forGood = (e.status >= 400 && e.status < 500) || e instanceof WebAssembly.RuntimeError || e instanceof RangeError;
+      if (!forGood) setTimeout(() => { if (this.slots.get(key) === -1) this.slots.delete(key); if (this.onAssets) this.onAssets(); }, 3000);
     })
       .finally(() => { this.loading--; if (this.onAssets) this.onAssets(); });
     return undefined;

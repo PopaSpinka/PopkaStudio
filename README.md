@@ -178,9 +178,10 @@ curl -fsSL https://raw.githubusercontent.com/PopaSpinka/PopkaStudio/main/install
 Prefer to look first? `git clone https://github.com/PopaSpinka/PopkaStudio.git`, read `install.sh`, run
 `./install.sh`.
 
-It puts everything into the PopkaStudio folder (`~/PopkaStudio`), nothing system-wide: its own Python with numpy,
-Pillow and pyserial ([uv](https://docs.astral.sh/uv/)), [arduino-cli](https://arduino.github.io/arduino-cli/) with
-the ESP32 core 3.3.11, and the fonts. The ESP32 tools are the big part: 1.5–3 GB, 5–20 minutes the first time. On
+It puts PopkaStudio into its folder (`~/PopkaStudio`): its own Python with numpy, Pillow and pyserial
+([uv](https://docs.astral.sh/uv/)), [arduino-cli](https://arduino.github.io/arduino-cli/) and the fonts. The ESP32 core
+3.3.11 and its tools go where arduino-cli keeps them — `~/Library/Arduino15` on a Mac, `~/.arduino15` on Linux — and
+they are the big part: about 7 GB, 5–20 minutes the first time. On
 Linux it asks for your password once, to let you use the USB port (then log out and back in).
 
 Then:
@@ -208,8 +209,8 @@ It needs [git](https://git-scm.com/download/win): if you don't have it, `winget 
 new PowerShell window. Prefer to look first? `git clone https://github.com/PopaSpinka/PopkaStudio.git`, read
 `install.ps1`, run `powershell -ExecutionPolicy Bypass -File .\install.ps1`.
 
-It puts the same things as `install.sh` into `%USERPROFILE%\PopkaStudio` (the ESP32 tools: 1.5–3 GB, 5–20 minutes the
-first time), plus a **PopkaStudio** shortcut in the Start menu and the command `popkastudio`.
+It puts the same things as `install.sh` into `%USERPROFILE%\PopkaStudio` (the ESP32 core and tools go to
+`%LOCALAPPDATA%\Arduino15`: about 7 GB, 5–20 minutes the first time), plus a **PopkaStudio** shortcut in the Start menu and the command `popkastudio`.
 
 Then: **PopkaStudio** in the Start menu, or in a new terminal window:
 

@@ -175,9 +175,10 @@ curl -fsSL https://raw.githubusercontent.com/PopaSpinka/PopkaStudio/main/install
 Хочешь сначала посмотреть? `git clone https://github.com/PopaSpinka/PopkaStudio.git`, прочитай `install.sh`,
 запусти `./install.sh`.
 
-Всё ставится в папку PopkaStudio (`~/PopkaStudio`), в систему — ничего: свой Python с numpy, Pillow и pyserial
-([uv](https://docs.astral.sh/uv/)), [arduino-cli](https://arduino.github.io/arduino-cli/) с ядром ESP32 3.3.11 и
-шрифты. Больше всего весят инструменты ESP32: 1,5–3 ГБ, первый раз 5–20 минут. На Linux один раз спросит пароль — чтобы
+PopkaStudio ставится в свою папку (`~/PopkaStudio`): свой Python с numpy, Pillow и pyserial
+([uv](https://docs.astral.sh/uv/)), [arduino-cli](https://arduino.github.io/arduino-cli/) и шрифты. Ядро ESP32 3.3.11
+и его инструменты arduino-cli кладёт к себе — `~/Library/Arduino15` на Mac, `~/.arduino15` на Linux, — они весят
+больше всего: около 7 ГБ, первый раз 5–20 минут. На Linux один раз спросит пароль — чтобы
 открыть тебе USB-порт (потом выйти из системы и войти снова).
 
 Потом:
@@ -205,8 +206,8 @@ powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Pop
 PowerShell. Хочешь сначала посмотреть? `git clone https://github.com/PopaSpinka/PopkaStudio.git`, прочитай
 `install.ps1`, запусти `powershell -ExecutionPolicy Bypass -File .\install.ps1`.
 
-Ставится то же, что ставит `install.sh`, в `%USERPROFILE%\PopkaStudio` (инструменты ESP32 — 1,5–3 ГБ, первый раз 5–20
-минут), плюс ярлык **PopkaStudio** в меню «Пуск» и команда `popkastudio`.
+Ставится то же, что ставит `install.sh`, в `%USERPROFILE%\PopkaStudio` (ядро и инструменты ESP32 — в
+`%LOCALAPPDATA%\Arduino15`, около 7 ГБ, первый раз 5–20 минут), плюс ярлык **PopkaStudio** в меню «Пуск» и команда `popkastudio`.
 
 Потом: **PopkaStudio** в меню «Пуск» или в новом окне терминала:
 

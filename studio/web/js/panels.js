@@ -517,6 +517,20 @@ export function toGallery(stage, kind, quiet = false) {
   const fresh = !g;
   if (fresh) g = addScreen(stage, null, 'gallery', { card: !SECTIONS[kind] });
   if (SECTIONS[kind]) {
+    if (KINDS[kind]?.fixed) {
+      const existingScr = screens().find((s) => s.layers.some((l) => l.type === kind));
+      if (existingScr) {
+        const existingCard = screens().flatMap((s) => s.layers.map((l) => [s, l]))
+          .find(([s, l]) => l.type === 'card' && l.tap?.to === existingScr.id);
+        if (existingCard) {
+          if (!quiet) {
+            select({ type: 'layer', id: existingCard[1].id });
+            if (state.screen !== existingCard[0].id) state.screen = existingCard[0].id, emit('screen');
+          }
+          return;
+        }
+      }
+    }
     const key = `app:${kind}:${performance.now()}`;
     let path = SECTION_PATH[kind] || [];
     const at = path.indexOf(titleOf(g));
@@ -594,6 +608,7 @@ function byLine(by) {
   return h('span', { class: 'tool-by' }, T('by') + ' ', a);
 }
 
+let lastSectionClick = 0;
 function sectionCard(stage, kind) {
   const sub = SECTIONS[kind].sub || KINDS[kind].sub, what = sub.startsWith('HaloWatch') ? T`HaloWatch's ${sub.replace(/^HaloWatch's \w+: /, '')}` : sub;
   const where = SECTION_PATH[kind] ? [T('Gallery'), ...SECTION_PATH[kind].map((q) => T(q))].join(' › ') : KINDS[kind]?.game ? T('the Games gallery') : T('the gallery');
@@ -602,7 +617,12 @@ function sectionCard(stage, kind) {
     thumb('section:' + kind, ICON[SECTIONS[kind].tile ? 'whole' : kind],
       apart(sectionParts(kind).map(sectionPart)), true),
     SECTIONS[kind].tile || SECTIONS[kind].text, by ? byLine(by) : null);
-  b.addEventListener('click', () => { KINDS[kind]?.game ? toGames(stage, kind) : toGallery(stage, kind); });
+  b.addEventListener('click', () => {
+    const now = performance.now();
+    if (now - lastSectionClick < 350) return;
+    lastSectionClick = now;
+    KINDS[kind]?.game ? toGames(stage, kind) : toGallery(stage, kind);
+  });
   return b;
 }
 
@@ -1322,9 +1342,10 @@ export function toggleHidden(id) {
 
 export function remove(id) {
   const s = screenOf(id), l = layerById(id);
-  // A card or the button goes with its own screen if that is still empty and nothing else opens it
+  // A card or the button goes with its own screen if that is still empty (or a single-app section screen) and nothing else opens it
   const own = l && TAPS.has(l.type) && l.tap && screenById(l.tap.to);
-  const alone = own && !own.layers.length && own !== home() && own !== mainScreen() &&
+  const sectionOnly = own && own.layers.length > 0 && own.layers.every((v) => KINDS[v.type]?.group === 'section');
+  const alone = own && (!own.layers.length || (l.type === 'card' && sectionOnly)) && own !== home() && own !== mainScreen() &&
     !screens().some((q) => q.layers.some((v) => v !== l && v.tap?.to === own.id));
   change((p) => {
     s.layers = s.layers.filter((q) => q.id !== id);

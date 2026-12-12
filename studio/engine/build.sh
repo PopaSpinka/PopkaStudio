@@ -13,6 +13,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# Windows (Git Bash): native tools need D:/... paths instead of /d/...; emcc converts -I flags itself,
+# but paths embedded as string literals in the wrapper (#include below) stay POSIX-style and fail to resolve.
+if command -v cygpath >/dev/null 2>&1; then ROOT="$(cygpath -m "$ROOT")"; fi
 ENGINE="$ROOT/studio/engine"
 SKETCH="$ROOT/firmware/PopkaWatch"
 # Which board: none — the round one (web/build, as it always was); else — as its passport says (studio.py)
@@ -72,7 +75,7 @@ EXPORTS+='"_studio_main","_studio_side","_studio_scroll","_studio_tap","_studio_
 echo "building PopkaWatch for the browser…"
 em++ "${FLAGS[@]}" ${EXTRA[@]+"${EXTRA[@]}"} "${SRCS[@]}" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createHalo -sENVIRONMENT=web,node \
-  -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=16777216 -sSTACK_SIZE=1048576 \
+  -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576 \
   -sEXPORTED_FUNCTIONS="$EXPORTS" \
   -sEXPORTED_RUNTIME_METHODS='["HEAPU8","HEAPF32","stringToNewUTF8","UTF8ToString"]' \
   -o "$TMP/out/PopkaWatch.js"

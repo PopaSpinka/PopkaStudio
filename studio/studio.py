@@ -82,7 +82,7 @@ def bring_old_data():
             os.rmdir(src)
 
 
-VERSION = "3.2.1"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.2.2"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -2800,12 +2800,21 @@ def empp_env():
     """Where Emscripten is: on the PATH, or the copy in .tools/emsdk (a developer's own) -> the environment to run it in
     (None — there is none)."""
     if shutil.which("em++"):
-        return dict(os.environ)
-    sdk = os.path.join(ROOT, ".tools", "emsdk")
-    if not os.path.exists(os.path.join(sdk, "upstream", "emscripten", "em++")):
-        return None
-    return {**os.environ, "PATH": os.path.join(sdk, "upstream", "emscripten") + os.pathsep + os.environ.get("PATH", ""),
-            "EM_CONFIG": os.path.join(sdk, ".emscripten"), "EMSDK": sdk}
+        env = dict(os.environ)
+    else:
+        sdk = os.path.join(ROOT, ".tools", "emsdk")
+        # On Windows emsdk ships em++.exe / em++.bat, not an extensionless `em++` binary.
+        empp = os.path.join(sdk, "upstream", "emscripten", "em++")
+        if not any(os.path.exists(empp + ext) for ext in ("", ".exe", ".bat")):
+            return None
+        env = {**os.environ, "PATH": os.path.join(sdk, "upstream", "emscripten") + os.pathsep + os.environ.get("PATH", ""),
+               "EM_CONFIG": os.path.join(sdk, ".emscripten"), "EMSDK": sdk}
+    # em++'s launcher searches PATH for Python and on Windows hits the Microsoft Store stub first (which prints
+    # "Python" and exits 0). Pin the active interpreter and UTF-8 output (halo_assets.py prints arrows).
+    if WINDOWS:
+        env.setdefault("EMSDK_PYTHON", sys.executable)
+        env.setdefault("PYTHONIOENCODING", "utf-8")
+    return env
 
 
 def build_engine(board, force=False):
@@ -2832,8 +2841,28 @@ def build_engine(board, force=False):
     square = board.get("compact") and board.get("shape") == "rect" and board.get("w") == board.get("h")  # (this way up's: is_square)
     fonts = ("round" if board.get("shape") == "round" else "square" if square else "watch" if board.get("watch")
              else "compact" if board.get("compact") else "rect")
-    subprocess.run([os.path.join(HERE, "engine/build.sh"), board["id"], board["engine"], fonts,
-                    *board.get("engine_defines", board.get("defines", []))], check=True, env={**env, "PY": PY})
+    # Windows cannot execute .sh directly; invoke Git Bash explicitly instead of System32's WSL bash stub.
+    cmd = [os.path.join(HERE, "engine/build.sh"), board["id"], board["engine"], fonts,
+           *board.get("engine_defines", board.get("defines", []))]
+    if WINDOWS:
+        git = shutil.which("git")
+        candidates = []
+        if git:
+            candidates.append(os.path.join(os.path.dirname(os.path.dirname(git)), "bin", "bash.exe"))
+        local_app = os.environ.get("LOCALAPPDATA")
+        if local_app:
+            candidates.append(os.path.join(local_app, "Programs", "Git", "bin", "bash.exe"))
+        candidates += [os.path.join(r"C:\Program Files\Git", "bin", "bash.exe"),
+                       os.path.join(r"C:\Program Files (x86)\Git", "bin", "bash.exe")]
+        git_bash = next((q for q in candidates if os.path.exists(q)), None)
+        if not git_bash:
+            bash = shutil.which("bash")
+            if bash and "system32" not in bash.lower():
+                git_bash = bash
+        if not git_bash:
+            raise RuntimeError("Git Bash (bash.exe) not found: install Git for Windows to build WASM engines")
+        cmd = [git_bash, *cmd]
+    subprocess.run(cmd, check=True, env={**env, "PY": PY})
     return True
 
 
@@ -3652,6 +3681,12 @@ def backup_job(port):
 # The board's settings (as Waveshare builds its examples): 32 MB flash, PSRAM, the partitions with the music's "ffat"
 
 
+def cli_env():
+    """Environment for arduino-cli: use local .tools/arduino15 next to PopkaStudio when present."""
+    data = os.path.join(ROOT, ".tools", "arduino15")
+    return {**os.environ, "ARDUINO_DIRECTORIES_DATA": data} if os.path.isdir(data) else dict(os.environ)
+
+
 def arduino_cli():
     """arduino-cli: the one install.sh put next to PopkaStudio, or one on the PATH."""
     for path in (os.path.join(ROOT, ".tools", "bin", "arduino-cli.exe" if WINDOWS else "arduino-cli"), shutil.which("arduino-cli"),
@@ -3978,7 +4013,7 @@ def flash_steps(project, port, meta=None):
                 for scr in clean_screens(project) for layer in scr["layers"])):
             raise RuntimeError("This project has Wi-Fi off: the watch would stop listening — Load it by USB")
         for cmd in load_commands("/dev/null" if air else port, board, orientation_of(project))[:1 if air else 2]:
-            proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+            proc = subprocess.Popen(cmd, cwd=ROOT, env=cli_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
                                     bufsize=1)
             too_big = False
             for line in proc.stdout:
