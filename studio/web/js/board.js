@@ -17,12 +17,13 @@
 // studio/backups (only what it needs: ~11 KB/s over the S3's USB). The first Load onto other firmware can save it
 // first (a box in its question). A Load that couldn't reach the board's loader — the BOOT help: hold BOOT, plug in.
 import { BOARD, WAY, screenIcon } from './screen.js';
-import { state, emit, on, change, saveAndRemember } from './state.js';
+import { state, emit, on, change, saveAndRemember, projectName } from './state.js';
 import { T, RU } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 let ports = [], boards = [];
 let phase = 'idle', idleAt = 0;  // 'idle' | 'running' | 'done' | 'error'
+let userPickedPort = '', lastPid = '';
 const picked = new Set();  // the boards whose model was picked by itself once (the user may change it after)
 // The boards offered a Load: MAC → when (seconds) — again once it was ours and has other firmware again (its "since")
 const offered = (() => {
@@ -33,22 +34,98 @@ const offered = (() => {
 })();
 let shown = '';
 
+// A project's name by its id (studio.py: /api/projects), asked before a Load's question; not known — its id made readable
+const names = new Map();
+const pidName = (pid) => names.get(pid) || pid.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+async function knowNames() {
+  try { for (const q of (await (await fetch('/api/projects', { cache: 'no-store' })).json()).projects) names.set(q.id, q.name); } catch (e) { /* the id then */ }
+}
+const targetOf = () => (state.project?.target && typeof state.project.target === 'object' ? state.project.target : {});
+
+function boundSummary(t) {
+  const parts = [];
+  if (t.label) parts.push(t.label);
+  if (t.com) parts.push(t.com);
+  if (t.ip) parts.push(t.ip);
+  if (!parts.length && t.mac) parts.push(t.mac);
+  return parts.join(' · ') || t.port || T('another board');
+}
+
+function rememberTarget(p) {
+  if (!p || !state.project) return;
+  const prev = targetOf();
+  const prevMac = (prev.mac || '').toUpperCase();
+  const nextMac = (p.mac || '').toUpperCase();
+  const sameDev = !prevMac || !nextMac || prevMac === nextMac;
+  const next = {
+    port: p.port || (sameDev ? prev.port : '') || '',
+    mac: nextMac || prevMac || '',
+    com: p.wifi ? (sameDev ? prev.com || '' : '') : (p.port || (sameDev ? prev.com || '' : '')),
+    ip: p.wifi ? (p.ip || (sameDev ? prev.ip || '' : '')) : (sameDev ? prev.ip || '' : ''),
+    label: p.label || p.name || (sameDev ? prev.label || '' : ''),  // (the board's name, as the port menu shows it)
+  };
+  if (prev.port === next.port && prev.mac === next.mac && prev.com === next.com && prev.ip === next.ip && prev.label === next.label) return;
+  change((proj) => { proj.target = next; }, { history: false });
+}
+
+function pickBestPort(list, prevPort) {
+  if (!list.length) return '';
+  if (userPickedPort && list.some((p) => p.port === userPickedPort)) return userPickedPort;
+  const t = targetOf();
+  const tMac = (t.mac || '').toUpperCase();
+  const byTarget = (t.port && list.find((p) => p.port === t.port))
+    || (tMac && list.find((p) => (p.mac || '').toUpperCase() === tMac))
+    || (t.ip && list.find((p) => p.ip && p.ip === t.ip))
+    || (t.com && list.find((p) => !p.wifi && p.port === t.com && (!tMac || !p.mac || p.mac.toUpperCase() === tMac)));
+  if (byTarget) return byTarget.port;
+  const byProject = state.pid && list.find((p) => p.state === 'ours' && p.project === state.pid);
+  if (byProject) return byProject.port;
+  const byModel = list.find((p) => p.model === BOARD.id);
+  if (byModel) return byModel.port;
+  if (prevPort && list.some((p) => p.port === prevPort)) return prevPort;
+  return list[0].port;
+}
+
+function mismatchWarning(p) {
+  if (!p) return '';
+  if (p.check && Array.isArray(p.check.fits) && !p.check.fits.includes(BOARD.id)) {
+    const fw = p.check.firmware?.project ? `, ${p.check.firmware.project}` : '';
+    return T`${p.name} (${p.check.chip || T('unknown chip')}${fw}) doesn't fit ${BOARD.short || BOARD.name}. Load anyway?`;
+  }
+  const t = targetOf(), tMac = (t.mac || '').toUpperCase(), pMac = (p.mac || '').toUpperCase();
+  if (tMac && pMac && tMac !== pMac) {
+    return T`This project is bound to ${boundSummary(t)}, but ${p.name} is selected. Load onto ${p.name} anyway?`;
+  }
+  if (!tMac && (t.com || t.ip) && p.port !== t.port && p.port !== t.com && (!p.ip || p.ip !== t.ip)) {
+    return T`This project is bound to ${boundSummary(t)}, but ${p.name} is selected. Load onto ${p.name} anyway?`;
+  }
+  if (p.state === 'ours' && p.project && p.project !== state.pid) {
+    return T`${p.name} runs the project “${pidName(p.project)}”. Replace it with “${projectName()}”?`;
+  }
+  if (p.state === 'other') {
+    return T`${p.name} runs other firmware. Load “${projectName()}” onto it?`;
+  }
+  return '';
+}
+
 async function refresh() {
   try {
     const r = await (await fetch('/api/boards', { cache: 'no-store' })).json();
     const model = $('board-model');
     if (!model.options.length) boards = r.boards.filter((b) => b.id === BOARD.id), model.replaceChildren(...boards.map((b) => new Option(b.short || b.name, b.id)));
     const sel = $('board-port'), was = sel.value;
-    const names = r.ports.map((p) => p.port).join();
-    if (names !== ports.map((p) => p.port).join()) {
+    const names = r.ports.map((p) => `${p.port}\t${p.name}`).join('\n');
+    const best = pickBestPort(r.ports, was);
+    if (names !== ports.map((p) => `${p.port}\t${p.name}`).join('\n') || (best && sel.value !== best)) {
       sel.replaceChildren(...(r.ports.length ? r.ports.map((p) => new Option(p.name, p.port)) : [new Option('not connected', '')]));
-      if (r.ports.some((p) => p.port === was)) sel.value = was;
+      if (best && r.ports.some((p) => p.port === best)) sel.value = best;
     }
     ports = r.ports;
   } catch (e) {
     ports = [];
   }
   const p = current();
+  if (p && p.state === 'ours' && p.project === state.pid && !targetOf().mac && !targetOf().port) rememberTarget(p);
   // the model by itself — once for each board (what it said, or what it was last time)
   const key = p && (p.mac || p.port);
   if (checked && p && checked.mac !== (p.mac || '').toUpperCase()) checked = null, saved = '';  // (another board)
@@ -184,8 +261,19 @@ function show(kind, progress = 0, tip = '') {
 }
 
 // Load: the project, and who it is (its id and revision: the board's hello says them after)
-export async function loadNow() {
+export async function loadNow(confirmed = false) {
   if (phase === 'running' || !ports.length) return;
+  const p = current();
+  if (!confirmed) {
+    if (p?.state === 'ours' && p.project && p.project !== state.pid) await knowNames();
+    const warn = mismatchWarning(p);
+    if (warn) {
+      ask($('board-btn').closest('.card-head'), warn, 'Load anyway', () => loadNow(true));
+      return;
+    }
+  }
+  userPickedPort = p.port;
+  rememberTarget(p);
   clearTimeout(idleAt);
   show('running', 0, 'Starting');
   const r = await fetch('/api/flash', {
@@ -195,7 +283,10 @@ export async function loadNow() {
     const e = r ? await r.json().catch(() => ({})) : {};
     return finish('error', e.error || 'Could not start');
   }
-  follow((j) => finish(j.state, j.step.replace(/^Failed: /, ''), j.hint));
+  follow((j) => {
+    if (j.state === 'done') rememberTarget(ports.find((x) => x.port === p.port) || p);
+    finish(j.state, j.step.replace(/^Failed: /, ''), j.hint);
+  });
 }
 
 // The job on the board (a Load or a copy) followed: its progress in the Load button, then done(job)
@@ -252,7 +343,7 @@ async function saveFirmware(thenLoad = false) {
 }
 // The Load the first one asks for: its firmware saved first, or not
 export function loadOrSave(save) {
-  return save ? saveFirmware(true) : loadNow();
+  return save ? saveFirmware(true) : loadNow(true);
 }
 
 // ---------- The board's check: its rows in the board menu ----------
@@ -262,7 +353,16 @@ function showCheck() {
   const box = $('check-rows'), p = current(), c = checked || p?.check;
   $('check-btn').disabled = checking || !p || phase === 'running';
   $('check-btn').textContent = checking ? 'Checking… the board restarts' : 'Check the board';
-  if (!c) return box.replaceChildren();
+  const t = targetOf();
+  const bound = (t.com || t.ip || t.mac) ? boundSummary(t) : '';
+  if (!c) {
+    if (!bound) return box.replaceChildren();
+    const r = document.createElement('div');
+    r.className = 'check-row';
+    r.innerHTML = '<span>Bound</span><span></span>';
+    r.lastChild.textContent = bound;
+    return box.replaceChildren(r);
+  }
   const st = boardState().state, fw = c.firmware;
   const what = st === 'ours' || st === 'project' ? 'PopkaStudio' + (p?.fw ? ` ${p.fw}` : '')
     : c.empty ? T('none') : fw ? [fw.family === 'Arduino' ? T('An Arduino sketch') : fw.project || T('Unnamed'), fw.version && fw.family !== 'Arduino' ? fw.version : '',
@@ -270,6 +370,7 @@ function showCheck() {
   const fits = (c.fits || []).map((id) => boards.find((b) => b.id === id)?.short).filter(Boolean);
   const rows = [['Chip', `${c.chip}${c.rev ? ` · ${c.rev}` : ''}`], ['Memory', T`PSRAM ${c.psram ? MB(c.psram) : '—'} · flash ${MB(c.flash)}`],
     ['Firmware', what], ['Fits', fits.length ? fits.join(', ') : T('none of these boards')]];
+  if (bound) rows.push(['Bound', bound]);
   if (saved) rows.push(['Saved', saved]);
   box.replaceChildren(...rows.map(([k, v]) => {
     const r = document.createElement('div');
@@ -338,13 +439,33 @@ async function turn() {
 
 export function initBoard() {
   $('turn-btn').onclick = turn;
-  on((what) => { if (what === 'project') showTurn(); });
+  on((what) => {
+    if (what === 'project') {
+      showTurn();
+      if (state.pid !== lastPid) {
+        lastPid = state.pid;
+        userPickedPort = '';
+        const best = pickBestPort(ports, '');
+        if (best && ports.some((p) => p.port === best)) $('board-port').value = best;
+        mark();
+        if (!$('board-pop').hidden) showCheck();
+      }
+    }
+  });
+  lastPid = state.pid;
   showTurn();
   if (BOARD.shape !== 'round') $('board-btn').querySelector('svg').innerHTML = screenIcon();  // (the screen's own shape)
   $('flash').onclick = () => (phase !== 'running' ? loadNow() : null);
   $('board-btn').onclick = () => { toggle($('board-pop')); showCheck(); };
   $('check-btn').onclick = check;
-  $('board-model').onchange = $('board-port').onchange = mark;
+  $('board-model').onchange = () => { mark(); showCheck(); };
+  $('board-port').onchange = () => {
+    userPickedPort = $('board-port').value;
+    const p = current();
+    if (p && p.state !== 'other') rememberTarget(p);
+    mark();
+    showCheck();
+  };
   document.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('.hdr-pick')) $('board-pop').hidden = true;
     if (!e.target.closest('.ask-pop, #live-box')) closeAsk();

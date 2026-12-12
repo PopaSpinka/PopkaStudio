@@ -203,6 +203,15 @@ export default {
   'Keep mine': 'Оставить мою',
   'This board runs other firmware. Load PopkaStudio onto it — then Live works too.': 'На плате чужая прошивка. Загрузите на неё PopkaStudio — тогда заработает и Live.',
   'Save its firmware first': 'Сначала сохранить её прошивку',
+  // (a Load onto another board than the project's: board.js mismatchWarning)
+  '{0} ({1}{2}) doesn\'t fit {3}. Load anyway?': '{0} ({1}{2}) не подходит для {3}. Всё равно загрузить?',
+  'This project is bound to {0}, but {1} is selected. Load onto {2} anyway?': 'Этот проект привязан к {0}, а выбрана {1}. Всё равно загрузить на {2}?',
+  '{0} runs the project “{1}”. Replace it with “{2}”?': 'На {0} сейчас проект «{1}». Заменить его на «{2}»?',
+  '{0} runs other firmware. Load “{1}” onto it?': 'На {0} другая прошивка. Загрузить на неё «{1}»?',
+  'Load anyway': 'Всё равно загрузить',
+  'unknown chip': 'чип не известен',
+  'another board': 'другая плата',
+  'Bound': 'Привязан',
   'BOOT — hold': 'BOOT — держать',
   "The board didn't switch to flashing. Hold BOOT, unplug the cable and plug it back in, let go of BOOT — then Load again.":
     'Плата не перешла в режим прошивки. Зажмите BOOT, выньте кабель и вставьте снова, отпустите BOOT — и загрузите ещё раз.',

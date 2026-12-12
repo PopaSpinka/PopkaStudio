@@ -14,7 +14,7 @@
 #define FN_BEACON 0  // the beacon between the visits (beacon.h): 1 — Saver
 #define FN_WX_EVERY 15
 #define FN_WX_FACE 0
-#define TZ "EST5EDT,M3.2.0,M11.1.0"  // New York
+#define TZ "<-05>5<-04>,M3.2.0/2,M11.1.0/2"  // Auto
 #define CLOCK_24H 0
 // The clocks of sixteen looks (sclock.h): a bit a look the project has (none — not in the firmware)
 #define FN_SCLOCK 0x0000

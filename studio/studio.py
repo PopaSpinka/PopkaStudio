@@ -20,6 +20,7 @@ Other runs:
   studio.py --port N     listen on port N instead of 8466 (--projects DIR: the projects from another folder)
 """
 import contextlib
+import datetime
 import glob
 import http.server
 import importlib.util
@@ -82,7 +83,7 @@ def bring_old_data():
             os.rmdir(src)
 
 
-VERSION = "3.2.2"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.2.3"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -385,11 +386,88 @@ RX_ROOMS = ("bed", "kitchen", "living")  # (presence.h PR_KEYS — the same orde
 # Wi-Fi (HaloClock: the time from the internet) and Bluetooth (bt.h) — off: not in the firmware at all. The time (the
 # page: state.js ZONES, TIME): the zone (POSIX TZ for the board) and 12 or 24 hours; without Wi-Fi the board gets the
 # computer's time over USB after Flash (the command time)
-ZONES = {"New York": "EST5EDT,M3.2.0,M11.1.0", "Chicago": "CST6CDT,M3.2.0,M11.1.0", "Denver": "MST7MDT,M3.2.0,M11.1.0",
-         "Los Angeles": "PST8PDT,M3.2.0,M11.1.0", "London": "GMT0BST,M3.5.0/1,M10.5.0",
-         "Berlin": "CET-1CEST,M3.5.0,M10.5.0/3", "Kyiv": "EET-2EEST,M3.5.0/3,M10.5.0/4", "Moscow": "MSK-3",
-         "Dubai": "<+04>-4", "Tokyo": "JST-9", "Sydney": "AEST-10AEDT,M10.1.0,M4.1.0/3", "UTC": "UTC0"}
-TIME = {"zone": "New York", "h24": False}
+ZONES = {"Auto": "", "New York": "EST5EDT,M3.2.0,M11.1.0", "Chicago": "CST6CDT,M3.2.0,M11.1.0",
+         "Denver": "MST7MDT,M3.2.0,M11.1.0", "Los Angeles": "PST8PDT,M3.2.0,M11.1.0",
+         "London": "GMT0BST,M3.5.0/1,M10.5.0", "Paris": "CET-1CEST,M3.5.0,M10.5.0/3",
+         "Berlin": "CET-1CEST,M3.5.0,M10.5.0/3", "Warsaw": "CET-1CEST,M3.5.0,M10.5.0/3",
+         "Kyiv": "EET-2EEST,M3.5.0/3,M10.5.0/4", "Moscow": "MSK-3", "Istanbul": "<+03>-3",
+         "Dubai": "<+04>-4", "Almaty": "<+05>-5", "Bangkok": "<+07>-7", "Singapore": "<+08>-8",
+         "Tokyo": "JST-9", "Sydney": "AEST-10AEDT,M10.1.0,M4.1.0/3", "UTC": "UTC0"}
+TIME = {"zone": "Auto", "h24": False}
+
+
+def _posix_tz_name(offset_sec):
+    sign = "+" if offset_sec >= 0 else "-"
+    ah, rem = divmod(abs(offset_sec), 3600)
+    am = rem // 60
+    return f"<{sign}{ah:02d}>" if am == 0 else f"<{sign}{ah:02d}{am:02d}>"
+
+
+def _posix_tz_offset(offset_sec):
+    inv = -offset_sec  # POSIX TZ sign is inverted relative to UTC
+    sign = "-" if inv < 0 else ""
+    ah, rem = divmod(abs(inv), 3600)
+    am = rem // 60
+    return f"{sign}{ah}" if am == 0 else f"{sign}{ah}:{am:02d}"
+
+
+def _posix_rule(utc_ts, offset_before_sec):
+    local = datetime.datetime.fromtimestamp(utc_ts, datetime.timezone.utc) + datetime.timedelta(seconds=offset_before_sec)
+    dow = (local.weekday() + 1) % 7  # POSIX: 0=Sun .. 6=Sat
+    next_wk = local + datetime.timedelta(days=7)
+    week = 5 if next_wk.month != local.month else ((local.day - 1) // 7 + 1)
+    if local.minute:
+        return f"M{local.month}.{week}.{dow}/{local.hour}:{local.minute:02d}"
+    return f"M{local.month}.{week}.{dow}/{local.hour}"
+
+
+def detect_local_posix_tz(year=None):
+    """Build a POSIX.1-2001 TZ string for this computer's local timezone (including DST rules if any)."""
+    y = int(year or datetime.datetime.now().year)
+    start = int(datetime.datetime(y, 1, 1, 0, 0, tzinfo=datetime.timezone.utc).timestamp())
+    end = int(datetime.datetime(y + 1, 1, 1, 0, 0, tzinfo=datetime.timezone.utc).timestamp())
+
+    def off_at(ts):
+        td = datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).astimezone().utcoffset()
+        return int(td.total_seconds()) if td is not None else 0
+
+    samples = [(ts, off_at(ts)) for ts in range(start, end, 86400)]
+    offsets = {o for _, o in samples}
+    std_off = min(offsets)
+    dst_off = max(offsets)
+    base = f"{_posix_tz_name(std_off)}{_posix_tz_offset(std_off)}"
+    if std_off == dst_off:
+        return base
+    dst_start_rule = dst_end_rule = None
+    for (t0, o0), (t1, o1) in zip(samples, samples[1:]):
+        if o0 == o1:
+            continue
+        lo, hi = t0, t1
+        while hi - lo > 60:
+            mid = (lo + hi) // 2
+            if off_at(mid) == o0:
+                lo = mid
+            else:
+                hi = mid
+        rule = _posix_rule(hi, o0)
+        if o1 > o0 and dst_start_rule is None:
+            dst_start_rule = rule
+        elif o1 < o0 and dst_end_rule is None:
+            dst_end_rule = rule
+    if not (dst_start_rule and dst_end_rule):
+        return base
+    dst_part = _posix_tz_name(dst_off) + ("" if (dst_off - std_off) == 3600 else _posix_tz_offset(dst_off))
+    return f"{base}{dst_part},{dst_start_rule},{dst_end_rule}"
+
+
+def resolve_tz(zone_name):
+    """Resolve a ZONES name ('Auto' -> host computer's POSIX TZ) into a POSIX TZ string for ESP-IDF."""
+    if zone_name and zone_name != "Auto" and zone_name in ZONES and ZONES[zone_name]:
+        return ZONES[zone_name]
+    try:
+        return detect_local_posix_tz()
+    except Exception:  # noqa: BLE001
+        return "UTC0"
 # The weather (the page: state.js CITY, WX_MAX): the cities — the Weather screen's pages (the first one — the face's
 # pill too) — and °C or °F. Open-Meteo: free, no key, the whole world (geocoding — a city's name; a US ZIP — Zippopotam)
 WX_MAX = 6  # firmware/PopkaWatch/weather.h: WX_MAX
@@ -2664,7 +2742,7 @@ def write_sketch(project, folder, meta=None):
            f"#define FN_WXBLE {1 if wxble else 0}", f"#define FN_STATION {1 if station else 0}",
            f"#define FN_BEACON {fn['wx']['beacon'] if wxble else 0}  // the beacon between the visits (beacon.h): 1 — Saver",
            f"#define FN_WX_EVERY {fn['wx']['every']}", f"#define FN_WX_FACE {1 if wxble and face_shows_weather(project) else 0}",
-           f"#define TZ {c_string(ZONES[tm['zone']])}  // {tm['zone']}", f"#define CLOCK_24H {1 if tm['h24'] else 0}",
+           f"#define TZ {c_string(resolve_tz(tm['zone']))}  // {tm['zone']}", f"#define CLOCK_24H {1 if tm['h24'] else 0}",
            "// The clocks of sixteen looks (sclock.h): a bit a look the project has (none — not in the firmware)",
            f"#define FN_SCLOCK 0x{sum(1 << SC_NAMES.index(look) for look in {layer['look'] for layer in all_layers if layer['type'] == 'sclock'}):04X}",
            "// The weather widgets (wxwidgets.h): a bit a widget the project has, from wxdigits (none — not in the firmware)",

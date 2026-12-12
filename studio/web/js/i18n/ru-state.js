@@ -453,6 +453,13 @@ const D = {
   'Dubai': 'Дубай',
   'Tokyo': 'Токио',
   'Sydney': 'Сидней',
+  'Paris': 'Париж',
+  'Warsaw': 'Варшава',
+  'Istanbul': 'Стамбул',
+  'Almaty': 'Алматы',
+  'Bangkok': 'Бангкок',
+  'Singapore': 'Сингапур',
+  'Auto ({0})': 'Авто ({0})',  // (the computer's own zone: panels.js zoneOptions)
   'New York, United States': 'Нью-Йорк, США',
   'Up': 'Вверх',
   'Left': 'Влево',

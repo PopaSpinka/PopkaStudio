@@ -1916,11 +1916,18 @@ function layerProps(stage, l) {
 // computer (over USB after Flash), the zone, 12 or 24 hours. Wi-Fi picked — the Wi-Fi window (wifi.js): the networks
 // the board sees, a password, Save — and only then Wi-Fi is on
 const TIMED = new Set(['date', 'clock', 'arc']);
+function zoneOptions() {
+  const mins = -new Date().getTimezoneOffset();
+  const sign = mins >= 0 ? '+' : '-';
+  const ah = Math.floor(Math.abs(mins) / 60), am = Math.abs(mins) % 60;
+  const utc = am ? `UTC${sign}${ah}:${String(am).padStart(2, '0')}` : `UTC${sign}${ah}`;
+  return ZONES.map(([n]) => [n, n === 'Auto' ? T`Auto (${utc})` : n]);  // (Auto: this computer's zone — studio.py resolve_tz)
+}
 function timeGroup() {
   return h('div', { class: 'group' }, h('h3', {}, 'Time'),
     POPKAWATCH ? null : segmented('From', () => (fnOf('wifi').on ? 'wifi' : 'computer'), [['wifi', 'Wi-Fi'], ['computer', 'Computer']],
       (v) => (v === 'wifi' ? openWifi() : setFn('wifi', { on: false }, { structure: true }))),
-    choice('Zone', timeOf().zone, ZONES.map(([n]) => [n, n]), (v) => setTime({ zone: v })),
+    choice('Zone', timeOf().zone, zoneOptions(), (v) => setTime({ zone: v })),
     segmented('Clock', () => (timeOf().h24 ? '24' : '12'), [['12', '12 h'], ['24', '24 h']], (v) => setTime({ h24: v === '24' })));
 }
 

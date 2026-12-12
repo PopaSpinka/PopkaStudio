@@ -488,7 +488,7 @@ async function pick(pid, fresh = false) {
   await ready;  // (the editor still being built behind: the project it loads first, then this one)
   const other = pid !== state.pid;  // (asked before opening it: then state.pid is this one)
   if (other && !(await openProject(pid))) return refresh();
-  if (other || !opened || fresh) onOpen?.(fresh);
+  if (other || !opened || fresh) onOpen?.(fresh, other);
   opened = true;
   showName();
   hideStart();
@@ -545,7 +545,7 @@ export function initStart(open, built) {
   try { resumed = sessionStorage.getItem('popka.opening'), sessionStorage.removeItem('popka.opening'); } catch (e) { /* no storage */ }
   if (resumed) ready.then(async () => { await refresh(); return state.pid ? pick(state.pid, resumed === 'fresh') : showStart(); });
   else if (justUpdated()) ready.then(() => (state.pid ? pick(state.pid) : showStart()));  // (back from an update: the same project)
-  else showStart();
+  else showStart();  // (the user's word, 11 Dec 2026: the studio opens at the start window, not straight into the last project)
 }
 
 // ---------- The project's picture: its watch face, a while after a save (once its fonts are all there) ----------
