@@ -25,7 +25,10 @@
 #include <hal/spi_ll.h>
 #include <soc/gdma_channel.h>
 
-#define X_OFFSET HALO_PANEL_X  // смещение столбцов панели (1.75 — 6, 2.06 — 22, 1.8 — 16)
+#define X_OFFSET HALO_PANEL_X  // смещение столбцов панели (1.75 — 6, 2.06 — 22, 1.8 — 16, 1.43C — 8)
+#ifndef HALO_PANEL_MADCTL
+#define HALO_PANEL_MADCTL 0x00  // MADCTL: no turn, RGB (the 1.43C — 0xC0: its glass is mounted the other way up, board.h)
+#endif
 #define MAX_PX (HALO_ROWS * HALO_W)
 #define MAX_BUFS 4
 
@@ -562,6 +565,9 @@ bool hd_begin(uint32_t hz, int buffers, uint8_t brightness) {
   for (int p : {HALO_PIN_TP_INT, HALO_PIN_BOOT})
 #endif
     gpio_wakeup_disable((gpio_num_t)p), gpio_intr_disable((gpio_num_t)p);
+#ifdef HALO_PIN_CHG  // (the 1.43C: the charger's pin wakes it too — halo_power.cpp sleep_now)
+  gpio_wakeup_disable((gpio_num_t)HALO_PIN_CHG), gpio_intr_disable((gpio_num_t)HALO_PIN_CHG);
+#endif
   gpio_set_direction((gpio_num_t)HALO_PIN_CS, GPIO_MODE_OUTPUT);
   gpio_set_level((gpio_num_t)HALO_PIN_CS, 1);
 #ifndef HALO_XIO_ADDR
@@ -605,7 +611,7 @@ bool hd_begin(uint32_t hz, int buffers, uint8_t brightness) {
   panel_cmd(0x3A, 0x55);  // 16 бит на пиксель
   panel_cmd(0x53, 0x20);  // яркость управляется командой 0x51
   panel_cmd(0x63, 0xFF);  // яркость HBM
-  panel_cmd(0x36, 0x00);  // MADCTL: без поворота, RGB
+  panel_cmd(0x36, HALO_PANEL_MADCTL);  // MADCTL: без поворота, RGB (the 1.43C: MY | MX)
   panel_cmd(0x20);        // без инверсии
 #ifdef HALO_BOARD_AMOLED206
   // Idle off (60 Hz): a restart in Always On (a Load from the studio) left the panel in Idle — its reset above does not

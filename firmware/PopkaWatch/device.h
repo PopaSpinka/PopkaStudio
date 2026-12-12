@@ -731,6 +731,13 @@ static void dv_texts(DvRun &d, int what, float &fl, float &fr) {
       break;
     }
     case DV_TEMP: {
+#ifdef HALO_NO_POWER_CHIP  // (the 1.43C: one thermometer, the chip's own — the other arc stays empty)
+      fl = halo_clamp01((t - 20) / 60), fr = 0;
+      snprintf(d.big, sizeof(d.big), "%.1f\xC2\xB0", t);
+      snprintf(d.sub, sizeof(d.sub), "ESP32-S3 chip");
+      d.info[0] = 0;
+      snprintf(l0, sizeof(l0), "CHIP \xC2\xB7 %d\xC2\xB0", (int)lroundf(t)), snprintf(l1, sizeof(l1), "NO POWER CHIP");
+#else
 #ifdef __EMSCRIPTEN__
       const float pmu = 38.4f;
 #else
@@ -741,6 +748,7 @@ static void dv_texts(DvRun &d, int what, float &fl, float &fr) {
       snprintf(d.sub, sizeof(d.sub), "ESP32-S3 chip");
       snprintf(d.info, sizeof(d.info), "Power chip %.1f \xC2\xB0" "C", pmu);
       snprintf(l0, sizeof(l0), "CHIP \xC2\xB7 %d\xC2\xB0", (int)lroundf(t)), snprintf(l1, sizeof(l1), "POWER \xC2\xB7 %d\xC2\xB0", (int)lroundf(pmu));
+#endif
       break;
     }
     case DV_BAT: {  // (About's battery card opens Power; this — a screen set to the battery by hand)
@@ -752,9 +760,15 @@ static void dv_texts(DvRun &d, int what, float &fl, float &fr) {
       fl = b.present && b.percent >= 0 ? b.percent / 100.0f : 0, fr = halo_clamp01((b.temp10 / 10.0f - 20) / 60);
       b.present && b.percent >= 0 ? snprintf(d.big, sizeof(d.big), "%d%%", b.percent) : snprintf(d.big, sizeof(d.big), "--");
       snprintf(d.sub, sizeof(d.sub), "%.2f V Â· %s", b.mv / 1000.0f, b.charging ? "charging" : b.usb ? "on USB" : "on battery");
+#ifdef HALO_NO_POWER_CHIP  // (no power chip: no system voltage, no second thermometer)
+      fr = 0, d.info[0] = 0;
+      snprintf(l0, sizeof(l0), "BATTERY \xC2\xB7 %d%%", (int)lroundf(fl * 100));
+      snprintf(l1, sizeof(l1), "NO POWER CHIP");
+#else
       snprintf(d.info, sizeof(d.info), "System %.2f V", b.vsys_mv / 1000.0f);
       snprintf(l0, sizeof(l0), "BATTERY Â· %d%%", (int)lroundf(fl * 100));
       snprintf(l1, sizeof(l1), "POWER CHIP Â· %dÂ°", (int)lroundf(b.temp10 / 10.0f));
+#endif
       break;
     }
     case DV_SND: {
@@ -1112,9 +1126,19 @@ static void ch_layout(DvRun &d, const HaloView &v) {
     if (!has) snprintf(d.info, sizeof(d.info), b.ok ? "Powered from USB" : "");
     else if (*f) snprintf(d.info, sizeof(d.info), "%.2f V \xC2\xB7 %s", b.mv / 1000.0f, f);
     else snprintf(d.info, sizeof(d.info), "%.2f V", b.mv / 1000.0f);
+#ifdef HALO_NO_POWER_CHIP  // (the 1.43C: what it knows instead — on USB or not, the charger's word, the chip's own warmth)
+    snprintf(d.lab_s[0], sizeof(d.lab_s[0]), b.usb ? "Yes" : "No");
+    snprintf(d.lab_s[1], sizeof(d.lab_s[1]), b.charging ? "On" : "Off");
+#if HAS_ABOUT  // (About keeps the chip's temperature for its charts; Power alone asks the chip)
+    snprintf(d.sub, sizeof(d.sub), "%d\xC2\xB0", (int)lroundf(dv_last(dv_temp)));
+#else
+    snprintf(d.sub, sizeof(d.sub), "%d\xC2\xB0", (int)lroundf(temperatureRead()));
+#endif
+#else
     b.vbus_mv ? snprintf(d.lab_s[0], sizeof(d.lab_s[0]), "%.2f V", b.vbus_mv / 1000.0f) : snprintf(d.lab_s[0], sizeof(d.lab_s[0]), "\xE2\x80\x94");
     snprintf(d.lab_s[1], sizeof(d.lab_s[1]), "%.2f V", b.vsys_mv / 1000.0f);
     snprintf(d.sub, sizeof(d.sub), "%d\xC2\xB0", (int)lroundf(b.temp10 / 10.0f));
+#endif
   }
 #if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
   return ch_watch(d, b, v);
@@ -1144,14 +1168,22 @@ static void ch_layout(DvRun &d, const HaloView &v) {
   dv_text(it[n++], gl_n80, d.big, dv_mid_n80, CX, 180, 1, has ? DV_TEXT : DV_DIM, 1, 1, &halo_black);
   dv_text(it[n++], gl_t20, d.info, dv_mid_t20, CX, 238, 1, DV_DIM, 1, 1, &halo_black);
   // USB, the system, the power chip
+#ifdef HALO_NO_POWER_CHIP
+  static const char *const COL[3] = {"USB", "CHARGER", "CHIP"};
+#else
   static const char *const COL[3] = {"USB", "SYSTEM", "POWER CHIP"};
+#endif
   const char *val[3] = {d.lab_s[0], d.lab_s[1], d.sub};
   for (int j = 0; j < 3; j++) {
     const float x = CX + (j - 1) * 98;
     dv_text(it[n++], gl_c16, COL[j], dv_mid_c16, x, 290, 1, DV_DIM, 1, 1, &halo_black);
     dv_text(it[n++], gl_t20, val[j], dv_mid_t20, x, 318, 1, DV_TEXT, 1, 1, &halo_black);
   }
+#ifdef HALO_NO_POWER_CHIP  // (its charger, and the battery read from an ADC pin)
+  dv_text(it[n++], gl_c16, "ETA6098 \xC2\xB7 LI-ION 3.7 V", dv_mid_c16, CX, 366, 1, DV_DIM, 1, 1, &halo_black);
+#else
   dv_text(it[n++], gl_c16, "AXP2101 \xC2\xB7 LI-ION 3.7 V", dv_mid_c16, CX, 366, 1, DV_DIM, 1, 1, &halo_black);
+#endif
   dv_commit(d, n, v, nullptr);
 }
 #endif

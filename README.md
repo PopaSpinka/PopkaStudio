@@ -9,7 +9,7 @@
 
 PopkaStudio is a visual editor for screen interfaces on ESP32 boards — a round 1.75″ watch, a 7″ ESP32-P4 display,
 a square 4″ panel, a rectangular 2.06″ watch, a tiny 1.47″ ESP32-C6 screen and, from the community, the 3.5″
-WT32-SC01 Plus, the GUITION square 4″ panel and the rectangular 1.8″ AMOLED. New in 3.0: **PopkaWatch for iPhone** —
+WT32-SC01 Plus, the GUITION square 4″ panel, the rectangular 1.8″ AMOLED and the small round 1.43″ AMOLED. New in 3.0: **PopkaWatch for iPhone** —
 the weather and the time for your watch from your phone. You put together a watch face, apps and screens from ready parts, link them like frames in Figma, and
 press **Load** — the board gets firmware built from exactly what you made, running smoothly at 60 frames per second.
 
@@ -133,6 +133,25 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   slot. **Early support:** the Big clock only, tall or wide; with Wi-Fi and Bluetooth both on it works as a bridge —
   what comes over Wi-Fi goes on over Bluetooth to another board. Tried in the preview and by building; not on the
   board yet.
+- [Waveshare ESP32-S3-Touch-AMOLED-1.43C](https://www.waveshare.com/esp32-s3-touch-amoled-1.43c.htm) (**community
+  board** by [khromov](https://github.com/khromov)): a small round 1.43″ AMOLED, 466 × 466 — the round 1.75C's screen
+  under a smaller glass, so it shows the round watch's screens as they are — with touch, a speaker, two microphones
+  and a battery connector; 8 MB of flash. It has no motion sensor (no Steps, no waking by a raise), no clock chip and
+  no card slot, and its PWR button only switches the board on and off, so the studio doesn't offer the Steps layers,
+  Raise or PWR for it (a few pieces that carry a step count or the motion — Four sides, a curved line's Steps, About's
+  Motion — are still there, with no data). Its battery
+  has an ETA6098 charger but no I2C power chip (the other battery boards here have an AXP2101): the percent is read
+  off the battery's voltage — an estimate — and the board knows of USB only
+  while the battery charges or a computer talks to it: on a charger with a full battery it behaves as on battery, and a
+  cable put in while it sleeps wakes it only if the battery then starts to charge (near full it doesn't: wake the watch,
+  then put the cable in). Its panel is written at 80 MHz, as on the other AMOLED boards here — above the 50 MHz of the
+  panel chip's datasheet and the 40 MHz of Waveshare's examples; clean on the one board tried. The iPhone app isn't
+  offered for it yet: next to a full project there was not enough memory left to start Bluetooth. If it
+  was switched off with PWR, press PWR to start it; for a Load that can't reach it — hold BOOT and press PWR (its way
+  into the loader, by Waveshare's page). **Early support:** tried on
+  the board — the screen, touch, Music and the Recorder (the speaker, both microphones), the battery, Always On,
+  sleep and waking by a touch and by BOOT; not tried yet — Wi-Fi, Bluetooth and the iPhone app, a long run on the
+  battery. No Video.
 
 Choose the board when you create a project; each project is for one board.
 
@@ -338,7 +357,8 @@ The GUITION ESP32-4848S040 board — its Halo port and its passport — is by **
 who tried it on the board. Thank you!
 
 The Waveshare ESP32-S3-Touch-AMOLED-1.8 (V2) board — its Halo port, its passport and the watch screens fitted to its
-smaller display — is by **[khromov](https://github.com/khromov)**, who tried it on the board. Thank you!
+smaller display — is by **[khromov](https://github.com/khromov)**, who tried it on the board. Thank you! The round
+ESP32-S3-Touch-AMOLED-1.43C — its place in the round watch's Halo port and its passport — is theirs as well.
 
 The Music player's tracks from the microSD card on the AMOLED-1.75 are by **[YKatrechko](https://github.com/YKatrechko)**,
 whose pull request also tried the screen, touch, sound, Recorder and Bluetooth on a 1.75 without the “C”. The
@@ -372,7 +392,7 @@ Third-party parts:
 | Weather data | [Open-Meteo.com](https://open-meteo.com) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | US ZIP code lookup | [Zippopotam.us](https://zippopotam.us) | free API |
 | ES8311 codec register sequence (`lib/Halo/src/halo_audio.cpp`) | based on Espressif's es8311 driver | Apache 2.0 |
-| Board pins and display start-up sequence | based on Waveshare's examples ([AMOLED-1.75C](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75C), [AMOLED-1.75](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75), [LCD-4B](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-4B) and its [board support package](https://github.com/waveshareteam/Waveshare-ESP32-components)) | Apache 2.0 |
+| Board pins and display start-up sequence | based on Waveshare's examples ([AMOLED-1.75C](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75C), [AMOLED-1.75](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75), [AMOLED-1.43C](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.43C), [LCD-4B](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-4B) and its [board support package](https://github.com/waveshareteam/Waveshare-ESP32-components)) | Apache 2.0 |
 | GUITION ESP32-4848S040 pins and display start-up table (`lib/Halo/src/ports/s3_guition4848`) | based on [Arduino_GFX](https://github.com/moononournation/Arduino_GFX)'s ST7701 type-9 table and its ESP32-4848S040 example | BSD |
 | [ArduinoJson](https://arduinojson.org) (`lib/ArduinoJson`) | Benoît Blanchon | MIT |
 | [Emscripten](https://emscripten.org) runtime (`studio/web/build`) | Emscripten authors | MIT |

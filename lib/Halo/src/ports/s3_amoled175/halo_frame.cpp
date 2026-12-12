@@ -104,7 +104,7 @@ void halo_damage(int x0, int y0, int x1, int y1) {
   portENTER_CRITICAL(&dmg_mux);
   for (int b = r0 / BAND_T; b <= r1 / BAND_T; b++) halo_spans_add(dmg[b], y0, y1);
   portEXIT_CRITICAL(&dmg_mux);
-#elif defined(HALO_UPSIDE)  // (turned 180°: the bands are the panel's rows — our rows from the bottom)
+#elif defined(HALO_PASS_UP)  // (turned 180°, by us or by the panel: the bands are the panel's rows — our rows from the bottom)
   portENTER_CRITICAL(&dmg_mux);
   for (int b = (HALO_H - 1 - y1) / HALO_ROWS; b <= (HALO_H - 1 - y0) / HALO_ROWS; b++) halo_spans_add(dmg[b], x0, x1);
   portEXIT_CRITICAL(&dmg_mux);
@@ -278,7 +278,11 @@ static void helper_task(void *) {
     if (job_base) hd_turn_rows(job_base, job_w, job_n, job_k0, job_k1);
 #endif
     job_us = trace_now() - t0;
+#ifdef HALO_PASS_UP  // (the band's number is the panel's, as the frame task's: counted from our bottom row)
+    trace_span(TR_BAND, t0, (HALO_H - 1 - job_y) / HALO_ROWS, t0 + job_us);
+#else
     trace_span(TR_BAND, t0, job_y / HALO_ROWS, t0 + job_us);
+#endif
     xSemaphoreGive(half_done);
   }
 }
@@ -426,6 +430,9 @@ static bool fits_ahead(const HaloSpans *fd, float start, float blank, float row_
       if (behind > 0) go = draw = fmaxf(go, blank + (SCAN_Y0 + b * BAND_T + rows) * row_us + 40);
       if (go + 250 > behind + blank + (SCAN_Y0 + b * BAND_T) * row_us) return false;
       bus = go + w * rows * us_per_px + 10;
+#ifdef HALO_BAND_ROWS_BACK  // (the band's first row of the pass is the last one sent: all of it out before the pass)
+      if (bus + 250 > behind + blank + b * BAND_T * row_us) return false;
+#endif
       ends[n++ % nb] = bus;
     }
   }
@@ -542,7 +549,7 @@ static void frame_task(void *) {
     const uint32_t scan = te_t + blank;  // начало прохода после этого TE
     const bool chase = plan_chase || heavy_req || !fits_ahead(fd, t0 - te_t, blank, row_us, 1.15f);
     const bool light = chase && fits_ahead(fd, 0, blank, row_us, 1.5f);  // успел бы впереди с запасом
-#if defined(HALO_TALL_BANDS) || defined(HALO_UPSIDE)  // (rec keeps bands of our rows, top down: not held wide, not turned)
+#if defined(HALO_TALL_BANDS) || defined(HALO_PASS_UP)  // (rec keeps bands of our rows, top down: not held wide, not turned)
     rec_cur = false;
 #else
     rec_cur = rec_left > 0 && (frame_new || rec_first) && !rec_over && rec_len[1] + 64 < rec_cap;
@@ -625,7 +632,7 @@ static void frame_task(void *) {
         band_cost[b] = band_cost[b] * 0.5f + 0.5f * (float)band_us;
       }
 #else
-#ifdef HALO_UPSIDE  // (band b: the panel's rows from pr — our rows from y, the same ones turned; the pass is the panel's)
+#ifdef HALO_PASS_UP  // (band b: the panel's rows from pr — our rows from y, the same ones turned; the pass is the panel's)
       const int pr = b * HALO_ROWS, rows = min(HALO_ROWS, HALO_H - pr), y = HALO_H - pr - rows;
 #define BAND_PASSED (pr + rows)  // the pass's row past the band
 #else

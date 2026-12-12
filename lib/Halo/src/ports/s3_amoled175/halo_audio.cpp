@@ -18,6 +18,8 @@
 // может опоздать на ~80 мс при 16 000 Гц, дальше пропадает самое старое.
 // The 1.8 (HALO_MIC_ES8311) has no ES7210: its one microphone is the ES8311's own ADC (MIC1P/N), on GPIO10 as well —
 // the same sample in both slots of a frame, so the pairs below are averaged as they are on the 1.75C.
+// The 1.43C has the 1.75C's two chips on its own pins, behind an LDO of their own (HALO_PIN_AUDIO_EN: audio_power), and
+// the 2.06's way with them when idle (HALO_AUDIO_PARK).
 #include <sdkconfig.h>
 #if CONFIG_IDF_TARGET_ESP32S3 && !defined(HALO_BOARD_WT32SC01P) && !defined(HALO_BOARD_LCD4B) && !defined(HALO_BOARD_GUITION4848)  // this board's port: other boards build their own
 #include "halo_s3.h"
@@ -44,7 +46,7 @@ static int16_t *ring;
 static volatile uint32_t ring_head;
 static uint32_t ring_tail, mic_lost;
 static volatile float mic_level = -90, mic_level1 = -90, mic_level2 = -90;  // оба вместе, MIC1, MIC2
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_AUDIO_PARK
 // The bus off when idle (1 Dec 2026, the 2.06's night: the agent's microphone used once at 02:29 — the codec stayed
 // powered and the I2S pair with its DMA stayed taken till a restart: ES8311 ~8 mA by its datasheet, and ~15 KB of
 // internal memory that Bluetooth then lacked — the weather station's exchange hung in BLEDevice::init, the board held
@@ -67,6 +69,21 @@ static void bus_mx_make() {  // (the first user makes it: the speaker's task or 
   if (!bus_mx) bus_mx = s, s = nullptr;
   portEXIT_CRITICAL(&m);
   if (s) vSemaphoreDelete(s);
+}
+#endif
+
+#ifdef HALO_PIN_AUDIO_EN
+// The 1.43C's codecs have an LDO of their own; a resistor holds its enable pin high, so it is on from the start
+// (Waveshare's schematic: 10 k to 3.3 V; both chips answer on a board just started). The pin is held high here as well,
+// as Waveshare's BSP does — the level first, then the direction: an output's first level is low. It is never driven
+// low: without their power the codecs hold down the I2C bus they share with the touch
+static void audio_power() {
+  static bool done;
+  if (done) return;
+  done = true;
+  gpio_set_level((gpio_num_t)HALO_PIN_AUDIO_EN, 1);
+  gpio_set_direction((gpio_num_t)HALO_PIN_AUDIO_EN, GPIO_MODE_OUTPUT);
+  delay(10);
 }
 #endif
 
@@ -137,7 +154,7 @@ static void mic_pull() {
   }
 }
 
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_AUDIO_PARK
 static void audio_task(void *) {
   static int16_t mono[FRAMES], st[FRAMES * 2];
   bool pa = false;
@@ -246,7 +263,10 @@ static bool audio_start(HaloAudioFill fill, int sample_rate, bool with_rx) {
     if (sample_rate != rate) LOG("audio: already running at %d Hz, not %d\n", rate, sample_rate);
     return true;
   }
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_PIN_AUDIO_EN
+  audio_power();
+#endif
+#ifdef HALO_AUDIO_PARK
   if (!es)  // (the bus up again after a park: the handle is there)
 #endif
   es = ht_i2c_device(0x18);
@@ -268,7 +288,7 @@ static bool audio_start(HaloAudioFill fill, int sample_rate, bool with_rx) {
 #endif
   i2s_chan_handle_t t = nullptr, r = nullptr;
   if (i2s_new_channel(&cc, &t, &r) != ESP_OK) return LOG("audio: I2S FAILED\n"), false;
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_AUDIO_PARK
   if (fill_cb) sample_rate = rate;  // (up again: the sound's rate stays — the microphone shares it)
   if (!fill) fill = fill_cb;
 #endif
@@ -298,7 +318,7 @@ static bool audio_start(HaloAudioFill fill, int sample_rate, bool with_rx) {
   es_w(0x1C, 0x6A), es_w(0x37, 0x08);            // без эквалайзеров
   es_w(0x32, vol_reg(volume));
   rx = r, tx = t;
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_AUDIO_PARK
   if (task_up) return LOG("audio: on again, %d Hz\n", rate), true;
   task_up = ever_up = true;
 #endif
@@ -316,7 +336,7 @@ static bool audio_start(HaloAudioFill fill, int sample_rate, bool with_rx) {
   return true;
 }
 
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_AUDIO_PARK
 // The bus off (the audio task, under bus_mx, silent, no microphone): the codecs down while MCLK still runs, then the pair
 static void bus_park() {
   gpio_set_level((gpio_num_t)HALO_PIN_PA, 0);
@@ -350,7 +370,7 @@ int halo_audio_state() {  // 0 — never started, 1 — on, 2 — off (parked)
 #endif
 
 bool halo_audio_begin(HaloAudioFill fill, int sample_rate) {
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_AUDIO_PARK
   bus_mx_make();
   xSemaphoreTake(bus_mx, portMAX_DELAY);
   bool ok = true;
@@ -414,13 +434,16 @@ static void mic_codec_off() {  // как es7210_stop
 
 int halo_mic_begin(int sample_rate) {
   if (mic_want) return rate;
+#ifdef HALO_PIN_AUDIO_EN  // (the microphone may be the first to use the codecs)
+  audio_power();
+#endif
 #ifndef HALO_MIC_ES8311
   if (!adc) adc = ht_i2c_device(0x40);
   if (!adc) return LOG("mic: ES7210 NOT FOUND\n"), 0;
 #endif
   if (!ring) ring = (int16_t *)heap_caps_malloc(MIC_RING * 2, MALLOC_CAP_SPIRAM);
   if (!ring) return LOG("mic: no PSRAM for the ring\n"), 0;
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_AUDIO_PARK
   bus_mx_make();
   xSemaphoreTake(bus_mx, portMAX_DELAY);
   if ((!tx && !audio_start(nullptr, sample_rate, true)) || (!rx_ready && !rx_init(rx))) return xSemaphoreGive(bus_mx), 0;
@@ -433,7 +456,7 @@ int halo_mic_begin(int sample_rate) {
   ring_tail = __atomic_load_n(&ring_head, __ATOMIC_ACQUIRE), mic_lost = 0;
   mic_level = mic_level1 = mic_level2 = -90;
   mic_want = true;  // приём включит задача звука на следующем круге (≤ 10–16 мс)
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_AUDIO_PARK
   xSemaphoreGive(bus_mx);
 #endif
   halo_stay_awake(true);  // в настоящем сне I2S стоит
@@ -470,12 +493,12 @@ void halo_mic_db2(float &mic1, float &mic2) {
 
 void halo_mic_end() {
   if (!mic_want) return;
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_AUDIO_PARK
   xSemaphoreTake(bus_mx, portMAX_DELAY);
 #endif
   mic_want = false;  // приём выключит задача звука на следующем круге
   mic_codec_off();
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_AUDIO_PARK
   xSemaphoreGive(bus_mx);
 #endif
   halo_stay_awake(false);
