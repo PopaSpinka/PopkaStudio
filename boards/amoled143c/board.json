@@ -1,6 +1,5 @@
 {
   "id": "amoled143c",
-  "order": 10,
   "name": "Waveshare ESP32-S3-Touch-AMOLED-1.43C",
   "short": "AMOLED 1.43C",
   "maker": "Waveshare",
@@ -21,6 +20,7 @@
   "engine": "build",
   "engine_defines": [],
   "defines": ["HALO_BOARD_AMOLED143C"],
+  "hide": ["wface", "presence", "morph", "flow", "fpart", "shift", "aodset", "timer", "talk"],
   "without": ["video", "raise", "pwr", "steps", "stepring", "stepscreen", "stnum", "stcap", "stfoot", "stchart", "infoline"],
   "curves": ["weekday", "shortdate", "daymonth", "weather", "battery"],
   "moves": {

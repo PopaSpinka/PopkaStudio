@@ -247,8 +247,8 @@ with the log from the PopkaStudio window.
 ## First steps
 
 1. Pick your board on the left of the start window, then **New** — a project. It starts as an empty black watch face: you add only what you need.
-2. Add parts from the folders at the top of the left card (**ADD**): **Faces** (a whole face), **Layers** (its
-   parts), **App**. A tile with a green frame is already in your project. Next to them, **System** — Always On, the
+2. Add parts from the tiles at the top of the left card: **Home** (saved and built-in faces and all their parts),
+   **App**. A tile with a green frame is already in your project. Next to them, **System** — Always On, the
    buttons, Wi-Fi and Bluetooth.
 3. Connect the board with a USB-C cable and press **Load** (top right). The first Load builds everything and takes a
    minute or two; the next ones are faster.

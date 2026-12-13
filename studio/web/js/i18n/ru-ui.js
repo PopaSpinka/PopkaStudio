@@ -64,6 +64,8 @@ export default {
   'For the board': 'Для платы',
   'Each one is checked on the real board': 'Каждый проверен на настоящей плате',
   'How to add your board': 'Как добавить свою плату',
+  'Opening…': 'Открывается…',
+  'Preparing the preview…': 'Готовим превью…',
   'Language': 'Язык',
   "What's new": 'Что нового',
   'PopaSpinka projects': 'Проекты PopaSpinka',

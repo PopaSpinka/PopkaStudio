@@ -1049,7 +1049,13 @@ export function newLayer(type, at, screen = activeScreen()) {
     return Object.assign(layer, BOARD.looks?.[type], mine);
   }
   if (at) Object.assign(layer, at);
-  Object.assign(layer, BOARD.looks?.[type]);  // (this screen's sizes win over a piece's watch-sized ones)
+  // (this screen's sizes win over a piece's watch-sized ones; a clock look's own colors stay — the board's color2 is
+  // the plain clock's, and over Flip's cards, LCD's dark segments, Neon's minutes it made them all cream)
+  const own = BOARD.looks?.[type];
+  if (type === 'sclock' && at?.look && own) {
+    const { color, color2, color3, ...sizes } = own;
+    Object.assign(layer, sizes);
+  } else Object.assign(layer, own);
   Object.assign(layer, lookSizes(type, layer.look));  // (a weather widget's own sizes in its layout: wxlooks)
   if (!at || !('dx' in at)) Object.assign(layer, BOARD.places?.[type]);  // (where it stands when not dropped somewhere)
   return layer;

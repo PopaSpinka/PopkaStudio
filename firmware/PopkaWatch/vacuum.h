@@ -63,34 +63,10 @@ enum : uint8_t { VC_LOOK_POPKA, VC_LOOK_PAGES };
 #define VC_SQ 0
 #endif
 
-// The round 1.75 G held as a rectangle in its circle (HALO_RECT_ROUND, 420 x 342): Vacuum is laid out as on the
-// 2.06 held wide, in 502 x 410 — its view shrinks it to the screen (HaloView's scale), the finger is taken back into
-// those 502 x 410 while Vacuum reads it (the pager's swipe — with the screen's own finger). Elsewhere: the screen itself
-#ifdef HALO_RECT_ROUND
-#define VC_VW 502.0f
-#define VC_K (HALO_W / 502.0f)
-static HaloFinger vc_fing;  // the finger as the screen has it
-static void vc_finger_virtual() {
-  vc_fing = halo_finger;
-  HaloFinger &f = halo_finger;
-  const float ix = 1 / VC_K;
-  f.x = (f.x - HALO_W * 0.5f) * ix + 251, f.x0 = (f.x0 - HALO_W * 0.5f) * ix + 251;
-  f.y = (f.y - HALO_H * 0.5f) * ix + 205, f.y0 = (f.y0 - HALO_H * 0.5f) * ix + 205;
-  f.vx *= ix, f.vy *= ix;
-}
-static void vc_finger_real() {
-  HaloFinger &f = halo_finger;
-  f.x = vc_fing.x, f.y = vc_fing.y, f.x0 = vc_fing.x0, f.y0 = vc_fing.y0, f.vx = vc_fing.vx, f.vy = vc_fing.vy;
-}
-static HaloView vc_view(const HaloView &v) {  // 502 x 410 → the screen, then the screen's own view
-  return {v.x + (HALO_W * 0.5f - 251) * VC_K * v.s, v.y + (HALO_H * 0.5f - 205) * VC_K * v.s, VC_K * v.s, v.a, v.over};
-}
-#else
 #define VC_VW ((float)HALO_W)
 static inline void vc_finger_virtual() {}
 static inline void vc_finger_real() {}
 static inline const HaloView &vc_view(const HaloView &v) { return v; }
-#endif
 static inline float vc_pager_x(const HaloPager &p, int i) {  // a page's offset in x (Vacuum's width)
   return (i - p.off.x) * VC_VW;
 }

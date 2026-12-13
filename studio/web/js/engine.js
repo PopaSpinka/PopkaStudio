@@ -9,7 +9,7 @@
 // it when its transition is over) — and a screen with pages (the Weather screen's cities) one per page (studio_page). Try has one more, not pinned: it runs the sketch as the board does — the face, a tap
 // on a layer with a link, HaloWatch's transition, back with a swipe up from the bottom edge; the gallery (a swipe up on
 // the face), its cards, the Android 16 transition, back with a swipe from the left edge.
-import { BOARD, TW, TH, ROUND, WATCH, lacks } from './screen.js';
+import { BOARD, WAY, TW, TH, ROUND, WATCH, lacks } from './screen.js';
 import { SHADE_OWN, shadeLines, pagesOf, editPage } from './shade.js';
 import { state, KIND_INDEX, FX, KINDS, ICONS, TAPS, RADIO_LINKED, WFACE_PARTS, fnOf, timeOf, zoneShift, citiesOf, weatherOf, CLOCK_LOOKS, clockLook, WXLOOKS, swipeSide, AGENT_MOODS, galLook, wxLook, PAGED, morphNumbers, flowNumbers, shiftNumbers, FLOW_PARTS, VACUUM_PARTS, VACUUM_ORDERS, vpartOf, vpartFontScale, talkNumbers, tpartFonts, tpartFontScale, tpartNumbers } from './state.js';
 
@@ -304,35 +304,35 @@ export class Engine {
       let font = -1, icons = -1, font2 = -1, font3 = -1, font4 = -1, tf = [];
       if (mine) {
         if (fontKey(l)) {
-          font = this.slot('font', fontKey(l), { type: l.type, vpart: l.part, fscale: l.type === 'vpart' ? vpartFontScale(l) : l.type === 'tpart' ? tpartFontScale(l) : undefined, size: l.size, weight: l.weight, width: l.width, scale: l.scale, look: l.look, board: BOARD.id });
+          font = this.slot('font', fontKey(l), { type: l.type, vpart: l.part, fscale: l.type === 'vpart' ? vpartFontScale(l) : l.type === 'tpart' ? tpartFontScale(l) : undefined, size: l.size, weight: l.weight, width: l.width, scale: l.scale, look: l.look, board: BOARD.id, way: WAY });
           if (font === undefined) font = was.font;
         }
         if (l.type === 'morph') {  // (Dot watch face's icons: its third font)
-          font3 = this.slot('font', 'font3|morph', { type: 'morph', part: 'font3', board: BOARD.id });
+          font3 = this.slot('font', 'font3|morph', { type: 'morph', part: 'font3', board: BOARD.id, way: WAY });
           if (font3 === undefined) font3 = was.font3;
         }
         if (l.type === 'shift') {  // (Liquid's and Focus' icons: Dot flow's)
-          font3 = this.slot('font', 'font3|shift', { type: 'shift', part: 'font3', board: BOARD.id });
+          font3 = this.slot('font', 'font3|shift', { type: 'shift', part: 'font3', board: BOARD.id, way: WAY });
           if (font3 === undefined) font3 = was.font3;
         }
         if (l.type === 'flow') {  // (Dot flow's icons, Minimal's thin digits)
-          font3 = this.slot('font', 'font3|flow', { type: 'flow', part: 'font3', board: BOARD.id });
+          font3 = this.slot('font', 'font3|flow', { type: 'flow', part: 'font3', board: BOARD.id, way: WAY });
           if (font3 === undefined) font3 = was.font3;
-          font4 = this.slot('font', 'font4|flow', { type: 'flow', part: 'font4', board: BOARD.id });
+          font4 = this.slot('font', 'font4|flow', { type: 'flow', part: 'font4', board: BOARD.id, way: WAY });
           if (font4 === undefined) font4 = was.font4;
         }
         if (l.type === 'sclock') {  // (a clock's third and fourth fonts)
-          if (scKey(l, 2)) font3 = this.slot('font', scKey(l, 2), { type: l.type, scale: l.scale, look: l.look, part: 'font3', board: BOARD.id });
+          if (scKey(l, 2)) font3 = this.slot('font', scKey(l, 2), { type: l.type, scale: l.scale, look: l.look, part: 'font3', board: BOARD.id, way: WAY });
           if (font3 === undefined) font3 = was.font3;
-          if (scKey(l, 3)) font4 = this.slot('font', scKey(l, 3), { type: l.type, scale: l.scale, look: l.look, part: 'font4', board: BOARD.id });
+          if (scKey(l, 3)) font4 = this.slot('font', scKey(l, 3), { type: l.type, scale: l.scale, look: l.look, part: 'font4', board: BOARD.id, way: WAY });
           if (font4 === undefined) font4 = was.font4;
         }
         if (iconsKey(l)) {
-          icons = this.slot('icons', iconsKey(l), { type: l.type, scale: l.scale, size: l.size, format: l.format, look: l.look, board: BOARD.id });
+          icons = this.slot('icons', iconsKey(l), { type: l.type, scale: l.scale, size: l.size, format: l.format, look: l.look, board: BOARD.id, way: WAY });
           if (icons === undefined) icons = was.icons;
         }
         if (font2Key(l)) {
-          font2 = this.slot('font', font2Key(l), { type: l.type, vpart: l.part, fscale: l.type === 'vpart' ? vpartFontScale(l) : l.type === 'tpart' ? tpartFontScale(l) : undefined, scale: l.scale, size: l.size, size2: l.size2, weight: l.weight, width: l.width, format: l.format, look: l.look, part: 'icon', board: BOARD.id });
+          font2 = this.slot('font', font2Key(l), { type: l.type, vpart: l.part, fscale: l.type === 'vpart' ? vpartFontScale(l) : l.type === 'tpart' ? tpartFontScale(l) : undefined, scale: l.scale, size: l.size, size2: l.size2, weight: l.weight, width: l.width, format: l.format, look: l.look, part: 'icon', board: BOARD.id, way: WAY });
           if (font2 === undefined) font2 = was.font2;
         }
         if (l.type === 'talk') {  // (the Agent: the question in five weights, the answer, its flash — at its sizes)
@@ -340,7 +340,7 @@ export class Engine {
           tf = TALK_PARTS.map((part, k) => {
             const size = k < 5 ? l.tk_qsize ?? 31 : l.tk_asize ?? 26;
             if (size === (k < 5 ? 31 : 26)) return -1;  // (the engine's own: built in at these sizes)
-            const f = this.slot('font', `font|talk|${part}|${size}`, { type: 'talk', part, tk_qsize: l.tk_qsize ?? 31, tk_asize: l.tk_asize ?? 26, board: BOARD.id });
+            const f = this.slot('font', `font|talk|${part}|${size}`, { type: 'talk', part, tk_qsize: l.tk_qsize ?? 31, tk_asize: l.tk_asize ?? 26, board: BOARD.id, way: WAY });
             return f === undefined ? was7[k] ?? -1 : f;
           });
         }

@@ -376,7 +376,7 @@ static void gw_card(const FaceScreen &S, int i, GalRun &g, int c, float a, const
     const float cx = q.x + w * 0.5f, cy = y + h * 0.5f, hw = w * 0.5f, hh = h * 0.5f;
     if (h < 150) {
       gw_rrect(it[0], cx, cy, w, h, GW_BENTO_R, k, L.color2, a);
-#if defined(HALO_WATCH) || defined(HALO_RECT_ROUND)  // held tall (a column 186 wide; the 1.75 G held as a rectangle: 182): the icon at the top left, the number at the top right, the title under them
+#ifdef HALO_WATCH  // held tall (a column 186 wide): the icon at the top left, the number at the top right, the title under them
       gw_circle(it[1], cx + (40 - hw) * k, cy + (36 - hh) * k, 24, k, acc, a);
       gw_text(it[2], gl_w_ic30, icon, gw_m_ic30, 1, it[1].x, it[1].y, k, GW_INK, a, &it[1]);
       if (hv) gw_text(it[4], gl_gw_n22, val, gw_m_n22, 2, cx + (hw - 18) * k, cy + (36 - hh) * k, k, acc, a, &it[0]);
@@ -388,7 +388,7 @@ static void gw_card(const FaceScreen &S, int i, GalRun &g, int c, float a, const
       if (hv) gw_text(it[4], gl_gw_n22, val, gw_m_n22, 0, cx + (84 - hw) * k, cy + 16 * k, k, acc, a, &it[0]);
 #endif
     } else {
-#if defined(HALO_WATCH) || defined(HALO_RECT_ROUND)  // held tall (a column 186 wide; the 1.75 G held as a rectangle: 182): the icon above the title — beside it a long one ran into it
+#ifdef HALO_WATCH  // held tall (a column 186 wide): the icon above the title — beside it a long one ran into it
       const float lx = 18, ty = 80, ny = 130, sy = 172, by0 = 194;
       gw_circle(it[1], cx + (40 - hw) * k, cy + (38 - hh) * k, 24, k, acc, a);
       gw_text(it[3], gl_t24, live ? wx_city[0].name : title, gw_m_t24, 0, cx + (lx - hw) * k, cy + (ty - hh) * k, k, GW_DATE, a, &it[0]);

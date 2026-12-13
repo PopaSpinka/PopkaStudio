@@ -322,9 +322,14 @@ function fill(grid, b, k) {
   grid.replaceChildren(add, ...mine(k).map(tile));
 }
 
+// A project being opened after the page reloaded for its board (pick → reload): the start window is filled at once and
+// its tile spins until the editor is ready — that board's engine may be built first (studio.py, ~15–45 s once after
+// the firmware changed); before, the window stayed empty all that time (13 Dec 2026)
+let opening = null, openingSlow = false;
+
 function tile(p) {
   const el = document.createElement('div');
-  el.className = 'ptile' + (opened && p.id === state.pid ? ' cur' : '');
+  el.className = 'ptile' + (opened && p.id === state.pid ? ' cur' : '') + (p.id === opening ? ' opening' : '');
   // A rectangular board's picture in its own shape (a board used either way up: in this project's)
   const b = current(), pw = b?.orientations?.[p.orientation];
   if (b?.shape === 'rect') el.style.setProperty('--th-ratio', `${pw?.w || b.w} / ${pw?.h || b.h}`), el.classList.add('shaped');
@@ -333,7 +338,7 @@ function tile(p) {
   el.innerHTML = `<span class="ring">${p.thumb ? `<img class="th" alt="" draggable="false" src="${thumbUrl(p)}">` : '<span class="th ini"></span>'}
     <button class="pen" title="Rename" aria-label="Rename">${ICON.pen}</button>
     <button class="trash" title="Delete" aria-label="Delete">${ICON.trash}</button></span>
-    <span class="nm"></span><span class="when">${when(p.edited)}</span>`;
+    <span class="nm"></span><span class="when">${p.id === opening ? T(openingSlow ? 'Preparing the preview…' : 'Opening…') : when(p.edited)}</span>`;
   const nm = el.querySelector('.nm');
   nm.textContent = p.name;
   const ini = el.querySelector('.ini');  // (no picture yet — made when it is opened: its first letter)
@@ -529,7 +534,10 @@ export function initStart(open, built) {
     $(c).onclick = () => ytMenu($(m).hidden, c);
     $(m).onclick = (e) => { if (e.target.closest('a')) ytMenu(false); };
   }
-  $('start').addEventListener('pointerdown', (e) => { if (ytMenuOpen() && !e.target.closest('#yt-chip, #yt-menu, #ytp-chip, #ytp-menu')) ytMenu(false); });
+  // The corner bar (links + EN · RU, and the update heart when it shows): the heads beside it keep clear of its width
+  const corner = document.querySelector('.start-corner');
+  new ResizeObserver(() => $('start').style.setProperty('--corner-w', `${corner.offsetWidth + 16}px`)).observe(corner);
+  $('start').addEventListener('pointerdown', (e) => { if (ytMenuOpen()&& !e.target.closest('#yt-chip, #yt-menu, #ytp-chip, #ytp-menu')) ytMenu(false); });
   $('ytp-back').onclick = () => ytPage(null);
   $('start-create').onclick = create;
   $('start-name').setAttribute('aria-label', T('Name'));  // (an input: i18n.js leaves it, so here)
@@ -544,7 +552,16 @@ export function initStart(open, built) {
   });
   let resumed = null;  // (reloaded for another board's project: straight into it)
   try { resumed = sessionStorage.getItem('popka.opening'), sessionStorage.removeItem('popka.opening'); } catch (e) { /* no storage */ }
-  if (resumed) ready.then(async () => { await refresh(); return state.pid ? pick(state.pid, resumed === 'fresh') : showStart(); });
+  if (resumed) {
+    try { opening = localStorage.getItem('popka.project'); } catch (e) { /* no storage: no spinner */ }
+    showStart();  // (filled now — not only once the editor is built)
+    const slow = setTimeout(() => { openingSlow = true; renderProjects(); }, 3000);
+    ready.then(async () => {
+      clearTimeout(slow), (opening = null), (openingSlow = false);
+      await refresh();
+      return state.pid ? pick(state.pid, resumed === 'fresh') : showStart();
+    });
+  }
   else if (justUpdated()) ready.then(() => (state.pid ? pick(state.pid) : showStart()));  // (back from an update: the same project)
   else showStart();  // (the user's word, 11 Dec 2026: the studio opens at the start window, not straight into the last project)
 }

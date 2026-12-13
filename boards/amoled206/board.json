@@ -1,6 +1,5 @@
 {
   "id": "amoled206",
-  "order": 6,
   "name": "Waveshare ESP32-S3-Touch-AMOLED-2.06",
   "short": "AMOLED 2.06",
   "maker": "Waveshare",
@@ -26,6 +25,7 @@
   "orientations": {
     "portrait": {
       "name": "Tall",
+      "hide": ["wface", "morph", "flow", "fpart", "shift"],
       "sub": "410 × 502",
       "gallooks": [
         "list",
@@ -40,6 +40,7 @@
     },
     "landscape": {
       "name": "Wide, turned left",
+      "hide": ["pomodoro"],
       "sub": "502 × 410",
       "w": 502,
       "h": 410,
@@ -232,6 +233,7 @@
     },
     "landscape_r": {
       "name": "Wide, turned right",
+      "hide": ["pomodoro"],
       "sub": "502 × 410",
       "w": 502,
       "h": 410,
@@ -429,6 +431,7 @@
     },
     "portrait_r": {
       "name": "Tall, turned 180°",
+      "hide": ["wface", "morph", "flow", "fpart", "shift"],
       "sub": "410 × 502",
       "kind": "popkawatch",
       "gallooks": [

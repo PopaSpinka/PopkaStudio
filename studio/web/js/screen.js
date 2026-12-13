@@ -20,10 +20,12 @@ export function boardFor(b, way) {
 const base = boards.find((b) => b.id === (project?.board || 'amoled175')) || boards[0];
 export const BOARD = boardFor(base, project?.orientation);
 export const WAY = BOARD.way || null;
-// A PopkaWatch project (the 2.06 worn as a watch, 2 Dec 2026): the palette's tiles its passport's "popkawatch" hides — the
-// user's list of what such a watch doesn't need (a plain project of the board keeps them all)
+// The palette's tiles hidden: the passport's "hide" (13 Dec 2026, the user's word — what has no layout made for this
+// screen; per side in "orientations"; a tile key or a layer kind, a preset hidden when one of its parts is) and, in a
+// PopkaWatch project (the 2.06 worn as a watch, 2 Dec 2026), its "popkawatch" one — the user's list of what such a watch
+// doesn't need. Only the palette: a project that has them keeps them, Load builds them (studio.py reads no "hide")
 export const POPKAWATCH = project?.kind === 'popkawatch' && !!base?.popkawatch;
-export const HIDDEN = new Set(POPKAWATCH ? base.popkawatch.hide || [] : []);  // which way up (null — a board with one way)
+export const HIDDEN = new Set([...(BOARD.hide || []), ...(POPKAWATCH ? base.popkawatch.hide || [] : [])]);  // which way up (null — a board with one way)
 export const TW = BOARD.w, TH = BOARD.h;  // the screen on the map and in the engine, board pixels
 export const CX = TW / 2, CY = TH / 2;
 export const ROUND = BOARD.shape === 'round';
@@ -58,6 +60,7 @@ const [PIC_W, PIC_H] = (() => {
 export { PIC_W, PIC_H };
 // The screen as a small outline in a 16-unit icon (the Board button): its own shape, as much as a 12 × 8 one
 export function screenIcon() {
+  if (ROUND) return '<circle cx="8" cy="8" r="5.6"/>';  // (the round ones: a circle as wide as the rectangles' 12-unit box — the Home tile)
   const r = TW / TH;
   let w = Math.sqrt(96 * r), h = w / r;
   if (w > 12) w = 12, h = 12 / r;

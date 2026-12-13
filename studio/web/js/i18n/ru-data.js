@@ -52,7 +52,6 @@ const dict = {
 
   // ---------- Boards: which way the screen is held (orientations, PopkaWatch's ways) ----------
   'Round': 'Круглый',
-  'Rect in round': 'Прямоугольник в круге',
   'Tall': 'Стоя',
   'Wide': 'Лёжа',
   'Wide, turned left': 'Лёжа, повёрнут влево',

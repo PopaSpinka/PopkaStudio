@@ -200,11 +200,10 @@ const signal = (rssi) => {
 // word: pick several in a row; its "on the watch" marks follow — refreshShelf); it closes (folding back to the left) by
 // its folder again, Esc or a click anywhere else
 const FOLDERS = [
-  { id: 'faces', name: 'Faces', icon: 'watch', title: 'Whole watch faces: a click makes it the watch face in place of the one before' },
+  { id: 'faces', name: 'Home', icon: 'screen', title: 'Your saved faces and the layers for a watch face' },
   { id: 'face', name: 'Layers', icon: 'stack', title: 'Layers for a watch face: clocks, dates, weather, steps, battery, backgrounds' },  // (Widgets until 6 Nov 2026)
   { id: 'app', name: 'App', icon: 'widgets', title: 'Apps: Gallery, Display, Battery, Power, About, Music, Recorder, Weather, Steps, games — each its own screen' },
 ];
-if (BOARD.faces_name) FOLDERS[0].name = BOARD.faces_name;
 const FACE_SUB = 'HaloWatch\'s watch face: the date, the clock and the weather pill — becomes the watch face in place of the one before';
 // Where a straight line stands on a rectangle (widgets: the angle, as on the round watch's four sides)
 const LINE_PLACES = [['-90', 'Top left'], ['0', 'Top'], ['90', 'Top right'], ['-150', 'Bottom left'], ['180', 'Bottom'], ['150', 'Bottom right'], ['-100', 'Left side'], ['100', 'Right side']];
@@ -263,14 +262,12 @@ const SHELVES = {
   const rest = [...Object.keys(KINDS).filter((k) => KINDS[k].group === 'face'), ...Object.keys(FACE_PRESETS)].filter((k) => !placed.has(k));
   if (rest.length) SHELVES.face.push({ name: 'More', icon: 'plus', items: rest });
 }
-// A PopkaWatch project (2 Dec 2026, the user's word): one folder, Home — its icon the board's screen; in it Saved at the top
-// and every Layers category under it (no Built-in faces, no Layers folder of its own)
-if (POPKAWATCH) {
-  SHELVES.faces = [SHELVES.faces.find((c) => c.name === 'Saved'), ...SHELVES.face];
-  ICON.screen = `<svg viewBox="0 0 16 16">${screenIcon()}</svg>`;
-  FOLDERS.splice(FOLDERS.findIndex((f) => f.id === 'face'), 1);
-  Object.assign(FOLDERS[0], { icon: 'screen', title: 'Your saved faces and the layers for a watch face' });
-}
+// One folder, Home, on every board (2 Dec 2026 for PopkaWatch, 13 Dec 2026 for all — the user's word): its icon the
+// board's screen; in it Saved at the top, then the Built-in faces (a PopkaWatch project hides them: HIDDEN), then every
+// Layers category (no Layers folder of its own; the passports' old "faces_name" is no longer read)
+SHELVES.faces = [SHELVES.faces.find((c) => c.name === 'Saved'), SHELVES.faces.find((c) => c.name === 'Built-in'), ...SHELVES.face];
+ICON.screen = `<svg viewBox="0 0 16 16">${screenIcon()}</svg>`;
+FOLDERS.splice(FOLDERS.findIndex((f) => f.id === 'face'), 1);
 // Each folder's chosen category — kept after a restart
 const catOf = (() => { try { return JSON.parse(localStorage.getItem('popka.cat')) || {}; } catch { return {}; } })();
 let shelf = '', paletteStage = null;  // the open folder
@@ -321,7 +318,8 @@ const saved_ = (id, cat) => id === 'faces' && cat.name === 'Saved';
 // What this board offers (its passport's lists: none — everything)
 // A copy from the YouTube tab: only what its ready project has (state.js: yt.kit; no kit — nothing)
 const inKit = (key) => !fromYoutube() || (!!yt.kit && placesOf(key, yt.kit).length > 0);
-const fits = (key) => !HIDDEN.has(key) && inKit(key) && (key === 'updset' ? POPKAWATCH && !!BOARD.updater && allowed('layers', key) : key === 'themeset' ? allowed('layers', key) && allowed('functions', 'theme') && !!fnOf('theme').on : key === 'phone' ? BOARD.wxble === 'client' && allowed('layers', key) && !!fnOf('wx').on
+const hidden = (key) => HIDDEN.has(key) || !!FACE_PRESETS[key]?.parts.some(([k]) => HIDDEN.has(k));
+const fits = (key) => !hidden(key) && inKit(key) && (key === 'updset' ? POPKAWATCH && !!BOARD.updater && allowed('layers', key) : key === 'themeset' ? allowed('layers', key) && allowed('functions', 'theme') && !!fnOf('theme').on : key === 'phone' ? BOARD.wxble === 'client' && allowed('layers', key) && !!fnOf('wx').on
   : key === 'wlink' ? !!BOARD.receiver && allowed('layers', key) && !!fnOf('rx').on : SCREEN_CARDS[key] ? allowed('screens', SCREEN_CARDS[key].kind) : SHADES[key] ? allowed('layers', 'shade')
   : FACE_PRESETS[key] ? FACE_PRESETS[key].parts.every(([k, look]) => allowed('layers', k) && (k !== 'curve' || !BOARD.curves || BOARD.curves.includes(look.what)))
     : RADIO_PARTS.has(key) ? allowed('layers', key) && screens().some(isRadio)  // (the Radio's parts: with a Radio screen)
@@ -334,8 +332,7 @@ const shelfCats = (stage, id) => SHELVES[id].map((cat) => qsCat(id, cat)
   : saved_(id, cat)
   ? { cat, n: savedFaces().length, tiles: () => [...savedFaces().map((f) => onWatch(savedFaceCard(stage, f), home().face === 'saved:' + f.id ? [home().name] : [])), ...(fromYoutube() ? [] : [addFaceCard(stage)])] }
   : { cat, n: itemsOf(cat).length, tiles: () => itemsOf(cat).map((key, i) => tile(stage, key, i)) })
-  .filter((c) => (!BOARD.layers && !fromYoutube()) || (saved_(id, c.cat) && !fromYoutube()) || c.n);
-const folderCount = (id) => SHELVES[id].reduce((n, cat) => n + (qsCat(id, cat) ? qsPresets().length : saved_(id, cat) ? savedFaces().length : itemsOf(cat).length), 0);
+  .filter((c) => (saved_(id, c.cat) && !fromYoutube()) || c.n);  // (a category with nothing to add now — gone: Radio's parts only with a Radio screen)
 
 // The content closes by folding back to the left (shelf-close), then it is gone; another folder's — at once
 function setShelf(id) {
@@ -371,16 +368,13 @@ export function renderPalette(stage) {
     b.addEventListener('click', () => setShelf(shelf === id ? '' : id));
     return b;
   };
-  const rows = sysRows(), add = folders.reduce((n, f) => n + folderCount(f.id), 0);
-  // (PopkaWatch: no headings and no line before System — one row of equal tiles)
-  const heads = POPKAWATCH ? null : h('div', { class: 'folders-h' }, h('h2', {}, 'Add', h('span', { class: 'folders-n' }, String(add))),
-    rows.length ? h('h2', {}, 'System', h('span', { class: 'folders-n', id: 'sys-n' }, sysCount())) : null);
-  const sep = !POPKAWATCH && rows.length, n = folders.length + (POPKAWATCH && rows.length ? 1 : 0);
-  const row = h('div', { class: 'folders-row', style: `--n:${n}` + (sep ? '' : ';--sys:0') },
+  const rows = sysRows();
+  // (every board, as PopkaWatch since 2 Dec 2026: no headings and no line before System — one row of equal tiles)
+  const n = folders.length + (rows.length ? 1 : 0);
+  const row = h('div', { class: 'folders-row', style: `--n:${n}` },
     ...folders.map((f) => folderTile(f.id, f.name, f.icon, f.title)),
-    ...(sep ? [h('i', { class: 'folders-sep', 'aria-hidden': 'true' })] : []),
     ...(rows.length ? [folderTile(SYSTEM, 'System', 'system', T('How the watch works: {0}', rows.map((id) => T(fnRow(id).name)).join(', ')))] : []));
-  $('palette').replaceChildren(...[heads, row].filter(Boolean));
+  $('palette').replaceChildren(row);
   renderShelf(stage);
 }
 
@@ -395,7 +389,6 @@ const kitOn = (id) => {
   return !!yt.kit && (id === 'buttons' ? of('boot').on || (of('pwr').on && !lacks('pwr')) : !!of(id).on);
 };
 const sysRows = () => FN_ROWS.filter((id) => allowed('functions', id) && kitOn(id) && (id !== 'wifi' || !POPKAWATCH) && (id !== 'wx' || BOARD.wxble) && (id !== 'rx' || BOARD.receiver));
-const sysCount = () => { const r = sysRows(); return `${r.filter((id) => fnRow(id).on).length}/${r.length}`; };
 function sysSub(id) {
   const f = fnRow(id);
   if (!f.on) return 'Off';
@@ -705,7 +698,7 @@ function savedFaceCard(stage, f) {
   del.addEventListener('click', (e) => {
     e.stopPropagation();
     removeFace(f.id);
-    saved.note = T`${f.name}: deleted from Faces`;
+    saved.note = T`${f.name}: deleted from Home`;
     renderPalette(stage);
   });
   b.append(del);
@@ -725,7 +718,7 @@ function addFaceCard(stage) {
     input.focus(), input.select();
     const done = (ok) => {
       const v = input.value.trim();
-      if (ok && v) saveFace(v), (saved.note = T`${v}: saved in Faces`);
+      if (ok && v) saveFace(v), (saved.note = T`${v}: saved in Home`);
       renderPalette(stage);
     };
     input.addEventListener('keydown', (e) => {
@@ -765,11 +758,9 @@ export function refreshShelf() {
   if (c) c.scrollTop = cats;
 }
 
-// A function changed or picked: System's count and, when it is open, its menu
+// A function changed or picked: System's menu, when it is open
 export function renderFunctions() {
   if (!paletteStage) return;
-  const n = $('sys-n');
-  if (n) n.textContent = sysCount();
   if (shelf === SYSTEM) renderShelf(paletteStage);
 }
 
@@ -1567,7 +1558,7 @@ function layerProps(stage, l) {
     slider('Width', () => l.width, upd('width'), { min: 25, max: 151, key: 'width' }),
     slider('Spacing', () => l.spacing, upd('spacing'), { min: -20, max: 40, unit: 'px', key: 'spacing' }),
     ...extra);
-  const scale = (label) => slider(label, () => Math.round(l.scale * 100), (v, k) => upd('scale')(Math.round(v) / 100, k), { min: 30, max: 300, unit: '%', key: 'scale' });
+  const scale = (label) => slider(label, () => Math.round(l.scale * 100), (v, k) => upd('scale')(Math.round(v) / 100, k), { min: 20, max: 300, unit: '%', key: 'scale' });
   // A turn round the screen's middle, 0–360° clockwise from the top (kept as -180…180, as the firmware takes it); its
   // place (Position) — once the board's code has drawn it there
   const turn = () => slider('Rotation', () => (Math.round(l.angle ?? 0) + 360) % 360, (v, k) => {

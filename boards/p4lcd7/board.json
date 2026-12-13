@@ -1,6 +1,5 @@
 {
   "id": "p4lcd7",
-  "order": 2,
   "name": "Waveshare ESP32-P4-WIFI6-Touch-LCD-7B",
   "short": "P4 LCD 7″",
   "maker": "Waveshare",
@@ -86,6 +85,7 @@
     "buttons",
     "wifi"
   ],
+  "hide": ["morph"],
   "without": [
     "raise",
     "burnin",
@@ -331,11 +331,13 @@
   "orientations": {
     "landscape": {
       "name": "Wide",
-      "sub": "1024 × 600"
+      "sub": "1024 × 600",
+      "hide": ["morph", "pcTall", "pcSport", "pcPoster"]
     },
     "portrait": {
       "name": "Tall",
       "sub": "600 × 1024",
+      "hide": ["morph", "pcPoster", "pForecast"],
       "w": 600,
       "h": 1024,
       "screen": "600 × 1024",

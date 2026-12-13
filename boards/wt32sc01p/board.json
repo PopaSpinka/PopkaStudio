@@ -1,6 +1,5 @@
 {
   "id": "wt32sc01p",
-  "order": 3,
   "name": "Wireless-Tag WT32-SC01 Plus",
   "short": "WT32-SC01 Plus",
   "maker": "Wireless-Tag",
@@ -302,6 +301,7 @@
     "aod",
     "wifi"
   ],
+  "hide": ["morph", "shDual", "shCorner", "shStrip"],
   "without": [
     "raise",
     "burnin",

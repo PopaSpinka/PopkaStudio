@@ -83,7 +83,7 @@ def bring_old_data():
             os.rmdir(src)
 
 
-VERSION = "3.5.1"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.6"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -182,7 +182,7 @@ SC_LOOKS = {
     "shadow": [("GoogleSansFlex.ttf", 130, 290, GSF_DIGITS, "wght=900,wdth=110,ROND=100", None),
                ("GoogleSansFlex.ttf", 130, 290, GSF_DIGITS, "wght=900,wdth=110,ROND=100", ("shadow", (64, 0.85), (144, 0.85)))],
     "liquid": [("GoogleSansFlex.ttf", 140, 315, GSF_DIGITS, "wght=900,wdth=110,ROND=100", None)],
-    "flip": [("GoogleSansFlex.ttf", 156, 340, "digits", "wght=700,ROND=100", None)],
+    "flip": [("GoogleSansFlex.ttf", 156, 300, "digits", "wght=700,ROND=100", None)],  # (rect: 340 made 28 wider than its card)
     "comet": [("GoogleSansFlex.ttf", 150, 300, GSF_DIGITS, "wght=660,ROND=100", None)],
     "stack": [("GoogleSansFlex.ttf", 200, 290, "digits", "wght=950,wdth=120,ROND=100", None)],
     "poster": [("GoogleSansFlex.ttf", 330, 520, "digits", "wght=800,ROND=100", None)],
@@ -1166,7 +1166,7 @@ def icon_names(iset):
     """The icons of a set, in their order."""
     return WEAR_ICONS if iset == "wear" else WX5_ICONS if iset == "wx5" else WEATHER_ICONS
 LIMITS = {"size": (8, 300, int), "weight": (1, 1000, int), "width": (25, 151, int), "spacing": (-30, 60, int),
-          "scale": (0.3, 3, float), "radius": (60, 260, float), "dx": (-500, 500, float), "dy": (-500, 500, float),
+          "scale": (0.2, 3, float), "radius": (60, 260, float), "dx": (-500, 500, float), "dy": (-500, 500, float),
           "goal": (100, 100000, int), "count": (10, 200, int), "twinkle": (0, 3, float), "meteors": (0, 30, float),
           "angle": (-180, 180, float), "rainbow": (1, 5, float), "gap": (40, 330, int), "span": (2, 466, int), "span2": (2, 466, int),
           "size2": (8, 120, int),
@@ -2272,7 +2272,7 @@ def c_string(text):
 
 def is_rect(board, way=None):
     """A rectangle's board → True, a rectangular watch's → "watch" (a rectangle too, with some of the round's ways). By
-    its way up when given: the round 1.75 G held as a rectangle in its circle ("rect", HALO_RECT_ROUND) is a watch."""
+    its way up when given."""
     p = variant(board, way)
     return False if p.get("shape") == "round" else "watch" if p.get("watch") else True
 
@@ -3301,12 +3301,23 @@ def restart_soon():
 # Each board's passport: boards/<id>/board.json — its screen (w, h, shape), how the page's engine is built (engine), its
 # picture in the start window (photo, drawn, art), how it is recognised (usb, chip, psram, flash), what it offers (layers,
 # screens, functions: no list — everything), load: false — not loadable yet. docs/multi-board.md
+def board_rank(b):
+    """Where a board stands in the start window — worked out, never numbered by hand (13 Dec 2026, the user: round
+    ones first, then square, then rectangles, then any other form): its screen's form, then its size (the inches its
+    "spec" starts with, smallest first), then its short name. A new board falls into its place by its passport alone."""
+    shape, w, h = b.get("shape"), b.get("w"), b.get("h")
+    form = 0 if shape == "round" else 1 if shape == "rect" and w == h else 2 if shape == "rect" else 3
+    inch = re.match(r"\s*(\d+(?:\.\d+)?)\s*″", b.get("spec", ""))
+    return form, float(inch.group(1)) if inch else 99.0, b.get("short", b["id"])
+
+
 BOARDS = sorted((json.load(open(p, encoding="utf8")) for p in glob.glob(os.path.join(ROOT, "boards/*/board.json"))),
-                key=lambda b: b["order"])
+                key=board_rank)
+HOME_BOARD = "amoled175"  # (a project whose board is unknown opens on it — not on whichever board sorts first)
 
 
 def passport(board):
-    return next((b for b in BOARDS if b["id"] == board), BOARDS[0])
+    return next((b for b in BOARDS if b["id"] == board), None) or next(b for b in BOARDS if b["id"] == HOME_BOARD)
 
 
 def known_board(board):
@@ -4865,7 +4876,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send(200, {"ok": True})
                 return restart_soon()
             if url.path == "/api/font":  # {"type", sizes…; "part": "icon" — its second font}
-                rect = is_rect(data.get("board"))
+                rect = is_rect(data.get("board"), data.get("way"))  # (its side: a board's sides may differ)
                 layer, part = clean_layer(data | ({"part": data["vpart"]} if data.get("type") in ("vpart", "tpart") and data.get("vpart") else {})), data.get("part")
                 if layer and layer["type"] in ("vpart", "tpart") and part not in ("icon", "font3", "font4"):
                     part = None  # (its "part" is which part of Vacuum or Timer it is, not which of its fonts)
@@ -4879,7 +4890,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(200, cached(("font", spec), lambda: font_blob(spec)), "application/octet-stream")
             if url.path == "/api/icons":  # {"type": the layer's kind, "scale"; the info line: "size", "format"}
                 iset = icon_set(clean_layer({k: data[k] for k in ("type", "scale", "size", "format", "look") if k in data}
-                                            | {"type": data.get("type", "weather")}) or {"type": ""}, is_rect(data.get("board")))
+                                            | {"type": data.get("type", "weather")}) or {"type": ""}, is_rect(data.get("board"), data.get("way")))
                 if not iset:
                     return self.send(400, {"error": "no icons"})
                 native = passport(data.get("board")).get("px") == "le"

@@ -1,6 +1,5 @@
 {
   "id": "guition4848",
-  "order": 7,
   "name": "GUITION ESP32-4848S040",
   "short": "GUITION 4″",
   "maker": "GUITION",
@@ -86,6 +85,7 @@
     "wifi",
     "bt"
   ],
+  "hide": ["morph"],
   "without": [
     "raise",
     "burnin",

@@ -1,6 +1,5 @@
 {
   "id": "lcd4b",
-  "order": 4,
   "name": "Waveshare ESP32-S3-Touch-LCD-4B",
   "short": "ESP32-S3 LCD 4B",
   "maker": "Waveshare",
@@ -94,6 +93,7 @@
     "bt",
     "rx"
   ],
+  "hide": ["morph", "flow", "fpart", "shift"],
   "without": [
     "raise",
     "burnin",

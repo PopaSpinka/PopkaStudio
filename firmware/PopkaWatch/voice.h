@@ -1,7 +1,7 @@
 // voice.h — the Agent's question by voice (talk.h): the watch's microphones to the phone over Bluetooth, the words heard
 // back as they come. 7 Dec 2026, the user: "send my voice to the phone app in real time from the moment I start
 // dictating — the phone sends it to Soniox and the text comes right back to the screen". Tried on the round 1.75 G
-// (Rect in round) while the 2.06's screen is out.
+// (its PopkaWatch side, removed 13 Dec 2026) while the 2.06's screen is out.
 //
 // How: a hold on the face (talk.h tk_listen) — wxv_start: the microphones on (16 kHz, into a ring in PSRAM: nothing is
 // lost while the phone is still coming), and a visit of its own (WXB_VOICE: wxble.h) whose service has two more
