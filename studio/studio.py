@@ -1727,6 +1727,9 @@ def board_open(port):
     s.port, s.baudrate, s.timeout = port, 115200, 0.2
     s.dtr, s.rts = True, False  # so opening the port doesn't reset the board (tools/monitor.py)
     s.exclusive = True  # (a second studio, or anything that locks it too, gets "busy" — not half of the board's answers)
+    s.write_timeout = 2  # (a board that never reads USB — a sketch of one's own — leaves a write waiting for the port
+                         #  to be writable forever: the handle stays open, its exclusive lock with it, and a Load finds
+                         #  the port busy; two seconds is enough for any write to a board of ours)
     s.open()
     return s
 
@@ -3455,7 +3458,10 @@ class BoardWatch:
             board_read(ser, 0.15)  # (what it was saying before: its log)
             buf, tries, said = "", 0, None
             while tries < 3 and said is None:
-                ser.write(b"hello\n")
+                try:
+                    ser.write(b"hello\n")
+                except Exception:  # noqa: BLE001 — a write that timed out (a board that never reads USB): not ours,
+                    return self.heard(port, "other")  # and the port goes back at once — a Load needs it
                 tries += 1
                 end = time.time() + 1.2
                 while time.time() < end and said is None:
