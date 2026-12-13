@@ -45,6 +45,11 @@ static void gw_value(const FaceLayer &L, bool live, char *out, int n, int depth)
         return;
       }
 #endif
+#if HAS_UPDSET
+      case FL_UPDSET:  // Update: the firmware's version
+        updset_value(out, n);
+        return;
+#endif
 #if HAS_THEMESET
       case FL_THEMESET:  // Theme: on now, or waiting for its hour
         snprintf(out, n, "%s", th_on ? "On" : th_sched ? "Auto" : "Off");

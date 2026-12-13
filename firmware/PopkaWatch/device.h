@@ -900,10 +900,16 @@ static uint32_t ch_rs_ms, ch_rs_go_ms;  // held since; "Restarting" since (0 —
 static float ch_rs_frac() {
   return ch_rs_held ? halo_clamp01((float)(halo_ms() - ch_rs_ms) / CH_RS_HOLD_MS) : 0;
 }
+#if defined(FN_UPDATER) && FN_UPDATER && !defined(__EMSCRIPTEN__)
+static void um_keep(const char *why);  // (updmode.h: a firmware on trial — kept)
+#endif
 static void ch_rs_now(bool chip) {
 #ifdef __EMSCRIPTEN__
   (void)chip;
 #else
+#if defined(FN_UPDATER) && FN_UPDATER
+  um_keep("the Power menu's Restart");  // (else a restart in a new firmware's first minute rolls it back)
+#endif
   LOG("power: restart — %s\n", chip ? "the processor" : "the power chip takes every rail down and up");
   delay(150);  // (the line out)
   if (!chip && halo_power_cycle()) delay(500);  // (the power goes within a moment; still here — the chip's own restart)

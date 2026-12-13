@@ -43,7 +43,7 @@
       {
        "k": "b",
        "x": 11,
-       "y": 239,
+       "y": 235,
        "w": 157,
        "h": 100,
        "shape": "p",
@@ -61,7 +61,7 @@
       {
        "k": "b",
        "x": 178,
-       "y": 232,
+       "y": 235,
        "w": 146,
        "h": 100,
        "shape": "p",
@@ -73,7 +73,26 @@
        "sub": "",
        "tap": "theme",
        "hold": "",
-       "morph": true
+       "morph": true,
+       "color": "#1C1C1C"
+      },
+      {
+       "k": "b",
+       "x": 334,
+       "y": 235,
+       "w": 157,
+       "h": 100,
+       "shape": "p",
+       "icon": "arrows-rotate",
+       "isize": 47,
+       "tsize": 19,
+       "label": "n",
+       "text": "",
+       "sub": "",
+       "tap": "studio",
+       "hold": "",
+       "morph": true,
+       "color": "#1C1C1C"
       }
      ],
      "status": {
@@ -100,7 +119,7 @@
      "dx": 0,
      "dy": -28,
      "tap": null,
-     "scale": 1.17,
+     "scale": 1.27,
      "color": "#FFFFFF",
      "color2": "#8D8A84",
      "color3": "#FFB547",
@@ -111,10 +130,10 @@
      "type": "wface",
      "name": "Dot date",
      "hidden": false,
-     "dx": -114,
-     "dy": -145,
+     "dx": -124,
+     "dy": -157,
      "tap": null,
-     "scale": 1.12,
+     "scale": 1.16,
      "color": "#FFFFFF",
      "color2": "#8D8A84",
      "color3": "#FFB547",
@@ -128,7 +147,7 @@
      "dx": 0,
      "dy": 80,
      "tap": null,
-     "scale": 1.14,
+     "scale": 1.25,
      "color": "#FFFFFF",
      "color2": "#8D8A84",
      "color3": "#A80800",
@@ -139,13 +158,13 @@
      "type": "wface",
      "name": "Dot weather",
      "hidden": false,
-     "dx": -149,
-     "dy": 141,
+     "dx": -168,
+     "dy": 147,
      "tap": {
       "to": "screen5",
       "fx": "fade"
      },
-     "scale": 1,
+     "scale": 1.13,
      "color": "#FFFFFF",
      "color2": "#8D8A84",
      "color3": "#FFB547",
@@ -156,10 +175,10 @@
      "type": "wface",
      "name": "Dot sky word",
      "hidden": false,
-     "dx": 160,
-     "dy": 146,
+     "dx": 168,
+     "dy": 152,
      "tap": null,
-     "scale": 1.06,
+     "scale": 1.38,
      "color": "#FFF8EE",
      "color2": "#E3E3E3",
      "color3": "#FFB547",
@@ -170,10 +189,10 @@
      "type": "wface",
      "name": "Dot percent",
      "hidden": false,
-     "dx": 174,
-     "dy": -143,
+     "dx": 187,
+     "dy": -157,
      "tap": null,
-     "scale": 1.19,
+     "scale": 1.23,
      "color": "#FFFFFF",
      "color2": "#8D8A84",
      "color3": "#FFB547",
@@ -299,8 +318,8 @@
   {
    "id": "screen1",
    "name": "Vacuum",
-   "x": 127,
-   "y": 494,
+   "x": -258,
+   "y": -819,
    "layers": [
     {
      "id": "vacuum1",
@@ -614,8 +633,8 @@
   {
    "id": "screen2",
    "name": "Phone",
-   "x": 416,
-   "y": 2680,
+   "x": 44,
+   "y": 2240,
    "layers": [
     {
      "id": "phone1",
@@ -631,8 +650,8 @@
   {
    "id": "screen3",
    "name": "Power",
-   "x": -402,
-   "y": 3142,
+   "x": -358,
+   "y": 1153,
    "layers": [
     {
      "id": "charge1",
@@ -663,7 +682,7 @@
   {
    "id": "settings1",
    "name": "Settings",
-   "x": -228,
+   "x": -957,
    "y": 1896,
    "layers": [
     {
@@ -729,6 +748,23 @@
      "icon": "phone"
     },
     {
+     "id": "card10",
+     "type": "card",
+     "name": "Update",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": {
+      "to": "screen7",
+      "fx": "a16"
+     },
+     "color": "#8FD8D2",
+     "color2": "#26292D",
+     "text": "Update",
+     "subtitle": "over Wi-Fi",
+     "icon": "download"
+    },
+    {
      "id": "scroll2",
      "type": "scroll",
      "name": "Scroll indicator",
@@ -759,8 +795,8 @@
   {
    "id": "display2",
    "name": "Display",
-   "x": 762,
-   "y": 1333,
+   "x": 1019,
+   "y": 1009,
    "layers": [
     {
      "id": "title3",
@@ -855,8 +891,8 @@
   {
    "id": "bright1",
    "name": "Brightness",
-   "x": 2286,
-   "y": 2010,
+   "x": 2086,
+   "y": 1009,
    "layers": [
     {
      "id": "display1",
@@ -887,8 +923,8 @@
   {
    "id": "aod1",
    "name": "Always On",
-   "x": 2286,
-   "y": 1333,
+   "x": 1737,
+   "y": 47,
    "layers": [
     {
      "id": "aodset1",
@@ -904,8 +940,8 @@
   {
    "id": "agent1",
    "name": "Agent",
-   "x": 580,
-   "y": -629,
+   "x": -358,
+   "y": -1765,
    "layers": [
     {
      "id": "talk1",
@@ -929,8 +965,8 @@
   {
    "id": "screen5",
    "name": "Weather",
-   "x": -228,
-   "y": -1397,
+   "x": -2072,
+   "y": -1643,
    "layers": [
     {
      "id": "arc7",
@@ -1044,8 +1080,8 @@
   {
    "id": "screen4",
    "name": "Theme",
-   "x": 1524,
-   "y": 1333,
+   "x": 2086,
+   "y": 1748,
    "layers": [
     {
      "id": "themeset1",
@@ -1061,8 +1097,8 @@
   {
    "id": "screen6",
    "name": "Timer",
-   "x": -195,
-   "y": -628,
+   "x": -2677,
+   "y": -2488,
    "layers": [
     {
      "id": "timer1",
@@ -1081,7 +1117,7 @@
      "dx": 0,
      "dy": 0,
      "tap": null,
-     "scale": 1,
+     "scale": 1.09,
      "color": "#17171A",
      "color2": "#000000",
      "color3": "#000000",
@@ -1189,7 +1225,7 @@
      "dx": 0,
      "dy": 0,
      "tap": null,
-     "scale": 1,
+     "scale": 0.97,
      "color": "#77777C",
      "color2": "#3A3A3F",
      "color3": "#000000",
@@ -1213,7 +1249,7 @@
      "color3": "#8A5A2A",
      "part": "ring",
      "sw": 1,
-     "sh": 1,
+     "sh": 0.35,
      "ri": -1,
      "ro": -1
     },
@@ -1266,8 +1302,8 @@
      "color2": "#000000",
      "color3": "#000000",
      "part": "start",
-     "sw": 1,
-     "sh": 1,
+     "sw": 0.9,
+     "sh": 0.87,
      "ri": -1,
      "ro": -1
     },
@@ -1277,17 +1313,17 @@
      "name": "Cancel button",
      "hidden": false,
      "dx": 0,
-     "dy": 0,
+     "dy": -16,
      "tap": null,
-     "scale": 1,
+     "scale": 0.94,
      "color": "#232327",
      "color2": "#FFF8EE",
      "color3": "#000000",
      "part": "cancel",
-     "sw": 1,
-     "sh": 1,
-     "ri": -1,
-     "ro": -1
+     "sw": 0.98,
+     "sh": 1.07,
+     "ri": 22,
+     "ro": 108
     },
     {
      "id": "tpart13",
@@ -1295,9 +1331,9 @@
      "name": "Time left",
      "hidden": false,
      "dx": 0,
-     "dy": 0,
+     "dy": 4,
      "tap": null,
-     "scale": 1,
+     "scale": 0.94,
      "color": "#FFF8EE",
      "color2": "#9A9A9F",
      "color3": "#000000",
@@ -1313,7 +1349,7 @@
      "name": "Length line",
      "hidden": false,
      "dx": 0,
-     "dy": 0,
+     "dy": 2,
      "tap": null,
      "scale": 1,
      "color": "#9A9A9F",
@@ -1331,7 +1367,7 @@
      "name": "Pause button",
      "hidden": false,
      "dx": 0,
-     "dy": 0,
+     "dy": 8,
      "tap": null,
      "scale": 1,
      "color": "#FF9F43",
@@ -1339,7 +1375,7 @@
      "color3": "#000000",
      "part": "pause",
      "sw": 1,
-     "sh": 1,
+     "sh": 0.84,
      "ri": -1,
      "ro": -1
     },
@@ -1349,7 +1385,7 @@
      "name": "+1 button",
      "hidden": false,
      "dx": 0,
-     "dy": 0,
+     "dy": -2,
      "tap": null,
      "scale": 1,
      "color": "#232327",
@@ -1367,7 +1403,7 @@
      "name": "Stop button",
      "hidden": false,
      "dx": 0,
-     "dy": 0,
+     "dy": -8,
      "tap": null,
      "scale": 1,
      "color": "#232327",
@@ -1375,8 +1411,8 @@
      "color3": "#000000",
      "part": "stop",
      "sw": 1,
-     "sh": 1,
-     "ri": -1,
+     "sh": 0.87,
+     "ri": 28,
      "ro": -1
     },
     {
@@ -1513,7 +1549,7 @@
      "dx": 0,
      "dy": 0,
      "tap": null,
-     "scale": 1,
+     "scale": 1.3,
      "color": "#FFF8EE",
      "color2": "#000000",
      "color3": "#000000",
@@ -1546,33 +1582,33 @@
      "type": "tpart",
      "name": "Restart button",
      "hidden": false,
-     "dx": 0,
+     "dx": 13,
      "dy": 0,
      "tap": null,
-     "scale": 1,
+     "scale": 0.88,
      "color": "#232327",
      "color2": "#FFF8EE",
      "color3": "#000000",
      "part": "erestart",
-     "sw": 1,
-     "sh": 1,
-     "ri": -1,
-     "ro": -1
+     "sw": 1.06,
+     "sh": 0.91,
+     "ri": 16,
+     "ro": 137
     },
     {
      "id": "tpart28",
      "type": "tpart",
      "name": "OK button",
      "hidden": false,
-     "dx": 0,
+     "dx": -4,
      "dy": 0,
      "tap": null,
-     "scale": 1,
+     "scale": 0.84,
      "color": "#FF9F43",
      "color2": "#000000",
      "color3": "#000000",
      "part": "eok",
-     "sw": 1,
+     "sw": 1.05,
      "sh": 1,
      "ri": -1,
      "ro": -1
@@ -1585,7 +1621,7 @@
      "dx": 0,
      "dy": 0,
      "tap": null,
-     "scale": 1,
+     "scale": 1.14,
      "color": "#FFF8EE",
      "color2": "#9A9A9F",
      "color3": "#000000",
@@ -1601,7 +1637,7 @@
      "name": "Minutes left",
      "hidden": false,
      "dx": 0,
-     "dy": 0,
+     "dy": 8,
      "tap": null,
      "scale": 1,
      "color": "#FF9F43",
@@ -1621,7 +1657,7 @@
      "dx": 0,
      "dy": 0,
      "tap": null,
-     "scale": 1,
+     "scale": 1.09,
      "color": "#9A9A9F",
      "color2": "#000000",
      "color3": "#000000",
@@ -1630,6 +1666,23 @@
      "sh": 1,
      "ri": -1,
      "ro": -1
+    }
+   ]
+  },
+  {
+   "id": "screen7",
+   "name": "Update",
+   "x": -1932,
+   "y": 2240,
+   "layers": [
+    {
+     "id": "updset1",
+     "type": "updset",
+     "name": "Update",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null
     }
    ]
   }

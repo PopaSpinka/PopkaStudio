@@ -502,6 +502,7 @@
   "still": true,
   "dock": true,
   "ota": true,
+  "updater": true,
   "engine": "build/amoled206",
   "defines": [
     "HALO_BOARD_AMOLED206"
@@ -534,6 +535,7 @@
     "phone",
     "aodset",
     "themeset",
+    "updset",
     "talk",
     "agent",
     "morph",

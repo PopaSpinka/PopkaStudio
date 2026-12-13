@@ -135,6 +135,7 @@ const ICON = {
   system: '<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.6"/><path d="M6.5 1.8V4M9.5 1.8V4M6.5 12v2.2M9.5 12v2.2M1.8 6.5H4M1.8 9.5H4M12 6.5h2.2M12 9.5h2.2"/></svg>',
   aod: '<svg viewBox="0 0 16 16"><path d="M13 9.6A5.5 5.5 0 1 1 6.4 3a4.3 4.3 0 0 0 6.6 6.6z"/></svg>',
   aodset: '<svg viewBox="0 0 16 16"><path d="M13 9.6A5.5 5.5 0 1 1 6.4 3a4.3 4.3 0 0 0 6.6 6.6z"/></svg>',  // (Always On's settings screen)
+  updset: '<svg viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7l3 3 3-3"/><path d="M3 10.5v1.8c0 .7.5 1.2 1.2 1.2h7.6c.7 0 1.2-.5 1.2-1.2v-1.8"/></svg>',  // (Update's screen)
   themeset: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11"/><path d="M8 5.2 12.6 5.2M8 8h5.4M8 10.8h4.6"/></svg>',  // (Theme's screen)
   theme: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11"/><path d="M8 5.2 12.6 5.2M8 8h5.4M8 10.8h4.6"/></svg>',
   boot: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><circle cx="8" cy="8" r="2"/></svg>',
@@ -247,7 +248,7 @@ const SHELVES = {
     { name: 'Radio', icon: 'radio', items: ['rtime', 'rname', 'rsong', 'rbtn', 'rline', 'rrays', 'rplay'] },
   ],
   app: [
-    { name: 'Gallery', icon: 'gallery', items: ['gscreen', 'display', 'aodset', 'themeset', 'battery', 'charge', 'about', 'phone', 'wlink'] },  // (Watch: only with System → Receiver on)  // (Phone: only with System → App on — fits)
+    { name: 'Gallery', icon: 'gallery', items: ['gscreen', 'display', 'aodset', 'themeset', 'updset', 'battery', 'charge', 'about', 'phone', 'wlink'] },  // (Watch: only with System → Receiver on)  // (Phone: only with System → App on — fits)
     { name: 'Shade', icon: 'shade', items: ROUND ? ['shWear'] : ['shFull', 'shDual', 'shCorner', 'shStrip'] },  // (the home's quick settings: SHADES)
     { name: 'Media', icon: 'music', items: ['music', 'recorder', 'radio', 'video'] },
     { name: 'Info', icon: 'info', items: ['wxscreen', 'stepscreen'] },
@@ -320,7 +321,7 @@ const saved_ = (id, cat) => id === 'faces' && cat.name === 'Saved';
 // What this board offers (its passport's lists: none — everything)
 // A copy from the YouTube tab: only what its ready project has (state.js: yt.kit; no kit — nothing)
 const inKit = (key) => !fromYoutube() || (!!yt.kit && placesOf(key, yt.kit).length > 0);
-const fits = (key) => !HIDDEN.has(key) && inKit(key) && (key === 'themeset' ? allowed('layers', key) && allowed('functions', 'theme') && !!fnOf('theme').on : key === 'phone' ? BOARD.wxble === 'client' && allowed('layers', key) && !!fnOf('wx').on
+const fits = (key) => !HIDDEN.has(key) && inKit(key) && (key === 'updset' ? POPKAWATCH && !!BOARD.updater && allowed('layers', key) : key === 'themeset' ? allowed('layers', key) && allowed('functions', 'theme') && !!fnOf('theme').on : key === 'phone' ? BOARD.wxble === 'client' && allowed('layers', key) && !!fnOf('wx').on
   : key === 'wlink' ? !!BOARD.receiver && allowed('layers', key) && !!fnOf('rx').on : SCREEN_CARDS[key] ? allowed('screens', SCREEN_CARDS[key].kind) : SHADES[key] ? allowed('layers', 'shade')
   : FACE_PRESETS[key] ? FACE_PRESETS[key].parts.every(([k, look]) => allowed('layers', k) && (k !== 'curve' || !BOARD.curves || BOARD.curves.includes(look.what)))
     : RADIO_PARTS.has(key) ? allowed('layers', key) && screens().some(isRadio)  // (the Radio's parts: with a Radio screen)

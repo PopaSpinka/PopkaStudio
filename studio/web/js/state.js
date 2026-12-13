@@ -57,6 +57,9 @@ export const KINDS = {
   // its card comes to Gallery › Settings › Display when System → Always On is turned on (panels.js)
   // Theme's switch and schedule on the watch (themeset.h): its card comes to Gallery › Settings › Display with System → Theme
   themeset: { group: 'section', fixed: true, name: 'Theme', sub: 'Theme on the watch: one colour on or off, its schedule' },
+  // Settings › Update (updset.h; web/mockups/watch206-update.html variant 4, 12 Dec 2026): the slider into Update mode —
+  // a PopkaWatch on a board with the updater (passport "updater"); its card goes to Gallery › Settings
+  updset: { group: 'section', fixed: true, name: 'Update', sub: 'Slide to update: the watch goes into Update mode, the studio loads it over Wi-Fi' },
   aodset: { group: 'section', fixed: true, name: 'Always On', sub: 'Always On\'s settings on the watch: After, Brightness, Dark if still, Wake up and the switches' },
   // Agent (talk.h; web/mockups/watch206-agentchat-below.html, question way 4, 6 Dec 2026): the 2.06's home — hold a
   // finger on the face, the question appears, the answer comes letter by letter (a demo: a random question and answer)
@@ -493,7 +496,7 @@ export const clockLook = (l) => CLOCK_LOOKS.find(([k]) => k === l.look) || CLOCK
 export const DEVS = [['cpu', 'Processor'], ['mem', 'Memory'], ['bat', 'Battery'], ['temp', 'Temperature'], ['snd', 'Sound'], ['mot', 'Motion']];
 export const KIND_INDEX = { date: 0, clock: 1, weather: 2, arc: 3, city: 4, wxicon: 5, wxtemp: 6, wxhilo: 7, hourly: 8, dots: 9, title: 10, card: 11, edge: 12, scroll: 13, steps: 14, stars: 15, feels: 17, display: 18, battery: 19, stnum: 20, stcap: 21, stfoot: 22, stchart: 23, curve: 24, stepring: 25, weekarc: 26, infoline: 27, forecast: 28, dateframe: 29, dotclock: 30, music: 31, recorder: 32, snkdots: 33, snkspace: 34, snkiso: 35, batring: 36, parrot: 37, devcard: 38, device: 39, charge: 40, video: 41, shade: 42, sclock: 43, radio: 44,
   rtime: 45, rname: 46, rsong: 47, rbtn: 48, rline: 49, rrays: 50, rplay: 51, rbrowse: 52, rfolder: 53, rvolume: 54,
-  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, morph: 64, flow: 65, shift: 66, fpart: 67, vacuum: 68, vpart: 69, phone: 70, presence: 71, wface: 72, aodset: 73, talk: 74, wlink: 75, themeset: 76, timer: 77, tpart: 78 };
+  wxdigits: 55, wxcurve: 56, wxbaro: 57, wxwear: 58, wxbuddy: 59, wxpixel: 60, wxweek: 61, pomodoro: 62, agent: 63, morph: 64, flow: 65, shift: 66, fpart: 67, vacuum: 68, vpart: 69, phone: 70, presence: 71, wface: 72, aodset: 73, talk: 74, wlink: 75, themeset: 76, timer: 77, tpart: 78, updset: 79 };
 export const WXW = ['wxdigits', 'wxcurve', 'wxbaro', 'wxwear', 'wxbuddy', 'wxpixel', 'wxweek'];  // the weather widgets
 // Their layouts on the 7-inch board (studio.py WXLOOKS — the same names, in the same order: wxwidgets.h p3;
 // web/mockups/weather-widgets-rect.html 1A; 2A, 2B; 3A, 3B; 4A, 4B; 5A, 5B; 6A, 6B; 7A, 7B). A third element true — a
@@ -661,7 +664,7 @@ export const ICONS = {
   volume: 0xF028, contrast: 0xF042, gamepad: 0xF11B, camera: 0xF030, coffee: 0xF0F4, run: 0xF70C, snow: 0xF2DC,
   drop: 0xF043, cloud: 0xF0C2, fire: 0xF06D, star: 0xF005, bulb: 0xF0EB, car: 0xF1B9, plane: 0xF072, stopwatch: 0xF2F2,
   image: 0xF03E, chat: 0xF086, wrench: 0xF0AD, lock: 0xF023, menu: 0xF0C9, tv: 0xF26C, mic: 0xF130,
-  chip: 0xF2DB, memory: 0xF538, thermo: 0xF2C9,
+  chip: 0xF2DB, memory: 0xF538, thermo: 0xF2C9, download: 0xF019,
 };
 // The Android 16 transition (lib/Halo: halo_nav_open) — a card's link
 export const A16 = { name: 'Push', sub: 'as on HaloWatch: the screen comes in from the right growing from 0.8, the gallery shrinks to 0.85, moves left and dims' };
@@ -1185,6 +1188,8 @@ export const SECTIONS = {
   wlink: { text: 'Watch', subtitle: 'find and connect', icon: 'clock', color: '#8FB6FF' },
   themeset: { text: 'Theme', subtitle: 'one colour', icon: 'moon', color: '#FF8A80', tile: 'Theme',
     sub: 'Theme on the watch: One colour on or off, Schedule, From, To, Days' },
+  updset: { text: 'Update', subtitle: 'over Wi-Fi', icon: 'download', color: '#8FD8D2', tile: 'Update',
+    sub: 'Update on the watch: the firmware, the studio\'s Wi-Fi, Slide to update' },
   aodset: { text: 'Always On', subtitle: 'settings', icon: 'moon', color: '#D7AEFB', tile: 'Always On',
     sub: 'Always On on the watch: After, Brightness, Dark if still, Wake up, Back to face, Burn-in shift, Cover to sleep' },
   video: { text: 'Video', subtitle: 'clips from the card', icon: 'play', color: '#8FB6FF' },
@@ -1265,7 +1270,7 @@ export const sectionPart = partOf;
 // user's word — the Phone switch of System → App and the Always On switch put theirs there too); made the first time
 // one comes; Display first in Settings, Brightness first in Display (panels.js toGallery)
 export const SECTION_PATH = ROUND ? { battery: ['General'], display: ['General', 'Display'], charge: ['General'], about: ['General'], phone: ['General'] }
-  : POPKAWATCH ? { display: ['Settings', 'Display'], aodset: ['Settings', 'Display'], themeset: ['Settings', 'Display'], phone: ['Settings'] } : {};
+  : POPKAWATCH ? { display: ['Settings', 'Display'], aodset: ['Settings', 'Display'], themeset: ['Settings', 'Display'], phone: ['Settings'], updset: ['Settings'] } : {};
 const SUB_GALLERIES = {
   General: { text: 'General', subtitle: 'all settings', icon: 'gear', color: '#A8C7FA' },
   Display: POPKAWATCH ? { text: 'Display', subtitle: 'brightness, always on', icon: 'tv', color: '#A4A7F9' }

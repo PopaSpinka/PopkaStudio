@@ -130,6 +130,9 @@ static void shade_power(int what);
 // ota.h's: Studio — Wi-Fi on battery for the studio's Load and Live (26 Nov 2026: else, on battery, Wi-Fi only on USB)
 static bool shade_studio_is_on();
 static void shade_studio(bool on);
+#if defined(FN_UPDATER) && FN_UPDATER && !defined(__EMSCRIPTEN__)
+static void um_go(const char *why);  // (updmode.h: Update mode — the panel's Studio on a watch without Wi-Fi)
+#endif
 
 // ---------- The panel as described ----------
 struct QsItem {
@@ -1932,7 +1935,11 @@ static void sh_act(uint8_t what, const QsItem &q) {
       break;
     }
     case SI_VOL: vol_enter(), vol_open(); break;
+#if defined(FN_UPDATER) && FN_UPDATER && !defined(__EMSCRIPTEN__)
+    case SI_STUDIO: um_go("the panel's Studio"); break;  // (no Wi-Fi of its own: the updater listens for the studio)
+#else
     case SI_STUDIO: if (sh_wifi) shade_studio(!shade_studio_is_on()); break;  // (no Wi-Fi in the firmware: off)
+#endif
 #if HAS_THEME
     case SI_THEME: theme_toggle(); break;
 #endif

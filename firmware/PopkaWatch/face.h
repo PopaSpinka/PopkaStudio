@@ -120,8 +120,9 @@ enum : uint8_t {
   FL_WLINK,     // Watch: the room receiver finds the watch and keeps it, a screen of its own (settings.h, wlink.h; the 4B)
   FL_THEMESET,  // Theme's switch and schedule on the watch: a screen of its own (settings.h, themeset.h; the 2.06)
   FL_TIMER,     // Timer: saved timers, drums, the motor at the end, a screen of its own (settings.h, timer.h; the 2.06)
-  FL_TPART      // a part of Timer's screens (a tile, the dial's ring, a button, a line…): where it stands, its size, its
+  FL_TPART,     // a part of Timer's screens (a tile, the dial's ring, a button, a line…): where it stands, its size, its
                 // corners and colors — the screen's Timer draws it (timer.h TP_*); itself it draws nothing
+  FL_UPDSET     // Settings › Update: the slider into Update mode, a screen of its own (settings.h, updset.h; the 2.06)
 };
 static inline bool fl_wxw(uint8_t k) {  // a weather widget (wxwidgets.h)
   return k >= FL_WXDIGITS && k <= FL_WXWEEK;
@@ -635,6 +636,9 @@ static inline bool fl_section(uint8_t k) {
 #endif
 #if HAS_THEMESET
          || k == FL_THEMESET
+#endif
+#if HAS_UPDSET
+         || k == FL_UPDSET
 #endif
       ;
 }

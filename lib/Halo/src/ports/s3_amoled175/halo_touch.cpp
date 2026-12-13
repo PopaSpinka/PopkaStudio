@@ -112,11 +112,12 @@ static void pmu_set_bits(uint8_t r, uint8_t bits) {
 // the voltage at rest (the sleep's own reading, vlog — not the live one, which the screen and the radio pull down),
 // a slow average, and the shown percent moves one way only — down on battery, up while charging — at 1 % a minute at
 // most (2 while charging). ~0 cost: a few integer operations every 2 s, no I2C beyond what was read anyway.
-// The table is a starting one (typical small LiPo, low current): refit it from a full discharge by vlog
-// (boards/amoled206/hardware.md, "Процент батареи")
+// The table is this watch's own cell, fitted 12 Dec 2026 from the full Always On discharge of 4–5 Dec (4.085 V full →
+// 3.40 V in ~19.5 h, 0 % ~1 h before the cut-off): each 5 % is an equal share of the time. Half of it runs below
+// 3.70 V — the generic LiPo curve (and the chip's 0xA4) put that at ~10 %. (boards/amoled206/hardware.md, "Процент батареи")
 uint16_t hp_vlog_rest(uint32_t max_age_s);  // halo_power.cpp
-static const uint16_t bp_tab[21] = {3400, 3620, 3680, 3710, 3730, 3750, 3770, 3785, 3800, 3815, 3835,
-                                    3855, 3875, 3900, 3925, 3950, 3975, 4000, 4025, 4050, 4080};
+static const uint16_t bp_tab[21] = {3400, 3470, 3495, 3520, 3570, 3595, 3620, 3630, 3640, 3670, 3700,
+                                    3720, 3750, 3785, 3820, 3860, 3900, 3940, 3985, 4035, 4085};
 static int bp_of_mv(int mv) {  // tenths of a percent, 0..1000
   if (mv <= bp_tab[0]) return 0;
   if (mv >= bp_tab[20]) return 1000;

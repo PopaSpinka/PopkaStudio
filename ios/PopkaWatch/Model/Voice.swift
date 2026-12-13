@@ -1,7 +1,18 @@
 // Voice.swift — the Agent's question by voice (7 Dec 2026; the watch's side: firmware/PopkaWatch/voice.h). A hold on the
 // watch face turns its microphones on and the watch makes a visit with two more characteristics: Link.voice (it
 // notifies the voice) and Link.text (the phone writes the words back). This file: the voice → Soniox's real-time
-// speech-to-text (a WebSocket, stt-rt-v5) → the words, as they are guessed, back to the watch.
+// speech-to-text (a WebSocket, stt-rt-v6) → the words, as they are guessed, back to the watch.
+//
+// English always (12 Dec 2026, the user): Soniox translates the speech into English on the way (one-way translation,
+// target en). Its tokens: 'original' — the Russian as spoken, 'translation' — its English (a phrase at a time, final,
+// right after the phrase's original turns final), 'none' — English already spoken. The watch gets the English that is
+// ready + the Russian not yet translated as the guessed tail, so words still show while one speaks; the question to
+// the model is English only. Measured on the Mac: the translation ends 0.1–0.15 s after the plain transcript.
+// No Russian on the watch (12 Dec, the user): Soniox's English comes only when a phrase ends (forcing 'finalize' more
+// often makes it translate scraps — nonsense), so while a phrase is spoken its Russian goes to the Mac's model for a
+// draft in English (~0.3–0.4 s a call, one at a time), shown as the guessed tail and replaced by Soniox's English when
+// the phrase ends. The drafts are dropped at the let-go, so the answer doesn't wait for them. No agent.json — the
+// Russian shows as before.
 //
 // The voice packets: 'S' [rate u16] [codec 1 — IMA ADPCM] · 'a' [seq u16] [predictor i16] [index u8] [nibbles, the low
 // one first] · 'E' [packets u16] · 'P' — a finger pressed (Soniox opened now) · 'C' — dropped (a tap after all, or the
@@ -26,6 +37,11 @@ final class VoiceSession {
   private var rate = 16000
   private var finalText = ""
   private var guess = ""
+  private var untranslated = ""  // (the final Russian whose English hasn't come yet)
+  private var ruNow = "", enGuess = ""  // (the Russian not yet in English; the English still guessed)
+  private var draft = "", draftFor = "", phrase = 0  // (the model's English for ruNow, and for what; phrase: Soniox's count)
+  private var drafting: Task<Void, Never>?
+  private lazy var agent = Agent.load()
   private var packets = 0, lost = 0, nextSeq = 0, samples = 0
   private var ended = false, finished = false
   private(set) var closed = false
@@ -90,8 +106,8 @@ final class VoiceSession {
     ws = t
     t.resume()
     let cfg: [String: Any] = [
-      "api_key": key, "model": "stt-rt-v5", "audio_format": "pcm_s16le", "sample_rate": rate, "num_channels": 1,
-      "language_hints": ["ru", "en"],
+      "api_key": key, "model": "stt-rt-v6", "audio_format": "pcm_s16le", "sample_rate": rate, "num_channels": 1,
+      "language_hints": ["ru", "en"], "translation": ["type": "one_way", "target_language": "en"],
     ]
     let json = String(data: try! JSONSerialization.data(withJSONObject: cfg), encoding: .utf8)!
     t.send(.string(json)) { [weak self] e in
@@ -125,19 +141,28 @@ final class VoiceSession {
     if let code = o["error_code"] as? Int {
       return fail("Soniox \(code): \(o["error_message"] as? String ?? "error")")
     }
-    var g = ""
+    var ru = "", en = ""
     for t in o["tokens"] as? [[String: Any]] ?? [] {
       guard let text = t["text"] as? String, !text.hasPrefix("<") else { continue }  // (<end>, <fin>: its marks)
-      if t["is_final"] as? Bool == true { finalText += text } else { g += text }
+      let final = t["is_final"] as? Bool == true
+      switch t["translation_status"] as? String {
+      case "original": if final { untranslated += text } else { ru += text }
+      case "translation":
+        if !untranslated.isEmpty { untranslated = ""; phrase += 1; draft = ""; draftFor = "" }
+        if final { finalText += text } else { en += text }
+      default: if final { finalText += text } else { en += text }
+      }
     }
-    if g != guess || !(o["tokens"] as? [Any] ?? []).isEmpty {
-      guess = g
-      let whole = (finalText + guess).trimmingCharacters(in: .whitespaces)
-      if !whole.isEmpty && firstWords == nil { firstWords = Double(ms); note("first words") }
-      question(whole, final: finalText.trimmingCharacters(in: .whitespaces).utf8.count)
-    }
+    ruNow = untranslated + ru
+    enGuess = en
+    if ruNow.isEmpty { draft = ""; draftFor = "" }
+    show(force: !(o["tokens"] as? [Any] ?? []).isEmpty)
+    if !finished { redraft() }
     if o["finished"] as? Bool == true {
       finished = true
+      drafting?.cancel()
+      finalText += untranslated  // (a phrase whose English never came: better Russian than lost; the model answers in English)
+      untranslated = ""
       let q = finalText.trimmingCharacters(in: .whitespaces)
       note("final: «\(q)»")
       question(q, final: q.utf8.count)
@@ -151,6 +176,37 @@ final class VoiceSession {
       } else {
         answer("Heard you. The agent isn't connected yet — its answer will appear here.")
       }
+    }
+  }
+
+  // The question so far to the watch: the English that is final + the guessed tail (the draft for the Russian)
+  private func show(force: Bool) {
+    let tail = agent == nil ? ruNow : (draft.isEmpty ? "" : " " + draft)
+    let g = tail + enGuess
+    guard g != guess || force else { return }
+    guess = g
+    let whole = (finalText + guess).trimmingCharacters(in: .whitespaces)
+    if !whole.isEmpty && firstWords == nil { firstWords = Double(ms); note("first words") }
+    question(whole, final: finalText.trimmingCharacters(in: .whitespaces).utf8.count)
+  }
+
+  // One draft at a time for the Russian not yet in English; its answer counts only within the same phrase
+  private func redraft() {
+    guard let a = agent, drafting == nil, !closed, !finished else { return }
+    let ru = ruNow.trimmingCharacters(in: .whitespaces)
+    guard !ru.isEmpty, ru != draftFor else { return }
+    let p = phrase
+    drafting = Task { [weak self] in
+      let en = try? await a.draft(ru)
+      guard let self else { return }
+      self.drafting = nil
+      guard !self.closed, !self.finished, !Task.isCancelled else { return }
+      if let en, !en.isEmpty, p == self.phrase, !self.ruNow.isEmpty {
+        self.draft = en
+        self.draftFor = ru
+        self.show(force: false)
+      }
+      self.redraft()
     }
   }
 
@@ -206,6 +262,7 @@ final class VoiceSession {
   private func close() {
     guard !closed else { return }
     closed = true
+    drafting?.cancel()
     ws?.cancel(with: .normalClosure, reason: nil)
     ws = nil
     guard began else { return }  // (a tap after all: nothing worth the log)
@@ -225,14 +282,35 @@ struct Agent {
   let url: URL
   let model: String
   static let most = 160  // (characters: the watch shows ~5 lines of the answer)
-  static let system = "Ты — голосовой помощник на маленьких часах. Отвечай на языке вопроса, одним-двумя короткими "
-    + "предложениями, не длиннее 100 знаков. Без списков, markdown, эмодзи и вступлений. Если не знаешь — так и скажи коротко."
+  static let system = "You are a voice assistant on a small watch. Always answer in English, whatever the language "
+    + "of the question, in one or two short sentences, no longer than 100 characters. No lists, markdown, emoji or "
+    + "preamble. If you don't know, say so briefly."
 
   static func load() -> Agent? {
     guard let d = try? Data(contentsOf: DevFiles.url("agent.json")),
           let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
           let u = (o["url"] as? String).flatMap(URL.init(string:)) else { return nil }
     return Agent(url: u, model: o["model"] as? String ?? "gemma3:4b")
+  }
+
+  static let drafter = "Translate the user's Russian speech fragment into English. It may be cut mid-sentence: translate "
+    + "only what is there, do not finish it. Output only the English."
+
+  // A quick English draft of a piece of Russian speech (one call, not streamed: ~0.3–0.4 s on the Mac's gemma3:4b)
+  func draft(_ ru: String) async throws -> String {
+    var r = URLRequest(url: url.appending(path: "api/chat"), timeoutInterval: 3)
+    r.httpMethod = "POST"
+    r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    let body: [String: Any] = [
+      "model": model, "stream": false, "keep_alive": "24h",
+      "messages": [["role": "system", "content": Self.drafter], ["role": "user", "content": ru]],
+      "options": ["num_predict": 60, "temperature": 0],
+    ]
+    r.httpBody = try JSONSerialization.data(withJSONObject: body)
+    let (d, _) = try await URLSession.shared.data(for: r)
+    let o = try JSONSerialization.jsonObject(with: d) as? [String: Any]
+    let c = (o?["message"] as? [String: Any])?["content"] as? String ?? ""
+    return c.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"«»")))
   }
 
   func stream(_ q: String) -> AsyncThrowingStream<String, Error> {

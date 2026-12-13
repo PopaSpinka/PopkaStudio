@@ -83,7 +83,7 @@ def bring_old_data():
             os.rmdir(src)
 
 
-VERSION = "3.4.1"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.5"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -129,7 +129,7 @@ KINDS = {"date": 0, "clock": 1, "weather": 2,                                   
          "wxdigits": 55, "wxcurve": 56, "wxbaro": 57, "wxwear": 58, "wxbuddy": 59, "wxpixel": 60, "wxweek": 61,
          "pomodoro": 62, "agent": 63, "morph": 64, "flow": 65, "shift": 66, "fpart": 67, "vacuum": 68,
          "vpart": 69, "phone": 70, "presence": 71, "wface": 72, "aodset": 73,
-         "talk": 74, "wlink": 75, "themeset": 76, "timer": 77, "tpart": 78}
+         "talk": 74, "wlink": 75, "themeset": 76, "timer": 77, "tpart": 78, "updset": 79}
 # The weather widgets (wxwidgets.h; web/mockups/weather-widgets.html, the variants the user kept on 14 Nov 2026): the
 # round board's; only those a project has go into its firmware (FN_WXW: a bit a widget, from wxdigits)
 WXW = ("wxdigits", "wxcurve", "wxbaro", "wxwear", "wxbuddy", "wxpixel", "wxweek")
@@ -528,6 +528,8 @@ DEFAULTS = {
     "aodset": {"name": "Always On"},
     # Theme's switch and schedule on the watch (themeset.h): with System → Theme (the 2.06)
     "themeset": {"name": "Theme"},
+    # Settings › Update on the watch (updset.h): the slider into Update mode — a PopkaWatch on a board with the updater
+    "updset": {"name": "Update"},
     # Agent (talk.h; App → Agent, the 2.06's home): hold a finger on the face — ask, the answer comes (a demo for now)
     # Its screen (the studio's Agent screen, pages Question and Answer): the question's and the answer's sizes (their
     # fonts), the top question's size, the margins — px; -1 — talk.h's own (the 2.06 wide's mockup, in proportion)
@@ -681,7 +683,7 @@ ICONS = {"chevron": 0xF054, "bell": 0xF0F3, "music": 0xF001, "sun": 0xF185, "gea
          "gamepad": 0xF11B, "camera": 0xF030, "coffee": 0xF0F4, "run": 0xF70C, "snow": 0xF2DC, "drop": 0xF043,
          "cloud": 0xF0C2, "fire": 0xF06D, "star": 0xF005, "bulb": 0xF0EB, "car": 0xF1B9, "plane": 0xF072,
          "stopwatch": 0xF2F2, "image": 0xF03E, "chat": 0xF086, "wrench": 0xF0AD, "lock": 0xF023, "menu": 0xF0C9,
-         "tv": 0xF26C, "mic": 0xF130, "chip": 0xF2DB, "memory": 0xF538, "thermo": 0xF2C9}
+         "tv": 0xF26C, "mic": 0xF130, "chip": 0xF2DB, "memory": 0xF538, "thermo": 0xF2C9, "download": 0xF019}
 # HaloWatch's fonts of the gallery (its halo.conf: t_title, t24, t20, ic24) — in every PopkaWatch, as gl_*
 GALLERY_FONTS = [
     "font  gl_title  GoogleSansFlex.ttf  34  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # the gallery: titles, stubs",
@@ -1072,6 +1074,9 @@ PHONE_FONTS = ["font  gl_ph_t28   GoogleSansFlex.ttf  28  latin punct  @wght=660
                "font  gl_ph_ic60  fa-solid-900.ttf    60  0xf00c   # Phone: paired"]
 WATCH_APP_FONTS["phone"] = ROUND_APP_FONTS["phone"] = PHONE_FONTS
 # Always On's settings (aodset.h): Font Awesome's moon, clock, arrows-left-right, hand — the pills' dots
+# Settings › Update (updset.h): Font Awesome's microchip, wifi — the rows' dots; download — the slider's knob
+WATCH_APP_FONTS["updset"] = ["font  gl_up_ic26  fa-solid-900.ttf    26  0xf2db 0xf1eb   # Update: the rows' icons",
+                             "font  gl_up_ic34  fa-solid-900.ttf    34  0xf019   # Update: the knob's arrow"]
 WATCH_APP_FONTS[("aodset", "themeset")] = ["font  gl_ao_ic22  fa-solid-900.ttf    22  0xf186 0xf017 0xf07e 0xf256 0xf53f   # Always On, Theme: the pills' icons"]
 # Agent (talk.h): the question in five weights (a word fills from the thin one to the bold one), the answer and its
 # letters with their glow baked (a new letter's flash)
@@ -2650,9 +2655,9 @@ def write_sketch(project, folder, meta=None):
     if os.path.abspath(folder) != os.path.abspath(FIRMWARE):
         for name in ("PopkaWatch.ino", "face.h", "weather.h", "wxble.h", "voice.h", "agentnet.h", "beacon.h", "station.h", "station_proto.h", "wxscreen.h", "gallery.h", "wxscreen_rect.h", "gallery_rect.h", "player_rect.h", "recorder_rect.h", "settings_rect.h", "device_rect.h", "game_dots_rect.h", "power.h", "steps.h", "stars.h",
                      "pixelart.h", "parrot.h", "bt.h", "bridge.h", "wxfetch.h", "settings.h", "stepscreen.h", "widgets.h", "widgets_rect.h", "wxwidgets.h",
-                     "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "timer.h", "apphead.h", "phone.h", "wlink.h", "aodset.h", "theme.h", "themeset.h", "vacuum.h", "vacuum_px.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
+                     "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "timer.h", "apphead.h", "phone.h", "wlink.h", "aodset.h", "theme.h", "themeset.h", "updset.h", "vacuum.h", "vacuum_px.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
                      "game_space.h", "game_iso.h", "live.h", "device.h", "hello.h", "ota.h", "energy.h", "boots.h", "gallery_wide.h", "gallery_value.h", "wifiscan.h", "shade_rect.h", "shade_watch.h",
-                     "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h", "presence.h", "receiver.h", "wface.h", "talk.h"):
+                     "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h", "presence.h", "receiver.h", "wface.h", "talk.h", "updmode.h"):
             shutil.copy(os.path.join(FIRMWARE, name), os.path.join(folder, name))
     fonts, icons = {}, {}  # spec -> name, (set, scale) -> name
     all_layers = [layer for scr in screens for layer in scr["layers"]]
@@ -2779,6 +2784,7 @@ def write_sketch(project, folder, meta=None):
           f"#define FN_WLINK {1 if any(layer['type'] == 'wlink' for layer in all_layers) else 0}",
           f"#define FN_AODSET {1 if any(layer['type'] == 'aodset' for layer in all_layers) else 0}",
           f"#define FN_THEMESET {1 if fn['theme']['on'] and any(layer['type'] == 'themeset' for layer in all_layers) else 0}",
+          f"#define FN_UPDSET {1 if updater_in(project) and any(layer['type'] == 'updset' for layer in all_layers) else 0}",
           *(["// Pomodoro's starting settings (pomodoro.h): minutes, the long break after N, the alert, Auto-start",
              f"#define FN_PM_FOCUS {pomo['pm_focus']}", f"#define FN_PM_SHORT {pomo['pm_short']}",
              f"#define FN_PM_LONG {pomo['pm_long']}", f"#define FN_PM_AFTER {pomo['pm_after']}",
@@ -2814,6 +2820,8 @@ def write_sketch(project, folder, meta=None):
            "#pragma once", f"#define FN_WIFI {1 if wifi else 0}",
            "// The networks scan for the editor's Wi-Fi window (wifiscan.h): never in a PopkaWatch project (no Wi-Fi there)",
            f"#define FN_WIFISCAN {0 if pw_kind else 1}",
+           "// Update mode (updmode.h): a PopkaWatch project loads over Wi-Fi through the updater in the other app slot",
+           f"#define FN_UPDATER {1 if updater_in(project) else 0}",
            f"#define FN_BT {1 if fn['bt']['on'] and not radio and not (wxble or station) else 0}",
            "// The phone link (System → App): the watch visits the iPhone app over Bluetooth (wxble.h) — every",
            "// FN_WX_EVERY minutes in Always On if the home screen shows it (FN_WX_FACE), and when woken if it is that old;",
@@ -2869,6 +2877,9 @@ def write_sketch(project, folder, meta=None):
                     f"#define PW_WIFI_SSID {c_string(pick[0])}\n#define PW_WIFI_PASS {c_string(pick[1])}\n")
     elif os.path.exists(net):
         os.remove(net)
+    if os.path.abspath(folder) != os.path.abspath(FIRMWARE) and updater_in(project) and pick:  # (Settings › Update shows
+        with open(os.path.join(folder, "config.h"), "a", encoding="utf-8") as f:              # the updater's network; its name only)
+            f.write(f"#define UM_NET {c_string(pick[0])}\n")
     for (iset, scale), name in icons.items():
         h.append(f"static const HaloImage *const {name}[{len(icon_names(iset))}] = {{" +
                  ", ".join(f"&{name}_{k}" for k in icon_names(iset)) + "};")
@@ -3571,8 +3582,8 @@ class WifiWatch:
                 kv = dict(x.split("=", 1) for x in line.split()[2:] if "=" in x)
                 mac = kv.get("mac", "").upper()
                 if check and mac and kv.get("ota") == "1":
-                    with self.lock:
-                        self.seen[mac] = {"ip": ip, "at": time.time(), "check": check}
+                    with self.lock:  # (mode=update: the updater — docs/updater.md; watch: what its app0 is)
+                        self.seen[mac] = {"ip": ip, "at": time.time(), "check": check, "mode": kv.get("mode", ""), "watch": kv.get("watch", "")}
             except Exception:  # noqa: BLE001 — never let it die (no network for a moment)
                 time.sleep(1)
 
@@ -3594,7 +3605,8 @@ class WifiWatch:
                 continue
             board = w["check"].get("board", "")
             short = passport(board)["short"] if known_board(board) else "Watch"
-            out.append({"port": "wifi:" + mac, "name": f"{short} · Wi-Fi", "usb": "", "mac": mac, **w["check"],
+            out.append({"port": "wifi:" + mac, "name": f"{short} · " + ("Update mode" if w.get("mode") == "update" else "Wi-Fi"),
+                        "usb": "", "mac": mac, **w["check"], "mode": w.get("mode", ""), "watch": w.get("watch", ""),
                         "model": board if known_board(board) else "", "known": True, "check": None, "since": 0,
                         "wifi": True, "ip": w["ip"], "awake": age < self.ASLEEP_S})
         return out
@@ -3651,6 +3663,65 @@ def ota_send(ip, path, progress):
         said = f.readline().decode("utf-8", "replace").strip()
         if said != "OK":
             raise RuntimeError(f"The watch didn't take it: {said[5:] if said.startswith('FAIL ') else said or 'no answer'}")
+
+
+# ---------- Update mode (docs/updater.md): the updater in the watch's other app slot loads PopkaWatch over Wi-Fi ----------
+UPDATER = os.path.join(ROOT, "firmware/Updater")
+UPDATER_FAIL_S = 45  # (after a Load to the updater: it is back in this time saying watch=failed — the new one didn't start)
+
+
+def updater_version():
+    """firmware/Updater's version (updater_version.h): a watch with an older one (or none) gets it at a USB Load."""
+    with open(os.path.join(UPDATER, "updater_version.h"), encoding="utf-8") as f:
+        return int(re.search(r"#define\s+UPDATER_VERSION\s+(\d+)", f.read()).group(1))
+
+
+def updater_build(board, way, log):
+    """The updater for this board and way up, with this studio's key and network (upd_config.h — only in the build
+    copy, never in git) -> its .bin. Compiled again only when its sources or settings changed (arduino-cli's cache)."""
+    folder = os.path.join(BUILD, "Updater")
+    shutil.rmtree(folder, ignore_errors=True)
+    shutil.copytree(UPDATER, folder)
+    pick = wifi_pick()
+    lines = ["// Generated by PopkaStudio (studio.py) for the updater: this studio's key, its network, the way up.",
+             "#pragma once", f"#define UPD_KEY {c_string(ota_key())}", f"#define UPD_WAY {c_string(way or '-')}"]
+    if pick:
+        lines += [f"#define UPD_SSID {c_string(pick[0])}", f"#define UPD_PASS {c_string(pick[1])}"]
+    with open(os.open(os.path.join(folder, "upd_config.h"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    fqbn, _ = chip_fqbn("/dev/null", board)
+    out = os.path.join(ROOT, "build", f"Updater-{board}" + (f"-{way}" if way else ""))
+    os.makedirs(out, exist_ok=True)
+    cmd = [arduino_cli(), "compile", "--fqbn", fqbn, *build_defines(board, way), *own_partitions(board), "--libraries",
+           no_spaces(os.path.join(ROOT, "lib")), "--build-path", no_spaces(out), no_spaces(folder)]
+    r = subprocess.run(cmd, cwd=ROOT, env=cli_env(), capture_output=True, text=True, errors="replace")
+    if r.returncode:
+        for line in (r.stdout + r.stderr).strip().splitlines()[-15:]:
+            log(line)
+        raise RuntimeError("The updater didn't compile (the log above)")
+    return os.path.join(out, "Updater.ino.bin"), os.path.join(out, "partitions.csv")
+
+
+def updater_install(port, project, log):
+    """After a USB Load of a project with Update mode: the updater into the other app slot (app1) — only when the
+    watch has none, an older one or one made for another way up (the firmware's command upd says)."""
+    board, way = project.get("board"), orientation_of(project)
+    said = board_ask(port, "upd", "starts")
+    m = re.search(r"updater v=(\d+)(?: way=(\S+?))?;", said or "")
+    if m and int(m.group(1)) == updater_version() and (m.group(2) or "-") == (way or "-"):
+        return log(f"Update mode: the updater v{m.group(1)} is on the watch")
+    log("Update mode: putting the updater on the watch (once, ~1.2 MB) …")
+    path, parts = updater_build(board, way, log)
+    with open(parts, encoding="utf-8") as f:
+        row = next((r for r in (x.split(",") for x in f.read().splitlines()) if len(r) > 4 and r[2].strip() == "ota_1"), None)
+    if not row:
+        raise RuntimeError("This board's partitions have no second app slot")
+    chip = passport(board)["chip"].lower().replace("-", "")
+    r = subprocess.run(esptool_cmd() + ["--chip", chip, "--port", port, "--baud", "921600", "write_flash", row[3].strip(), path],
+                       capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError((r.stdout + r.stderr).strip().splitlines()[-1] if (r.stdout + r.stderr).strip() else "esptool failed")
+    log(f"Update mode: the updater v{updater_version()} is on the watch")
 
 
 # ---------- The board's check (docs/board-detect.md, step 2): esptool reads, writes nothing ----------
@@ -4189,6 +4260,14 @@ def ota_steps(port, compile_cmd, t0):
     rev = w["check"].get("rev")
     with wifiwatch.lock:
         wifiwatch.seen.pop(port[5:].upper(), None)  # (heard again only once the new firmware answers)
+    if w.get("mode") == "update":  # (the updater: the new firmware has no Wi-Fi — silence is success; the updater back
+        back = wifiwatch.find(port, UPDATER_FAIL_S)  # with watch=failed — it didn't start, the bootloader went back)
+        if back and back.get("watch") == "failed":
+            raise RuntimeError("The new firmware didn't start: the watch went back to Update mode — nothing is lost, fix it and Load again")
+        if back:
+            raise RuntimeError("The watch came back to Update mode (the new firmware restarted it)")
+        job_log("The watch is on its new firmware (the updater is silent). It is kept once it has run a minute and been touched")
+        return job_set(state="done", step=f"On the watch in {time.time() - t0:.0f} s (Update mode)", progress=100)
     back = wifiwatch.find(port, 40)
     job_log(f"The watch is back: project rev {back['check'].get('rev')} (was {rev})" if back else
             "The watch took the firmware; it hasn't answered since (asleep?)")
@@ -4228,9 +4307,14 @@ def flash_steps(project, port, meta=None):
         if there and there != board:  # (known by its hello or from last time: a minute of compiling saved, the chip stays safe)
             raise RuntimeError(f"This project is for {passport(board)['short']}, the connected board is {passport(there)['short']}")
         air = port.startswith("wifi:")  # (Load over Wi-Fi: compile here, then the firmware goes to the watch — ota.h)
+        upd = air and on.get("mode") == "update"  # (the watch in Update mode: its updater takes it — docs/updater.md)
         if air and not passport(board).get("ota"):
             raise RuntimeError(f"{passport(board)['short']} loads only by USB")
-        if air and not (clean_functions(project)["wifi"]["on"] or any(
+        if upd and not updater_in(project):
+            raise RuntimeError("Over Wi-Fi in Update mode only a PopkaWatch project goes: Load this one by USB")
+        if air and not upd and updater_in(project):
+            raise RuntimeError("Put the watch in Update mode first (the panel's Studio, or hold BOOT 8 s)")
+        if air and not upd and not (clean_functions(project)["wifi"]["on"] or any(
                 layer["type"] == "radio" or layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS)
                 for scr in clean_screens(project) for layer in scr["layers"])):
             raise RuntimeError("This project has Wi-Fi off: the watch would stop listening — Load it by USB")
@@ -4254,6 +4338,12 @@ def flash_steps(project, port, meta=None):
             with live.pause():  # (Live over Wi-Fi lets go of the watch while its firmware comes; after — the new map)
                 ota_steps(port, load_commands("/dev/null", board, orientation_of(project))[0], t0)
             return
+        if updater_in(project):  # (Update mode: the updater into the other slot, when it isn't there yet)
+            job_set(step="Update mode", progress=96)
+            try:
+                updater_install(port, project, job_log)
+            except Exception as e:  # noqa: BLE001 — the firmware is on the board; only Update mode is missing
+                job_log(f"Update mode: the updater not written ({e})")
         if any(layer["type"] == "music" for scr in clean_screens(project) for layer in scr["layers"] if not layer["hidden"]):
             job_set(step="Music", progress=97)
             try:
@@ -4352,6 +4442,12 @@ def popkawatch(project):
     on a board whose passport has "popkawatch" (the 2.06). Its way up is one of the passport's "popkawatch" ways or the
     one each of them turns to ("turned": the same way, 180°)."""
     return (project or {}).get("kind") == "popkawatch" and bool(passport(project.get("board")).get("popkawatch"))
+
+
+def updater_in(project):
+    """Does this project's firmware go into Update mode (updmode.h; docs/updater.md): a PopkaWatch project (no Wi-Fi of
+    its own) on a board whose passport says "updater" — the updater in the other app slot loads it over Wi-Fi."""
+    return popkawatch(project) and bool(passport(project.get("board")).get("updater"))
 
 
 def popkawatch_ways(board):

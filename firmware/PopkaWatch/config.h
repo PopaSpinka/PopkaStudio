@@ -5,6 +5,8 @@
 #define FN_WIFI 0
 // The networks scan for the editor's Wi-Fi window (wifiscan.h): never in a PopkaWatch project (no Wi-Fi there)
 #define FN_WIFISCAN 1
+// Update mode (updmode.h): a PopkaWatch project loads over Wi-Fi through the updater in the other app slot
+#define FN_UPDATER 0
 #define FN_BT 0
 // The phone link (System → App): the watch visits the iPhone app over Bluetooth (wxble.h) — every
 // FN_WX_EVERY minutes in Always On if the home screen shows it (FN_WX_FACE), and when woken if it is that old;

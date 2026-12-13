@@ -73,6 +73,7 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #else
 #define HAS_BOOTS 0
 #endif
+#include "updmode.h"  // Update mode: the way into the updater in the other slot, and a firmware on trial (FN_UPDATER)
 
 static void update(float dt) {
   halo_finger_update();  // the finger — once a frame, first
@@ -113,6 +114,7 @@ static void draw() {  // both cores, each its part of a band
 }
 
 void setup() {
+  um_begin();  // (first: a start that keeps failing goes into the updater before anything else can fail)
 #if !defined(HALO_ROUND) && !defined(__EMSCRIPTEN__)
   layers_alloc();  // (layers.h: this board's PSRAM is in the heap only now)
 #endif
@@ -189,6 +191,7 @@ void loop() {
   wxb_tick();     // the weather from the station: the start's exchange
   st_tick();      // the weather station: its Bluetooth, the watch's requests
   rx_tick();      // the room's receiver: its start, who is home
+  um_tick();  // Update mode: the new firmware's trial, BOOT held
   settings_poll();  // Display's brightness and the battery's history into flash
 #if HAS_THEME
   theme_poll();  // (Theme's switch and schedule, changed on the watch: into flash)

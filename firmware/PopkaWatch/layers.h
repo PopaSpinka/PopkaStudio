@@ -37,6 +37,7 @@
 #define FN_WLINK 0
 #define FN_AODSET 0
 #define FN_THEMESET 0
+#define FN_UPDSET 0
 #define FN_VIDEO 0
 // The Radio (radio.h, radio_net.h): only with its layer — it needs Wi-Fi (on with it) and not Bluetooth
 #define FN_RADIO 0

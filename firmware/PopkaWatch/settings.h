@@ -71,6 +71,12 @@
 #else
 #define HAS_THEMESET 0
 #endif
+// Settings › Update (updset.h): the 2.06's, in a firmware that has the updater (FN_UPDATER) and this layer
+#if (defined(HALO_WATCH_WIDE) || defined(HALO_WATCH)) && (defined(__EMSCRIPTEN__) || (defined(FN_UPDSET) && FN_UPDSET && defined(FN_UPDATER) && FN_UPDATER))
+#define HAS_UPDSET 1
+#else
+#define HAS_UPDSET 0
+#endif
 #if (defined(HALO_WATCH_WIDE) || defined(HALO_WATCH)) && (defined(__EMSCRIPTEN__) || (defined(FN_AODSET) && FN_AODSET) || HAS_THEMESET)
 #define HAS_AODSET 1
 #else
@@ -872,6 +878,9 @@ static void rd_other_sound();  // (radio.h: the Music or the Recorder starts —
 #if HAS_THEMESET
 #include "themeset.h"  // Theme: its switch and schedule
 #endif
+#if HAS_UPDSET
+#include "updset.h"  // Update: the slider into Update mode
+#endif
 #if HAS_VACUUM
 #include "vacuum.h"  // Vacuum: the status, the slider Mop · Dock · Vacuum, Popka on the vacuum or three pages
 #endif
@@ -961,6 +970,9 @@ static void settings_build() {  // the fonts' middles (face_build)
 #endif
 #if HAS_THEMESET
   themeset_build();
+#endif
+#if HAS_UPDSET
+  updset_build();
 #endif
 #if HAS_RADIO
   radio_build();
@@ -1125,6 +1137,9 @@ static void settings_enter(const FaceScreen &S) {
 #if HAS_THEMESET
   if (st_has(S, FL_THEMESET)) themeset_enter();
 #endif
+#if HAS_UPDSET
+  if (st_has(S, FL_UPDSET)) updset_enter();
+#endif
 #if HAS_VACUUM
   for (int i = 0; i < S.n; i++)
     if (S.layers[i].kind == FL_VACUUM && !S.layers[i].hidden) vc_layer = &S.layers[i], vacuum_enter(vc_look_of(&S.layers[i]));
@@ -1168,6 +1183,9 @@ static void settings_update(const FaceScreen &S, float dt) {
 #endif
 #if HAS_THEMESET
   if (st_has(S, FL_THEMESET)) themeset_update(dt);
+#endif
+#if HAS_UPDSET
+  if (st_has(S, FL_UPDSET)) updset_update(dt);
 #endif
 #if HAS_VACUUM
   for (int i = 0; i < S.n; i++)
@@ -1215,6 +1233,9 @@ static void settings_layout(FaceRun &R, uint8_t kind, const HaloView &v) {
 #endif
 #if HAS_THEMESET
   if (kind == FL_THEMESET) themeset_layout(v);
+#endif
+#if HAS_UPDSET
+  if (kind == FL_UPDSET) updset_layout(v);
 #endif
 #if HAS_VACUUM
   if (kind == FL_VACUUM) vacuum_layout(v);
@@ -1270,6 +1291,9 @@ static void settings_draw(uint8_t kind) {
 #endif
 #if HAS_THEMESET
   if (kind == FL_THEMESET) themeset_draw();
+#endif
+#if HAS_UPDSET
+  if (kind == FL_UPDSET) updset_draw();
 #endif
 #if HAS_VACUUM
   if (kind == FL_VACUUM) vacuum_draw();

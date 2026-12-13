@@ -61,7 +61,7 @@ static void ah_draw(const AppHead &h) {
 // The apps that draw this line themselves: a Top clock layer on their screen stays hidden (wxscreen_rect.h). A new app
 // with its own top line — here too
 static inline bool ah_app(uint8_t k) {
-  return k == FL_DISPLAY || k == FL_AODSET || k == FL_THEMESET || k == FL_TIMER || k == FL_PHONE || k == FL_VACUUM ||
+  return k == FL_DISPLAY || k == FL_AODSET || k == FL_THEMESET || k == FL_UPDSET || k == FL_TIMER || k == FL_PHONE || k == FL_VACUUM ||
          k == FL_CHARGE || k == FL_BATTERY || k == FL_DEVICE;
 }
 static bool ah_owns(const FaceScreen &S) {
