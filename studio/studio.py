@@ -83,7 +83,7 @@ def bring_old_data():
             os.rmdir(src)
 
 
-VERSION = "3.6"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.6.1"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -4615,14 +4615,40 @@ def youtube_catch_up(pid):
             if at is None:  # (after its kind's last one — a card after the cards — else where the ready one has it)
                 at = max((k + 1 for k, q in enumerate(cs["layers"]) if q["type"] == layer["type"]), default=min(i, len(cs["layers"])))
             cs["layers"].insert(at, layer)
+    grown = youtube_catch_up_shade(copy, ready)
     known = [s["id"] for s in ready["screens"]]
-    if not new and set(known) <= set(copy.get("ytseen") or []):
+    if not new and not grown and set(known) <= set(copy.get("ytseen") or []):
         return False
     copy["ytseen"] = sorted(seen | set(known))
-    if new:
+    if new or grown:
         copy["rev"] = copy.get("rev", 0) + 1
     write_project(pid, copy)
-    return bool(new)
+    return bool(new or grown)
+
+
+def youtube_catch_up_shade(copy, ready):
+    """The Quick settings of a copy made before its ready project's grew (13 Dec 2026: a 3.2 copy had only the
+    brightness slider, the ready one also Vacuum and the Lock · Theme · Studio buttons): the ready shade's items the copy
+    has never had are added. "ytqs" — the items the copy has had (a button by what it does), so one the user removed is
+    not brought back; a copy without it has had none. A shade with nothing of the user's own takes the ready layout
+    whole (its places fit together), else the new items go in at the ready places. -> True if the copy changed."""
+    key = lambda q: q.get("k", "") + (":" + str(q.get("tap") or "") if q.get("k") == "b" else "")
+    shade = lambda project: next((l for s in project["screens"] for l in s["layers"] if l.get("type") == "shade"), None)
+    mine, theirs = shade(copy), shade(ready)
+    if not mine or not theirs:
+        return False
+    have = [key(q) for q in mine.get("items") or []]
+    want = [key(q) for q in theirs.get("items") or []]
+    seen = set(copy.get("ytqs") or [])
+    add = [q for q in theirs.get("items") or [] if key(q) not in seen and key(q) not in have]
+    copy["ytqs"] = sorted(seen | set(have) | set(want))
+    if not add:
+        return False
+    if set(have) <= set(want):
+        mine["items"] = [json.loads(json.dumps(q)) for q in theirs["items"] if key(q) in have or q in add]
+    else:
+        mine["items"] = (mine.get("items") or []) + [json.loads(json.dumps(q)) for q in add]
+    return True
 
 
 def youtube_use(yid):
@@ -4647,7 +4673,8 @@ def youtube_use(yid):
         pid, n = base, 2
         while pid in ids or os.path.exists(project_path(pid)):
             pid, n = f"{base}-{n}", n + 1
-        write_project(pid, {**project, "name": name, "rev": 0, "from": src, "ytseen": [s["id"] for s in project["screens"]]})
+        write_project(pid, {**project, "name": name, "rev": 0, "from": src, "ytseen": [s["id"] for s in project["screens"]],
+                               "ytqs": sorted(q.get("k", "") + (":" + str(q.get("tap") or "") if q.get("k") == "b" else "") for s in project["screens"] for l in s["layers"] if l.get("type") == "shade" for q in l.get("items") or [])})
         if os.path.exists(youtube_file(yid, "screen.png")):
             shutil.copyfile(youtube_file(yid, "screen.png"), project_path(pid, ".png"))
         return pid, True
