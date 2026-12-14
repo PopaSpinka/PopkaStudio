@@ -83,7 +83,7 @@ def bring_old_data():
             os.rmdir(src)
 
 
-VERSION = "3.6.1"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.7"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -400,7 +400,10 @@ FUNCTIONS = {"aod": {"on": False, "idle": 15, "bright": 24, "tap": True, "raise"
              "wx": {"on": False, "every": 15, "beacon": 0},
              # A room's receiver (the passport's "receiver" — the 4B; System → Receiver; receiver.h): the board hears
              # the watch's beacon — the watch's owner is home, in this board's room (the Presence layer's first person)
-             "rx": {"on": False, "room": "living"}}
+             "rx": {"on": False, "room": "living"},
+             # Language (lang.h, 14 Dec 2026): the words on the screen — on: Russian, off: English (a layer's own
+             # Language, "words", wins for its words)
+             "lang": {"on": False}}
 RX_ROOMS = ("bed", "kitchen", "living")  # (presence.h PR_KEYS — the same order)
 # Wi-Fi (HaloClock: the time from the internet) and Bluetooth (bt.h) — off: not in the firmware at all. The time (the
 # page: state.js ZONES, TIME): the zone (POSIX TZ for the board) and 12 or 24 hours; without Wi-Fi the board gets the
@@ -766,6 +769,151 @@ COMPACT_APP_FONTS = {
 }
 
 
+# Russian on the screen (lang.h, 14 Dec 2026): the fonts that have any Latin letter (words, or units beside numbers: "min",
+# "KB", "V", "hPa") get the Cyrillic letters — capitals only for a font of capitals (the date's, the arcs'), all of them
+# for one with small letters too. Google Sans Flex has none: they
+# come from Nunito (+else=, its capitals as tall; Nunito's weight a step above, as the Radio's and the Agent's fonts have
+# it). A font of digits alone and an icon font stay as they are
+CYR_UPPER = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
+# A font of a few Latin letters (a unit, one word): only the letters of its Russian word — a big number font with the
+# whole alphabet for "КБ" grew by 15 KB (lang.h: the words these fonts draw)
+CYR_FEW = {"BKdg": "КБд",          # About's values: 84 КБ, −63 дБ, 1,00 g
+           "V": "В",               # Power's values: 4,08 В
+           "Pah": "гПа",           # the barometer's: 1023 гПа
+           "AMNPow": "Сейчас",     # Hourly: Сейчас (the hours: 24, digits)
+           "AMP": "",              # Forecast's hours: digits in Russian
+           "Feikls": "Ощуаетсяо",  # Feels like: Ощущается
+           "Beghinrst": "Яркость",  # Settings' label
+           "z": ""}                # the weather buddy's sleep
+_cyr_has = {}
+
+
+def _font_has_cyrillic(file):
+    if file not in _cyr_has:
+        try:
+            _cyr_has[file] = 0x0416 in ha.font_cmap(ha.font_path(file))  # (Ж)
+        except Exception:
+            _cyr_has[file] = False
+    return _cyr_has[file]
+
+
+def cyrillic(line):
+    """A halo.conf font line (or a spec without "font NAME") with the Cyrillic letters its words need (see above);
+    anything else — as it is."""
+    code, comment = line, ""
+    quote = False
+    for i, c in enumerate(line):  # (the comment: a # after a space, outside quotes)
+        if c == '"':
+            quote = not quote
+        elif c == "#" and not quote and i and line[i - 1].isspace():
+            code, comment = line[:i].rstrip(), " " + line[i:]
+            break
+    try:
+        p = shlex.split(code)
+    except ValueError:
+        return line
+    if not p:
+        return line
+    if p[0] == "font":
+        p = p[2:]
+    if len(p) < 2 or not p[0].endswith(".ttf") or p[0].startswith(("fa-", "Material")):
+        return line
+    chars, weight, alt, named = "", 620, None, False
+    for s in p[2:]:
+        if s.startswith("@"):
+            m = re.search(r"wght=(\d+)", s)
+            weight = int(m.group(1)) if m else weight
+        elif s.startswith("+else="):
+            alt = s
+        elif s.startswith("+"):
+            continue
+        else:
+            named = named or s in ("latin", "lower", "upper")
+            chars += chr(int(s, 16)) if re.fullmatch(r"0x[0-9a-fA-F]+", s) else ha.SETS.get(s, s)
+    if any("Ѐ" <= c <= "ӿ" for c in chars):
+        return line  # (it has them already: the Radio's, the Agent's)
+    lower = sum(c.islower() and c.isascii() for c in set(chars))
+    upper = sum(c.isupper() and c.isascii() for c in set(chars))
+    comma = "." in chars and "," not in chars  # (Russian fractions: «4,08» — lang_comma)
+    few = None if named else CYR_FEW.get("".join(sorted({c for c in chars if c.isascii() and c.isalpha()})))
+    if few is not None:
+        add = f'"{few}{"," if comma else ""}"' if few or comma else ""
+        if not add:
+            return line
+    elif lower:
+        add = "cyrillic" + (' ","' if comma else "")
+    elif upper:
+        add = f'"{CYR_UPPER}{"," if comma else ""}"'
+    elif comma:
+        return f'{code} ","{comment}'
+    else:
+        return line
+    if not alt and not _font_has_cyrillic(p[0]):
+        add += f" +else=Nunito.ttf:{min(1000, max(200, round(weight * 1.15 / 50) * 50))}"
+    return f"{code} {add}{comment}"
+
+
+def lang_bits(project):
+    """The words' language as lang.h takes it (engine.js langBits — the same): a bit a kind of layer — its words in Russian
+    (any of its layers in Russian: its own Language, else the project's; a part's words are its app's), bit 127 — the
+    project's own. -> (16 bytes, any Russian at all)"""
+    ru = clean_functions(project)["lang"]["on"]
+    seen = {}
+    for scr in clean_screens(project):
+        for layer in scr["layers"]:
+            kind = WORDS_OWNER.get(layer["type"], layer["type"])
+            seen[kind] = seen.get(kind, False) or layer.get("words") == "ru" or (layer.get("words") != "en" and (ru or kind in RU_FIRST))
+    bits = bytearray(16)
+    for kind, k in KINDS.items():
+        if seen.get(kind, ru):
+            bits[k >> 3] |= 1 << (k & 7)
+    if ru:
+        bits[15] |= 0x80
+    return bytes(bits), any(bits)
+
+
+OWN_CYRILLIC = ("shift", "morph")  # (their letters are Dot morph's: MORPH_FONT has the Russian ones already)
+
+
+def lang_letters(project):
+    """Do the firmware's fonts need the Russian letters (cyrillic()): Russian words in any kind but those that carry their
+    own — a Focus alone (Russian unless its layer says EN: RU_FIRST) leaves every other font as it was."""
+    bits = lang_bits(project)[0]
+    own = {KINDS[k] for k in OWN_CYRILLIC if k in KINDS}
+    return any(bits[k >> 3] >> (k & 7) & 1 for k in range(128) if k not in own)
+
+
+with open(os.path.join(HERE, "web/js/words-ru.json"), encoding="utf-8") as _f:
+    WORDS_RU = {k: v for k, v in json.load(_f).items() if k != "_"}  # (the studio's own words in Russian — engine.js too)
+
+
+def localize(project, screens):
+    """The studio's own words on the board's screen (a card's title and line, a screen's name, a button's word) in
+    Russian where that layer speaks it (lang.h; words-ru.json); a word the user typed stays. -> screens, changed in place;
+    each layer's "_ru" — its language, so Live sees a change of it (live_key)."""
+    ru = clean_functions(project)["lang"]["on"]
+    for scr in screens:
+        if ru:
+            scr["name"] = WORDS_RU.get(scr["name"], scr["name"])
+        for layer in scr["layers"]:
+            mine = layer.get("words") == "ru" or (layer.get("words") != "en" and ru)
+            layer["_ru"] = mine
+            if mine:
+                for key in ("text", "subtitle"):
+                    if isinstance(layer.get(key), str) and layer["type"] != "morph":
+                        layer[key] = WORDS_RU.get(layer[key], layer[key])
+    return screens
+
+
+def cyj(lines):
+    """Font lines for a page's engine: always with the Russian letters (lang.h), one a line."""
+    return "\n".join(cyrillic(line) if line.startswith("font") else line for line in lines)
+
+
+WORDS_OWNER = {"tpart": "timer", "vpart": "vacuum", "fpart": "flow"}  # (a part's words: its app's — lang.h)
+RU_FIRST = {"shift"}  # (Liquid / Focus spoke Russian before Language came: Russian unless their layer says EN)
+
+
 def compact_fonts(lines):
     """A rectangle's font lines at a small rectangle's sizes (COMPACT_K; none under 10 px)."""
     return [re.sub(r"^(font\s+\S+\s+\S+\s+)(\d+)(?=\s)", lambda m: m.group(1) + str(max(10, round(int(m.group(2)) * COMPACT_K))), line)
@@ -942,6 +1090,7 @@ def qs_lines(layer, index):
         return []
     col = lambda v: (v or "-").lstrip("#").upper() if v else "-"
     clean = lambda t, n: "".join(c for c in (t or "") if c not in "|\n\r")[:n]
+    say = lambda w: WORDS_RU.get(w, w) if layer.get("_ru") and isinstance(w, str) else w  # (Russian — localize)
     def act(a):
         if not a:
             return "-"
@@ -957,7 +1106,7 @@ def qs_lines(layer, index):
     pindex = {pg.get("id"): k for k, pg in enumerate(pages)}
     main = pindex.get("main", 0)
     if len(pages) > 1:  # (sideways pages, the main one comes out first: shade.js — the same)
-        lines.append(f"pg {len(pages)} {main}" + "".join("|" + clean(pg.get("name"), 15) for pg in pages))
+        lines.append(f"pg {len(pages)} {main}" + "".join("|" + clean(say(pg.get("name")), 15) for pg in pages))
         mk = layer.get("marks") or {}  # (the 2.06: where the dots and the name are, their sizes — shade.js, the same)
         d, n = mk.get("dots") or {}, mk.get("name") or {}
         v = lambda o, k: str(int(round(float(o[k])))) if isinstance(o.get(k), (int, float)) else "-"
@@ -984,9 +1133,10 @@ def qs_lines(layer, index):
         elif it["k"] == "s":
             lines.append(f"s {i} {box} {it.get('look', 'seg')} {it.get('what', 'b')} {col(it.get('color'))} {col(it.get('on'))} {col(it.get('ink'))} {page(it)}")
         else:
-            text, sub = clean(it.get("text"), 23), clean(it.get("sub"), 23)
-            while len(text.encode()) > 23: text = text[:-1]
-            while len(sub.encode()) > 23: sub = sub[:-1]
+            # (shade_watch.h QsItem: the name 48 bytes, the line 40 — a Russian letter takes 2)
+            text, sub = clean(say(it.get("text")), 47), clean(say(it.get("sub")), 39)
+            while len(text.encode()) > 47: text = text[:-1]
+            while len(sub.encode()) > 39: sub = sub[:-1]
             lines.append(f"b {i} {box} {it.get('shape', 'p')} {icon(it)} {col(it.get('color'))} "
                          f"{col(it.get('on'))} {col(it.get('ink'))} {col(it.get('onink'))} {int(float(it.get('isize') or 30))} "
                          f"{int(float(it.get('tsize') or 19))} {it.get('label', 'n')} {act(it.get('tap'))} {act(it.get('hold'))} "
@@ -1138,14 +1288,14 @@ TEXT_LEN = 40  # (engine/studio_api.h has room for 40 bytes)
 # The letters each kind needs (halo.conf of HaloWatch)
 CHARS = {"date": 'digits "ABCDEFGHIJKLMNOPQRSTUVWXYZ, "', "clock": 'digits ":-"', "weather": 'digits "°-"',
          "arc": 'digits ":-"', "city": "latin", "wxtemp": 'digits "°-"', "wxhilo": 'digits "-"', "hourly": 'digits "APM:"', "feels": 'digits "Feelsik °-"',
-         "steps": 'digits ","', "stnum": 'digits ","', "stcap": 'digits latin punct', "stfoot": 'digits latin punct',
+         "steps": 'digits ", "', "stnum": 'digits ", "', "stcap": 'digits latin punct', "stfoot": 'digits latin punct',
          "curve": 'digits latin punct', "weekarc": '"MTWFS"', "infoline": 'digits latin punct',
          "forecast": 'digits "APM°-"', "dateframe": 'digits latin'}
 # The Radio's parts: names and songs from anywhere in the world (Cyrillic — Nunito's: RADIO_WORDS), the button's word
 CHARS.update({"rtime": 'digits ":"', "rname": f"digits {RADIO_LETTERS}", "rsong": f"digits {RADIO_LETTERS}",
               "rbtn": "digits latin punct"})
 # The weather widgets (wxwidgets.h): the main font's letters; the second font's (size2) — WXW_SMALL
-CHARS.update({"wxdigits": 'digits "°-"', "wxcurve": 'digits "°-"', "wxbaro": '"ACDEFGHILMNORSTVY "',
+CHARS.update({"wxdigits": 'digits "°-"', "wxcurve": 'digits "°-"', "wxbaro": '"ACDEFGHILMNORSTVY ."',
               "wxwear": '"ABCDEFGHIJKLMNOPQRSTUVWXYZ "', "wxbuddy": 'digits "°-"', "wxpixel": '"ACDILNOPRSTUWY "',
               "wxweek": 'digits "°-"'})
 WXW_SMALL = {"wxdigits": "digits latin punct", "wxcurve": "digits latin", "wxbaro": 'digits "°-hPa "',
@@ -1273,9 +1423,11 @@ def clean_layer(raw):
             layer[key] = DEFAULTS[kind][key]
     if kind == "forecast" and re.fullmatch(r"#[0-9a-fA-F]{6}", str(raw.get("color3", ""))):  # (a rectangle's: its line)
         layer["color3"] = raw["color3"]
-    if kind == "presence":  # (its names: Latin, up to 12 letters — the square's fonts gl_pr_*)
+    if raw.get("words") in ("en", "ru"):  # (the layer's own Language — lang.h; none — the project's)
+        layer["words"] = raw["words"]
+    if kind == "presence":  # (its names: Latin or Russian, up to 12 letters — the square's fonts gl_pr_*)
         for key in ("text", "subtitle"):
-            name = "".join(c for c in str(layer[key]) if " " <= c <= "~").strip()[:12]
+            name = "".join(c for c in str(layer[key]) if " " <= c <= "~" or "\u0400" <= c <= "\u04ff").strip()[:12]
             layer[key] = name or DEFAULTS["presence"][key]
         layer["demo"] = bool(layer["demo"])
     if kind == "wface" and layer["part"] not in WFACE_PARTS:
@@ -1428,7 +1580,8 @@ def write_radiodata(screens, folder):
         h.append('    {"", "", "", "", "", 0, 0},')
     h += ["};", f"#define RD_FOLDER_N {len(fo)}", "static const RdFolder RD_FOLDER[RD_FOLDER_N] = {"]
     for x in fo:
-        h.append(f"    {{{c_string(x['name'])}, RF_{x['kind'].upper()}, {c_string(x['arg'])}, {num(x['col'])}, "
+        name = WORDS_RU.get(x["name"], x["name"]) if layer and layer.get("_ru") else x["name"]  # (Russian — localize)
+        h.append(f"    {{{c_string(name)}, RF_{x['kind'].upper()}, {c_string(x['arg'])}, {num(x['col'])}, "
                  f"{RADIO_ICONS.index(x['icon'])}}},")
     h.append("};")
     with open(os.path.join(folder, "radiodata.h"), "w", encoding="utf-8") as f:
@@ -1942,7 +2095,7 @@ class LiveLink:
     def plan(project, board):
         """For the board's layers: their lines ((screen, layer) -> line: its numbers, or "-" — hide it: gone or hidden
         here) and what only a Load brings (the names: a new layer, one changed beyond its numbers, the order)."""
-        screens = clean_screens(project)
+        screens = localize(project, clean_screens(project))
         by_id = {scr["id"]: scr for scr in screens}
         lines, needs, have = {}, [], set()
         for si, (sid, blayers) in enumerate(board["screens"]):
@@ -2436,7 +2589,7 @@ def run_line(line):
 
 def font_blob(spec):
     """HFNT: size, line, ascent, count, the codes, the glyphs (w, h, ox, oy, adv, offsets), the bits, the ext."""
-    out, text = run_line(f"font  f  {spec}")
+    out, text = run_line(f"font  f  {cyrillic(spec)}")  # (the page: always with the Russian letters — lang.h)
     size, line_h, ascent, count = map(int, re.search(r"const HaloFont f = \{(-?\d+), (-?\d+), (-?\d+), (\d+),", text).groups())
     codes = [int(v) for v in re.search(r"f_codes\[\] = \{([^}]*)\}", text).group(1).split(",") if v.strip()]
     glyphs = re.findall(r"\{(-?\d+), (-?\d+), (-?\d+), (-?\d+), (-?\d+), f_bits \+ (\d+), f_ext \+ (\d+)\}", text)
@@ -2600,7 +2753,7 @@ def live_key(layer, home, rect=False):
     tap = layer["tap"] if home or kind in TAPS or kind in RADIO_LINKED or kind == "display" else None  # (a rectangle's Settings: its row About)
     text = None if kind == "morph" else layer.get("text")  # (Dot morph's text: Live sends it — live.h "live T")
     items = [kind, font_spec(layer, rect), font2_spec(layer, rect), *(f for f in more_fonts(layer, rect) if f), icon_set(layer, rect), text,
-             layer.get("subtitle"), layer.get("icon"), tap, uses_steps(layer, rect)]
+             layer.get("subtitle"), layer.get("icon"), tap, uses_steps(layer, rect)] + ([1] if layer.get("_ru") else [])
     if kind == "talk":  # (the Agent's fonts: its two sizes)
         items.append([layer.get("tk_qsize", 31), layer.get("tk_asize", 26)])
     return live_hash(items, 4)
@@ -2626,7 +2779,7 @@ def cfloat(v):
 def write_sketch(project, folder, meta=None):
     """firmware/PopkaWatch with the project's screens into folder: layers.h, assets/halo.conf, icons, src/. meta — the
     project's id and revision (a Load): into config.h, for the board's hello (hello.h)."""
-    screens = clean_screens(project)
+    screens = localize(project, clean_screens(project))
     lacks = set(passport(project.get("board")).get("without", []))  # (the round board: no Video — it needs the P4)
     for scr in screens:
         scr["layers"] = [layer for layer in scr["layers"] if (not layer["hidden"] or layer["type"] in ("vpart", "tpart")) and layer["type"] not in lacks]
@@ -2656,7 +2809,7 @@ def write_sketch(project, folder, meta=None):
     main = main_index(project, screens)
     os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
     if os.path.abspath(folder) != os.path.abspath(FIRMWARE):
-        for name in ("PopkaWatch.ino", "face.h", "weather.h", "wxble.h", "voice.h", "agentnet.h", "beacon.h", "station.h", "station_proto.h", "wxscreen.h", "gallery.h", "wxscreen_rect.h", "gallery_rect.h", "player_rect.h", "recorder_rect.h", "settings_rect.h", "device_rect.h", "game_dots_rect.h", "power.h", "steps.h", "stars.h",
+        for name in ("PopkaWatch.ino", "lang.h", "face.h", "weather.h", "wxble.h", "voice.h", "agentnet.h", "beacon.h", "station.h", "station_proto.h", "wxscreen.h", "gallery.h", "wxscreen_rect.h", "gallery_rect.h", "player_rect.h", "recorder_rect.h", "settings_rect.h", "device_rect.h", "game_dots_rect.h", "power.h", "steps.h", "stars.h",
                      "pixelart.h", "parrot.h", "bt.h", "bridge.h", "wxfetch.h", "settings.h", "stepscreen.h", "widgets.h", "widgets_rect.h", "wxwidgets.h",
                      "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "timer.h", "apphead.h", "phone.h", "wlink.h", "aodset.h", "theme.h", "themeset.h", "updset.h", "vacuum.h", "vacuum_px.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
                      "game_space.h", "game_iso.h", "live.h", "device.h", "hello.h", "ota.h", "energy.h", "boots.h", "gallery_wide.h", "gallery_value.h", "wifiscan.h", "shade_rect.h", "shade_watch.h",
@@ -2730,6 +2883,9 @@ def write_sketch(project, folder, meta=None):
     for (iset, scale), name in icons.items():
         for path in make_icons(iset, scale, os.path.join(folder, "assets"), name):
             conf.append(f"image {os.path.splitext(os.path.basename(path))[0]}  assets/{os.path.basename(path)}")
+    if lang_letters(project) or os.path.abspath(folder) == os.path.abspath(FIRMWARE) or any(  # (Russian words, or a
+            re.search("[\u0400-\u04ff]", f"{layer.get('text')}{layer.get('subtitle')}") for layer in all_layers if layer["type"] != "morph"):  # Russian name: the
+        conf = [cyrillic(line) if line.startswith("font") else line for line in conf]  # letters; the template — the page's)
     with open(os.path.join(folder, "assets/halo.conf"), "w", encoding="utf-8") as f:
         f.write("\n".join(conf) + "\n")
 
@@ -2857,7 +3013,10 @@ def write_sketch(project, folder, meta=None):
            "// Agent (talk.h): the project has it on show",
            f"#define FN_TALK {int(any(layer['type'] == 'talk' and not layer['hidden'] for layer in all_layers))}",
            "// A room's receiver (receiver.h): 0 — not one; 1 bedroom, 2 kitchen, 3 living room",
-           f"#define FN_RECEIVER {RX_ROOMS.index(fn['rx']['room']) + 1 if fn['rx']['on'] and not (fn['bt']['on'] or wxble or station) else 0}"]
+           f"#define FN_RECEIVER {RX_ROOMS.index(fn['rx']['room']) + 1 if fn['rx']['on'] and not (fn['bt']['on'] or wxble or station) else 0}",
+           "// The words' language (lang.h): 1 — some are Russian; a bit a kind of layer (FL_*), bit 127 — the project's own",
+           f"#define FN_LANG {1 if lang_bits(project)[1] else 0}",
+           f"#define FN_LANG_RU {{{', '.join(f'0x{b:02X}' for b in lang_bits(project)[0])}}}"]
     if ota:  # (Load over Wi-Fi: listening while awake, this studio's key — ota.h)
         cfg += ["// Load over Wi-Fi (ota.h): the watch listens while awake; only this studio's key loads it",
                 "#define FN_OTA 1", f"#define FN_OTA_KEY {c_string(ota_key())}"]
@@ -5083,27 +5242,27 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 def main():
     if "--rect-conf" in sys.argv:  # (engine/build.sh: the fonts a rectangle's page needs beyond the template's)
         with open(sys.argv[sys.argv.index("--rect-conf") + 1], "w", encoding="utf-8") as f:
-            f.write("\n".join(RECT_FONTS + [line for lines in RECT_APP_FONTS.values() for line in lines]) + "\n")
+            f.write(cyj(RECT_FONTS + [line for lines in RECT_APP_FONTS.values() for line in lines]) + "\n")
         return
     small = (compact_fonts(RECT_FONTS + [line for key, lines in RECT_APP_FONTS.items() if key not in COMPACT_APP_FONTS for line in lines])
              + COMPACT_FONTS + [line for lines in COMPACT_APP_FONTS.values() for line in lines])
     if "--compact-conf" in sys.argv:  # (engine/build.sh: a small rectangle's — the same, at its sizes, and its own)
         with open(sys.argv[sys.argv.index("--compact-conf") + 1], "w", encoding="utf-8") as f:
-            f.write("\n".join(small) + "\n")
+            f.write(cyj(small) + "\n")
         return
     if "--square-conf" in sys.argv:  # (engine/build.sh: a square's — the small rectangle's and its own)
         with open(sys.argv[sys.argv.index("--square-conf") + 1], "w", encoding="utf-8") as f:
-            f.write("\n".join(small + SQUARE_FONTS + [line for lines in SQUARE_APP_FONTS.values() for line in lines]) + "\n")
+            f.write(cyj(small + SQUARE_FONTS + [line for lines in SQUARE_APP_FONTS.values() for line in lines]) + "\n")
         return
     if "--watch-conf" in sys.argv:  # (engine/build.sh: a rectangular watch's — the small rectangle's and its own; held
         # wide its gallery is the square's launcher: the square's too)
         with open(sys.argv[sys.argv.index("--watch-conf") + 1], "w", encoding="utf-8") as f:
-            f.write("\n".join(small + WATCH_FONTS + SQUARE_FONTS + WATCH_WIDE_FONTS + WATCH_SHADE_FONTS + ROUND_APP_FONTS["radio"]
+            f.write(cyj(small + WATCH_FONTS + SQUARE_FONTS + WATCH_WIDE_FONTS + WATCH_SHADE_FONTS + ROUND_APP_FONTS["radio"]
                                + [line for lines in WATCH_APP_FONTS.values() for line in lines]) + "\n")
         return
     if "--round-conf" in sys.argv:  # (engine/build.sh: the round board's own, beyond the template's)
         with open(sys.argv[sys.argv.index("--round-conf") + 1], "w", encoding="utf-8") as f:
-            f.write("\n".join(line for lines in ROUND_APP_FONTS.values() for line in lines) + "\n")
+            f.write(cyj(line for lines in ROUND_APP_FONTS.values() for line in lines) + "\n")
         return
     if "--template" in sys.argv:
         print(write_sketch(halowatch_project(), FIRMWARE))

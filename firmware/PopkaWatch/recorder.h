@@ -449,7 +449,7 @@ static void recorder_layout(const HaloView &view) {
   HaloView v = view;
   v.a *= rc_fa;
   rc_v = v;
-  gl_text_mid(rc_title, gl_t24, "Recorder", rc_mid_title, CX, RC_TITLE_Y, 1, RC_TEXT, 1, &halo_black);
+  gl_text_mid(rc_title, gl_t24, TR(FL_RECORDER, "Recorder", "Диктофон"), rc_mid_title, CX, RC_TITLE_Y, 1, RC_TEXT, 1, &halo_black);
   halo_view_commit(rc_title, v);
   // The timer; recording — a red dot before it (pulsing), the two centred together
   if (strcmp(rc_time_was, rc_time_s)) rc_time_w = halo_text_width(gl_n44, rc_time_s), strcpy(rc_time_was, rc_time_s);

@@ -6,6 +6,9 @@
 //   * пиксель закрыт целиком — пишем цвет сразу, смешиваем только полупрозрачные;
 //   * всё обрезается по своей части пачки (hb.x0..hb.x1, строки hb.y…): другую часть рисует другое ядро.
 #include "halo_internal.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 #pragma GCC optimize("O3", "fast-math")
 
@@ -962,6 +965,12 @@ static const HaloMask *glyph(const HaloFont &f, uint32_t cp) {
     if (f.codes[mid] < cp) lo = mid + 1;
     else hi = mid - 1;
   }
+#ifdef __EMSCRIPTEN__
+  // (the editor's page: a letter the font has not got — the words' checks list them, lang.h: globalThis.haloMissing
+  // "size:U+code")
+  if ((cp > ' ' && cp < 0x7F) || (cp >= 0x400 && cp < 0x500))
+    EM_ASM({ (globalThis.haloMissing ??= new Set()).add($0 + ':' + $1.toString(16)); }, f.size, cp);
+#endif
   return nullptr;
 }
 

@@ -47,12 +47,19 @@ static const char *const AO_IC[5] = {"\xEF\x86\x86", "\xEF\x80\x97", "\xEF\x81\x
 
 static const uint8_t AO_AFTER[5] = {5, 10, 15, 30, 60};
 static const char *const AO_AFTER_S[5] = {"5 s", "10 s", "15 s", "30 s", "1 m"};
+static const char *const AO_AFTER_RU[5] = {"5 с", "10 с", "15 с", "30 с", "1 мин"};
 static const uint8_t AO_BRIGHT[4] = {13, 24, 51, 89};
 static const char *const AO_BRIGHT_S[4] = {"Dim", "Normal", "Bright", "Max"};
+static const char *const AO_BRIGHT_RU[4] = {"Слабо", "Средне", "Ярко", "Макс"};
 static const uint8_t AO_STILL_M[4] = {0, 2, 5, 15};
 static const char *const AO_STILL_S[4] = {"Never", "2 m", "5 m", "15 m"};
+static const char *const AO_STILL_RU[4] = {"Нет", "2 мин", "5 мин", "15 мин"};
 static const char *const AO_WAKE_S[3] = {"Tap", "Raise", "Buttons"};
+static const char *const AO_WAKE_RU[3] = {"Касание", "Подъём", "Кнопки"};
 static const char *const AO_SW_S[3] = {"Back to face", "Burn-in shift", "Cover to sleep"};
+static const char *const AO_SW_RU[3] = {"К циферблату", "Сдвиг пикселей", "Ладонь гасит"};
+// The words in the screen's language (lang.h: FL_AODSET's): a list of them, English or Russian
+#define AO_TR(en, ru) TR(FL_AODSET, en, ru)
 
 // What can be tapped: laid out each frame (the sheet's own y, not the screen's), read by the next frame's finger
 struct AoHit {
@@ -233,24 +240,24 @@ static void aodset_layout(const HaloView &v) {
   const float a = on ? 1 : AO_DIM_A;
 #ifdef HAS_APPHEAD
   static AppHead head;  // (the watch held wide: the gallery's top line — apphead.h)
-  ah_layout(head, "Always On", o, 1, v);
+  ah_layout(head, AO_TR("Always On", "Всегда вкл"), o, 1, v);
   ao_head = &head;
 #else
-  ao_text(gl_title, "Always On", ao_mid_title, 0, AO_TITLE_X, AO_TITLE_Y - o, GL_TEXT, 1, &halo_black);
+  ao_text(gl_title, AO_TR("Always On", "Всегда вкл"), ao_mid_title, 0, AO_TITLE_X, AO_TITLE_Y - o, GL_TEXT, 1, &halo_black);
 #endif
   float y = AO_TOP;
-  ao_pill(y, o, AO_IC[0], "Always On", on, 1, AO_ON);
+  ao_pill(y, o, AO_IC[0], AO_TR("Always On", "Всегда вкл"), on, 1, AO_ON);
   y += 84;
   int sel = -1;
   for (int i = 0; i < 5; i++) if (pw_ao_get(AO_IDLE) == AO_AFTER[i]) sel = i;
-  ao_chips(y, o, "After", 5, AO_AFTER_S, sel, nullptr, AO_IDLE, AO_AFTER, a);
+  ao_chips(y, o, AO_TR("After", "Через"), 5, AO_TR(AO_AFTER_S, AO_AFTER_RU), sel, nullptr, AO_IDLE, AO_AFTER, a);
   sel = -1;
   for (int i = 0; i < 4; i++) if (pw_ao_get(AO_LEVEL) == AO_BRIGHT[i]) sel = i;
-  ao_chips(y, o, "Brightness", 4, AO_BRIGHT_S, sel, nullptr, AO_LEVEL, AO_BRIGHT, a);
+  ao_chips(y, o, AO_TR("Brightness", "Яркость"), 4, AO_TR(AO_BRIGHT_S, AO_BRIGHT_RU), sel, nullptr, AO_LEVEL, AO_BRIGHT, a);
   if (pw_ao_has(AO_STILL)) {
     sel = -1;
     for (int i = 0; i < 4; i++) if (pw_ao_get(AO_STILL) == AO_STILL_M[i]) sel = i;
-    ao_chips(y, o, "Dark if still", 4, AO_STILL_S, sel, nullptr, AO_STILL, AO_STILL_M, a);
+    ao_chips(y, o, AO_TR("Dark if still", "Гасить в покое"), 4, AO_TR(AO_STILL_S, AO_STILL_RU), sel, nullptr, AO_STILL, AO_STILL_M, a);
   }
   {  // Wake up: each chip its own switch
     const char *names[3];
@@ -258,12 +265,12 @@ static void aodset_layout(const HaloView &v) {
     uint8_t keys[3];
     int n = 0;
     for (int k = AO_TAP; k <= AO_BTN; k++)
-      if (pw_ao_has(k)) names[n] = AO_WAKE_S[k - AO_TAP], lit[n] = pw_ao_get(k), keys[n++] = k;
-    ao_chips(y, o, "Wake up", n, names, -1, lit, 0, keys, a);
+      if (pw_ao_has(k)) names[n] = AO_TR(AO_WAKE_S, AO_WAKE_RU)[k - AO_TAP], lit[n] = pw_ao_get(k), keys[n++] = k;
+    ao_chips(y, o, AO_TR("Wake up", "Пробуждение"), n, names, -1, lit, 0, keys, a);
   }
   for (int k = AO_HOME; k <= AO_PALM; k++) {
     if (!pw_ao_has(k)) continue;
-    ao_pill(y, o, AO_IC[1 + k - AO_HOME], AO_SW_S[k - AO_HOME], pw_ao_get(k), a, k);
+    ao_pill(y, o, AO_IC[1 + k - AO_HOME], AO_TR(AO_SW_S, AO_SW_RU)[k - AO_HOME], pw_ao_get(k), a, k);
     y += AO_PILL_STEP;
   }
   ao_max = fmaxf(0, y + 6 - HALO_H);

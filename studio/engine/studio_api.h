@@ -241,6 +241,26 @@ EMSCRIPTEN_KEEPALIVE void studio_clock(int h24, int shift) {
   halo_damage_all();
 }
 
+// The words' language (lang.h; the editor's System → Language and the layers' own): 32 hex digits — a bit a kind of
+// layer (bit 127 — the project's own), as studio.py writes FN_LANG_RU. engine.js sends the layers again after it: every
+// layer is made anew (its words in the new language)
+EMSCRIPTEN_KEEPALIVE void studio_lang(const char *hex) {
+  for (int i = 0; i < 16; i++) {
+    unsigned v = 0;
+    sscanf(hex + i * 2, "%2x", &v);
+    lang_ru_bits[i] = (uint8_t)v;
+  }
+  for (int s = 0; s < face_scr_n && face_scr == st_screens; s++) {  // (all built anew by the next studio_set)
+    for (int i = 0; i < st_screens[s].n; i++) face_layer_clear(st_screens[s].run[i]);
+    st_screens[s].n = 0;
+  }
+  fc_min = fc_hour = fc_yday = -1, wx_clock_h = -1, fc_check = true;  // the clock, the date and the arc — again
+#if HAS_STEPS
+  steps_show(fc_steps);  // (its thousands: 6,233 or 6 233)
+#endif
+  halo_damage_all();
+}
+
 // Show screen s at rest (the map); -1 — run as the board does (Try)
 // A pinned copy on page p of its screen (0 — the first; a screen without pages has only that)
 static int st_page_asked;  // the page this copy is for (pinned_update holds it to its screen's pages)

@@ -22,7 +22,9 @@
 #define VC_RET_S 4.0f  // seconds home
 enum : uint8_t { VC_DOCK, VC_VAC, VC_MOP, VC_RET };
 static uint32_t VC_COL[4] = {0x6DD58C, 0xFFB547, 0x7CC4FF, 0xC6B6FF};  // (Vacuum, Mop, Dock: the Vacuum layer's colors)
-static const char *const VC_TITLE[4] = {"Docked", "Vacuuming", "Mopping", "Returning"};
+static const char *const VC_TITLE[4] = {"Docked", "Vacuuming", "Mopping", "Returning"};  // (the log's too: English)
+static const char *const VC_TITLE_RU[4] = {"На базе", "Уборка", "Мойка", "Возврат"};
+static const char *vc_title(int st) { return TR(FL_VACUUM, VC_TITLE[st], VC_TITLE_RU[st]); }  // (on the screen)
 enum : uint8_t { VC_LOOK_POPKA, VC_LOOK_PAGES };
 // Font Awesome's icons (studio.py WATCH_APP_FONTS["vacuum"]: gl_vc_ic28 — the rooms, gl_vc_ic16 — the rest)
 #define VC_IC_SOFA "\xEF\x92\xB8"   // couch
@@ -169,7 +171,8 @@ static uint32_t vc_state_col() {  // the statuses' colors, mixed as they show
   return (uint32_t)(r * in) << 16 | (uint32_t)(g * in) << 8 | (uint32_t)(b * in);
 }
 static const char *vc_room(float area) {
-  return area < 14 ? "Living room" : area < 23 ? "Kitchen" : area < 29 ? "Hall" : "Bedroom";
+  return area < 14 ? TR(FL_VACUUM, "Living room", "Гостиная") : area < 23 ? TR(FL_VACUUM, "Kitchen", "Кухня")
+         : area < 29 ? TR(FL_VACUUM, "Hall", "Прихожая") : TR(FL_VACUUM, "Bedroom", "Спальня");
 }
 
 // ---------- the parts: the studio's FL_VPART layers on Vacuum's screen (Pages; 1 Dec 2026, the user's word) ----------
@@ -355,6 +358,7 @@ struct VcSlider {
   HaloItem *it;
 };
 static const char *const VC_LAB[3] = {"Mop", "Dock", "Vacuum"};
+static const char *const VC_LAB_RU[3] = {"Мыть", "База", "Убрать"};
 static const uint32_t VC_LABC[3] = {0x7CC4FF, VC_DATE, 0xFFB547};
 static VcSlCfg vc_cfg_live;  // (Pages: the slider as its part has it — moved and sized; its words — their parts)
 extern const HaloFont gl_vc_t18, gl_vc_ic30;
@@ -466,7 +470,7 @@ static void vc_slider_layout(VcSlider &s, const HaloView &v, float ox, float t) 
     halo_view_commit(d, v);
     HaloItem &l = it[VC_SI_LAB0 + k];
     const int wq = VP_WMOP + k;  // (its word's part)
-    l.kind = HI_TEXT, l.font = live ? vp_font(wq, &gl_vc_t18) : &gl_vc_t18, l.text = VC_LAB[k], l.align = 1;
+    l.kind = HI_TEXT, l.font = live ? vp_font(wq, &gl_vc_t18) : &gl_vc_t18, l.text = TR(FL_VACUUM, VC_LAB[k], VC_LAB_RU[k]), l.align = 1;
     const float la = c->lab[0] < 0 ? c->det[k] : c->lab[k];
     l.x = PX(la, 0) + (live ? vpt[wq].dx : 0), l.y = PY(la, 0) + (live ? vpt[wq].dy : 0);
     l.color = live ? vpt[wq].c : VC_LABC[k], l.scale = 1;
@@ -707,11 +711,18 @@ extern const HaloFont gl_vc_t20, gl_vc_ic28, gl_vc_ic16;
 static const char *const VC_SUCT[4] = {"Quiet", "Normal", "Turbo", "Max"};
 static const char *const VC_WATER[3] = {"Low", "Medium", "High"};
 static const char *const VC_WATER_LC[3] = {"low", "medium", "high"};
+static const char *const VC_SUCT_RU[4] = {"Тихо", "Норма", "Турбо", "Макс"};
+static const char *const VC_WATER_RU[3] = {"Мало", "Средне", "Много"};
+static const char *const VC_WATER_LC_RU[3] = {"мало", "средне", "много"};
+static const char *vc_suct(int k) { return TR(FL_VACUUM, VC_SUCT[k], VC_SUCT_RU[k]); }
+static const char *vc_water(int k) { return TR(FL_VACUUM, VC_WATER[k], VC_WATER_RU[k]); }
 struct VcRoom {
   const char *name, *icon;
   int area;
 };
 static const VcRoom VC_ROOMS[4] = {{"Living room", VC_IC_SOFA, 18}, {"Kitchen", VC_IC_POT, 9}, {"Bedroom", VC_IC_BED, 12}, {"Hall", VC_IC_DOOR, 6}};
+static const char *const VC_ROOM_RU[4] = {"Гостиная", "Кухня", "Спальня", "Прихожая"};
+static const char *vc_room_name(int i) { return TR(FL_VACUUM, VC_ROOMS[i].name, VC_ROOM_RU[i]); }
 #define VC_NCR 44     // crumbs (on the floor and in the air)
 #define VC_NWSEG 3    // wet strips (the one being laid, the ones riding away)
 #define VC_NWBAND 7   // bands of a strip (each flat; they fade toward the slider)
@@ -1055,8 +1066,8 @@ static void vc_pages_layout(const HaloView &v, float t, uint32_t col, char *area
   HaloItem *it = vg.gi;
   const float o1 = vc_pager_x(vg.pg, vc_slot[1]), o2 = vc_pager_x(vg.pg, vc_slot[2]);
   const VcPart &LSU = vpt[VP_LSUCT], &LWA = vpt[VP_LWATER];
-  vc_txt(it[VC_GI_SUCT], vp_font(VP_LSUCT, &gl_vc_t18), "Suction", VP_MID[VP_LSUCT][0] + o1 + LSU.dx, VP_MID[VP_LSUCT][1] + LSU.dy, 0, LSU.c, LSU.on ? 1 : 0, v);
-  vc_txt(it[VC_GI_WATER], vp_font(VP_LWATER, &gl_vc_t18), "Water", VP_MID[VP_LWATER][0] + o1 + LWA.dx, VP_MID[VP_LWATER][1] + LWA.dy, 0, LWA.c, LWA.on ? 1 : 0, v);
+  vc_txt(it[VC_GI_SUCT], vp_font(VP_LSUCT, &gl_vc_t18), TR(FL_VACUUM, "Suction", "Мощность"), VP_MID[VP_LSUCT][0] + o1 + LSU.dx, VP_MID[VP_LSUCT][1] + LSU.dy, 0, LSU.c, LSU.on ? 1 : 0, v);
+  vc_txt(it[VC_GI_WATER], vp_font(VP_LWATER, &gl_vc_t18), TR(FL_VACUUM, "Water", "Вода"), VP_MID[VP_LWATER][0] + o1 + LWA.dx, VP_MID[VP_LWATER][1] + LWA.dy, 0, LWA.c, LWA.on ? 1 : 0, v);
   for (int k = 0; k < 7; k++) {
     HaloItem *s = it + VC_GI_SEG0 + k * VC_SG_N;
     const int q = k < 4 ? VP_SUCT : VP_WATER;
@@ -1077,7 +1088,7 @@ static void vc_pages_layout(const HaloView &v, float t, uint32_t col, char *area
     s[VC_SG_B].h = h, s[VC_SG_B].r = 44 * K, s[VC_SG_B].color = bg, s[VC_SG_B].alpha = end ? on : 0, s[VC_SG_B].scale = ps;
     s[VC_SG_B].on_black = true;
     halo_view_commit(s[VC_SG_B], v);
-    vc_txt(s[VC_SG_T], vp_font(q, &gl_vc_t20), k < 4 ? VC_SUCT[k] : VC_WATER[k - 4], x + w * 0.5f, y + h * 0.5f, 1,
+    vc_txt(s[VC_SG_T], vp_font(q, &gl_vc_t20), k < 4 ? vc_suct(k) : vc_water(k - 4), x + w * 0.5f, y + h * 0.5f, 1,
            vc_mix(VC_TXT, VC_INK, vg.seg[k].x), on, v);
     s[VC_SG_T].scale *= ps;
   }
@@ -1110,10 +1121,10 @@ static void vc_pages_layout(const HaloView &v, float t, uint32_t col, char *area
     halo_view_commit(s[VC_TL_FILL], v);
     vc_txt(s[VC_TL_ICON], &gl_vc_ic28, VC_ROOMS[i].icon, x + 37 * K, y + 37 * K, 1, VC_DATE, on, v);
     s[VC_TL_ICON].scale = K;
-    vc_txt(s[VC_TL_NAME], vp_font(VP_ROOM0 + i, &gl_vc_t20), VC_ROOMS[i].name, x + 22 * K, y + h - 56 * K, 0, VC_TXT, on, v);
+    vc_txt(s[VC_TL_NAME], vp_font(VP_ROOM0 + i, &gl_vc_t20), vc_room_name(i), x + 22 * K, y + h - 56 * K, 0, VC_TXT, on, v);
     char *b = areabuf + i * 24;
-    if (sel && vs.st != VC_DOCK && i == cur && p[i] < 1) snprintf(b, 24, "%d of %d m\xC2\xB2", (int)(p[i] * VC_ROOMS[i].area), VC_ROOMS[i].area);
-    else snprintf(b, 24, "%d m\xC2\xB2", VC_ROOMS[i].area);
+    if (sel && vs.st != VC_DOCK && i == cur && p[i] < 1) snprintf(b, 24, TR(FL_VACUUM, "%d of %d m\xC2\xB2", "%d из %d м\xC2\xB2"), (int)(p[i] * VC_ROOMS[i].area), VC_ROOMS[i].area);
+    else snprintf(b, 24, TR(FL_VACUUM, "%d m\xC2\xB2", "%d м\xC2\xB2"), VC_ROOMS[i].area);
     vc_txt(s[VC_TL_AREA], P.font2 ? P.font2 : &gl_vc_t18, b, x + 22 * K, y + h - 27 * K, 0, VC_DIM, on, v);
     const float ck = vg.chk[i].x;
     vc_c(s[VC_TL_CHK], x + w - 36 * K, y + 36 * K, 18 * K * (ck > 0 ? ck : 0), VC_COL[VC_DOCK], ck > 0.01f ? on : 0, v);
@@ -1160,7 +1171,7 @@ struct VcLook {
   HaloItem sub, cap, stats, stats2, cap2;  // (round: area left, time right — stats, stats2; their captions cap, cap2)
   HaloSpring show;  // the line of numbers under the status (Pages): shown while it works
   int bat_shown;    // the battery the words show (the roll's, so the line under the status agrees with it)
-  char sub_s[48], bat_s[8], stats_s[32], mins_s[8], area_s[4 * 24];
+  char sub_s[64], bat_s[8], stats_s[40], mins_s[8], area_s[4 * 24];
 };
 #if (defined(HALO_SQUARE) || defined(HALO_BOARD_AMOLED206)) && !defined(__EMSCRIPTEN__)
 // The square: the internal memory is Wi-Fi's and the receiver's Bluetooth (receiver.h), and the two looks are 19.5 KB
@@ -1195,7 +1206,7 @@ static VcLook &vc_get(uint8_t look) {
     halo_roll_init(l.title, gl_vc_t32, "Vacuuming", VC_TALIGN);
     l.bat.tabular = true;
     halo_roll_init(l.bat, gl_vc_n26, "0123456789", 2);
-    halo_roll_set(l.title, VC_TITLE[vs.st], false);
+    halo_roll_set(l.title, vc_title(vs.st), false);
     l.bat_shown = (int)vs.bat;
     snprintf(l.bat_s, sizeof l.bat_s, "%d%%", l.bat_shown);
     halo_roll_set(l.bat, l.bat_s, false);
@@ -1315,7 +1326,7 @@ static void vacuum_enter(uint8_t look) {  // opened: the first page, the knob wh
   VcLook &l = vc_get(look);
   vc_slider_begin(l.sl, l.sl.c);
   if (look == VC_LOOK_PAGES) vc_order_read(vc_layer), halo_pager_go(vg.pg, vc_slot[0]), halo_spring_set(vg.pg.off, vc_slot[0]);  // (opens on the status)
-  halo_roll_set(l.title, VC_TITLE[vs.st], false);
+  halo_roll_set(l.title, vc_title(vs.st), false);
   l.bat_shown = (int)vs.bat;
   snprintf(l.bat_s, sizeof l.bat_s, "%d%%", l.bat_shown);
   halo_roll_set(l.bat, l.bat_s, false);
@@ -1338,7 +1349,7 @@ static void vacuum_update_in(float dt, uint8_t look) {
   vc_slider_update(l.sl, dt, ox, !pages || fabsf(vg.pg.off.x - vc_slot[0]) < 0.05f);
   if (pages) vc_pages_update(dt, halo_finger.owner == &l.sl);
   else vc_scene_update(dt);
-  halo_roll_set(l.title, VC_TITLE[vs.st]);
+  halo_roll_set(l.title, vc_title(vs.st));
   if ((int)vs.bat != l.bat_shown) {
     l.bat_shown = (int)vs.bat;
     snprintf(l.bat_s, sizeof l.bat_s, "%d%%", l.bat_shown);
@@ -1354,17 +1365,18 @@ static void vc_sub_line(VcLook &l, uint8_t look) {
   char *o = l.sub_s;
   const int n = sizeof l.sub_s;
   if (vs.st == VC_DOCK) {
-    if (b >= 100) snprintf(o, n, "Ready \xC2\xB7 100%%");
-    else snprintf(o, n, "Charging \xC2\xB7 %d%%", b);
+    if (b >= 100) snprintf(o, n, "%s", TR(FL_VACUUM, "Ready \xC2\xB7 100%", "Готов \xC2\xB7 100%"));
+    else snprintf(o, n, TR(FL_VACUUM, "Charging \xC2\xB7 %d%%", "Заряд \xC2\xB7 %d%%"), b);
   } else if (vs.st == VC_RET) {
-    snprintf(o, n, "To the dock \xC2\xB7 %d%%", b);
+    snprintf(o, n, TR(FL_VACUUM, "To the dock \xC2\xB7 %d%%", "На базу \xC2\xB7 %d%%"), b);
   } else if (look == VC_LOOK_PAGES) {
     float p[4];
-    const char *room = VC_ROOMS[vc_progress(p)].name;
-    if (vs.st == VC_VAC) snprintf(o, n, "%s \xC2\xB7 %s", room, VC_SUCT[vg.suction]);
-    else snprintf(o, n, "%s \xC2\xB7 water %s", room, VC_WATER_LC[vg.water]);
+    const char *room = vc_room_name(vc_progress(p));
+    if (vs.st == VC_VAC) snprintf(o, n, "%s \xC2\xB7 %s", room, vc_suct(vg.suction));
+    else snprintf(o, n, TR(FL_VACUUM, "%s \xC2\xB7 water %s", "%s \xC2\xB7 вода %s"), room,
+             TR(FL_VACUUM, VC_WATER_LC[vg.water], VC_WATER_LC_RU[vg.water]));
   } else {
-    snprintf(o, n, "%s \xC2\xB7 %d m\xC2\xB2", vc_room(vs.area), (int)vs.area);
+    snprintf(o, n, TR(FL_VACUUM, "%s \xC2\xB7 %d m\xC2\xB2", "%s \xC2\xB7 %d м\xC2\xB2"), vc_room(vs.area), (int)vs.area);
   }
 }
 #ifdef HAS_APPHEAD
@@ -1372,7 +1384,7 @@ static AppHead vc_head;  // the top line: the gallery's (apphead.h)
 #endif
 static void vacuum_layout(const HaloView &v0) {
 #ifdef HAS_APPHEAD
-  ah_layout(vc_head, "Vacuum", 0, 1, v0);
+  ah_layout(vc_head, TR(FL_VACUUM, "Vacuum", "Пылесос"), 0, 1, v0);
 #endif
   const HaloView &v = vc_view(v0);  // (the round 1.75 G held as a rectangle: 502 x 410 shrunk to its screen)
   const uint8_t look = vc_look_of(vc_layer);
@@ -1391,23 +1403,24 @@ static void vacuum_layout(const HaloView &v0) {
     if (tf != l.tfont) {  // (its size changed: the roll made again with the new font)
       l.tfont = tf;
       halo_roll_init(l.title, *tf, "Vacuuming", VC_TALIGN);
-      halo_roll_set(l.title, VC_TITLE[vs.st], false);
+      halo_roll_set(l.title, vc_title(vs.st), false);
     }
     halo_roll_layout(l.title, VP_MID[VP_TITLE][0] + ox + T.dx, VP_MID[VP_TITLE][1] + T.dy, T.c, T.on ? 1 : 0, &halo_black, v);
     vc_txt(l.sub, vp_font(VP_SUB, &gl_vc_t18), l.sub_s, VP_MID[VP_SUB][0] + ox + U.dx, VP_MID[VP_SUB][1] + U.dy, VC_TALIGN, U.c, U.on ? 1 : 0, v);
     const float sh = vc_clamp(l.show.x);
 #if VC_ROUND  // (area left of the robot, time right of it, each with its caption under it — about the stats' middle)
-    snprintf(l.stats_s, sizeof l.stats_s, "%d m\xC2\xB2", (int)vs.area);
+    snprintf(l.stats_s, sizeof l.stats_s, TR(FL_VACUUM, "%d m\xC2\xB2", "%d м\xC2\xB2"), (int)vs.area);
     snprintf(l.mins_s, sizeof l.mins_s, "%d", (int)vs.mins);
     const float mx = VP_MID[VP_STATS][0], my = VP_MID[VP_STATS][1], dy = (1 - sh) * 10, a = N.on ? sh : 0;
     const HaloFont *nf = vp_font(VP_STATS, &gl_vc_n24);
     vc_txt(l.stats, nf, l.stats_s, vp_x(VP_STATS, 98, mx) + ox, vp_y(VP_STATS, 156, my) + dy, 1, N.c, a, v);
     vc_txt(l.stats2, nf, l.mins_s, vp_x(VP_STATS, 368, mx) + ox, vp_y(VP_STATS, 156, my) + dy, 1, N.c, a, v);
-    vc_txt(l.cap, &gl_vc_t14, "Area", vp_x(VP_STATS, 98, mx) + ox, vp_y(VP_STATS, 186, my) + dy, 1, VC_DIM, a, v);
-    vc_txt(l.cap2, &gl_vc_t14, "min", vp_x(VP_STATS, 368, mx) + ox, vp_y(VP_STATS, 186, my) + dy, 1, VC_DIM, a, v);
+    vc_txt(l.cap, &gl_vc_t14, TR(FL_VACUUM, "Area", "Площадь"), vp_x(VP_STATS, 98, mx) + ox, vp_y(VP_STATS, 186, my) + dy, 1, VC_DIM, a, v);
+    vc_txt(l.cap2, &gl_vc_t14, TR(FL_VACUUM, "min", "мин"), vp_x(VP_STATS, 368, mx) + ox, vp_y(VP_STATS, 186, my) + dy, 1, VC_DIM, a, v);
     l.cap.scale *= N.k, l.cap2.scale *= N.k;
 #else
-    snprintf(l.stats_s, sizeof l.stats_s, "%d m\xC2\xB2 \xC2\xB7 %d min", (int)vs.area, (int)vs.mins);
+    snprintf(l.stats_s, sizeof l.stats_s, TR(FL_VACUUM, "%d m\xC2\xB2 \xC2\xB7 %d min", "%d м\xC2\xB2 \xC2\xB7 %d мин"), (int)vs.area,
+             (int)vs.mins);
     vc_txt(l.stats, vp_font(VP_STATS, &gl_vc_n24), l.stats_s, VP_MID[VP_STATS][0] + ox + N.dx, VP_MID[VP_STATS][1] + N.dy + (1 - sh) * 10, VC_TALIGN, N.c, N.on ? sh : 0, v);
 #endif
   } else {
@@ -1415,7 +1428,7 @@ static void vacuum_layout(const HaloView &v0) {
     halo_roll_layout(l.title, 48, 84, VC_TXT, 1, &halo_black, v);
     vc_txt(l.sub, &gl_vc_t18, l.sub_s, 48, 118, 0, VC_DIM, 1, v);
     halo_roll_layout(l.bat, 454, 84, VC_TXT, 1, &halo_black, v);
-    vc_txt(l.cap, &gl_vc_t14, vs.st == VC_DOCK && l.bat_shown < 100 ? "charging" : "battery", 454, 112, 2, VC_DIM, 1, v);
+    vc_txt(l.cap, &gl_vc_t14, vs.st == VC_DOCK && l.bat_shown < 100 ? TR(FL_VACUUM, "charging", "заряд") : TR(FL_VACUUM, "battery", "батарея"), 454, 112, 2, VC_DIM, 1, v);
   }
   vc_slider_layout(l.sl, v, ox, t);
   if (pages) vc_parts_boxes(l);

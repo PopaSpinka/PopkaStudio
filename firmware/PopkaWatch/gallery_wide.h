@@ -148,12 +148,19 @@ static inline int gw_round(float x) {
 static inline float gw_abs(float x) {
   return x < 0 ? -x : x;
 }
-// The Clock's words from the face's (fc_time "10:09", fc_date "THU, NOV 26"): the time, "THU 26", the battery's percent
+// The Clock's words from the face's (fc_time "10:09", fc_date "THU, NOV 26" or «ПН, 14 ДЕК»): the time, "THU 26" /
+// «ПН 14» — the weekday (up to its comma, whole letters: UTF-8) and the day's number (the date's first word of digits) —,
+// the battery's percent
 static void gw_clock(GalRun &g) {
   snprintf(g.tm, sizeof(g.tm), "%s", fc_time);
-  const char *sp = strrchr(fc_date, ' ');
-  if (fc_date[0] && sp) snprintf(g.day, sizeof(g.day), "%.3s %s", fc_date, sp + 1);
-  else g.day[0] = 0;
+  const char *cm = strchr(fc_date, ','), *num = nullptr;
+  for (const char *p = cm; p && *p && !num; p++)
+    if (*p >= '0' && *p <= '9' && p[-1] == ' ') num = p;
+  if (fc_date[0] && cm && num) {
+    int nd = 0;
+    while (num[nd] >= '0' && num[nd] <= '9') nd++;
+    snprintf(g.day, sizeof(g.day), "%.*s %.*s", (int)(cm - fc_date), fc_date, nd, num);
+  } else g.day[0] = 0;
   const HaloBattery b = halo_battery();
   if (b.ok && b.present && b.percent >= 0) snprintf(g.pct, sizeof(g.pct), "%d%%", b.percent);
   else g.pct[0] = 0;
@@ -254,9 +261,7 @@ static void gw_refresh(const FaceScreen &S, GalRun &g) {
     gw_value(L, live, g.val[c], sizeof(g.val[c]));
     FaceRun &R = S.run[g.cell[c].layer];
     if (live && R.txt) {
-      snprintf(R.txt, 48, "%s, %s", wx_city[0].name, RW_WORD[wx_day(0).kind & 3]);
-      char *w = strchr(R.txt, ',');
-      if (w && w[1] && w[2]) w[2] = tolower((unsigned char)w[2]);
+      snprintf(R.txt, RG_TXT_N, "%s, %s", wx_city[0].name, wx_word(FL_CARD, wx_day(0).kind & 3, WXW_LOWER));
     }
   }
   if (g.look == RL_CLOCK) gw_clock(g);
@@ -353,6 +358,12 @@ static void gw_row(GalRun &g, int c, HaloItem *it, const char *icon, const char 
   }
 }
 
+// A title a little narrower when it would run into the tile's edge or its icon (a long Russian word: «Настройки»,
+// «Диктофон»): only such a one is scaled — the others stay at their font's size (see above: a scaled line costs)
+static float gw_fit(const char *s, float room) {
+  const float tw = (float)halo_text_width(gl_t24, s);
+  return tw > room ? fmaxf(0.8f, room / tw) : 1;
+}
 // A tile: a tall one — the title, the icon at the right, a big number (a bar under a percent), the line; a small one —
 // the icon, the title and the number under it (no number — the title alone: a card's line is too long here)
 static void gw_card(const FaceScreen &S, int i, GalRun &g, int c, float a, const HaloView &v) {
@@ -384,7 +395,7 @@ static void gw_card(const FaceScreen &S, int i, GalRun &g, int c, float a, const
 #else
       gw_circle(it[1], cx + (46 - hw) * k, cy, 26, k, acc, a);
       gw_text(it[2], gl_w_ic30, icon, gw_m_ic30, 1, it[1].x, cy, k, GW_INK, a, &it[1]);
-      gw_text(it[3], gl_t24, title, gw_m_t24, 0, cx + (84 - hw) * k, cy - (hv ? 14 : 0) * k, k, GW_TEXT, a, &it[0]);
+      gw_text(it[3], gl_t24, title, gw_m_t24, 0, cx + (84 - hw) * k, cy - (hv ? 14 : 0) * k, k * gw_fit(title, w - 96), GW_TEXT, a, &it[0]);
       if (hv) gw_text(it[4], gl_gw_n22, val, gw_m_n22, 0, cx + (84 - hw) * k, cy + 16 * k, k, acc, a, &it[0]);
 #endif
     } else {
@@ -395,12 +406,13 @@ static void gw_card(const FaceScreen &S, int i, GalRun &g, int c, float a, const
 #else
       const float lx = 22, ny = 110, sy = 164, by0 = 189;
       gw_circle(it[1], cx + (hw - 42) * k, cy + (38 - hh) * k, 24, k, acc, a);
-      gw_text(it[3], gl_t24, live ? wx_city[0].name : title, gw_m_t24, 0, cx + (22 - hw) * k, cy + (36 - hh) * k, k, GW_DATE, a, &it[0]);
+      gw_text(it[3], gl_t24, live ? wx_city[0].name : title, gw_m_t24, 0, cx + (22 - hw) * k, cy + (36 - hh) * k,
+              k * gw_fit(live ? wx_city[0].name : title, w - 96), GW_DATE, a, &it[0]);
 #endif
       gw_rrect(it[0], cx, cy, w, h, GW_BENTO_R, k, gw_tint(acc, 0.2f), a);
       gw_text(it[2], gl_w_ic30, icon, gw_m_ic30, 1, it[1].x, it[1].y, k, GW_INK, a, &it[1]);
       if (hv) gw_text(it[4], gl_gw_n60, val, gw_m_n60, 0, cx + (lx - hw) * k, cy + (ny - hh) * k, k, acc, a, &it[0]);
-      gw_text(it[5], gl_gw_t17, live ? RW_WORD[wx_day(0).kind & 3] : sub, gw_m_t17, 0, cx + (lx - hw) * k, cy + (sy - hh) * k,
+      gw_text(it[5], gl_gw_t17, live ? wx_word(FL_CARD, wx_day(0).kind & 3) : sub, gw_m_t17, 0, cx + (lx - hw) * k, cy + (sy - hh) * k,
               k, GW_DIM, a, &it[0]);
       const size_t n = strlen(val);
       if (n > 1 && val[n - 1] == '%') {  // a percent: a bar under it

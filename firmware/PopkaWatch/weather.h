@@ -74,6 +74,27 @@ static inline bool wx_snow_of(int wmo) {  // snow (its kind is WX_CLOUD)
   return (wmo >= 71 && wmo <= 77) || wmo == 85 || wmo == 86;
 }
 
+// The sky in a word (WX_PARTLY … WX_RAIN; 4 — snow, the weather widgets' WX_SNOW) in the language of the kind of layer
+// that shows it (lang.h): "Partly cloudy" (WXW_TITLE), "partly cloudy" (WXW_LOWER), "PARTLY CLOUDY" (WXW_UPPER). The
+// Russian is as short as the English or shorter: «Малооблачно», «Ясно», «Облачно», «Дождь», «Снег»
+enum : uint8_t { WXW_TITLE, WXW_LOWER, WXW_UPPER };
+static const char *wx_word(int kind, int sky, uint8_t cs = WXW_TITLE) {
+  static const char *const EN[3][5] = {{"Partly cloudy", "Sunny", "Cloudy", "Rain", "Snow"},
+                                       {"partly cloudy", "sunny", "cloudy", "rain", "snow"},
+                                       {"PARTLY CLOUDY", "SUNNY", "CLOUDY", "RAIN", "SNOW"}};
+  if (sky < 0 || sky > 4) sky = WX_CLOUD;
+  if (cs > WXW_UPPER) cs = WXW_TITLE;
+#if HAS_LANG
+  static const char *const RU[3][5] = {{"Малооблачно", "Ясно", "Облачно", "Дождь", "Снег"},
+                                       {"малооблачно", "ясно", "облачно", "дождь", "снег"},
+                                       {"МАЛООБЛАЧНО", "ЯСНО", "ОБЛАЧНО", "ДОЖДЬ", "СНЕГ"}};
+  if (lang_ru(kind)) return RU[cs][sky];
+#else
+  (void)kind;
+#endif
+  return EN[cs][sky];
+}
+
 #include "wxdata.h"  // WXD_N, WXD_F and wx_city[] — the editor's cities and their weather at Flash
 #if HAS_STATION
 // The station fetches its watch's cities in its watch's units (station.h: they come with the watch's request); when

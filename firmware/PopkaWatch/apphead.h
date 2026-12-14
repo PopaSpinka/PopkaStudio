@@ -34,6 +34,9 @@ static void ah_make(AppHead &h) {
 }
 static float ah_mid_name = -1, ah_mid_time = -1;  // (every name by one middle — AH_MID_TEXT: one line, whatever its letters)
 
+// The name in the app's own language: its kind's (lang.h) — ah_layout(head, TR(FL_TIMER, "Timer", "Таймер"), …) or
+// ah_name; the Russian no longer than fits the line (the time stands at its right)
+#define ah_name(kind, en, ru) TR(kind, en, ru)
 // Every frame, in the app's layout: its name, how far its page has gone up (o, px; 0 — at the top), its alpha; tk — the
 // time's own (an app's button in its place, e.g. Timer's Done: the time gives way)
 static void ah_layout(AppHead &h, const char *name, float o, float a, const HaloView &v, float tk = 1) {

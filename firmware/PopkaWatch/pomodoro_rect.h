@@ -243,12 +243,17 @@ static const char *const PMS_NAME[4] = {"Focus", "Short break", "Long break",
                                        "Long break after"};
 #endif
 static const char *const PMS_UNIT[4] = {"min", "min", "min", "sess."};
+// (Russian: the round's words — pomodoro.h PM_ROW_RU; "Отдых после" fits the WT32 too: as long as "Long break")
+static const char *pms_name(int i) { return TR(FL_POMODORO, PMS_NAME[i], PM_ROW_RU[i]); }
+static const char *pms_unit(int i) { return TR(FL_POMODORO, PMS_UNIT[i], i < 3 ? "мин" : "раз"); }
 #if PM_SPEAKER
 #define PMS_SWITCHES 2
 static const char *const PMS_SW_NAME[2] = {"Sound", "Auto-start"};
+static const char *const PMS_SW_RU[2] = {"Звук", "Автостарт"};
 #else
 #define PMS_SWITCHES 1
 static const char *const PMS_SW_NAME[1] = {"Auto-start"};
+static const char *const PMS_SW_RU[1] = {"Автостарт"};
 #endif
 
 // Where each button is on its page (x, y, the radius it takes a touch in; hw > 0 — a box hw either side of x instead)
@@ -401,29 +406,29 @@ static void pm_layout_main(float a) {
     const float x = PMR_CX + (i - (ticks - 1) / 2.0f) * PMR_TICK_GAP, w = PMR_TICK_H * 0.31f;
     pm_rrect(x, PMR_TICK_Y, w, PMR_TICK_H, w / 2, i < shown ? col : PM_OFF, a);
   }
-  pmr_text(PMR_F_NAME, PM_NAME[pm_mode], pmr_mid_name, PMR_CX, PMR_NAME_Y, PM_DIM, a, 1, &halo_black, 1, 2);
+  pmr_text(PMR_F_NAME, pm_name(pm_mode), pmr_mid_name, PMR_CX, PMR_NAME_Y, PM_DIM, a, 1, &halo_black, 1, 2);
   // The row: Reset, START / PAUSE, Skip; the gear in the corner
   const float ps = pm_sc(PB_PILL);
   HaloItem &pill = pm_rrect(PMR_CX, PMR_BTN_Y, PMR_PILL_W * ps, PMR_PILL_H * ps, PMR_PILL_H / 2 * ps, PM_GREY, a);
-  pmr_text(PMR_F_PILL, pm_running ? "PAUSE" : "START", pmr_mid_pill, PMR_CX, PMR_BTN_Y, PM_TEXT, a, 1, &pill, ps, PMR_SPACING);
+  pmr_text(PMR_F_PILL, pm_running ? TR(FL_POMODORO, "PAUSE", "ПАУЗА") : TR(FL_POMODORO, "START", "СТАРТ"), pmr_mid_pill, PMR_CX, PMR_BTN_Y, PM_TEXT, a, 1, &pill, ps, PMR_SPACING);
   pmr_icon_btn(PB_RESET, PMR_CX - PMR_GAP, PMR_BTN_Y, PMR_BR, PM_IC_RESET, a, true);
   pmr_icon_btn(PB_SKIP, PMR_CX + PMR_GAP, PMR_BTN_Y, PMR_BR, PM_IC_SKIP, a, false);
   pmr_icon_btn(PB_GEAR, PMR_GEAR_X, PMR_GEAR_Y, PMR_GR, PM_IC_GEAR, a, true);
 }
 
 static void pm_layout_settings(float a) {
-  pmr_text(PMR_F_TITLE, "Settings", pmr_mid_title, PMS_PAD, PMS_HY, PM_TEXT, a, 0);
+  pmr_text(PMR_F_TITLE, TR(FL_POMODORO, "Settings", "Настройки"), pmr_mid_title, PMS_PAD, PMS_HY, PM_TEXT, a, 0);
   pmr_icon_btn(PB_CLOSE, HALO_W - PMS_PAD - PMR_GR, PMS_HY, PMR_GR, PM_IC_X, a, false);
 #if PMS_TWO
-  pmr_text(PMR_F_SMALL, "DURATION", pmr_mid_small, PMS_PAD + 4, PMS_TOP - PMS_ROW_R / 2 - 6, PM_DIM, a, 0, &halo_black, 1, 2);
-  pmr_text(PMR_F_SMALL, "NOTIFICATIONS", pmr_mid_small, PMS_PAD + PMS_COL_D + PMS_GAP + 4, PMS_TOP - PMS_ROW_R / 2 - 6, PM_DIM, a, 0,
+  pmr_text(PMR_F_SMALL, TR(FL_POMODORO, "DURATION", "ВРЕМЯ"), pmr_mid_small, PMS_PAD + 4, PMS_TOP - PMS_ROW_R / 2 - 6, PM_DIM, a, 0, &halo_black, 1, 2);
+  pmr_text(PMR_F_SMALL, TR(FL_POMODORO, "NOTIFICATIONS", "ОПОВЕЩЕНИЯ"), pmr_mid_small, PMS_PAD + PMS_COL_D + PMS_GAP + 4, PMS_TOP - PMS_ROW_R / 2 - 6, PM_DIM, a, 0,
           &halo_black, 1, 2);
 #endif
   for (int i = 0; i < 4; i++) {  // the durations: the name, − value +
     float x, y;
     pms_row_place(i, x, y);
     HaloItem &bg = pm_rrect(x + PMS_COL_D / 2, y, PMS_COL_D, PMS_RH - 6, PMS_ROW_R, PM_SURF, a);
-    pmr_text(PMR_F_ROW, PMS_NAME[i], pmr_mid_row, x + PMS_TX, y, PM_TEXT, a, 0, &bg);
+    pmr_text(PMR_F_ROW, pms_name(i), pmr_mid_row, x + PMS_TX, y, PM_TEXT, a, 0, &bg);
     const float sx = pms_step_x(x);
     const int v = *pm_row_val(i);
     for (int k = 0; k < 2; k++) {
@@ -434,7 +439,7 @@ static void pm_layout_settings(float a) {
       pmr_text(PMR_F_IC, k ? PM_IC_PLUS : PM_IC_MINUS, pmr_mid_ic, bx, y, can ? PM_TEXT : PM_OFF, a, 1, &bb, sc);
     }
     pmr_text(PMR_F_VAL, pm_val_s[i], pmr_mid_val, sx, y + PMS_VAL_DY, PM_TEXT, a, 1, &bg);
-    pmr_text(PMR_F_SMALL, PMS_UNIT[i], pmr_mid_small, sx, y + PMS_UNIT_DY, PM_DIM, a, 1, &bg);
+    pmr_text(PMR_F_SMALL, pms_unit(i), pmr_mid_small, sx, y + PMS_UNIT_DY, PM_DIM, a, 1, &bg);
   }
   for (int k = 0; k < PMS_SWITCHES; k++) {  // the switches: the track goes the Focus red when on, the knob slides
     float x, y;
@@ -442,7 +447,7 @@ static void pm_layout_settings(float a) {
     const int b = PMS_SWITCHES == 2 ? PB_SND + k : PB_AUTO, s = b == PB_SND ? 0 : 1;
     const float on = halo_clamp01(pm_sw[s].x), ra = a * (1 - 0.35f * halo_clamp01(pm_press[b].s.x));
     HaloItem &bg = pm_rrect(x + PMS_COL_N / 2, y, PMS_COL_N, PMS_RH - 6, PMS_ROW_R, PM_SURF, a);
-    pmr_text(PMR_F_ROW, PMS_SW_NAME[k], pmr_mid_row, x + PMS_TX, y, PM_TEXT, ra, 0, &bg);
+    pmr_text(PMR_F_ROW, TR(FL_POMODORO, PMS_SW_NAME[k], PMS_SW_RU[k]), pmr_mid_row, x + PMS_TX, y, PM_TEXT, ra, 0, &bg);
     const float tx = x + PMS_COL_N - PMS_TX - PMS_SW_W / 2;
     pm_rrect(tx, y, PMS_SW_W, PMS_SW_H, PMS_SW_H / 2, pm_mix(PM_OFF, PM_COL[0], on), a);
     pm_circle(tx - PMS_SW_W / 2 + PMS_SW_H / 2 + (PMS_SW_W - PMS_SW_H) * on, y, PMS_SW_H / 2 - 4, PM_TEXT, a);

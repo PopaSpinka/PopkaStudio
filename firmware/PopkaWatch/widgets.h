@@ -26,7 +26,6 @@ static const char *const WEEKDAY_FULL[7] = {"SUNDAY", "MONDAY", "TUESDAY", "WEDN
                                             "SATURDAY"};
 static const char *const MONTH_FULL[12] = {"JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST",
                                            "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"};
-static const char *const WX_WORD[4] = {"partly cloudy", "sunny", "cloudy", "rain"};  // by WX_PARTLY ...
 enum : uint8_t { CV_WEEKDAY, CV_SHORTDATE, CV_DAYMONTH, CV_WEATHER, CV_STEPS, CV_DATESTEPS, CV_BATTERY };
 enum : uint8_t { IF_WORDS, IF_SHORT, IF_ICONS };
 #ifndef HALO_ROUND
@@ -76,8 +75,19 @@ static bool wg_now(struct tm &t) {  // the local time the face shows (with the d
   localtime_r(&now, &t);
   return halo_clock_valid();
 }
-static void wg_upper(char *s) {
-  for (; *s; s++) *s = toupper((unsigned char)*s);
+// "STEPS" after a number, by the language of the kind of layer that shows it: «1 ШАГ», «2 ШАГА», «5 ШАГОВ»
+static const char *wg_steps_word(int kind, uint32_t n, bool caps) {
+#if HAS_LANG
+  if (lang_ru(kind)) {
+    const uint32_t d = n % 10, dd = n % 100;
+    const int f = dd >= 11 && dd <= 14 ? 2 : d == 1 ? 0 : d >= 2 && d <= 4 ? 1 : 2;
+    static const char *const RU[2][3] = {{"шаг", "шага", "шагов"}, {"ШАГ", "ШАГА", "ШАГОВ"}};
+    return RU[caps][f];
+  }
+#else
+  (void)kind, (void)n;
+#endif
+  return caps ? "STEPS" : "steps";
 }
 
 // ---------- Curved text ----------
@@ -88,27 +98,34 @@ static void wg_curve_text(char *o, int n, int what) {
   wg_commas(st, wg_steps());
   const WxDay d = wx_day(0);
   wx_deg(deg, sizeof(deg), d.now);
+  const bool ru = lang_ru(FL_CURVE);  // (a Russian date is day first: «СР · 4 НОЯ», «4 НОЯБРЯ» — lang.h)
+  const char *const *wd = ru ? RU_WD2 : WEEKDAY, *const *mon = ru ? RU_MON3 : MONTH;
+  const char *steps = wg_steps_word(FL_CURVE, wg_steps(), true);
   switch (what) {
-    case CV_WEEKDAY: snprintf(o, n, "%s", ok ? WEEKDAY_FULL[t.tm_wday] : "---"); break;
-    case CV_SHORTDATE: ok ? snprintf(o, n, "%s · %d %s", WEEKDAY[t.tm_wday], t.tm_mday, MONTH[t.tm_mon]) : snprintf(o, n, "---"); break;
+    case CV_WEEKDAY: snprintf(o, n, "%s", ok ? (ru ? RU_WD_FULL : WEEKDAY_FULL)[t.tm_wday] : "---"); break;
+    case CV_SHORTDATE: ok ? snprintf(o, n, "%s · %d %s", wd[t.tm_wday], t.tm_mday, mon[t.tm_mon]) : snprintf(o, n, "---"); break;
 #ifdef HALO_ROUND
-    case CV_DAYMONTH: ok ? snprintf(o, n, "%d %s", t.tm_mday, MONTH_FULL[t.tm_mon]) : snprintf(o, n, "---"); break;
+    case CV_DAYMONTH: ok ? snprintf(o, n, "%d %s", t.tm_mday, (ru ? RU_MON_DATE : MONTH_FULL)[t.tm_mon]) : snprintf(o, n, "---"); break;
 #else
-    case CV_DAYMONTH: ok ? snprintf(o, n, "%s %d", MONTH_FULL[t.tm_mon], t.tm_mday) : snprintf(o, n, "---"); break;
-    case CV_CITY: snprintf(o, n, "%s", wx_city[0].name), wg_upper(o); break;
+    case CV_DAYMONTH:
+      if (!ok) snprintf(o, n, "---");
+      else if (ru) snprintf(o, n, "%d %s", t.tm_mday, RU_MON_DATE[t.tm_mon]);
+      else snprintf(o, n, "%s %d", MONTH_FULL[t.tm_mon], t.tm_mday);
+      break;
+    case CV_CITY: snprintf(o, n, "%s", wx_city[0].name), lang_upper(o); break;
 #endif
-    case CV_WEATHER: snprintf(o, n, "%s %s", deg, WX_WORD[d.kind & 3]), wg_upper(o); break;
-    case CV_STEPS: snprintf(o, n, "%s STEPS", st); break;
+    case CV_WEATHER: snprintf(o, n, "%s %s", deg, wx_word(FL_CURVE, d.kind & 3, WXW_UPPER)); break;
+    case CV_STEPS: snprintf(o, n, "%s %s", st, steps); break;
     case CV_BATTERY: {
       const HaloBattery b = wg_battery();
-      if (!b.ok || !b.present || b.percent < 0) snprintf(o, n, b.ok ? "NO BATTERY" : "BATTERY");
-      else if (b.charging) snprintf(o, n, "CHARGING %d%%", b.percent);
-      else snprintf(o, n, "%d%% BATTERY", b.percent);
+      if (!b.ok || !b.present || b.percent < 0) snprintf(o, n, "%s", b.ok ? TR(FL_CURVE, "NO BATTERY", "НЕТ БАТАРЕИ") : TR(FL_CURVE, "BATTERY", "БАТАРЕЯ"));
+      else if (b.charging) snprintf(o, n, TR(FL_CURVE, "CHARGING %d%%", "ЗАРЯДКА %d%%"), b.percent);
+      else snprintf(o, n, TR(FL_CURVE, "%d%% BATTERY", "%d%% ЗАРЯДА"), b.percent);
       break;
     }
     default:
-      if (ok) snprintf(o, n, "%s %d %s · %s STEPS", WEEKDAY[t.tm_wday], t.tm_mday, MONTH[t.tm_mon], st);
-      else snprintf(o, n, "%s STEPS", st);
+      if (ok) snprintf(o, n, "%s %d %s · %s %s", wd[t.tm_wday], t.tm_mday, mon[t.tm_mon], st, steps);
+      else snprintf(o, n, "%s %s", st, steps);
   }
 }
 static void wg_curve_bake(const FaceLayer &L, FaceRun &R, const char *s) {
@@ -291,6 +308,12 @@ static void wg_layout(const FaceScreen &S, int i, float a, const HaloView &v0) {
     case FL_WEEKARC: {
       if (!R.g || !L.font) break;
       static const char *const LET[7] = {"M", "T", "W", "T", "F", "S", "S"};
+#if HAS_LANG
+      static const char *const LET_RU[7] = {"П", "В", "С", "Ч", "П", "С", "В"};  // (Monday first, as LET)
+      const char *const *let = lang_ru(FL_WEEKARC) ? LET_RU : LET;
+#else
+      const char *const *let = LET;
+#endif
       const int today = ok ? (t.tm_wday + 6) % 7 : -1;
       const float r = L.p > 0 ? L.p : 190, cr = L.font->size * 0.95f, dir = fabsf(L.p3) > 120 ? -1 : 1;
       for (int j = 0; j < 7; j++) {
@@ -300,10 +323,10 @@ static void wg_layout(const FaceScreen &S, int i, float a, const HaloView &v0) {
           c.kind = HI_CIRCLE, c.x = x, c.y = y, c.r = cr, c.scale = 1, c.color = L.color3, c.alpha = a, c.on_black = true;
           halo_view_commit(c, v);
           const uint32_t dark = ((L.color3 >> 16 & 255) / 5) << 16 | ((L.color3 >> 8 & 255) / 5) << 8 | (L.color3 & 255) / 5;
-          wx_text(R.g[j], *L.font, LET[j], R.mid, 1, x, y, 1, dark, a, &R.g[7], L.spacing);
+          wx_text(R.g[j], *L.font, let[j], R.mid, 1, x, y, 1, dark, a, &R.g[7], L.spacing);
           halo_view_commit(R.g[j], v);
         } else {
-          wg_text(R.g[j], *L.font, LET[j], R.mid, x, y, j < today ? L.color : L.color2, a, L.spacing, v);
+          wg_text(R.g[j], *L.font, let[j], R.mid, x, y, j < today ? L.color : L.color2, a, L.spacing, v);
         }
       }
       if (today < 0) R.g[7].alpha = 0, halo_view_commit(R.g[7], v);
@@ -319,7 +342,9 @@ static void wg_layout(const FaceScreen &S, int i, float a, const HaloView &v0) {
       const float y = 372;
       ay = y;
       if (fmt != IF_ICONS) {
-        if (fmt == IF_WORDS) snprintf(wg_s[0], 48, "%s %s · %s steps", deg, WX_WORD[d.kind & 3], st);  // (two rows)
+        if (fmt == IF_WORDS)  // (three rows: «-12° малооблачно · 16,420 шагов» is 50 bytes)
+          snprintf(wg_s[0], 72, "%s %s · %s %s", deg, wx_word(FL_INFOLINE, d.kind & 3, WXW_LOWER), st,
+                   wg_steps_word(FL_INFOLINE, wg_steps(), false));
         else snprintf(wg_s[0], 24, "%s · %s", deg, st);
         wg_text(R.g[0], *L.font, wg_s[0], R.mid, CX, y, L.color, a, L.spacing, v);
         for (int j = 1; j < 4; j++) R.g[j].alpha = 0, halo_view_commit(R.g[j], v);
@@ -362,7 +387,7 @@ static void wg_layout(const FaceScreen &S, int i, float a, const HaloView &v0) {
         const int h = ok ? (t.tm_hour + 1 + j) % 24 : 0;
         const float an = (dir * (-48 + j * 24) + L.p3) * (HALO_PI / 180), sn = sinf(an), cs = cosf(an);
         if (!ok) snprintf(wg_s[j], 24, "--");
-        else if (fc_h24) snprintf(wg_s[j], 24, "%02d", h);
+        else if (fc_h24 || lang_ru(FL_FORECAST)) snprintf(wg_s[j], 24, "%02d", h);  // (Russian: 24 hours)
         else if (!h) snprintf(wg_s[j], 24, "12A");
         else if (h <= 12) snprintf(wg_s[j], 24, "%d", h);
         else snprintf(wg_s[j], 24, "%dP", h - 12);
@@ -378,8 +403,9 @@ static void wg_layout(const FaceScreen &S, int i, float a, const HaloView &v0) {
     case FL_DATEFRAME: {
       if (!R.g || !L.font) break;
       const float half = (L.p > 0 ? L.p : 160) / 2, cy = 226;
-      snprintf(wg_s[0], 24, "%s", ok ? WEEKDAY_FULL[t.tm_wday] : "---");
-      if (ok) snprintf(wg_s[1], 24, "%d %s", t.tm_mday, MONTH_FULL[t.tm_mon]);
+      const bool ru = lang_ru(FL_DATEFRAME);  // («ВОСКРЕСЕНЬЕ» 22 bytes, «14 СЕНТЯБРЯ» 19: a row of 24 holds them)
+      snprintf(wg_s[0], 24, "%s", ok ? (ru ? RU_WD_FULL : WEEKDAY_FULL)[t.tm_wday] : "---");
+      if (ok) snprintf(wg_s[1], 24, "%d %s", t.tm_mday, (ru ? RU_MON_DATE : MONTH_FULL)[t.tm_mon]);
       else snprintf(wg_s[1], 24, "---");
       wg_text(R.g[0], *L.font, wg_s[0], R.mid, CX, cy - half - 26, L.color, a, L.spacing, v);
       wg_text(R.g[3], *L.font, wg_s[1], R.mid, CX, cy + half + 28, L.color, a, L.spacing, v);

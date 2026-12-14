@@ -48,6 +48,7 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #define WATCH_Y(y) ((y) * (HALO_H / 502.0f))
 #endif
 
+#include "lang.h"     // the words in English or Russian: the project's language, a layer's own (TR)
 #include "weather.h"  // the weather: the editor's cities (wxdata.h) and their weather
 #include "theme.h"    // Theme: the whole interface in one colour (System → Theme)
 #include "face.h"     // the watch face made of layers

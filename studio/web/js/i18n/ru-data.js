@@ -59,7 +59,7 @@ const dict = {
   'Tall, turned 180°': 'Стоя, перевёрнут на 180°',
   'Vertical': 'Вертикально',
   'Horizontal': 'Горизонтально',
-  'Home': 'Главный экран',  // (home, faces_name: the face's screen and its folder)
+  'Home': 'Экран',  // (home, faces_name: the face's screen and its folder)
 
   // ---------- Boards: the weather widgets' layouts (wxlooks) ----------
   'Under the clock': 'Под часами',

@@ -34,7 +34,7 @@ static const HaloFont *tk_f[7] = {&gl_tk_q0, &gl_tk_q1, &gl_tk_q2, &gl_tk_q3, &g
 #define TK_AF (*tk_f[5])
 #define TK_AG (*tk_f[6])
 
-// The demo: what is "said" and what comes back (English: the watch's interface is English)
+// The demo: what is "said" and what comes back (the Agent's language: English, or Russian — TK_QA_RU, tk_qa)
 static const char *const TK_QA[][2] = {
     {"What's the weather like this evening?", "Cloudy and calm tonight, about 6 degrees. Rain is unlikely before midnight, so a light jacket is enough for your walk."},
     {"What's next on my calendar?", "Next up is a call with Max at 8:30. After that your evening is free, a good moment to charge the watch."},
@@ -48,6 +48,19 @@ static const char *const TK_QA[][2] = {
     {"Tell me something interesting", "Octopuses have three hearts, and two of them stop beating while they swim. That's why they prefer to crawl."},
 };
 #define TK_NQA (int)(sizeof TK_QA / sizeof TK_QA[0])
+static const char *const TK_QA_RU[TK_NQA][2] = {
+    {"Какая погода будет вечером?", "Вечером облачно и тихо, около 6 градусов. До полуночи дождя почти наверняка не будет, для прогулки хватит лёгкой куртки."},
+    {"Что у меня дальше в календаре?", "Дальше звонок с Максом в 8:30. После него вечер свободен, самое время зарядить часы."},
+    {"Как я спал этой ночью?", "Сон 7 часов 20 минут, из них почти два часа глубокого. Это лучше, чем в среднем за неделю."},
+    {"Запусти пылесос в гостиной", "Готово. Пылесос уже едет в гостиную. Уборка займёт около 25 минут, а когда он вернётся на базу, я скажу."},
+    {"Поставь таймер на двадцать минут", "Таймер на 20 минут запущен. В конце часы коснутся запястья, даже если экран погас."},
+    {"Сколько шагов я прошёл сегодня?", "Пока 6280 шагов, это около 4 километров. Короткая прогулка после ужина, и цель достигнута."},
+    {"Напомни полить цветы", "Хорошо, напомню полить цветы сегодня в 8 вечера, когда ты обычно уже дома."},
+    {"Как назвать кота?", "Может, Пиксель? Коротко, легко позвать через всю комнату, и подходит коту, который любит экраны."},
+    {"Как сказать доброе утро по-испански?", "По-испански доброе утро - \"buenos dias\". А потеплее - \"buen dia\" с улыбкой."},
+    {"Расскажи что-нибудь интересное", "У осьминога три сердца, и два из них замирают, когда он плывёт. Поэтому осьминоги предпочитают ползать."},
+};
+static const char *tk_qa(int k, int i) { return TR(FL_TALK, TK_QA[k][i], TK_QA_RU[k][i]); }
 
 // The layout. Laid out for the 2.06 held wide (502 × 410, the mockup's numbers); another screen — its places and widths
 // in proportion (the letters keep their sizes): the round 1.75 G's rect inside the circle is 420 × 342 (0.84). The
@@ -325,7 +338,7 @@ static void tk_pose_frame(TkRun &M) {
   const float t = M.t;
   if (M.pose_was != tk_pose) {
     M.pose_was = tk_pose;
-    M.qa = 0, M.q = TK_QA[0][0], M.a = TK_QA[0][1];
+    M.qa = 0, M.q = tk_qa(0, 0), M.a = tk_qa(0, 1);
     int n;
     tk_words(M.q, M.qall, n, TK_QWORDS);
     M.nqs = M.nq = M.qheard_to = n;
@@ -360,7 +373,7 @@ static void tk_listen(TkRun &M) {
   M.live = false;
   int k = (int)(tk_rand() % TK_NQA);
   if (k == M.last_qa) k = (k + 1) % TK_NQA;
-  M.qa = M.last_qa = (uint8_t)k, M.q = TK_QA[k][0], M.a = TK_QA[k][1];
+  M.qa = M.last_qa = (uint8_t)k, M.q = tk_qa(k, 0), M.a = tk_qa(k, 1);
   M.ph = TP_LISTEN, M.nq = M.na = 0, M.qheard_to = 0, M.qm = 0, M.scroll = 0, M.crev = 0, M.th = 0, M.demo = true;
   int n;
   tk_words(M.q, M.qall, n, TK_QWORDS);
@@ -468,21 +481,29 @@ static void tk_live(TkRun &M) {
     halo_damage_all();
   }
   if (M.ph != TP_LISTEN && M.ph != TP_THINK) return;
-  const char *why = nullptr;
+  const char *why = nullptr, *say = nullptr;  // (the log's words; the screen's — the Agent's language)
+#define TK_WHY(en, ru) (why = en, say = TR(FL_TALK, en, ru))
   const int f = wxv_failed();
 #if HAS_AGENT_NET  // (the 4B on Wi-Fi: the Mac's relay — agentnet.h)
-  if (f && M.a_total == 0 && M.ph == TP_THINK)
-    why = f == 1 ? "No Mac found. Run tools/agent_relay.py on the Mac, same Wi-Fi." : f == 4 ? "The microphones didn't start."
-        : "The Mac went away before the answer.";
-  else if (M.ph == TP_THINK && !M.adone && t - M.up_t > 32) why = "No answer from the Mac.";
+  if (f && M.a_total == 0 && M.ph == TP_THINK) {
+    if (f == 1) TK_WHY("No Mac found. Run tools/agent_relay.py on the Mac, same Wi-Fi.",
+                       "Mac не найден. На Mac нужен tools/agent_relay.py и та же сеть Wi-Fi.");
+    else if (f == 4) TK_WHY("The microphones didn't start.", "Микрофоны не включились.");
+    else TK_WHY("The Mac went away before the answer.", "Mac пропал до ответа.");
+  } else if (M.ph == TP_THINK && !M.adone && t - M.up_t > 32) TK_WHY("No answer from the Mac.", "Mac не ответил.");
 #else
-  if (f && M.a_total == 0 && M.ph == TP_THINK)
-    why = f == 1 ? "No phone came. Open the PopkaWatch app on your phone." : f == 3 ? "No room for Bluetooth right now. Try again in a moment."
-        : f == 4 ? "The microphones didn't start." : "The phone went away before the answer.";
-  else if (M.ph == TP_THINK && !M.adone && t - M.up_t > 32) why = "No answer from the phone.";
+  if (f && M.a_total == 0 && M.ph == TP_THINK) {
+    if (f == 1) TK_WHY("No phone came. Open the PopkaWatch app on your phone.",
+                       "Телефон не отозвался. Нужно открыть PopkaWatch на телефоне.");
+    else if (f == 3) TK_WHY("No room for Bluetooth right now. Try again in a moment.",
+                            "Bluetooth сейчас занят. Ещё раз чуть позже.");
+    else if (f == 4) TK_WHY("The microphones didn't start.", "Микрофоны не включились.");
+    else TK_WHY("The phone went away before the answer.", "Телефон пропал до ответа.");
+  } else if (M.ph == TP_THINK && !M.adone && t - M.up_t > 32) TK_WHY("No answer from the phone.", "Телефон не ответил.");
 #endif
+#undef TK_WHY
   if (why) {
-    strncpy(M.ab, why, TK_ACHARS), M.ab[TK_ACHARS] = 0;
+    strncpy(M.ab, say, TK_ACHARS), M.ab[TK_ACHARS] = 0;
     tk_words(M.ab, M.aall, M.a_total, TK_AWORDS);
     M.na = 0, M.crev = 0, M.adone = true, M.stream_at = t;
     wxv_stop();

@@ -11,10 +11,10 @@ export default {
   // ---------- Elements: the folders, their categories ----------
   'Faces': 'Циферблаты',
   'Layers': 'Слои',
-  'App': 'Приложения',
+  'App': 'Сервисы',
   'System': 'Система',
   'Add': 'Добавить',
-  'Home': 'Главный экран',
+  'Home': 'Экран',
   'Whole watch faces: a click makes it the watch face in place of the one before': 'Готовые циферблаты: щелчок ставит его вместо прежнего',
   'Layers for a watch face: clocks, dates, weather, steps, battery, backgrounds': 'Слои для циферблата: часы, даты, погода, шаги, батарея, фоны',
   'Apps: Gallery, Display, Battery, Power, About, Music, Recorder, Weather, Steps, games — each its own screen': 'Приложения: галерея, экран, батарея, питание, о часах, музыка, диктофон, погода, шаги, игры — у каждого свой экран',

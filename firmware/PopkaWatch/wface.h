@@ -75,6 +75,15 @@ static const char *const WF_MON3[12] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN"
 static const char *const WF_SKY_CAPS[WFS_N] = {"PARTLY", "CLEAR", "CLOUDY", "RAIN", "SNOW"};
 static const char *const WF_MON[12] = {"January", "February", "March", "April", "May", "June", "July", "August",
                                        "September", "October", "November", "December"};
+// the same in Russian (lang.h: TR — the layer's language; the short days and months — lang.h RU_WD2, RU_MON3)
+static const char *const WF_SKY_WORD_RU[WFS_N] = {"Облачно", "Ясно", "Пасмурно", "Дождь", "Снег"};
+static const char *const WF_SKY_CAPS_RU[WFS_N] = {"ОБЛАЧНО", "ЯСНО", "ПАСМУРНО", "ДОЖДЬ", "СНЕГ"};
+static const char *const WF_DOW_RU[7] = {"Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"};
+static inline const char *wf_sky_word(int k) { return TR(FL_WFACE, WF_SKY_WORD[k], WF_SKY_WORD_RU[k]); }
+static inline const char *wf_sky_caps(int k) { return TR(FL_WFACE, WF_SKY_CAPS[k], WF_SKY_CAPS_RU[k]); }
+static inline const char *wf_dow(int d) { return TR(FL_WFACE, WF_DOW[d], WF_DOW_RU[d]); }
+static inline const char *wf_dow3(int d) { return TR(FL_WFACE, WF_DOW3[d], RU_WD2[d]); }
+static inline const char *wf_mon3(int m) { return TR(FL_WFACE, WF_MON3[m], RU_MON3[m]); }
 
 // 5 × 7 glyphs of squares (a row a string, '#' — a square): the digits, ':', the minus, the plus, the degree
 static const char *const WF_PX_DIGIT[10][7] = {
@@ -136,7 +145,7 @@ struct WfRun {
   uint8_t part, n;
   bool vis, sig_ok;
   uint32_t sig;  // what the last layout was made of (wf_sig): the same — nothing to lay out again (9 Dec 2026)
-  char a[16], b[24], c[8];
+  char a[16], b[32], c[8];  // (b: Russian — two bytes a letter)
   HaloItem *it;  // n of them, after the struct
 };
 
@@ -296,12 +305,13 @@ static uint32_t wf_sig(const FaceLayer &L, int part, float a, const HaloView &v,
     uint32_t c1, c2, c3, dcol, tick;
     int16_t min, hour, mday, mon, wday, year;
     int8_t pct, part;
-    uint8_t chg, sky, over, calm;
+    uint8_t chg, sky, over, calm, ru;
     char deg[8];
   } k;
   memset(&k, 0, sizeof k);  // (the padding too)
   k.dx = L.dx, k.dy = L.dy, k.k = L.k, k.a = a, k.vx = v.x, k.vy = v.y, k.vs = v.s, k.dock = dock_k;
   k.c1 = L.color, k.c2 = L.color2, k.c3 = L.color3, k.dcol = dock_col, k.tick = tick;
+  k.ru = lang_ru(FL_WFACE);  // (the words' language: the editor's page may change it)
   k.min = wf_now.t.tm_min, k.hour = wf_now.t.tm_hour, k.mday = wf_now.t.tm_mday, k.mon = wf_now.t.tm_mon;
   k.wday = wf_now.t.tm_wday, k.year = wf_now.t.tm_year, k.pct = wf_now.pct, k.part = part;
   k.chg = wf_now.chg, k.sky = wf_now.sky, k.over = v.over, k.calm = fc_calm;
@@ -348,11 +358,11 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
   switch (P.part) {
     case WF_WXROW: {  // icon 34, 12, degrees, 12, the word
       const float wi = halo_text_width(gl_wf_ic34, WF_SKY_IC[N.sky]) * s, wt = wf_width(WFF_T27, N.deg, s);
-      const float ww = wf_width(WFF_T27, WF_SKY_WORD[N.sky], s);
+      const float ww = wf_width(WFF_T27, wf_sky_word(N.sky), s);
       float x = ax - (wi + wt + ww + 24 * s) / 2;
       x += wf_icon(P.it[n++], false, x, ay, s, ink, a, v) + 12 * s;
       x += wf_text(P.it[n++], WFF_T27, N.deg, x, ay, s, ink, a, v) + 12 * s;
-      wf_text(P.it[n++], WFF_T27, WF_SKY_WORD[N.sky], x, ay, s, dim, a, v);
+      wf_text(P.it[n++], WFF_T27, wf_sky_word(N.sky), x, ay, s, dim, a, v);
       break;
     }
     case WF_BATPILL: {  // the pill 46 × 22 (a 2 px line), its nub, 11, "86%"
@@ -368,13 +378,14 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       const float x = ax - 70 * s;
       const float wi = wf_icon(P.it[n++], true, x, ay - 16 * s, s, ink, a, v);
       wf_text(P.it[n++], WFF_N50, N.deg, x + wi + 10 * s, ay - 16 * s, s, ink, a, v);
-      wf_text(P.it[n++], WFF_T22, WF_SKY_WORD[N.sky], x, ay + 28 * s, s, dim, a, v);
+      wf_text(P.it[n++], WFF_T22, wf_sky_word(N.sky), x, ay + 28 * s, s, dim, a, v);
       break;
     }
     case WF_DATESTACK: {  // "28 Aug", the day under it
-      snprintf(P.b, sizeof P.b, "%d %.3s", N.t.tm_mday, WF_MON[N.t.tm_mon % 12]);
+      if (lang_ru(FL_WFACE)) snprintf(P.b, sizeof P.b, "%d %s", N.t.tm_mday, RU_MON3[N.t.tm_mon % 12]), lang_lower(P.b);  // «28 авг»
+      else snprintf(P.b, sizeof P.b, "%d %.3s", N.t.tm_mday, WF_MON[N.t.tm_mon % 12]);
       wf_text(P.it[n++], WFF_B34, P.b, ax - 70 * s, ay - 13 * s, s, ink, a, v);
-      wf_text(P.it[n++], WFF_T22, WF_DOW[N.t.tm_wday % 7], ax - 70 * s, ay + 22 * s, s, dim, a, v);
+      wf_text(P.it[n++], WFF_T22, wf_dow(N.t.tm_wday % 7), ax - 70 * s, ay + 22 * s, s, dim, a, v);
       break;
     }
     case WF_PXCLOCK: {  // cells of 16 with a 3 px gap
@@ -384,7 +395,7 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       break;
     }
     case WF_PXDATE: {
-      snprintf(P.b, sizeof P.b, "%s %02d.%02d", WF_DOW3[N.t.tm_wday % 7], N.t.tm_mday, N.t.tm_mon + 1);
+      snprintf(P.b, sizeof P.b, "%s %02d.%02d", wf_dow3(N.t.tm_wday % 7), N.t.tm_mday, N.t.tm_mon + 1);
       wf_text(P.it[n++], WFF_M23, P.b, ax - wf_width(WFF_M23, P.b, s, 1) / 2, ay, s, ink, a, v, 1);
       break;
     }
@@ -406,10 +417,11 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       break;
     }
     case WF_DATELINE: {  // "Friday" bold, 8, "28 August" dim
-      snprintf(P.b, sizeof P.b, "%d %s", N.t.tm_mday, WF_MON[N.t.tm_mon % 12]);
-      const float wd = wf_width(WFF_B26, WF_DOW[N.t.tm_wday % 7], s), wm = wf_width(WFF_T27, P.b, s * 0.963f);
+      if (lang_ru(FL_WFACE)) snprintf(P.b, sizeof P.b, "%d %s", N.t.tm_mday, RU_MON_DATE[N.t.tm_mon % 12]), lang_lower(P.b);  // «28 августа»
+      else snprintf(P.b, sizeof P.b, "%d %s", N.t.tm_mday, WF_MON[N.t.tm_mon % 12]);
+      const float wd = wf_width(WFF_B26, wf_dow(N.t.tm_wday % 7), s), wm = wf_width(WFF_T27, P.b, s * 0.963f);
       const float x = ax - (wd + 8 * s + wm) / 2;
-      wf_text(P.it[n++], WFF_B26, WF_DOW[N.t.tm_wday % 7], x, ay, s, ink, a, v);
+      wf_text(P.it[n++], WFF_B26, wf_dow(N.t.tm_wday % 7), x, ay, s, ink, a, v);
       wf_text(P.it[n++], WFF_T27, P.b, x + wd + 8 * s, ay, s * 0.963f, dim, a, v);
       break;
     }
@@ -439,7 +451,7 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       break;
     }
     case WF_CYDATE: {  // "FRI // 28.08" in black on a plaque cut at its right
-      snprintf(P.b, sizeof P.b, "%s // %02d.%02d", WF_DOW3[N.t.tm_wday % 7], N.t.tm_mday, N.t.tm_mon + 1);
+      snprintf(P.b, sizeof P.b, "%s // %02d.%02d", wf_dow3(N.t.tm_wday % 7), N.t.tm_mday, N.t.tm_mon + 1);
       const float tw = wf_width(WFF_CY21, P.b, s, 2), w = tw + 38 * s, x = roundf(ax - w / 2), y = roundf(ay - 17.5f * s);
       wf_plaque(P, n, x, y, x + w, y + 35 * s, 14 * s, ink, a, v);
       wf_text_on(P.it[n++], WFF_CY21, P.b, x + 14 * s, ay, s, 0x000000, a, v, 2);
@@ -454,7 +466,7 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       break;
     }
     case WF_CYWX: {  // the sky's icon and "-3° SNOW" in black on a plaque cut at its left
-      snprintf(P.b, sizeof P.b, "%s %s", N.deg, WF_SKY_CAPS[N.sky]);
+      snprintf(P.b, sizeof P.b, "%s %s", N.deg, wf_sky_caps(N.sky));
       const float is = 0.88f * s, wi = halo_text_width(gl_wf_ic34, WF_SKY_IC[N.sky]) * is, tw = wf_width(WFF_CY25, P.b, s, 1);
       const float w = 20 * s + wi + 8 * s + tw + 16 * s, x = roundf(ax - w / 2), y = roundf(ay - 18.5f * s);
       wf_plaque(P, n, x, y, x + w, y + 37 * s, -14 * s, ink, a, v);
@@ -466,14 +478,15 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       break;
     }
     case WF_CYDECO: {  // "SYS//OK" and a block blinking once a second
-      const float tw = wf_width(WFF_M17, "SYS//OK", s, 1), x = ax - (tw + 8 * s + 9 * s) / 2;
-      wf_text(P.it[n++], WFF_M17, "SYS//OK", x, ay, s, dim, a, v, 1);
+      const char *sys = TR(FL_WFACE, "SYS//OK", "СИС//ОК");
+      const float tw = wf_width(WFF_M17, sys, s, 1), x = ax - (tw + 8 * s + 9 * s) / 2;
+      wf_text(P.it[n++], WFF_M17, sys, x, ay, s, dim, a, v, 1);
       wf_rect(P.it[n++], x + tw + 8 * s, ay - 8 * s, x + tw + 17 * s, ay + 8 * s, 0, ink, (ms / 500) & 1 ? 0 : a, v);
       break;
     }
     // ---------- 2 green terminal ----------
     case WF_TMTABS: {  // CLOCK lit, WX and PWR as frames
-      static const char *const TAB[3] = {"CLOCK", "WX", "PWR"};
+      const char *const TAB[3] = {TR(FL_WFACE, "CLOCK", "ЧАСЫ"), TR(FL_WFACE, "WX", "НЕБО"), TR(FL_WFACE, "PWR", "ЗАР")};
       float tw[3], total = 12 * s;
       for (int k = 0; k < 3; k++) tw[k] = wf_width(WFF_M19, TAB[k], s, 1), total += tw[k] + 24 * s;
       float x = roundf(ax - total / 2);
@@ -500,16 +513,16 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       break;
     }
     case WF_TMDATE: {  // "DATE" dim, "FRI 28 AUG" — a column of 84 for the label
-      snprintf(P.b, sizeof P.b, "%s %02d %s", WF_DOW3[N.t.tm_wday % 7], N.t.tm_mday, WF_MON3[N.t.tm_mon % 12]);
+      snprintf(P.b, sizeof P.b, "%s %02d %s", wf_dow3(N.t.tm_wday % 7), N.t.tm_mday, wf_mon3(N.t.tm_mon % 12));
       const float x = ax - 110 * s;
-      wf_text(P.it[n++], WFF_M23, "DATE", x, ay, s, dim, a, v);
+      wf_text(P.it[n++], WFF_M23, TR(FL_WFACE, "DATE", "ДАТА"), x, ay, s, dim, a, v);
       wf_text(P.it[n++], WFF_M23, P.b, x + 84 * s, ay, s, ink, a, v);
       break;
     }
     case WF_TMWX: {  // "WX" dim, the icon, "SNOW -3°"
-      snprintf(P.b, sizeof P.b, "%s %s", WF_SKY_CAPS[N.sky], N.deg);
+      snprintf(P.b, sizeof P.b, "%s %s", wf_sky_caps(N.sky), N.deg);
       const float x = ax - 110 * s, is = 0.82f * s;
-      wf_text(P.it[n++], WFF_M23, "WX", x, ay, s, dim, a, v);
+      wf_text(P.it[n++], WFF_M23, TR(FL_WFACE, "WX", "НЕБО"), x, ay, s, dim, a, v);
       HaloItem &ic = P.it[n++];
       wx_text(ic, gl_wf_ic34, WF_SKY_IC[N.sky], wf_ic_mid[0], 0, x + 84 * s, ay, is, wf_tint(ink), a, nullptr);
       halo_view_commit(ic, v);
@@ -519,7 +532,7 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
     case WF_TMPWR: {  // "PWR" dim, ten cells 8 × 18, "86%"
       const float x = ax - 110 * s;
       const int on = N.pct < 0 ? 0 : (N.pct + 5) / 10;
-      wf_text(P.it[n++], WFF_M23, "PWR", x, ay, s, dim, a, v);
+      wf_text(P.it[n++], WFF_M23, TR(FL_WFACE, "PWR", "ЗАР"), x, ay, s, dim, a, v);
       for (int k = 0; k < 10; k++)
         wf_rect(P.it[n++], x + (84 + k * 11) * s, ay - 9 * s, x + (92 + k * 11) * s, ay + 9 * s, 0, k < on ? wf_bat_col(ink) : 0x0F4A24, a, v);
       wf_text(P.it[n++], WFF_M23, P.a, x + 201 * s, ay, s, ink, a, v);
@@ -535,7 +548,7 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       break;
     }
     case WF_DTDATE: {
-      snprintf(P.b, sizeof P.b, "%s %02d %s", WF_DOW3[N.t.tm_wday % 7], N.t.tm_mday, WF_MON3[N.t.tm_mon % 12]);
+      snprintf(P.b, sizeof P.b, "%s %02d %s", wf_dow3(N.t.tm_wday % 7), N.t.tm_mday, wf_mon3(N.t.tm_mon % 12));
       wf_text(P.it[n++], WFF_M21, P.b, ax - wf_width(WFF_M21, P.b, s, 3) / 2, ay, s, ink, a, v, 3);
       break;
     }
@@ -561,7 +574,7 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       break;
     }
     case WF_DTWORD:
-      wf_text(P.it[n++], WFF_M21, WF_SKY_CAPS[N.sky], ax - wf_width(WFF_M21, WF_SKY_CAPS[N.sky], s, 3) / 2, ay, s, dim, a, v, 3);
+      wf_text(P.it[n++], WFF_M21, wf_sky_caps(N.sky), ax - wf_width(WFF_M21, wf_sky_caps(N.sky), s, 3) / 2, ay, s, dim, a, v, 3);
       break;
     // ---------- 4 neon sign ----------
     case WF_NNCLOCK: {  // the last digit an item of its own: it flickers (6 s: three short dips)
@@ -575,7 +588,7 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       break;
     }
     case WF_NNDATE: {  // "FRI · 28 AUG"
-      snprintf(P.b, sizeof P.b, "%s \xC2\xB7 %d %s", WF_DOW3[N.t.tm_wday % 7], N.t.tm_mday, WF_MON3[N.t.tm_mon % 12]);
+      snprintf(P.b, sizeof P.b, "%s \xC2\xB7 %d %s", wf_dow3(N.t.tm_wday % 7), N.t.tm_mday, wf_mon3(N.t.tm_mon % 12));
       wf_text(P.it[n++], WFF_NN30, P.b, ax - wf_width(WFF_NN30, P.b, s, 6) / 2, ay, s, ink, a, v, 6);
       break;
     }

@@ -24,7 +24,7 @@ extern const HaloFont gl_r_n190, gl_r_t28, gl_r_ic36, gl_r_title;
 #define RR_TITLE_Y 45.0f
 #endif
 #ifndef RR_TITLE_S
-#define RR_TITLE_S "Recorder"
+#define RR_TITLE_S TR(FL_RECORDER, "Recorder", "Диктофон")
 #endif
 #if defined(HALO_P4_TALL) || defined(HALO_SQUARE) || defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
 #if defined(HALO_WATCH_WIDE)  // held wide (2B of web/mockups/watch206-wide3.html): the timer and the state at the left, the
@@ -229,7 +229,8 @@ static void recorder_layout(const HaloView &view) {
   rr_text(rc_time, RR_TIME_FONT, rc_time_s, rr_mid_time, 1, CX, RR_TIME_Y, rc_mix(0x9E9E9E, RC_TEXT, fmaxf(has, m)), v);
 #endif
   // What is going on: a red dot and the word, the two centred together
-  const char *state = rc_state == RC_REC ? "Recording" : rc_state == RC_PLAY ? "Playing" : rc_len ? "Recorded" : "Ready";
+  const char *state = rc_state == RC_REC ? TR(FL_RECORDER, "Recording", "Запись") : rc_state == RC_PLAY ? TR(FL_RECORDER, "Playing", "Звучит")
+                    : rc_len ? TR(FL_RECORDER, "Recorded", "Записано") : TR(FL_RECORDER, "Ready", "Готово");
   if (state != rr_state_s || !rr_state_w) rr_state_s = state, rr_state_w = halo_text_width(gl_r_t28, state);
 #if defined(RR_STATE_X)
   const float dot = 22 * m, x0 = RR_STATE_X;  // (by its left end)

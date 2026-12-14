@@ -443,7 +443,7 @@ static void vd_stream_marks(int s, int i, int x0, int y0, float a, const HaloVie
     vd_shape(*w, HI_ARC, bx + 38, by + 6, 2.2f, 0, w == &vu->sw1[s] ? 11 : 6.5f, VP_TEXT, k, v);
   }
   vd_shape(vu->swd[s], HI_CIRCLE, bx + 38, by + 6, 0, 0, 1.8f, VP_TEXT, k, v);
-  vd_text(vu->stxt[s], gl_r_v24, "Stream", vd_mid_v, 0, bx + 56, by, VP_TEXT, k, v);
+  vd_text(vu->stxt[s], gl_r_v24, TR(FL_VIDEO, "Stream", "Поток"), vd_mid_v, 0, bx + 56, by, VP_TEXT, k, v);
 }
 
 static inline float vd_lib_alpha() {
@@ -469,7 +469,7 @@ static int vd_lib_la = -1, vd_lib_pr = -1, vd_lib_pop = -2;
 static void vd_lib_layout(const HaloView &v) {
   const float a = vd_lib_alpha() * v.a;
   const int n = vh_n, sc = (int)lroundf(vd_scroll);
-  vd_text(vu->title, gl_r_title, "Videos", vd_mid_title, 0, VT_X0, VT_TITLE_Y + sc, VP_TEXT, a, v, true);
+  vd_text(vu->title, gl_r_title, TR(FL_VIDEO, "Videos", "Видео"), vd_mid_title, 0, VT_X0, VT_TITLE_Y + sc, VP_TEXT, a, v, true);
   time_t now = time(nullptr);
   struct tm t;
   localtime_r(&now, &t);
@@ -477,8 +477,8 @@ static void vd_lib_layout(const HaloView &v) {
   if (t.tm_hour * 60 + t.tm_min != vd_clock_min) vd_clock_min = t.tm_hour * 60 + t.tm_min, snprintf(vd_clock, sizeof vd_clock, "%02d:%02d", fc_shown_hour(t.tm_hour), t.tm_min);
   vd_text(vu->clock, gl_r_n26, vd_clock, vd_mid_n26, 2, W - 32, VT_CLOCK_Y + sc, 0x9A9A9F, a, v, true);
   const bool none = !n && !vh_scanning && vd_list_n >= 0;
-  vd_text(vu->empty, gl_r_t32, "No videos", vd_mid_e, 1, CX, CY - 22, VP_TEXT, none ? a : 0, v, true);
-  vd_text(vu->empty2, gl_r_v24, "Add them in PopkaStudio", vd_mid_v, 1, CX, CY + 26, 0x9A9A9F, none ? a : 0, v, true);
+  vd_text(vu->empty, gl_r_t32, TR(FL_VIDEO, "No videos", "Нет видео"), vd_mid_e, 1, CX, CY - 22, VP_TEXT, none ? a : 0, v, true);
+  vd_text(vu->empty2, gl_r_v24, TR(FL_VIDEO, "Add them in PopkaStudio", "Добавляются в PopkaStudio"), vd_mid_v, 1, CX, CY + 26, 0x9A9A9F, none ? a : 0, v, true);
   bool used[VT_SLOTS] = {};
   for (int i = 0; i < n; i++) {
     const int y0 = VT_Y0 + i / 3 * VT_DY + sc, x0 = VT_X0 + i % 3 * VT_DX;

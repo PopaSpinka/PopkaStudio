@@ -42,9 +42,9 @@ static float dr_mid_title, dr_mid_label, dr_mid_hint, dw_mid_ic;
 
 static const char *dp_hint_text() {  // what BOOT does (the editor's Buttons): 1 — screen off, 2 — lock, 3 — Always On
   switch (pw_boot_fn()) {
-    case 1: return "BOOT turns the screen off";
-    case 2: return "BOOT locks the screen";
-    case 3: return "BOOT turns on Always On";
+    case 1: return TR(FL_DISPLAY, "BOOT turns the screen off", "BOOT выключает экран");
+    case 2: return TR(FL_DISPLAY, "BOOT locks the screen", "BOOT блокирует экран");
+    case 3: return TR(FL_DISPLAY, "BOOT turns on Always On", "BOOT — Всегда вкл");
   }
   return "";
 }
@@ -97,8 +97,8 @@ static void dw_shape(HaloItem &it, int kind, float x, float y, float w, float h,
 }
 
 static void display_layout(const HaloView &v) {
-  dr_text(dr_title, gl_title, "Display", dr_mid_title, 0, DW_X, DW_TITLE_Y, GL_TEXT, v, &halo_black);
-  dr_text(dr_label, gl_t24, "Brightness", dr_mid_label, 0, DW_X, DW_LABEL_Y, DW_LABEL, v, &halo_black);
+  dr_text(dr_title, gl_title, TR(FL_DISPLAY, "Display", "Экран"), dr_mid_title, 0, DW_X, DW_TITLE_Y, GL_TEXT, v, &halo_black);
+  dr_text(dr_label, gl_t24, TR(FL_DISPLAY, "Brightness", "Яркость"), dr_mid_label, 0, DW_X, DW_LABEL_Y, DW_LABEL, v, &halo_black);
   snprintf(dr_pct_s, sizeof dr_pct_s, "%d%%", (int)lroundf(halo_clamp01(dp_shown / DP_STEPS) * 100));
   dr_text(dr_pct, gl_t24, dr_pct_s, dr_mid_label, 2, W - DW_X, DW_LABEL_Y, DW_LABEL, v, &halo_black);
   dw_shape(dw_pill, HI_RRECT, DW_PILL_X + DW_PILL_W / 2, DW_PILL_Y, DW_PILL_W, DW_PILL_H, DW_PILL_H / 2, DW_PILL, true, v);
@@ -119,8 +119,8 @@ static void display_layout(const HaloView &v) {
   dw_shape(dw_row_c, HI_CIRCLE, DW_PILL_X + 48, ry, 0, 0, 30, 0xC9CDD2, false, v, ra);
   gl_text_mid(dw_row_ic, gl_w_ic30, DR_ICON_CHIP, dw_mid_ic, DW_PILL_X + 48, ry, 1, 0x1B1B1F, ra, &dw_row_c);
   halo_view_commit(dw_row_ic, v);
-  gl_text_base(dw_row_t, gl_w_t28, "About", DW_PILL_X + 94, DW_ROW_Y + 44, 1, GL_TEXT, ra, &dw_row);
-  gl_text_base(dw_row_s, gl_t20, "this board, live", DW_PILL_X + 94, DW_ROW_Y + 72, 1, GL_DIM, ra, &dw_row);
+  gl_text_base(dw_row_t, gl_w_t28, TR(FL_DISPLAY, "About", "Устройство"), DW_PILL_X + 94, DW_ROW_Y + 44, 1, GL_TEXT, ra, &dw_row);
+  gl_text_base(dw_row_s, gl_t20, TR(FL_DISPLAY, "this board, live", "плата вживую"), DW_PILL_X + 94, DW_ROW_Y + 72, 1, GL_DIM, ra, &dw_row);
   halo_view_commit(dw_row_t, v), halo_view_commit(dw_row_s, v);
   const char *hint = dp_hint_text();
   dr_text(dr_hint, gl_t20, hint, dr_mid_hint, 1, CX, dr_has_about() ? DW_HINT_Y : DW_HINT_Y0, GL_DIM, v, &halo_black, *hint ? 1 : 0);
@@ -209,7 +209,7 @@ static void dw_shape(HaloItem &it, int kind, float x, float y, float w, float h,
 
 static AppHead dv_head;  // the top line: the gallery's (apphead.h)
 static void display_layout(const HaloView &v) {
-  ah_layout(dv_head, "Brightness", 0, 1, v);
+  ah_layout(dv_head, TR(FL_DISPLAY, "Brightness", "Яркость"), 0, 1, v);
   // The tile and its fill: from its round end alone (0) to the whole tile (1), evenly (the shade's qs_fill_len)
   const float k = halo_clamp01(dp_shown / DP_STEPS), fw = 2 * DV_R + (DV_TILE_W - 2 * DV_R) * k, ty = DV_TILE_Y + DV_TILE_H / 2;
   dw_shape(dv_tile, HI_RRECT, DV_TILE_X + DV_TILE_W / 2, ty, DV_TILE_W, DV_TILE_H, DV_R, DW_TILE, true, v);
@@ -231,7 +231,7 @@ static void display_layout(const HaloView &v) {
     const float pr = halo_clamp01(dp_press[i].s.x), x = i ? DV_BTN_X1 : DV_TILE_X, cx = x + WATCH_X(46);
     dw_shape(dw_btn[i], HI_RRECT, x + DV_BTN_W / 2, by, DV_BTN_W, DV_BTN_H, DV_R, pr > 0.01f ? DP_TRACK : DW_PILL, true, v);
     dw_shape(dw_dot[i], HI_CIRCLE, cx, by, 0, 0, DV_DOT_R * (1 - 0.08f * pr), DW_FILL, false, v);
-    dr_text(dw_word[i], gl_t24, i ? "Brighter" : "Dimmer", dw_mid_word, 0, x + WATCH_X(84), by, GL_TEXT, v, &dw_btn[i]);
+    dr_text(dw_word[i], gl_t24, i ? TR(FL_DISPLAY, "Brighter", "Ярче") : TR(FL_DISPLAY, "Dimmer", "Темнее"), dw_mid_word, 0, x + WATCH_X(84), by, GL_TEXT, v, &dw_btn[i]);
   }
   const float mx = DV_TILE_X + WATCH_X(46), px = DV_BTN_X1 + WATCH_X(46);
   dw_shape(dw_sign[0], HI_RRECT, mx, by, 20, 4, 2, DW_INK, false, v);
@@ -283,9 +283,9 @@ static float dr_mid_title, dr_mid_row, dr_mid_label, dr_mid_pct, dr_mid_hint, dr
 
 static const char *dp_hint_text() {  // what BOOT does (the editor's Buttons): 1 — screen off, 2 — lock, 3 — Always On
   switch (pw_boot_fn()) {
-    case 1: return "BOOT turns the screen off";
-    case 2: return "BOOT locks the screen";
-    case 3: return "BOOT turns on Always On";
+    case 1: return TR(FL_DISPLAY, "BOOT turns the screen off", "BOOT выключает экран");
+    case 2: return TR(FL_DISPLAY, "BOOT locks the screen", "BOOT блокирует экран");
+    case 3: return TR(FL_DISPLAY, "BOOT turns on Always On", "BOOT — Всегда вкл");
   }
   return "";
 }
@@ -337,7 +337,7 @@ static void dq_bar(HaloItem &it, float x, float y, float w, float h, const HaloV
 }
 
 static void display_layout(const HaloView &v) {
-  dr_text(dr_title, gl_r_title, "Settings", dr_mid_title, 0, RG_PAD, RG_TITLE_Y, GL_TEXT, v, &halo_black);
+  dr_text(dr_title, gl_r_title, TR(FL_DISPLAY, "Settings", "Настройки"), dr_mid_title, 0, RG_PAD, RG_TITLE_Y, GL_TEXT, v, &halo_black);
   const float p = halo_clamp01(dr_press.s.x);
   for (int i = 0; i < 2; i++) {
     const float a = i && !dr_has_about() ? 0 : 1, cy = DQ_ROW_Y + DQ_ROW_H / 2, rx = i ? DQ_ROW1_X : DQ_ROW_X;
@@ -347,11 +347,11 @@ static void display_layout(const HaloView &v) {
     halo_view_commit(b, v);
     gl_text_mid(dr_row_ic[i], gl_r_ic36, i ? DR_ICON_CHIP : DR_ICON_SUN, dr_mid_ic, rx + 34, cy, 1, i ? 0xC9CDD2 : DR_FILL, a, &b);
     halo_view_commit(dr_row_ic[i], v);
-    dr_text(dr_row_t[i], gl_r_t32, i ? "About" : "Display", dr_mid_row, 0, rx + 62, cy, GL_TEXT, v, &b, a);
+    dr_text(dr_row_t[i], gl_r_t32, i ? TR(FL_DISPLAY, "About", "Инфо") : TR(FL_DISPLAY, "Display", "Экран"), dr_mid_row, 0, rx + 62, cy, GL_TEXT, v, &b, a);
   }
   snprintf(dr_pct_s, sizeof dr_pct_s, "%d%%", (int)lroundf(halo_clamp01(dp_shown / DP_STEPS) * 100));
   dr_text(dr_pct, gl_r_n72, dr_pct_s, dr_mid_pct, 1, CX, DQ_PCT_Y, GL_TEXT, v, &halo_black);
-  dr_text(dr_label, gl_c_t14, "Brightness", dr_mid_label, 1, CX, DQ_LABEL_Y, GL_DIM, v, &halo_black);
+  dr_text(dr_label, gl_c_t14, TR(FL_DISPLAY, "Brightness", "Яркость"), dr_mid_label, 1, CX, DQ_LABEL_Y, GL_DIM, v, &halo_black);
   dq_pill.kind = HI_RRECT, dq_pill.x = DQ_PILL_X + DQ_PILL_W / 2, dq_pill.y = DQ_PILL_Y, dq_pill.w = DQ_PILL_W, dq_pill.h = DQ_PILL_H;
   dq_pill.r = DQ_PILL_H / 2, dq_pill.scale = 1, dq_pill.color = DR_CARD, dq_pill.alpha = 1, dq_pill.on_black = true, dq_pill.on = nullptr;
   halo_view_commit(dq_pill, v);
@@ -444,9 +444,9 @@ static float dr_mid_title, dr_mid_row, dr_mid_label, dr_mid_pct, dr_mid_hint, dr
 
 static const char *dp_hint_text() {  // what BOOT does (the editor's Buttons): 1 — screen off, 2 — lock, 3 — Always On
   switch (pw_boot_fn()) {
-    case 1: return "BOOT turns the screen off";
-    case 2: return "BOOT locks the screen";
-    case 3: return "BOOT turns on Always On";
+    case 1: return TR(FL_DISPLAY, "BOOT turns the screen off", "BOOT выключает экран");
+    case 2: return TR(FL_DISPLAY, "BOOT locks the screen", "BOOT блокирует экран");
+    case 3: return TR(FL_DISPLAY, "BOOT turns on Always On", "BOOT — Всегда вкл");
   }
   return "";
 }
@@ -482,7 +482,7 @@ static void dr_text(HaloItem &it, const HaloFont &f, const char *s, float mid, i
 }
 
 static void display_layout(const HaloView &v) {
-  dr_text(dr_title, gl_r_title, "Settings", dr_mid_title, 0, RG_PAD, RG_TITLE_Y, GL_TEXT, v, &halo_black);
+  dr_text(dr_title, gl_r_title, TR(FL_DISPLAY, "Settings", "Настройки"), dr_mid_title, 0, RG_PAD, RG_TITLE_Y, GL_TEXT, v, &halo_black);
   const float p = halo_clamp01(dr_press.s.x);
   for (int i = 0; i < 2; i++) {
     const float y = i ? DR_ROW1_Y : DR_ROW0_Y, a = i && !dr_has_about() ? 0 : 1, cy = y + DR_ROW_H / 2, rx = i ? DR_ROW1_X : DR_ROW_X;
@@ -492,9 +492,14 @@ static void display_layout(const HaloView &v) {
     halo_view_commit(b, v);
     gl_text_mid(dr_row_ic[i], gl_r_ic36, i ? DR_ICON_CHIP : DR_ICON_SUN, dr_mid_ic, rx + RK(48), cy, 1, i ? 0xC9CDD2 : DR_FILL, a, &b);
     halo_view_commit(dr_row_ic[i], v);
-    dr_text(dr_row_t[i], gl_r_t32, i ? "About" : "Display", dr_mid_row, 0, rx + RK(92), cy, GL_TEXT, v, &b, a);
+#ifdef HALO_COMPACT  // (the small rectangle's row: «Устройство» is too wide for it)
+    dr_text(dr_row_t[i], gl_r_t32, i ? TR(FL_DISPLAY, "About", "Инфо") : TR(FL_DISPLAY, "Display", "Экран"), dr_mid_row, 0, rx + RK(92),
+            cy, GL_TEXT, v, &b, a);
+#else
+    dr_text(dr_row_t[i], gl_r_t32, i ? TR(FL_DISPLAY, "About", "Устройство") : TR(FL_DISPLAY, "Display", "Экран"), dr_mid_row, 0, rx + RK(92), cy, GL_TEXT, v, &b, a);
+#endif
   }
-  dr_text(dr_label, gl_r_t44, "Brightness", dr_mid_label, 0, DR_X, DR_LABEL_Y, GL_TEXT, v, &halo_black);
+  dr_text(dr_label, gl_r_t44, TR(FL_DISPLAY, "Brightness", "Яркость"), dr_mid_label, 0, DR_X, DR_LABEL_Y, GL_TEXT, v, &halo_black);
   snprintf(dr_pct_s, sizeof dr_pct_s, "%d%%", (int)lroundf(halo_clamp01(dp_shown / DP_STEPS) * 100));
   dr_text(dr_pct, gl_r_n72, dr_pct_s, dr_mid_pct, 2, DR_X + DR_BAR_W, DR_LABEL_Y, GL_TEXT, v, &halo_black);
   // The bar: the filled part ends in a round cap and never gets narrower than the cap

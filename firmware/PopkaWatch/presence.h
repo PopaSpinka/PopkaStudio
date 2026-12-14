@@ -28,6 +28,12 @@ static const uint32_t PR_TXT = 0xFFF8EE, PR_DIM = 0x9A9A9F, PR_PILL = 0x26292D, 
                       PR_DEEP = 0x5E5F64;
 static const uint32_t PR_COL[PR_PLACES] = {0xC6B6FF, 0xFFB547, 0x6DD58C, 0x5E5F64};  // bedroom, kitchen, living, away
 static const char *const PR_WORD[PR_PLACES] = {"Bedroom", "Kitchen", "Living room", "Away"};
+#if HAS_LANG
+static const char *const PR_WORD_RU[PR_PLACES] = {"Спальня", "Кухня", "Гостиная", "Нет дома"};
+#define PR_WORD_AT(p) (lang_ru(FL_PRESENCE) ? PR_WORD_RU[p] : PR_WORD[p])
+#else
+#define PR_WORD_AT(p) (PR_WORD[p])
+#endif
 // Font Awesome (gl_pr_ic*): bed, kitchen-set, couch, door-open — Vacuum's rooms' icons
 static const char *const PR_ICON[PR_PLACES] = {"\xEF\x88\xB6", "\xEE\x94\x9A", "\xEF\x92\xB8", "\xEF\x94\xAB"};
 static const char *const PR_KEYS[PR_PLACES] = {"bed", "kitchen", "living", "away"};
@@ -41,7 +47,7 @@ struct PrPerson {
 };
 static PrPerson pr_p[2] = {{1, 1, 0, "08:40"}, {0, 0, 0, "22:16"}};
 static bool pr_off[2];  // no tracker for this person (receiver.h): away reads "Offline"
-static inline const char *pr_word(int k) { return pr_off[k] && pr_p[k].to == PR_AWAY ? "Offline" : PR_WORD[pr_p[k].to]; }
+static inline const char *pr_word(int k) { return pr_off[k] && pr_p[k].to == PR_AWAY ? TR(FL_PRESENCE, "Offline", "Офлайн") : PR_WORD_AT(pr_p[k].to); }
 static int8_t pr_demo_cmd = -1;  // the command's demo: -1 — the layer's, 0 off, 1 on
 static uint32_t pr_demo_next, pr_seed = 0x9E3779B9u;
 
@@ -49,7 +55,7 @@ struct PrRun {
   HaloItem it[PR_ITEMS];
   HaloRoll roll[2];
   uint8_t shown[2];  // the place each roll shows
-  char sub[2][24], ini[2][2];
+  char sub[2][40], ini[2][5];  // (Russian: 2 bytes a letter; the initial — one UTF-8 letter)
   float mid[4];
   uint32_t last;     // the last frame (its rolls' step)      // the middle of the letters: t24, t22, t17, t15
   bool vis;
@@ -118,6 +124,13 @@ static void pr_demo() {
   pr_set(who, place);
 }
 
+// A name's first letter, whole (UTF-8: a Cyrillic one is 2 bytes)
+static void pr_initial(char (&out)[5], const char *name) {
+  const char *e = name;
+  if (*e) halo_utf8_next(e);
+  const size_t n = min((size_t)(e - name), sizeof(out) - 1);
+  memcpy(out, name, n), out[n] = 0;
+}
 static void pr_layer_free(FaceRun &R) {
   PrRun *P = R.pr;
   if (!P) return;
@@ -232,12 +245,13 @@ static void pr_layout(const FaceScreen &S, int i, float a, const HaloView &v0) {
     for (int k = 0; k < 2; k++) {
       const PrPerson &q = pr_p[k];
       const float y = ay + (k ? 42 : -42), u = pr_u(q, 0.8f), aw = pr_away(q, u), ra = a * (1 - 0.5f * aw);
-      P.ini[k][0] = name[k][0], P.ini[k][1] = 0;
+      pr_initial(P.ini[k], name[k]);
       pr_circle(P.it[n++], ax - 158, y, 24, pc[k], ra * (1 - aw * 0.84f), v);
       pr_text(P.it[n++], gl_pr_t24, P.mid[0], P.ini[k], ax - 158, y, 1, aw > 0.5f ? pc[k] : PR_INK, ra, v);
       pr_text(P.it[n++], gl_pr_t24, P.mid[0], name[k], ax - 120, y - 11, 0, PR_TXT, ra, v);
-      if (pr_off[k] && q.to == PR_AWAY) snprintf(P.sub[k], sizeof(P.sub[k]), "no tracker");
-      else snprintf(P.sub[k], sizeof(P.sub[k]), q.to == PR_AWAY ? "away \xC2\xB7 %s" : "since %s", q.since);
+      if (pr_off[k] && q.to == PR_AWAY) snprintf(P.sub[k], sizeof(P.sub[k]), "%s", TR(FL_PRESENCE, "no tracker", "нет трекера"));
+      else snprintf(P.sub[k], sizeof(P.sub[k]), q.to == PR_AWAY ? TR(FL_PRESENCE, "away \xC2\xB7 %s", "вне дома \xC2\xB7 %s")
+                                                                : TR(FL_PRESENCE, "since %s", "с %s"), q.since);
       pr_text(P.it[n++], gl_pr_t15, P.mid[3], P.sub[k], ax - 120, y + 17, 0, PR_DIM, ra, v);
       pr_circle(P.it[n++], ax + 164, y, 22, PR_COL[u < 0.5f ? q.from : q.to], ra * 0.2f, v);
       pr_swap(P.it[n], P.it[n + 1], gl_pr_ic26, q, u, ax + 164, y, pr_word_col(q.from), pr_word_col(q.to), ra, v);
@@ -279,7 +293,7 @@ static void pr_layout(const FaceScreen &S, int i, float a, const HaloView &v0) {
       const float h = q.from == q.to ? 15 : 15 - 3 * sinf(u * HALO_PI);
       const uint32_t dc = aw > 0.5f ? halo_dim(pc[k], 64) : pc[k];
       pr_rrect(P.it[n++], fminf(lead, tail) - h, y - h, fmaxf(lead, tail) + h, y + h, h, dc, a, v);
-      P.ini[k][0] = name[k][0], P.ini[k][1] = 0;
+      pr_initial(P.ini[k], name[k]);
       pr_text(P.it[n++], gl_pr_t15, P.mid[3], P.ini[k], lead, y, 1, aw > 0.5f ? pc[k] : PR_INK, a, v);
       pr_roll(P, k, ax - 196, y + 16, pr_word_col(q.to), a, dt, v);
     }

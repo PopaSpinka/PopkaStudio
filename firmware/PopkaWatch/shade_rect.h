@@ -60,6 +60,13 @@ enum : uint8_t { SI_WIFI, SI_AOD, SI_MUTE, SI_LOCK, SI_OFF, SI_MUSIC, SI_REC, SI
                  SI_N, SL_BRIGHT = 100, SL_VOL };
 static const char *const SI_LABEL[SI_N] = {"Wi-Fi", "Always On", "Mute", "Lock", "Screen off", "Music", "Recorder", "Video",
                                            "Display", "Settings", ""};
+// The same in Russian (lang.h: FL_SHADE's language) — no longer than the English where the tile is narrow
+static const char *const SI_LABEL_RU[SI_N] = {"Wi-Fi", "Всегда вкл", "Тишина", "Замок", "Погасить", "Музыка", "Диктофон",
+                                              "Видео", "Экран", "Настройки", ""};
+static inline const char *si_label(uint8_t what) {
+  (void)SI_LABEL_RU;
+  return TR(FL_SHADE, SI_LABEL[what], SI_LABEL_RU[what]);
+}
 // Font Awesome (gl_sh_ic26): wifi, clock, volume-xmark, lock, power-off, music, microphone, film, sun, gear, play
 static const char *const SI_ICON[SI_N] = {"\xEF\x87\xAB", "\xEF\x80\x97", "\xEF\x9A\xA9", "\xEF\x80\xA3", "\xEF\x80\x91",
                                           "\xEF\x80\x81", "\xEF\x84\xB0", "\xEF\x80\x88", "\xEF\x86\x85", "\xEF\x80\x93",
@@ -107,7 +114,7 @@ static HaloSpring sh_on[SI_N];    // a tile's shape: 0 — off (a pill), 1 — o
 static float sh_mid_n64, sh_mid_n40, sh_mid_n32, sh_mid_t22, sh_mid_t20, sh_mid_t18, sh_mid_t16;
 static float sh_mid_ic[SI_N + 8];
 static volatile int sh_cmd = -1;  // shade open|close (1, 0), shade alone (2)
-static char sh_date_l[32], sh_date_s[20], sh_temp[8], sh_hl[24];
+static char sh_date_l[64], sh_date_s[40], sh_temp[8], sh_hl[48];  // (UTF-8: a Russian letter 2 bytes)
 static int sh_yday = -1;
 struct ShHit {
   float x0, y0, x1, y1;
@@ -290,12 +297,12 @@ static const char *sh_sub(uint8_t what) {  // the line under a tile's label
   switch (what) {
     case SI_WIFI:
 #if FN_WIFI && !defined(__EMSCRIPTEN__)
-      if (!*sh_ssid) strlcpy(sh_ssid, *hclk_ssid ? hclk_ssid : "On", sizeof(sh_ssid));
+      if (!*sh_ssid) strlcpy(sh_ssid, *hclk_ssid ? hclk_ssid : TR(FL_SHADE, "On", "Вкл"), sizeof(sh_ssid));
 #endif
-      return sh_wifi ? (*sh_ssid ? sh_ssid : "On") : "Off";
-    case SI_AOD: return shade_aod_is_on() ? "On" : "Off";
-    case SI_MUTE: return sh_state(SI_MUTE) ? "Muted" : "Sound on";
-    case SI_MUSIC: case SI_REC: case SI_VIDEO: case SI_DISPLAY: return "Open";
+      return sh_wifi ? (*sh_ssid ? sh_ssid : TR(FL_SHADE, "On", "Вкл")) : TR(FL_SHADE, "Off", "Выкл");
+    case SI_AOD: return shade_aod_is_on() ? TR(FL_SHADE, "On", "Вкл") : TR(FL_SHADE, "Off", "Выкл");
+    case SI_MUTE: return sh_state(SI_MUTE) ? TR(FL_SHADE, "Muted", "Без звука") : TR(FL_SHADE, "Sound on", "Звук вкл");
+    case SI_MUSIC: case SI_REC: case SI_VIDEO: case SI_DISPLAY: return TR(FL_SHADE, "Open", "Открыть");
   }
   return "";
 }
@@ -316,7 +323,7 @@ static void sh_tile(uint8_t what, int kind, float x, float y, float w, float h, 
     const float tx = x + m + c + RK(14);
     const HaloFont &f1 = kind == 0 ? gl_sh_t22 : gl_sh_t20, &f2 = kind == 0 ? gl_sh_t18 : gl_sh_t16;
     const float m1 = kind == 0 ? sh_mid_t22 : sh_mid_t20, m2 = kind == 0 ? sh_mid_t18 : sh_mid_t16;
-    sh_text(f1, m1, SI_LABEL[what], tx, *sub ? cy - (kind == 0 ? RK(11) : RK(10)) : cy, fg);
+    sh_text(f1, m1, si_label(what), tx, *sub ? cy - (kind == 0 ? RK(11) : RK(10)) : cy, fg);
     sh_text(f2, m2, sub, tx, cy + (kind == 0 ? RK(15) : RK(13)), sh_mix(fg, bg, 0.3f));
   }
   sh_hit(x, y, x + w, y + h, what, live);
@@ -357,6 +364,16 @@ static void sh_date_strings() {
   localtime_r(&now, &t);
   if (t.tm_yday == sh_yday) return;
   sh_yday = t.tm_yday;
+  if (lang_ru(FL_SHADE)) {  // «Понедельник, 14 декабря», «Пн, 14 дек»: day first (lang.h)
+    char d[32], m[24];
+    snprintf(d, sizeof(d), "%s", RU_WD_FULL[t.tm_wday]), lang_title(d);
+    snprintf(m, sizeof(m), "%s", RU_MON_DATE[t.tm_mon]), lang_lower(m);
+    snprintf(sh_date_l, sizeof(sh_date_l), "%s, %d %s", d, t.tm_mday, m);
+    snprintf(d, sizeof(d), "%s", RU_WD2[t.tm_wday]), lang_title(d);
+    snprintf(m, sizeof(m), "%s", RU_MON3[t.tm_mon]), lang_lower(m);
+    snprintf(sh_date_s, sizeof(sh_date_s), "%s, %d %s", d, t.tm_mday, m);
+    return;
+  }
   snprintf(sh_date_l, sizeof(sh_date_l), "%s, %s %d", SH_DAY[t.tm_wday], SH_MON[t.tm_mon], t.tm_mday);
   snprintf(sh_date_s, sizeof(sh_date_s), "%s, %s %d", SH_DY[t.tm_wday], SH_MO[t.tm_mon], t.tm_mday);
 }
@@ -366,11 +383,11 @@ static void sh_weather_row(float x, float cy, bool big) {
   wx_deg(sh_temp, sizeof(sh_temp), d.now);
   char hi[8], lo[8];
   wx_deg(hi, sizeof(hi), d.hi), wx_deg(lo, sizeof(lo), d.lo);
-  snprintf(sh_hl, sizeof(sh_hl), "H %s \xC2\xB7 L %s", hi, lo);
+  snprintf(sh_hl, sizeof(sh_hl), TR(FL_SHADE, "H %s \xC2\xB7 L %s", "В %s \xC2\xB7 Н %s"), hi, lo);
   sh_icon(SH_WX_IC[d.kind & 3], x + 22, cy, (d.kind & 3) == 1 ? 0xFFC94D : 0xE8E8EC, 1, gl_sh_ic44);
   sh_text(gl_sh_n40, sh_mid_n40, sh_temp, x + 56, cy, SH_TEXT);
   const float tx = x + 56 + halo_text_width(gl_sh_n40, sh_temp) + 16;
-  sh_text(gl_sh_t18, sh_mid_t18, RW_WORD[d.kind & 3], tx, cy - 11, SH_GRAY);
+  sh_text(gl_sh_t18, sh_mid_t18, wx_word(FL_SHADE, d.kind & 3), tx, cy - 11, SH_GRAY);
   sh_text(gl_sh_t18, sh_mid_t18, sh_hl, tx, cy + 13, SH_GRAY);
   (void)big;
 }

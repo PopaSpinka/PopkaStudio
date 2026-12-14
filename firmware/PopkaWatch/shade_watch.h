@@ -145,7 +145,7 @@ struct QsItem {
   uint8_t isize, tsize, tap, hold;
   bool morph;
   uint8_t page;                   // its page (sideways)
-  char text[24], sub[24];         // the name, the second line ("~" — On / Off)
+  char text[48], sub[40];         // the name, the second line ("~" — On / Off); UTF-8: a Russian letter 2 bytes
   // run: the shape's spring, the middles of the letters at the fonts used
   HaloSpring onspr;
   HaloSpring sv;                  // a slider: how far it is filled (0..1) — the finger's place while dragged, else springing
@@ -174,7 +174,7 @@ struct QsSpec {
   int n;
   QsStatus st;
   uint8_t pages, main;             // how many pages, which one comes out first
-  char pname[QS_PAGES][16];        // their names
+  char pname[QS_PAGES][32];        // their names (UTF-8)
   int16_t dot_x, dot_y, nm_x, nm_y; // the dots' middle, the name's (−1 — the board's own place: QS_DOTS_Y, QS_LINE_Y)
   uint16_t dot_s, nm_s;            // the dots' size (%), the name's letters (px)
   float pmid;                      // (run) the names' middle of the letters
@@ -347,6 +347,12 @@ static void qs_utf8(uint32_t cp, char *out) {
   else if (cp < 0x800) out[0] = 0xC0 | cp >> 6, out[1] = 0x80 | (cp & 63), out[2] = 0;
   else out[0] = 0xE0 | cp >> 12, out[1] = 0x80 | (cp >> 6 & 63), out[2] = 0x80 | (cp & 63), out[3] = 0;
 }
+// A name cut short by its buffer in the middle of a letter (p — the next byte of the line): back to before that letter
+static int qs_whole(const char *buf, int k, const char *p) {
+  if (((uint8_t)*p & 0xC0) == 0x80)
+    while (k > 0 && ((uint8_t)buf[--k] & 0xC0) == 0x80) {}
+  return k;
+}
 static const char *qs_word(const char *p, char *w, int n) {  // the next word (up to a space or "|")
   while (*p == ' ') p++;
   int k = 0;
@@ -435,6 +441,8 @@ static bool qs_line_to(QsSpec &S, const char *a) {
       p++;
       int c = 0;
       while (*p && *p != '|' && c < (int)sizeof(S.pname[k]) - 1) S.pname[k][c++] = *p++;
+      c = qs_whole(S.pname[k], c, p), S.pname[k][c] = 0;
+      while (*p && *p != '|') p++;  // (a name cut short: the next one still found)
     }
     return true;
   }
@@ -517,11 +525,13 @@ static bool qs_line_to(QsSpec &S, const char *a) {
       p++;
       int k = 0;
       while (*p && *p != '|' && k < (int)sizeof(q.text) - 1) q.text[k++] = *p++;
+      k = qs_whole(q.text, k, p);
       q.text[k] = 0;
       while (*p && *p != '|') p++;
       if (*p == '|') {
         p++, k = 0;
         while (*p && *p != '|' && k < (int)sizeof(q.sub) - 1) q.sub[k++] = *p++;
+        k = qs_whole(q.sub, k, p);
         q.sub[k] = 0;
       }
     }
@@ -541,7 +551,7 @@ static void qs_colw(int32_t c, char *out) {
   else sprintf(out, "%06X", (unsigned)c);
 }
 template <class F> static void qs_write(const QsSpec &S, F put) {
-  char line[200], a[8], b[8], c[8], d[8], ic[8];
+  char line[320], a[8], b[8], c[8], d[8], ic[8];  // (a button's line with its UTF-8 name and line)
   put("reset");
   static const char *const PN[QP_N] = {"time", "date", "bat", "pct", "wifi", "bt", "steps", "wx", "mute", "chg", "aod"};
   auto list = [&](const uint8_t *k, int n, char *out) {
@@ -831,7 +841,7 @@ static void sh_button(int i, QsItem &q, const QsPal &P, bool live) {
                                    : mn * 0.5f + (mn * 0.27f - mn * 0.5f) * m;  // (a pill: Wear OS 6's morph when on)
   HaloItem *box = sh_rrect(bx, by, bw, bh, r, fill);
   const float cy = by + bh * 0.5f;
-  const char *sub = q.sub[0] == '~' && !q.sub[1] ? (on ? "On" : "Off") : q.sub;
+  const char *sub = q.sub[0] == '~' && !q.sub[1] ? (on ? TR(FL_SHADE, "On", "Вкл") : TR(FL_SHADE, "Off", "Выкл")) : q.sub;
   float s;
   if (q.label == 'i' && bw >= 150 && bh < 150) {  // a row: the icon at the left, the name and its line to its right
     const float ix = bx + fmaxf(34, fminf(bh * 0.5f, 44));
@@ -977,17 +987,17 @@ static void sh_music(int i, const QsItem &q, const QsPal &P, bool live) {
   sh_hit(x, y, x + w, y + h, i, 0, live);  // (the card itself: a hold on it is not on an empty spot)
   const uint8_t src = qs_source();
   const bool play = qs_playing(src);
-  const char *t = "No music", *u = "";
+  const char *t = TR(FL_SHADE, "No music", "Нет музыки"), *u = "";
   float prog = -1;
 #if HAS_MUSIC
   if (src == QM_MUSIC) {
     const MuTrack &m = mu_tracks[pl_cur];
-    t = m.title[0] ? m.title : "Music", u = m.artist;
+    t = m.title[0] ? m.title : TR(FL_SHADE, "Music", "Музыка"), u = m.artist;
     prog = halo_clamp01((mu_cur == pl_cur ? mu_pos / (float)mu_rate : 0) / pl_len[pl_cur]);
   }
 #endif
 #if HAS_RADIO
-  if (src == QM_RADIO) t = rd_has_cur ? rd_cur.name : "Radio", u = "Radio";
+  if (src == QM_RADIO) t = rd_has_cur ? rd_cur.name : TR(FL_SHADE, "Radio", "Радио"), u = TR(FL_SHADE, "Radio", "Радио");
 #endif
   // the song and the artist at the top (the music's or the radio's note), its line under them
   const float top = y + fminf(46, h * 0.27f), ix = x + 36;
@@ -1574,7 +1584,7 @@ static void sh_vac(int i, QsItem &q, const QsPal &P, bool live) {
     const uint32_t col = vc_state_col(), box = qs_c(q.color, P.box);
     sh_rrect(x, y, w, h, h * 0.5f, box);
     sh_rrect(x + sw * a + m, y + m, sw * (b - a) + sw - 2 * m, h - 2 * m, (h - 2 * m) * 0.5f, col);
-    static const char *const NM[3] = {"Mop", "Dock", "Vacuum"};
+    const char *const NM[3] = {TR(FL_SHADE, "Mop", "Мытьё"), TR(FL_SHADE, "Dock", "База"), TR(FL_SHADE, "Vacuum", "Уборка")};
     float s;
     const int ts = w < 400 ? 17 : 19;
     const HaloFont &f = qs_letters(ts, s);
@@ -1735,7 +1745,7 @@ static void shade_layout(int s, const FaceScreen &S, int i, const HaloView &v) {
     sh_tx = 0;
     if (sh_edit && live) {  // Done
       HaloItem *d = sh_rrect(CX - 55, QS_CHIP_Y - 23, 110, 46, 23, acc);
-      static const char DONE[] = "Done";
+      const char *const DONE = TR(FL_SHADE, "Done", "Готово");
       float sd;
       const HaloFont &fd = qs_letters(19, sd);
       sh_text(fd, sd, halo_text_mid(fd, DONE), DONE, CX, QS_CHIP_Y, sh_on_accent(acc), 1, 1, d);

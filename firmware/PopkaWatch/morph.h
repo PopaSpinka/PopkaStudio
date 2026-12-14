@@ -51,6 +51,11 @@ static const char *const MO_WX_TEMP[] = {"22°", "28°", "−3°", "27°"};
 static const char *const MO_MONTHS[] = {"January", "February", "March", "April", "May", "June", "July", "August",
                                         "September", "October", "November", "December"};
 static const char *const MO_DAYS[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+// the same in Russian (lang.h: TR — the layer's Language; the messages keep their own ru/en line, M.lang): the month as
+// a date has it («28 Августа»), the day
+static const char *const MO_MONTHS_RU[] = {"Января", "Февраля", "Марта", "Апреля", "Мая", "Июня", "Июля", "Августа",
+                                           "Сентября", "Октября", "Ноября", "Декабря"};
+static const char *const MO_DAYS_RU[] = {"Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"};
 static const uint16_t MO_SPH_N[3] = {250, 340, 450};
 static const float MO_DENS[3] = {0.8f, 1, 1.25f};
 // The palettes (the page's): 0 Solid (color), 1 Mint, 2 Lavender, 3 Sunset, 4 Ocean, 5 Rainbow, 6 Meaning (each thing
@@ -481,10 +486,13 @@ static void mo_pic_date(MoB &b, const FaceLayer &L) {
   if (!mo_now(t)) memset(&t, 0, sizeof t), t.tm_mday = 1;
   char day[4];
   snprintf(day, sizeof day, "%d", t.tm_mday);
-  const char *month = MO_MONTHS[t.tm_mon % 12], *wd = MO_DAYS[t.tm_wday % 7];
+  const char *month = TR(FL_MORPH, MO_MONTHS[t.tm_mon % 12], MO_MONTHS_RU[t.tm_mon % 12]),
+             *wd = TR(FL_MORPH, MO_DAYS[t.tm_wday % 7], MO_DAYS_RU[t.tm_wday % 7]);
+  const char *m0 = month;
+  const uint32_t first = halo_utf8_next(m0);  // (the month's first letter: UTF-8, Cyrillic two bytes)
   // (the month and the day in the digits' font — lighter than the letters', as the page had them; a font2 from before
-  // 27 Nov 2026 has no letters: then the letters' font)
-  const HaloFont *DF = L.font2 && halo_glyph(*L.font2, 'a') ? L.font2 : L.font;
+  // 27 Nov 2026 has no letters, one without Cyrillic none of the Russian: then the letters' font)
+  const HaloFont *DF = L.font2 && halo_glyph(*L.font2, 'a') && halo_glyph(*L.font2, first) ? L.font2 : L.font;
   float E1 = 150, E2 = 50, E3 = 40, gap = 22;
   float wD = mo_cells_w(L.font2, day, E1), wR = fmaxf(mo_width(DF, month, E2), mo_width(DF, wd, E3));
   if (wD + gap + wR > 440) {
@@ -495,7 +503,7 @@ static void mo_pic_date(MoB &b, const FaceLayer &L) {
   const float x0 = MO_CX - (wD + gap + wR) / 2, cap = mo_cap(L.font2, E1), base = MO_CY + cap / 2, top = base - cap;
   mo_cells(b, L.font2, day, x0, base, E1, 1, MS_NONE, 0xda7);
   // the month's top at the day's top (its tallest letter: the font's ascent less the "M" or "J" top)
-  const HaloMask *m = DF ? halo_glyph(*DF, (uint8_t)month[0]) : nullptr;
+  const HaloMask *m = DF ? halo_glyph(*DF, first) : nullptr;
   const float asc = m && DF ? (DF->ascent - m->oy) * E2 / DF->size : E2 * 0.72f;
   mo_line(b, DF, month, x0 + wD + gap, top + asc + 2, E2, 1, MS_NONE, 0x307);
   mo_line(b, DF, wd, x0 + wD + gap, base, E3, 0.62f, MS_DIM, 0x3d4);

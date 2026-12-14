@@ -47,7 +47,10 @@ static_assert(FL_WXDIGITS + WW_CURVE == FL_WXCURVE && FL_WXDIGITS + WW_BARO == F
 #define WW_TAU (2 * HALO_PI)
 #define WW_INK 0x2A2320  // the buddy's eyes and mouth
 
-static const char *const WW_WORD[5] = {"PARTLY CLOUDY", "SUNNY", "CLOUDY", "RAIN", "SNOW"};  // by WX_PARTLY … WX_SNOW
+// The sky in a word, by WX_PARTLY … WX_SNOW, in the language of the widget that shows it (weather.h: wx_word)
+#define WW_WORD(sky) wx_word(L.kind, sky, WXW_UPPER)
+// "NOW" in the language of the widget that shows it
+#define WW_NOW TR(L.kind, "NOW", "СЕЙЧАС")
 static bool face_over_others(const FaceScreen &S, int i);  // (face.h)
 
 struct WwCap {  // a line with round ends, half as thick as w0 at its start and w1 at its end: drawn here, smoothed
@@ -170,9 +173,9 @@ static uint32_t ww_tcol(float T) {
     if (T <= tt[i]) return ww_mix(cc[i - 1], cc[i], (T - tt[i - 1]) / (tt[i] - tt[i - 1]));
   return cc[5];
 }
-static void ww_hour_name(char *o, int n, int h) {  // an hour as the clock shows it: 13 or 1PM
+static void ww_hour_name(char *o, int n, int h, int kind) {  // an hour as the clock shows it: 13 or 1PM (Russian: 13)
   h = ((h % 24) + 24) % 24;
-  if (fc_h24) snprintf(o, n, "%02d", h);
+  if (fc_h24 || lang_ru(kind)) snprintf(o, n, "%02d", h);
   else snprintf(o, n, "%d%s", h % 12 ? h % 12 : 12, h < 12 ? "AM" : "PM");
 }
 
@@ -387,7 +390,14 @@ static const int WW_PXW[3] = {86, 25, 22}, WW_PXH[3] = {23, 7, 7};  // (room for
 #endif
 #endif
 #endif
-static const char *const WW_WORDS[5] = {"STORMY", "RAIN", "CHANGE", "FAIR", "VERY DRY"};  // the barometer's
+static const char *const WW_WORDS_EN[5] = {"STORMY", "RAIN", "CHANGE", "FAIR", "VERY DRY"};  // the barometer's
+#if HAS_LANG
+// (as an old Russian barometer's, no longer than the English: the ruler has 60 px between CHANGE and FAIR on the watch)
+static const char *const WW_WORDS_RU[5] = {"БУРЯ", "ДОЖДЬ", "ПЕРЕМ.", "ЯСНО", "СУШЬ"};
+#define WW_WORDS (lang_ru(FL_WXBARO) ? WW_WORDS_RU : WW_WORDS_EN)
+#else
+#define WW_WORDS WW_WORDS_EN
+#endif
 static const int16_t WW_AT[5] = {965, 985, 1000, 1015, 1035};                           // … and where (hPa)
 static inline float ww_baro(float p) {  // hPa → the barometer's angle (radians from 12 o'clock): 960 … 1040 over 250°
   return ww_rad(-125 + (fminf(1040, fmaxf(960, p)) - 960) * (250 / 80.0f));
@@ -894,7 +904,14 @@ static void ww_px_text(WwRun &c, int j, const char *s) {
 
 // ---------- Wear: what goes with what (by the sky and the degrees) ----------
 enum : uint8_t { WG_JACKET, WG_GLASSES, WG_HOODIE, WG_UMBRELLA, WG_HAT };  // the wear set's icons, in this order
-static const char *const WW_SAY[5] = {"LIGHT JACKET", "SUNGLASSES ON", "GRAB A HOODIE", "TAKE AN UMBRELLA", "HAT AND GLOVES"};
+static const char *const WW_SAY_EN[5] = {"LIGHT JACKET", "SUNGLASSES ON", "GRAB A HOODIE", "TAKE AN UMBRELLA", "HAT AND GLOVES"};
+#if HAS_LANG
+// (none longer than TAKE AN UMBRELLA: the WT32 wide's 4B has the words from beside the picture to the edge)
+static const char *const WW_SAY_RU[5] = {"ВЕТРОВКА", "СОЛНЕЧНЫЕ ОЧКИ", "ТОЛСТОВКА", "НУЖЕН ЗОНТ", "ШАПКА И ПЕРЧАТКИ"};
+#define WW_SAY (lang_ru(FL_WXWEAR) ? WW_SAY_RU : WW_SAY_EN)
+#else
+#define WW_SAY WW_SAY_EN
+#endif
 static const uint32_t WW_SAY_C[5] = {0xFFB36B, 0xFFC94D, 0xAEB8C8, 0x8AB8FF, 0xFF8A80};
 static int ww_garment(const WwSky &w) {
   float tc = w.now == WX_NONE ? 15 : w.now;
@@ -950,11 +967,11 @@ static void ww_cloud_body(WwRun &c, int &n, const WwB &b, uint32_t col, float a,
 static void ww_deg_word(WwRun &c, int &n, const FaceLayer &L, const WwSky &w, float cx, float cy, float a, const HaloView &v) {
   if (!L.font || !L.font2) return;
   wx_deg(c.txt[19], 40, w.now);
-  const float sd = 24.0f / L.font->size, w0 = halo_text_width(*L.font, c.txt[19]) * sd, w1 = halo_text_width(*L.font2, WW_WORD[w.sky], 3);
+  const float sd = 24.0f / L.font->size, w0 = halo_text_width(*L.font, c.txt[19]) * sd, w1 = halo_text_width(*L.font2, WW_WORD(w.sky), 3);
   const float x0 = cx - (w0 + 26 + w1) / 2;
   ww_text(c, n++, L.font, c.mid, c.txt[19], x0, cy, 0, L.color2, a, 0, v, c.ob, sd);
   ww_circle(c, n++, x0 + w0 + 13, cy, 2.2f, L.color2, a, v, c.ob);
-  ww_text(c, n++, L.font2, c.mid2, WW_WORD[w.sky], x0 + w0 + 26, cy, 0, L.color2, a, 3, v, c.ob);
+  ww_text(c, n++, L.font2, c.mid2, WW_WORD(w.sky), x0 + w0 + 26, cy, 0, L.color2, a, 3, v, c.ob);
 }
 #endif
 
@@ -1100,24 +1117,26 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       if (L.p2 < 0.5f) {  // the sky's word, the day's high, low, feels like
         char hi[8], lo[8], fe[8];
         wx_deg(hi, sizeof(hi), w.hi), wx_deg(lo, sizeof(lo), w.lo), wx_deg(fe, sizeof(fe), w.feels);
-        snprintf(c.txt[1], 40, "H %s · L %s · FEELS %s", hi, lo, fe);
+        // (every Digits widget says the same — the first city's; «В -12° · Н -20° · ОЩУЩАЕТСЯ -25°» is 48 bytes)
+        static char hl[64];
+        snprintf(hl, sizeof(hl), TR(L.kind, "H %s · L %s · FEELS %s", "В %s · Н %s · ОЩУЩАЕТСЯ %s"), hi, lo, fe);
 #ifdef HALO_P4_TALL  // (tall: the words under the digits — 12.1A at 290 px, 12.1B at 330)
-        ww_text(c, n++, L.font2, c.mid2, WW_WORD[w.sky], ax, ay + (look ? 218 : 212), 1, L.color, a, 4, v, c.ob);
-        ww_text(c, n++, L.font2, c.mid2, c.txt[1], ax, ay + (look ? 264 : 258), 1, L.color2, a, 0, v, c.ob);
+        ww_text(c, n++, L.font2, c.mid2, WW_WORD(w.sky), ax, ay + (look ? 218 : 212), 1, L.color, a, 4, v, c.ob);
+        ww_text(c, n++, L.font2, c.mid2, hl, ax, ay + (look ? 264 : 258), 1, L.color2, a, 0, v, c.ob);
 #else
 #ifdef HALO_WATCH  // (the watch's 5A: under the digits, which are under the clock)
-        ww_text(c, n++, L.font2, c.mid2, WW_WORD[w.sky], ax, ay + 94, 1, L.color, a, 2, v, c.ob);
-        ww_text(c, n++, L.font2, c.mid2, c.txt[1], ax, ay + 122, 1, L.color2, a, 0, v, c.ob);
+        ww_text(c, n++, L.font2, c.mid2, WW_WORD(w.sky), ax, ay + 94, 1, L.color, a, 2, v, c.ob);
+        ww_text(c, n++, L.font2, c.mid2, hl, ax, ay + 122, 1, L.color2, a, 0, v, c.ob);
 #elif defined(HALO_SQUARE)  // (the square's 1A: under the digits, which are under the clock)
-        ww_text(c, n++, L.font2, c.mid2, WW_WORD[w.sky], ax, ay + 98, 1, L.color, a, 2, v, c.ob);
-        ww_text(c, n++, L.font2, c.mid2, c.txt[1], ax, ay + 124, 1, L.color2, a, 0, v, c.ob);
+        ww_text(c, n++, L.font2, c.mid2, WW_WORD(w.sky), ax, ay + 98, 1, L.color, a, 2, v, c.ob);
+        ww_text(c, n++, L.font2, c.mid2, hl, ax, ay + 124, 1, L.color2, a, 0, v, c.ob);
 #elif defined(HALO_COMPACT)  // (the WT32 wide: 1A — under the digits; 1B — beside them, from past their right edge)
         const float lx = look ? fmaxf(ax + 86, b[2] + 16) : ax;
-        ww_text(c, n++, L.font2, c.mid2, WW_WORD[w.sky], lx, ay + (look ? -14 : 77), look ? 0 : 1, L.color, a, 2, v, c.ob);
-        ww_text(c, n++, L.font2, c.mid2, c.txt[1], lx, ay + (look ? 12 : 102), look ? 0 : 1, L.color2, a, 0, v, c.ob);
+        ww_text(c, n++, L.font2, c.mid2, WW_WORD(w.sky), lx, ay + (look ? -14 : 77), look ? 0 : 1, L.color, a, 2, v, c.ob);
+        ww_text(c, n++, L.font2, c.mid2, hl, lx, ay + (look ? 12 : 102), look ? 0 : 1, L.color2, a, 0, v, c.ob);
 #else
-        ww_text(c, n++, L.font2, c.mid2, WW_WORD[w.sky], ax, ay + (WW_RECT ? 174 : 124), 1, L.color, a, 3, v, c.ob);
-        ww_text(c, n++, L.font2, c.mid2, c.txt[1], ax, ay + (WW_RECT ? 218 : 156), 1, L.color2, a, 0, v, c.ob);
+        ww_text(c, n++, L.font2, c.mid2, WW_WORD(w.sky), ax, ay + (WW_RECT ? 174 : 124), 1, L.color, a, 3, v, c.ob);
+        ww_text(c, n++, L.font2, c.mid2, hl, ax, ay + (WW_RECT ? 218 : 156), 1, L.color2, a, 0, v, c.ob);
 #endif
 #endif
       }
@@ -1197,8 +1216,8 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
         for (int j = 0, m = 0; j <= 12; j += every, m++) {
           const float y = Y0 + j * st;
           ww_image(c, n++, L.icons ? L.icons[ww_hour_sky(w, j)] : nullptr, ax + G[3], y, a, v);
-          if (!j) snprintf(c.txt[m], 40, "NOW");
-          else if (ok) ww_hour_name(c.txt[m], 40, tm.tm_hour + j);
+          if (!j) snprintf(c.txt[m], 40, "%s", WW_NOW);
+          else if (ok) ww_hour_name(c.txt[m], 40, tm.tm_hour + j, L.kind);
           else snprintf(c.txt[m], 40, "--");
           ww_text(c, n++, L.font2, c.mid2, c.txt[m], ax + G[4], y, 0, j ? L.color2 : L.color, a, 1, v, c.ob, hs);
         }
@@ -1256,8 +1275,8 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       for (int j = 0, m = 0; j <= 12; j += every, m++) {
         const float x = X0 + j * st;
         ww_image(c, n++, L.icons ? L.icons[ww_hour_sky(w, j)] : nullptr, x, ay + G[3], a, v);
-        if (!j) snprintf(c.txt[m], 40, "NOW");
-        else if (ok) ww_hour_name(c.txt[m], 40, tm.tm_hour + j);
+        if (!j) snprintf(c.txt[m], 40, "%s", WW_NOW);
+        else if (ok) ww_hour_name(c.txt[m], 40, tm.tm_hour + j, L.kind);
         else snprintf(c.txt[m], 40, "--");
 #ifdef HALO_P4_TALL  // (tall: the small font is the line over the curve's, 24 px — the hours at 16)
         ww_text(c, n++, L.font2, c.mid2, c.txt[m], x, ay + G[4], 1, j ? L.color2 : L.color, a, 1, v, c.ob, 0.67f);
@@ -1302,9 +1321,9 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       ww_deg_word(c, n, L, w, ax + G[7], ay + G[8], a, v);
 #else
 #ifdef HALO_COMPACT
-      ww_text(c, n++, L.font2, c.mid2, WW_WORD[w.sky], ax + G[7], ay + G[8], 1, L.color2, a, 2, v, c.ob);
+      ww_text(c, n++, L.font2, c.mid2, WW_WORD(w.sky), ax + G[7], ay + G[8], 1, L.color2, a, 2, v, c.ob);
 #else
-      ww_text(c, n++, L.font2, c.mid2, WW_WORD[w.sky], ax + G[7], ay + G[8], 1, L.color2, a, 3, v, c.ob);
+      ww_text(c, n++, L.font2, c.mid2, WW_WORD(w.sky), ax + G[7], ay + G[8], 1, L.color2, a, 3, v, c.ob);
 #endif
 #endif
       break;
@@ -1372,14 +1391,14 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
         ww_circle(c, n++, xn, ay - 30, 9, L.color, a * (known ? 1 : 0.35f), v, false);
       }
       wx_deg(c.txt[0], 40, w.now);
-      if (known) snprintf(c.txt[1], 40, "%d hPa", P);
-      else snprintf(c.txt[1], 40, "-- hPa");
+      if (known) snprintf(c.txt[1], 40, "%d %s", P, TR(L.kind, "hPa", "гПа"));
+      else snprintf(c.txt[1], 40, "-- %s", TR(L.kind, "hPa", "гПа"));
       const float w0 = L.font2 ? halo_text_width(*L.font2, c.txt[0]) : 0, w1 = L.font2 ? halo_text_width(*L.font2, c.txt[1]) : 0;
       const float iy = ruler ? ay + 152 : ay - 378, x0 = ax - (w0 + 12 + w1) / 2;  // (both: centered under the clock)
       ww_text(c, n++, L.font2, c.mid2, c.txt[0], x0, iy, 0, 0xFFF8EE, a, 0, v, c.ob);
       ww_text(c, n++, L.font2, c.mid2, c.txt[1], x0 + w0 + 12, iy, 0, L.color2, a, 0, v, c.ob);
       const int dp = P3 - P, tr = !known ? 0 : dp >= 2 ? 1 : dp <= -2 ? -1 : 0;
-      static const char *const TREND[3] = {"FALLING", "STEADY", "RISING"};
+      const char *const TREND[3] = {TR(L.kind, "FALLING", "ПАДАЕТ"), TR(L.kind, "STEADY", "РОВНО"), TR(L.kind, "RISING", "РАСТЁТ")};
       const uint32_t tc = tr > 0 ? 0xA8C7FA : tr < 0 ? 0xFF8A80 : L.color2;
       const float ty = iy + 48;
       const float tw = L.font ? halo_text_width(*L.font, TREND[tr + 1], 2) : 0, tx = ax - (tw + 18) / 2;
@@ -1444,8 +1463,8 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
         ww_circle(c, n++, xn, ay - 18, 5.5f, L.color, a * (known ? 1 : 0.35f), v, false);
       }
       wx_deg(c.txt[0], 40, w.now);
-      if (known) snprintf(c.txt[1], 40, "%d hPa", P);
-      else snprintf(c.txt[1], 40, "-- hPa");
+      if (known) snprintf(c.txt[1], 40, "%d %s", P, TR(L.kind, "hPa", "гПа"));
+      else snprintf(c.txt[1], 40, "-- %s", TR(L.kind, "hPa", "гПа"));
       const float w0 = L.font2 ? halo_text_width(*L.font2, c.txt[0]) : 0, w1 = L.font2 ? halo_text_width(*L.font2, c.txt[1]) : 0;
 #ifdef HALO_WATCH  // (the watch's 7B: the degrees and hPa, then the trend, in two lines in the middle under the ruler)
       const float RY = 76, IX = 0, TX = 0, TY = 108;
@@ -1458,7 +1477,7 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       ww_text(c, n++, L.font2, c.mid2, c.txt[0], x0, iy, 0, 0xFFF8EE, a, 0, v, c.ob);
       ww_text(c, n++, L.font2, c.mid2, c.txt[1], x0 + w0 + 8, iy, 0, L.color2, a, 0, v, c.ob);
       const int dp = P3 - P, tr = !known ? 0 : dp >= 2 ? 1 : dp <= -2 ? -1 : 0;
-      static const char *const TREND[3] = {"FALLING", "STEADY", "RISING"};
+      const char *const TREND[3] = {TR(L.kind, "FALLING", "ПАДАЕТ"), TR(L.kind, "STEADY", "РОВНО"), TR(L.kind, "RISING", "РАСТЁТ")};
       const uint32_t tc = tr > 0 ? 0xA8C7FA : tr < 0 ? 0xFF8A80 : L.color2;
       const float tcx = ruler ? ax + TX : ax - 226, ty = ruler ? ay + TY : ay + 46;
       const float tw = L.font ? halo_text_width(*L.font, TREND[tr + 1], 2) : 0, tx = tcx - (tw + 18) / 2, xa = tx + 5;
@@ -1516,8 +1535,8 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       }
       // the degrees and the pressure under the hub; where it goes in 3 hours
       wx_deg(c.txt[0], 40, w.now);
-      if (known) snprintf(c.txt[1], 40, "%d hPa", P);
-      else snprintf(c.txt[1], 40, "-- hPa");
+      if (known) snprintf(c.txt[1], 40, "%d %s", P, TR(L.kind, "hPa", "гПа"));
+      else snprintf(c.txt[1], 40, "-- %s", TR(L.kind, "hPa", "гПа"));
       const float w0 = L.font2 ? halo_text_width(*L.font2, c.txt[0]) : 0, w1 = L.font2 ? halo_text_width(*L.font2, c.txt[1]) : 0;
       // (the watch: under the hub; the 7-inch board: under the clock (3A), along the bottom beside the trend (3B))
       const float ix = !WW_RECT ? ax : ruler ? ax - 72 : ax - 500, iy = !WW_RECT ? ay + 131 : ruler ? ay + 92 : ay + 38;
@@ -1525,7 +1544,7 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       ww_text(c, n++, L.font2, c.mid2, c.txt[0], x0, iy, 0, 0xFFF8EE, a, 0, v, c.ob);
       ww_text(c, n++, L.font2, c.mid2, c.txt[1], x0 + w0 + 8, iy, 0, L.color2, a, 0, v, c.ob);
       const int dp = P3 - P, tr = !known ? 0 : dp >= 2 ? 1 : dp <= -2 ? -1 : 0;
-      static const char *const TREND[3] = {"FALLING", "STEADY", "RISING"};
+      const char *const TREND[3] = {TR(L.kind, "FALLING", "ПАДАЕТ"), TR(L.kind, "STEADY", "РОВНО"), TR(L.kind, "RISING", "РАСТЁТ")};
       const uint32_t tc = tr > 0 ? 0xA8C7FA : tr < 0 ? 0xFF8A80 : L.color2;
       const float tcx = !WW_RECT ? ax : ruler ? ax + 98 : ax - 500, ty = !WW_RECT ? ay + 165 : ruler ? ay + 92 : ay + 88;
       const float tw = L.font ? halo_text_width(*L.font, TREND[tr + 1], 2) : 0, tx = tcx - (tw + 18) / 2;
@@ -1585,7 +1604,7 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       }
       char fe[8];
       wx_deg(c.txt[0], 40, w.now), wx_deg(fe, sizeof(fe), w.feels);
-      snprintf(c.txt[1], 40, "%s · FEELS %s", c.txt[0], fe);
+      snprintf(c.txt[1], 40, TR(L.kind, "%s · FEELS %s", "%s · ОЩУЩАЕТСЯ %s"), c.txt[0], fe);
 #ifdef HALO_P4_TALL  // (tall: 12.4B — the words beside the picture, 12.4A — under it, the picture 1.9 times its size; the
                      // advice smaller when it is longer than the room to the edge: TAKE AN UMBRELLA beside the picture)
       const float sw = L.font ? halo_text_width(*L.font, WW_SAY[g], L.spacing) : 0, sx = look ? ix + 102 * k : ix;
@@ -1752,7 +1771,7 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
         ww_pixels(c, n++, &c.px[1], c.pframe[1], ax, ay - 304 * k, 14 * k, a, v);
       }
       ww_pixels(c, n++, &c.px[2], c.pframe[2], ax, ay - (whole ? 174 : 154) * k, (whole ? 12 : 9) * k, a, v);
-      ww_text(c, n++, L.font, c.mid, WW_WORD[w.sky], ax, ay - (whole ? 62 : 66) * k, 1, L.color, a, L.spacing, v, c.ob);
+      ww_text(c, n++, L.font, c.mid, WW_WORD(w.sky), ax, ay - (whole ? 62 : 66) * k, 1, L.color, a, L.spacing, v, c.ob);
 #else
 #ifdef HALO_COMPACT
       // The WT32 wide (wt32-widgets.html): 6A — 54 x 20 cells of 9 px from the anchor down, the pixel time (p2) and the
@@ -1784,7 +1803,7 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       }
       const float tx = ax + DX * k;
       ww_pixels(c, n++, &c.px[2], c.pframe[2], tx, ay - DY * k, PD * k, a, v);
-      ww_text(c, n++, L.font, c.mid, WW_WORD[w.sky], tx, ay - WY * k, 1, L.color, a, L.spacing, v, c.ob);
+      ww_text(c, n++, L.font, c.mid, WW_WORD(w.sky), tx, ay - WY * k, 1, L.color, a, L.spacing, v, c.ob);
 #elif WW_RECT
       // 6A: the whole screen — 64 x 22 cells of 16 px, the pixel time (p2) top left, the degrees top right; 6B: 86 x 23
       // cells of 12 px along the bottom, the degrees beside the clock (the passport moves it to the left)
@@ -1805,7 +1824,7 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       }
       const float tx = ax + (whole ? 318 : 328) * k;
       ww_pixels(c, n++, &c.px[2], c.pframe[2], tx, ay - (whole ? 196 : 332) * k, (whole ? 10 : 9) * k, a, v);
-      ww_text(c, n++, L.font, c.mid, WW_WORD[w.sky], tx, ay - (whole ? 102 : 240) * k, 1, L.color, a, L.spacing, v, c.ob);
+      ww_text(c, n++, L.font, c.mid, WW_WORD(w.sky), tx, ay - (whole ? 102 : 240) * k, 1, L.color, a, L.spacing, v, c.ob);
 #else
       if (sig != c.px_sig[0]) c.px_sig[0] = sig, ww_px_scene(c, w.sky, fr);
       ww_pixels(c, n++, &c.px[0], c.pframe[0], ax, ay - 82 * k, 9 * k, a, v);
@@ -1816,7 +1835,7 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
         ww_pixels(c, n++, &c.px[1], c.pframe[1], ax, ay - 178 * k, 8 * k, a, v);
       }
       ww_pixels(c, n++, &c.px[2], c.pframe[2], ax, ay + 86 * k, 6 * k, a, v);
-      ww_text(c, n++, L.font, c.mid, WW_WORD[w.sky], ax, ay + 150 * k, 1, L.color, a, 3, v, c.ob);
+      ww_text(c, n++, L.font, c.mid, WW_WORD(w.sky), ax, ay + 150 * k, 1, L.color, a, 3, v, c.ob);
 #endif
 #endif
       break;
@@ -1878,7 +1897,7 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
         c.over = n;  // (the tracks under the bars)
         for (int j = 0; j < nd; j++) {
           const float y = ay + G[1] + j * G[0], xl = ax + ROW[1] + (lo[j] - mn) * xk, xr = ax + ROW[1] + (hi[j] - mn) * xk;
-          snprintf(c.txt[j], 40, "%s", ok ? WEEKDAY[(tm.tm_wday + j) % 7] : "---");
+          snprintf(c.txt[j], 40, "%s", ok ? (lang_ru(L.kind) ? RU_WD2 : WEEKDAY)[(tm.tm_wday + j) % 7] : "---");
           ww_text(c, n++, L.font2, c.mid2, c.txt[j], ax + ROW[2], y, 0, j ? L.color2 : L.color3, a, 2, v, c.ob);
           ww_image(c, n++, L.icons ? L.icons[sk[j]] : nullptr, ax + ROW[3], y, a, v);
           c.bar[j][0] = halo_view_y(v, y), c.bar[j][1] = halo_view_x(v, xl), c.bar[j][2] = halo_view_x(v, xr);
@@ -1894,7 +1913,7 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
 #endif
       for (int j = 0; j < nd; j++) {
         const float x = ax + (j - (nd - 1) * 0.5f) * G[0], yh = ay + G[3] - (hi[j] - mn) * yk, yl = ay + G[3] - (lo[j] - mn) * yk;
-        snprintf(c.txt[j], 40, "%s", ok ? WEEKDAY[(tm.tm_wday + j) % 7] : "---");
+        snprintf(c.txt[j], 40, "%s", ok ? (lang_ru(L.kind) ? RU_WD2 : WEEKDAY)[(tm.tm_wday + j) % 7] : "---");
         ww_text(c, n++, L.font2, c.mid2, c.txt[j], x, ay + G[1], 1, j ? L.color2 : L.color3, a, 2, v, c.ob);
         ww_image(c, n++, L.icons ? L.icons[sk[j]] : nullptr, x, ay + G[2], a, v);
         c.bar[j][0] = halo_view_x(v, x), c.bar[j][1] = halo_view_y(v, yh), c.bar[j][2] = halo_view_y(v, yl);
@@ -1911,10 +1930,10 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
 #ifdef HALO_P4_TALL
       if (L.font && L.font2) {  // (tall, both: the weather now under the clock — "NOW 18° · PARTLY CLOUDY", at y 322)
         wx_deg(c.txt[21], 40, w.now);
-        snprintf(c.txt[22], 40, "· %s", WW_WORD[w.sky]);
-        const float w0 = halo_text_width(*L.font2, "NOW", 3), w1 = halo_text_width(*L.font, c.txt[21]);
+        snprintf(c.txt[22], 40, "· %s", WW_WORD(w.sky));
+        const float w0 = halo_text_width(*L.font2, WW_NOW, 3), w1 = halo_text_width(*L.font, c.txt[21]);
         const float w2 = halo_text_width(*L.font2, c.txt[22], 3), x0 = ax - (w0 + w1 + w2 + 20) / 2, y0 = ay + (look ? -338 : -378);
-        ww_text(c, n++, L.font2, c.mid2, "NOW", x0, y0, 0, L.color2, a, 3, v, c.ob);
+        ww_text(c, n++, L.font2, c.mid2, WW_NOW, x0, y0, 0, L.color2, a, 3, v, c.ob);
         ww_text(c, n++, L.font, c.mid, c.txt[21], x0 + w0 + 10, y0, 0, L.color, a, 0, v, c.ob);
         ww_text(c, n++, L.font2, c.mid2, c.txt[22], x0 + w0 + w1 + 20, y0, 0, L.color2, a, 3, v, c.ob);
       }
@@ -1924,20 +1943,20 @@ static void ww_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
 #elif defined(HALO_COMPACT)
       if (look && L.font && L.font2) {  // (the WT32 wide's 7B: the weather now under the clock)
         wx_deg(c.txt[21], 40, w.now);
-        snprintf(c.txt[22], 40, "· %s", WW_WORD[w.sky]);
-        const float w0 = halo_text_width(*L.font2, "NOW", 1), w1 = halo_text_width(*L.font, c.txt[21]);
+        snprintf(c.txt[22], 40, "· %s", WW_WORD(w.sky));
+        const float w0 = halo_text_width(*L.font2, WW_NOW, 1), w1 = halo_text_width(*L.font, c.txt[21]);
         const float w2 = halo_text_width(*L.font2, c.txt[22], 1), x0 = ax - 240 - (w0 + w1 + w2 + 10) / 2, y0 = ay + 56;
-        ww_text(c, n++, L.font2, c.mid2, "NOW", x0, y0, 0, L.color2, a, 1, v, c.ob);
+        ww_text(c, n++, L.font2, c.mid2, WW_NOW, x0, y0, 0, L.color2, a, 1, v, c.ob);
         ww_text(c, n++, L.font, c.mid, c.txt[21], x0 + w0 + 5, y0, 0, L.color, a, 0, v, c.ob);
         ww_text(c, n++, L.font2, c.mid2, c.txt[22], x0 + w0 + w1 + 10, y0, 0, L.color2, a, 1, v, c.ob);
       }
 #else
       if (WW_RECT && look && L.font && L.font2) {  // (7B: the weather now under the clock — "NOW 18° · PARTLY CLOUDY")
         wx_deg(c.txt[21], 40, w.now);
-        snprintf(c.txt[22], 40, "· %s", WW_WORD[w.sky]);
-        const float w0 = halo_text_width(*L.font2, "NOW", 2), w1 = halo_text_width(*L.font, c.txt[21]);
+        snprintf(c.txt[22], 40, "· %s", WW_WORD(w.sky));
+        const float w0 = halo_text_width(*L.font2, WW_NOW, 2), w1 = halo_text_width(*L.font, c.txt[21]);
         const float w2 = halo_text_width(*L.font2, c.txt[22], 2), x0 = ax - 516 - (w0 + w1 + w2 + 20) / 2, y0 = ay + 53;
-        ww_text(c, n++, L.font2, c.mid2, "NOW", x0, y0, 0, L.color2, a, 2, v, c.ob);
+        ww_text(c, n++, L.font2, c.mid2, WW_NOW, x0, y0, 0, L.color2, a, 2, v, c.ob);
         ww_text(c, n++, L.font, c.mid, c.txt[21], x0 + w0 + 10, y0, 0, L.color, a, 0, v, c.ob);
         ww_text(c, n++, L.font2, c.mid2, c.txt[22], x0 + w0 + w1 + 20, y0, 0, L.color2, a, 2, v, c.ob);
       }

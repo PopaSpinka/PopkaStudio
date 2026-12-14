@@ -59,7 +59,9 @@ extern const HaloFont gl_pm_n84, gl_pm_n40, gl_pm_ic30;
 #define PM_OFF 0x3A3B40      // a tick not done yet, a switch off
 static const uint32_t PM_COL[3] = {0xF04A2A, 0x3D8BF2, 0x9466FF};   // the arc's head end: Focus, Short, Long
 static const uint32_t PM_HEAD[3] = {0xFF9C4D, 0x86C0FF, 0xC7A6FF};  // the dot on it
-static const char *const PM_NAME[3] = {"FOCUS", "SHORT BREAK", "LONG BREAK"};
+static const char *const PM_NAME[3] = {"FOCUS", "SHORT BREAK", "LONG BREAK"};  // (the log's too: English)
+static const char *const PM_NAME_RU[3] = {"ФОКУС", "ПЕРЕРЫВ", "ОТДЫХ"};
+static const char *pm_name(int m) { return TR(FL_POMODORO, PM_NAME[m], PM_NAME_RU[m]); }  // (on the screen)
 static const char PM_IC_MODE[3][4] = {"\xEF\x81\xAE", "\xEF\x9E\xB6", "\xEF\x97\x8A"};  // eye, mug-hot, umbrella-beach
 static const char PM_IC_SKIP[] = "\xEF\x81\x91", PM_IC_RESET[] = "\xEF\x83\xA2", PM_IC_GEAR[] = "\xEF\x80\x93";
 static const char PM_IC_X[] = "\xEF\x80\x8D", PM_IC_NEXT[] = "\xEF\x81\x94", PM_IC_BACK[] = "\xEF\x81\x93";
@@ -213,6 +215,10 @@ struct PmRow {  // DURATION's rows: a value, its range, its unit
 };
 static const PmRow PM_ROWS[4] = {{"Focus Session", "min", 1, 90}, {"Short break", "min", 1, 30},
                                  {"Long break", "min", 1, 60}, {"Long break after", "Sess.", 2, PM_TICKS_MAX}};
+// (Russian: "Отдых после 4 раз" — after 4 focus intervals)
+static const char *const PM_ROW_RU[4] = {"Фокус", "Перерыв", "Отдых", "Отдых после"};
+static const char *pm_row_name(int r) { return TR(FL_POMODORO, PM_ROWS[r].name, PM_ROW_RU[r]); }
+static const char *pm_row_unit(int r) { return TR(FL_POMODORO, PM_ROWS[r].unit, r < 3 ? "мин" : "раз"); }
 static int *pm_row_val(int r) { return r < 3 ? &pm_min[r] : &pm_after; }
 
 static int pm_page = PG_MAIN, pm_tab, pm_edit_row;
@@ -358,11 +364,11 @@ static void pm_layout_main(float a) {
     const float x = PMC + (i - (ticks - 1) / 2.0f) * 14;
     pm_rrect(x, PM_TICK_Y, 5, 16, 2.5f, i < shown ? col : PM_OFF, a);
   }
-  pm_text(PMF_T20, PM_NAME[pm_mode], pm_mid_t20, PMC, PM_NAME_Y, PM_DIM, a, 1, &halo_black, 1, 2);
+  pm_text(PMF_T20, pm_name(pm_mode), pm_mid_t20, PMC, PM_NAME_Y, PM_DIM, a, 1, &halo_black, 1, 2);
   // The row: Reset, START / PAUSE, Settings
   const float ps = pm_sc(PB_PILL);
   HaloItem &pill = pm_rrect(PMC, PM_BTN_Y, PM_PILL_W * ps, PM_PILL_H * ps, PM_PILL_H / 2 * ps, PM_GREY, a);
-  pm_text(PMF_T24, pm_running ? "PAUSE" : "START", pm_mid_t24, PMC, PM_BTN_Y, PM_TEXT, a, 1, &pill, ps, 2);
+  pm_text(PMF_T24, pm_running ? TR(FL_POMODORO, "PAUSE", "ПАУЗА") : TR(FL_POMODORO, "START", "СТАРТ"), pm_mid_t24, PMC, PM_BTN_Y, PM_TEXT, a, 1, &pill, ps, 2);
   pm_icon_btn(PB_RESET, PMC - PM_SIDE_DX, PM_BTN_Y, PM_SIDE_R, PM_IC_RESET, a, 0x000000);
   pm_icon_btn(PB_GEAR, PMC + PM_SIDE_DX, PM_BTN_Y, PM_SIDE_R, PM_IC_GEAR, a, 0x000000);
   // (the side buttons: outlined, as in the design — a ring around the black)
@@ -374,24 +380,24 @@ static void pm_layout_main(float a) {
 }
 
 static void pm_layout_settings(float a) {
-  pm_text(PMF_T24, "Settings", pm_mid_t24, PMC, 92, PM_TEXT, a);
+  pm_text(PMF_T24, TR(FL_POMODORO, "Settings", "Настройки"), pm_mid_t24, PMC, 92, PM_TEXT, a);
   pm_icon_btn(PB_CLOSE, PMC + 118, 92, 24, PM_IC_X, a);
   // The tabs: a track, the picked one lighter
   HaloItem &trk = pm_rrect(PMC, 150, 364, 52, 26, PM_SURF, a);
   (void)trk;
   HaloItem &sel = pm_rrect(PMC + (pm_tab ? 89 : -89), 150, 176, 44, 22, PM_GREY, a);
-  pm_text(PMF_T20, "DURATION", pm_mid_t20, PMC - 89, 150, pm_tab ? PM_DIM : PM_TEXT, a, 1, pm_tab ? &trk : &sel);
-  pm_text(PMF_T20, "NOTIFICATIONS", pm_mid_t20, PMC + 89, 150, pm_tab ? PM_TEXT : PM_DIM, a, 1, pm_tab ? &sel : &trk);
+  pm_text(PMF_T20, TR(FL_POMODORO, "DURATION", "ВРЕМЯ"), pm_mid_t20, PMC - 89, 150, pm_tab ? PM_DIM : PM_TEXT, a, 1, pm_tab ? &trk : &sel);
+  pm_text(PMF_T20, TR(FL_POMODORO, "NOTIFICATIONS", "ОПОВЕЩЕНИЯ"), pm_mid_t20, PMC + 89, 150, pm_tab ? PM_TEXT : PM_DIM, a, 1, pm_tab ? &sel : &trk);
   const int rows = pm_tab ? 2 : 4;
   for (int i = 0; i < rows; i++) {
     const float y = 214 + i * 52, sc = pm_sc(PB_ROW0 + i), ra = a * (1 - 0.35f * halo_clamp01(pm_press[PB_ROW0 + i].s.x));
     if (pm_tab == 0) {
-      pm_text(PMF_T20, PM_ROWS[i].name, pm_mid_t20, PMC - 172, y, PM_TEXT, ra, 0);  // (20 px: the user's word)
+      pm_text(PMF_T20, pm_row_name(i), pm_mid_t20, PMC - 172, y, PM_TEXT, ra, 0);  // (20 px: the user's word)
       pm_text(PMF_VAL, pm_val_s[i], pm_mid_n40, PMC + 94, y, PM_TEXT, ra, 2);
-      pm_text(PMF_T20, PM_ROWS[i].unit, pm_mid_t20, PMC + 100, y + 4, PM_DIM, ra, 0);
+      pm_text(PMF_T20, pm_row_unit(i), pm_mid_t20, PMC + 100, y + 4, PM_DIM, ra, 0);
       pm_text(PMF_IC, PM_IC_NEXT, pm_mid_ic, PMC + 166, y, PM_DIM, ra, 1, &halo_black, 0.55f);
     } else {  // a switch: the track goes the mode's red when on, the knob slides
-      static const char *const N[2] = {"Sound", "Auto-start"};
+      const char *const N[2] = {TR(FL_POMODORO, "Sound", "Звук"), TR(FL_POMODORO, "Auto-start", "Автостарт")};
       const float k = halo_clamp01(pm_sw[i].x);
       pm_text(PMF_T20, N[i], pm_mid_t20, PMC - 172, y, PM_TEXT, ra, 0);
       pm_rrect(PMC + 128, y, 56, 32, 16, pm_mix(PM_OFF, PM_COL[0], k), a);
@@ -403,7 +409,7 @@ static void pm_layout_settings(float a) {
 static void pm_layout_edit(float a) {
   const PmRow &r = PM_ROWS[pm_edit_row];
   pm_icon_btn(PB_BACK, PMC - 118, 92, 24, PM_IC_BACK, a);
-  pm_text(PMF_T24, r.name, pm_mid_t24, PMC, 156, PM_TEXT, a);
+  pm_text(PMF_T24, pm_row_name(pm_edit_row), pm_mid_t24, PMC, 156, PM_TEXT, a);
   pm_text(PMF_TIME, pm_edit_s, pm_mid_time, PMC, 238, PM_TEXT, a);
   for (int b : {PB_MINUS, PB_PLUS}) {
     const float x = PMC + (b == PB_PLUS ? 132 : -132), sc = pm_sc(b);
@@ -412,7 +418,7 @@ static void pm_layout_edit(float a) {
     HaloItem &bx = pm_rrect(x, 238, 56 * sc, 56 * sc, 16 * sc, PM_GREY, a);
     pm_text(PMF_IC, b == PB_PLUS ? PM_IC_PLUS : PM_IC_MINUS, pm_mid_ic, x, 238, can ? PM_TEXT : PM_OFF, a, 1, &bx, 0.8f * sc);
   }
-  pm_text(PMF_T24, r.unit, pm_mid_t24, PMC, 312, PM_DIM, a);
+  pm_text(PMF_T24, pm_row_unit(pm_edit_row), pm_mid_t24, PMC, 312, PM_DIM, a);
 }
 
 #else

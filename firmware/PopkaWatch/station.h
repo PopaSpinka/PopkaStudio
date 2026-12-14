@@ -285,15 +285,15 @@ static void st_tick() {  // loop()
 enum { SI_BG, SI_DATE, SI_TIME, SI_WCARD, SI_SKY, SI_TEMP, SI_CITY, SI_HILO, SI_WAGE, SI_MCARD, SI_MLABEL, SI_MPCT,
        SI_MRUN, SI_MBOLT, SI_MAGE, SI_MNOTE, SI_WDOT, SI_WTXT, SI_BDOT, SI_BTXT, SI_N };
 static HaloItem st_it[SI_N];
-static char st_date[24], st_time[8], st_temp[8], st_hilo[20], st_wage[28], st_pct_s[6], st_mage[28], st_sky_s[4],
-    st_bolt_s[4], st_run_s[16], st_note[40];
+static char st_date[40], st_time[8], st_temp[8], st_hilo[20], st_wage[56], st_pct_s[6], st_mage[56], st_sky_s[4],
+    st_bolt_s[4], st_run_s[24], st_note[80];  // (Russian: 2 bytes a letter)
 static float st_mid_date, st_mid_time, st_mid_temp, st_mid_t14, st_mid_t11, st_mid_pct, st_mid_run, st_mid_ic, st_mid_ic13;
 
 static void st_dur(char *out, size_t n, uint32_t s) {  // 45m, 7h 32m, 1d 4h, 12d 9h — never more than 6 marks
   const uint32_t m = s / 60, h = m / 60;
-  if (h >= 24) snprintf(out, n, "%lud %luh", (unsigned long)(h / 24), (unsigned long)(h % 24));
-  else if (h) snprintf(out, n, "%luh %lum", (unsigned long)h, (unsigned long)(m % 60));
-  else snprintf(out, n, "%lum", (unsigned long)m);
+  if (h >= 24) snprintf(out, n, TRS("%lud %luh", "%luд %luч"), (unsigned long)(h / 24), (unsigned long)(h % 24));
+  else if (h) snprintf(out, n, TRS("%luh %lum", "%luч %luм"), (unsigned long)h, (unsigned long)(m % 60));
+  else snprintf(out, n, TRS("%lum", "%luм"), (unsigned long)m);
 }
 
 static const char *st_utf8(char *out, uint32_t cp) {  // an icon's code point as UTF-8 (Font Awesome: three bytes)
@@ -304,12 +304,13 @@ static void st_txt(HaloItem &it, const HaloFont &f, const char *s, float mid, fl
   gl_text_mid(it, f, s, mid, x, y, 1, color, 1, &halo_black);
   it.align = (int8_t)align;
 }
-static void st_ago(char *out, size_t n, const char *what, uint32_t at, uint32_t now) {
-  if (!at || !now) return (void)snprintf(out, n, "%s never", what);
+// (what — "updated " or "WATCH · ": with its space; never — the whole line when it never was)
+static void st_ago(char *out, size_t n, const char *what, const char *never, uint32_t at, uint32_t now) {
+  if (!at || !now) return (void)snprintf(out, n, "%s", never);
   const uint32_t m = now > at ? (now - at) / 60 : 0;
-  if (m < 1) snprintf(out, n, "%s just now", what);
-  else if (m < 60) snprintf(out, n, "%s %lu min ago", what, (unsigned long)m);
-  else snprintf(out, n, "%s %lu h ago", what, (unsigned long)(m / 60));
+  if (m < 1) snprintf(out, n, "%s%s", what, TRS("just now", "только что"));
+  else if (m < 60) snprintf(out, n, TRS("%s%lu min ago", "%s%lu мин назад"), what, (unsigned long)m);
+  else snprintf(out, n, TRS("%s%lu h ago", "%s%lu ч назад"), what, (unsigned long)(m / 60));
 }
 
 static void st_build() {
@@ -332,8 +333,9 @@ static void st_layout() {
   localtime_r(&now, &t);
   static const char *const WD[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
   static const char *const MO[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
-  if (utc) snprintf(st_date, sizeof st_date, "%s \xC2\xB7 %d %s", WD[t.tm_wday], t.tm_mday, MO[t.tm_mon]);
-  else snprintf(st_date, sizeof st_date, "WEATHER STATION");
+  if (utc && lang_ru(LANG_SYS)) snprintf(st_date, sizeof st_date, "%s \xC2\xB7 %d %s", RU_WD2[t.tm_wday], t.tm_mday, RU_MON3[t.tm_mon]);
+  else if (utc) snprintf(st_date, sizeof st_date, "%s \xC2\xB7 %d %s", WD[t.tm_wday], t.tm_mday, MO[t.tm_mon]);
+  else snprintf(st_date, sizeof st_date, "%s", TRS("WEATHER STATION", "МЕТЕОСТАНЦИЯ"));
 #if CLOCK_24H
   if (utc) snprintf(st_time, sizeof st_time, "%02d:%02d", t.tm_hour, t.tm_min);
 #else
@@ -346,7 +348,8 @@ static void st_layout() {
   else snprintf(st_temp, sizeof st_temp, "--");
   if (wx && c.hi != WX_NONE) snprintf(st_hilo, sizeof st_hilo, "%d\xC2\xB0 / %d\xC2\xB0", c.hi, c.lo);
   else st_hilo[0] = 0;
-  st_ago(st_wage, sizeof st_wage, "updated", st_wx_at, utc);
+  // (Russian: the age alone — «обновлено 12 мин назад» is wider than the card)
+  st_ago(st_wage, sizeof st_wage, TRS("updated ", ""), TRS("updated never", "нет данных"), st_wx_at, utc);
   const uint32_t sky = !wx ? 0xF0C2 : c.snow ? 0xF2DC : c.kind == WX_SUN ? 0xF185 : c.kind == WX_PARTLY ? 0xF6C4
                      : c.kind == WX_RAIN ? 0xF73D : 0xF0C2;
   const uint32_t sky_col = !wx ? ST_DIM : c.snow ? 0xE8EAED : c.kind == WX_SUN ? 0xFDD663 : c.kind == WX_PARTLY ? 0xFDD663
@@ -354,8 +357,8 @@ static void st_layout() {
   st_utf8(st_sky_s, sky), st_utf8(st_bolt_s, 0xF0E7);
   if (st_pct >= 0) snprintf(st_pct_s, sizeof st_pct_s, "%d%%", st_pct);
   else snprintf(st_pct_s, sizeof st_pct_s, "--");
-  if (st_link) snprintf(st_mage, sizeof st_mage, "WATCH \xC2\xB7 here now");
-  else st_ago(st_mage, sizeof st_mage, "WATCH \xC2\xB7", st_seen, utc);
+  if (st_link) snprintf(st_mage, sizeof st_mage, "%s", TRS("WATCH \xC2\xB7 here now", "ЧАСЫ \xC2\xB7 здесь"));
+  else st_ago(st_mage, sizeof st_mage, TRS("WATCH \xC2\xB7 ", "ЧАСЫ \xC2\xB7 "), TRS("WATCH \xC2\xB7 never", "ЧАСЫ \xC2\xB7 не было"), st_seen, utc);
   const uint32_t bat_col = st_pct < 0 ? ST_DIM : st_pct <= 20 ? 0xF28B82 : st_pct <= 50 ? 0xFDD663 : ST_TEXT;
   const bool charging = st_pct >= 0 && (st_wflags & STF_CHARGING), usb = st_wflags & STF_USB;
   // the run: live on battery; on USB — the last one, as it ended
@@ -369,19 +372,22 @@ static void st_layout() {
     run = utc > ms_reset ? utc - ms_reset : 0, have_run = true;
   }
   if (have_run) st_dur(st_run_s, sizeof st_run_s, run);
-  else snprintf(st_run_s, sizeof st_run_s, ms_armed ? "ready" : "--");
+  else snprintf(st_run_s, sizeof st_run_s, "%s", ms_armed ? TRS("ready", "готов") : "--");
   // what went since it started (its percent then − the last told), the rate, a full battery at it
   const int used = ms_start && ms_pct >= 0 && st_pct >= 0 ? ms_pct - st_pct : -1;
   const float hrs = ms_start && st_seen > ms_start ? (st_seen - ms_start) / 3600.0f : 0;
-  if ((int32_t)(millis() - st_flash_ms) < 0) snprintf(st_note, sizeof st_note, usb ? "reset \xC2\xB7 unplug to start" : "reset \xC2\xB7 counting from now");
-  else if (ms_armed && usb) snprintf(st_note, sizeof st_note, "%s \xC2\xB7 unplug to start", charging ? "charging" : "on USB");
+  const char *on_usb = charging ? TRS("charging", "заряд") : TRS("on USB", "от USB");
+  if ((int32_t)(millis() - st_flash_ms) < 0)
+    snprintf(st_note, sizeof st_note, "%s", usb ? TRS("reset \xC2\xB7 unplug to start", "сброс \xC2\xB7 старт без USB")
+                                                : TRS("reset \xC2\xB7 counting from now", "сброс \xC2\xB7 счёт пошёл"));
+  else if (ms_armed && usb) snprintf(st_note, sizeof st_note, TRS("%s \xC2\xB7 unplug to start", "%s \xC2\xB7 старт без USB"), on_usb);
   else if (used >= 1 && hrs >= 0.5f) {
     const float rate = used / hrs;
-    if (usb) snprintf(st_note, sizeof st_note, "last -%d%% \xC2\xB7 %.0f h full", used, 100 / rate);
-    else snprintf(st_note, sizeof st_note, "-%d%% \xC2\xB7 %.1f%%/h \xC2\xB7 %.0f h full", used, rate, 100 / rate);
-  } else if (usb) snprintf(st_note, sizeof st_note, charging ? "charging" : "on USB");
-  else if (have_run) snprintf(st_note, sizeof st_note, "on battery \xC2\xB7 from %d%%", ms_pct >= 0 ? ms_pct : st_pct);
-  else snprintf(st_note, sizeof st_note, "BOOT: start a run");
+    if (usb) snprintf(st_note, sizeof st_note, TRS("last -%d%% \xC2\xB7 %.0f h full", "итог -%d%% \xC2\xB7 %.0f ч всего"), used, 100 / rate);
+    else snprintf(st_note, sizeof st_note, TRS("-%d%% \xC2\xB7 %.1f%%/h \xC2\xB7 %.0f h full", "-%d%% \xC2\xB7 %.1f%%/ч \xC2\xB7 %.0f ч всего"), used, rate, 100 / rate);
+  } else if (usb) snprintf(st_note, sizeof st_note, "%s", on_usb);
+  else if (have_run) snprintf(st_note, sizeof st_note, TRS("on battery \xC2\xB7 from %d%%", "от батареи \xC2\xB7 с %d%%"), ms_pct >= 0 ? ms_pct : st_pct);
+  else snprintf(st_note, sizeof st_note, "%s", TRS("BOOT: start a run", "BOOT: начать замер"));
 
   HaloItem &bg = st_it[SI_BG];
   bg.kind = HI_RRECT, bg.x = HALO_W * 0.5f, bg.y = HALO_H * 0.5f, bg.w = HALO_W, bg.h = HALO_H, bg.r = 0, bg.color = ST_BG;
@@ -408,7 +414,7 @@ static void st_layout() {
   gl_text_mid(st_it[SI_SKY], gl_st_ic30, st_sky_s, st_mid_ic, l + 18, top + 28, 1, sky_col, 1, &wc);
   gl_text_mid(st_it[SI_TEMP], gl_st_n38, st_temp, st_mid_temp, l + 44, top + 28, 1, ST_TEXT, 1, &wc);
   st_it[SI_TEMP].align = 0;
-  gl_text_mid(st_it[SI_CITY], gl_st_t14, c.name[0] ? c.name : "Weather", st_mid_t14, l, top + wh - (wide ? 34 : 38), 1,
+  gl_text_mid(st_it[SI_CITY], gl_st_t14, c.name[0] ? c.name : TRS("Weather", "Погода"), st_mid_t14, l, top + wh - (wide ? 34 : 38), 1,
               ST_TEXT, 1, &wc);
   st_it[SI_CITY].align = 0;
   gl_text_mid(st_it[SI_HILO], gl_st_t14, st_hilo, st_mid_t14, r, top + wh - (wide ? 34 : 38), 1, ST_DIM, 1, &wc);
@@ -444,7 +450,7 @@ static void st_layout() {
   wd.alpha = bd.alpha = wide ? 1 : 0;
   gl_text_mid(st_it[SI_WTXT], gl_st_t11, "Wi-Fi", st_mid_t11, sx + 9, sy, 1, ST_DIM, wide ? 1 : 0, &halo_black);
   st_it[SI_WTXT].align = 0;
-  gl_text_mid(st_it[SI_BTXT], gl_st_t11, st_link ? "watch here" : "watch", st_mid_t11, sx + 71, sy, 1, ST_DIM, wide ? 1 : 0,
+  gl_text_mid(st_it[SI_BTXT], gl_st_t11, st_link ? TRS("watch here", "часы тут") : TRS("watch", "часы"), st_mid_t11, sx + 71, sy, 1, ST_DIM, wide ? 1 : 0,
               &halo_black);
   st_it[SI_BTXT].align = 0;
   for (auto &it : st_it) halo_item_commit(it);

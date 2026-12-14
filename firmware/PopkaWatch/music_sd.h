@@ -274,7 +274,7 @@ static bool ms_scan() {
       LOG("sd: %s — not a track this player plays\n", names[i]);
       continue;
     }
-    if (!t.title[0]) strlcpy(t.title, "Track", sizeof(t.title));
+    if (!t.title[0]) strlcpy(t.title, TR(FL_MUSIC, "Track", "Трек"), sizeof(t.title));
     mu_tracks[k++] = t;
   }
   free(names), free(buf);

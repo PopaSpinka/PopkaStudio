@@ -17,6 +17,7 @@
 //            (their middles, screen px) and their sizes (the dots' %, the name's letters px); none — the board's own
 // The 2.06 (3 Dec 2026, web/mockups/watch206-shade-status.html, B): the status line is the firmware's own — at the bottom
 // the battery's chip, the phone's beside it with System → App — nothing in it to set; its default panel is the brightness
+import WORDS_RU from './words-ru.json' with { type: 'json' };
 import { TW, TH, WATCH, ROUND } from './screen.js';
 
 // The 2.06, and since 2 Dec 2026 the round boards (web/mockups/round-shade-custom.html: 1B items anywhere inside the
@@ -121,13 +122,16 @@ export function applyPreset(l, p) {
 
 // ---------- The lines (shade_watch.h, the command qs; studio.py qs_lines — the same) ----------
 const col = (v) => (v ? v.replace('#', '').toUpperCase() : '-');
-const clean = (t) => {
+const clean = (t, n = 47) => {  // (shade_watch.h QsItem: the name 48 bytes, the line 40 — a Russian letter takes 2)
   let s = (t || '').replace(/[|\n\r]/g, '');
-  while (new TextEncoder().encode(s).length > 23) s = s.slice(0, -1);
+  while (new TextEncoder().encode(s).length > n) s = s.slice(0, -1);
   return s;
 };
-export function shadeLines(l, screens) {
+export function shadeLines(l, screens, projRu = false) {
   if (!l.items) return [];
+  // (its words in Russian where the panel speaks it — words-ru.json; studio.py qs_lines the same)
+  const ru = l.words === 'ru' || (l.words !== 'en' && projRu);
+  const say = (w) => (ru && typeof w === 'string' && w !== '_' && Object.hasOwn(WORDS_RU, w) ? WORDS_RU[w] : w);
   const index = new Map(screens.map((s, i) => [s.id, i]));
   const act = (a) => {
     if (!a) return '-';
@@ -138,7 +142,7 @@ export function shadeLines(l, screens) {
   const out = ['reset', `st ${st.where || 'b'} ${st.bat || 'i'} ${Math.round(st.size || 18)} ${col(st.ink)} ${col(st.chip)} ${pieces(st.left)} ${pieces(st.right)}`];
   const pages = pagesOf(l).slice(0, 6), pi = new Map(pages.map((p, k) => [p.id, k])), main = pi.get('main') ?? 0;
   if (pages.length > 1) {
-    out.push(`pg ${pages.length} ${main}` + pages.map((p) => '|' + clean(p.name).slice(0, 15)).join(''));
+    out.push(`pg ${pages.length} ${main}` + pages.map((p) => '|' + clean(say(p.name)).slice(0, 15)).join(''));
     const d = l.marks?.dots || {}, n = l.marks?.name || {}, v = (o, k) => (typeof o[k] === 'number' ? Math.round(o[k]) : '-');
     out.push(`pl ${v(d, 'x')} ${v(d, 'y')} ${v(d, 's')} ${v(n, 'x')} ${v(n, 'y')} ${v(n, 's')}`);  // (studio.py qs_lines — the same)
   }
@@ -156,7 +160,7 @@ export function shadeLines(l, screens) {
     else if (it.k === 'm') out.push(`m ${i} ${box} ${col(it.color)} ${col(it.on)} ${col(it.ink)} ${page(it)}`);
     else if (it.k === 's') out.push(`s ${i} ${box} ${it.look || 'seg'} ${it.what || 'b'} ${col(it.color)} ${col(it.on)} ${col(it.ink)} ${page(it)}`);
     else out.push(`b ${i} ${box} ${it.shape || 'p'} ${iconOf(it)} ${col(it.color)} ${col(it.on)} ${col(it.ink)} ${col(it.onink)} `
-      + `${Math.round(it.isize || 30)} ${Math.round(it.tsize || 19)} ${it.label || 'n'} ${act(it.tap)} ${act(it.hold)} ${it.morph === false ? 0 : 1} ${page(it)}|${clean(it.text)}|${clean(it.sub)}`);
+      + `${Math.round(it.isize || 30)} ${Math.round(it.tsize || 19)} ${it.label || 'n'} ${act(it.tap)} ${act(it.hold)} ${it.morph === false ? 0 : 1} ${page(it)}|${clean(say(it.text))}|${clean(say(it.sub), 39)}`);
   });
   out.push(`n ${Math.min(24, l.items.length)}`);
   return out;

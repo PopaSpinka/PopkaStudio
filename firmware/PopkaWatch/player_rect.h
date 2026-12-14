@@ -409,9 +409,9 @@ static void pr_texts(float alpha) {
   const float xa = halo_view_x(v, PR_TEXT_X), xb = halo_view_x(v, PR_TEXT_X + PL_TITLE_W);
   if (!mu_n) {
 #if PR_TEXT_MID
-    halo_text(gl_r_t56, "No music", halo_view_x(v, CX), halo_view_y(v, PR_TITLE_Y) - pl_mid_t * v.s, halo_dim(PL_ON_SURFACE, (int)(alpha * 256)), 1, 1, v.s, 0, 0);
+    halo_text(gl_r_t56, TR(FL_MUSIC, "No music", "Нет музыки"), halo_view_x(v, CX), halo_view_y(v, PR_TITLE_Y) - pl_mid_t * v.s, halo_dim(PL_ON_SURFACE, (int)(alpha * 256)), 1, 1, v.s, 0, 0);
 #else
-    halo_text(gl_r_t56, "No music", xa, halo_view_y(v, PR_TITLE_Y) - pl_mid_t * v.s, halo_dim(PL_ON_SURFACE, (int)(alpha * 256)), 1, 0, v.s, 0, 0);
+    halo_text(gl_r_t56, TR(FL_MUSIC, "No music", "Нет музыки"), xa, halo_view_y(v, PR_TITLE_Y) - pl_mid_t * v.s, halo_dim(PL_ON_SURFACE, (int)(alpha * 256)), 1, 0, v.s, 0, 0);
 #endif
     return;
   }

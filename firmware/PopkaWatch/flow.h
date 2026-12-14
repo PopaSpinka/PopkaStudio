@@ -147,6 +147,13 @@ static const FwNote FW_NOTES[3] = {
     {IC_CART, FC_MINT, "Mom", "Slava, don't forget the milk!", {"Bought it", "OK"}, 2},
     {IC_CAR, FC_AMBER, "Anya", "Slava, I'm on my way", {"OK", nullptr}, 1}};
 static const char *const FW_DAYS[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
+// the same in Russian (lang.h: TR — the layer's language; a firmware without Russian drops them)
+static const char *const FW_NOTES_RU[3][4] = {{"Календарь", "Встреча перенесена на 20:00", "Принять", nullptr},
+                                              {"Мама", "Слава, не забудь молоко!", "Купил", "ОК"},
+                                              {"Аня", "Слава, я уже еду", "ОК", nullptr}};
+static inline const char *fw_nfrom(int n) { return TR(FL_FLOW, FW_NOTES[n].from, FW_NOTES_RU[n][0]); }
+static inline const char *fw_ntext(int n) { return TR(FL_FLOW, FW_NOTES[n].text, FW_NOTES_RU[n][1]); }
+static inline const char *fw_nbtn(int n, int k) { return TR(FL_FLOW, FW_NOTES[n].btn[k], FW_NOTES_RU[n][2 + k]); }
 
 // ================= The data =================
 struct FwG;
@@ -816,7 +823,7 @@ struct FwBuild {
 // sampled (the frame task takes them)
 struct FwWant {
   FwItem it;
-  char text[64];
+  char text[96];  // (a line of Russian: two bytes a letter)
   uint32_t key;
   FwG *g;
 };
@@ -909,7 +916,7 @@ static FwItem fw_at(const FaceLayer &L, uint8_t font, const char *s, float cx, f
 enum : int16_t { W_STEPS, W_HEART, W_BATTERY, W_NEXT };
 
 // HH:MM and (em2 > 0) the seconds, small, to its right; cx or left (left ≥ 0), cy — the digits' middle
-static char fw_hm[6], fw_ss[3], fw_day[4], fw_date[3];
+static char fw_hm[6], fw_ss[3], fw_day[8], fw_date[3];  // (fw_day: «ПН» — two bytes a letter)
 static void fw_clock(FwBuild &b, float cx, float left, float cy, float em, float em2, uint8_t font = 1, FwC col = FC_TIME) {
   const FaceLayer &L = *b.L;
   const HaloFont *f = fw_font(L, font), *f2 = fw_font(L, 1);
@@ -1124,7 +1131,7 @@ static void fw_face(FwBuild &b, int face, const struct tm &tm) {
         break;
       case FPT_STEPS: fw_info(b, IC_WALK, "8,420", 1, FW_CX - 150 + ox, 352 + oy, FC_MINT, W_STEPS, false, k); break;
       case FPT_HEART: fw_info(b, IC_HEART, "72", 1, FW_CX + ox, 352 + oy, FC_COUNT, W_HEART, true, k); break;
-      default: fw_info(b, IC_EVENT, "20:00 · Meeting", 0, FW_CX + ox, 336 + oy, FC_BLUE, W_NEXT, false, 0.95f * k); break;
+      default: fw_info(b, IC_EVENT, TR(FL_FLOW, "20:00 · Meeting", "20:00 · Встреча"), 0, FW_CX + ox, 336 + oy, FC_BLUE, W_NEXT, false, 0.95f * k); break;
     }
   }
   b.part = -1;
@@ -1147,10 +1154,11 @@ static void fw_bell(FwBuild &b, int count) {
   fw_add(b, fw_text(1, cnt, x0 + iw + gap, 66 + fw_cap(L.font2, DE) / 2, DE, FC_COUNT, fw_slot("nbc")));
 }
 // the lines of a text, as big as fits (fewer lines first)
-static int fw_fit(const HaloFont *f, const char *str, float maxW, float maxH, float emMax, float emMin, char lines[4][64], float &emOut) {
+#define FW_LINE 96  // a line's bytes (Russian: two a letter)
+static int fw_fit(const HaloFont *f, const char *str, float maxW, float maxH, float emMax, float emMin, char lines[4][FW_LINE], float &emOut) {
   for (float em = emMax; em >= emMin; em -= 2) {
     int n = 0;
-    char cur[64] = "";
+    char cur[FW_LINE] = "";
     const char *p = str;
     bool ok = true;
     while (*p && ok) {
@@ -1162,17 +1170,17 @@ static int fw_fit(const HaloFont *f, const char *str, float maxW, float maxH, fl
       snprintf(tryl, sizeof tryl, cur[0] ? "%s %s" : "%s%s", cur, word);
       if (fw_width(f, tryl, em) <= maxW) strlcpy(cur, tryl, sizeof cur);
       else {
-        if (cur[0]) { if (n >= 4) { ok = false; break; } strlcpy(lines[n++], cur, 64); }
+        if (cur[0]) { if (n >= 4) { ok = false; break; } strlcpy(lines[n++], cur, FW_LINE); }
         strlcpy(cur, word, sizeof cur);
       }
       p = e ? e + 1 : p + len;
     }
-    if (cur[0] && n < 4) strlcpy(lines[n++], cur, 64);
+    if (cur[0] && n < 4) strlcpy(lines[n++], cur, FW_LINE);
     bool fits = ok && n * em * 1.16f <= maxH;
     for (int i = 0; i < n && fits; i++) fits = fw_width(f, lines[i], em) <= maxW;
     if (fits) { emOut = em; return n; }
   }
-  strlcpy(lines[0], str, 64), emOut = emMin;
+  strlcpy(lines[0], str, FW_LINE), emOut = emMin;
   return 1;
 }
 static void fw_note(FwBuild &b, int n, int count) {
@@ -1180,10 +1188,10 @@ static void fw_note(FwBuild &b, int n, int count) {
   const FwNote &N = FW_NOTES[n];
   fw_bell(b, count);
   fw_add(b, fw_icon(L, N.icon, FW_CX, 104, 64, N.col, fw_slot("nicon", n)));
-  fw_add(b, fw_at(L, 0, N.from, FW_CX, 172, 26, FC_DIM, fw_slot("nfrom", n), 0.9f));
-  static char lines[4][64];
+  fw_add(b, fw_at(L, 0, fw_nfrom(n), FW_CX, 172, 26, FC_DIM, fw_slot("nfrom", n), 0.9f));
+  static char lines[4][FW_LINE];
   float em;
-  const int nl = fw_fit(L.font, N.text, 430, 130, 44, 26, lines, em);
+  const int nl = fw_fit(L.font, fw_ntext(n), 430, 130, 44, 26, lines, em);
   const float lh = em * 1.16f, y0 = 268 - (nl - 1) * lh / 2 + em * 0.36f;
   for (int k = 0; k < nl; k++) fw_add(b, fw_at(L, 0, lines[k], FW_CX, y0 + k * lh, em, FC_TIME, fw_fnv(fw_slot("nl", k), n)));
 }
@@ -1197,20 +1205,21 @@ static void fw_menu(FwBuild &b, int n, int count) {
     float PP[4], *P = b.dry ? PP : M.pills[k];  // (only looking: the buttons the finger presses stay)
     if (N.nb == 1) P[0] = 126, P[1] = 168, P[2] = 250, P[3] = 84;
     else P[0] = k ? 258 : 36, P[1] = 168, P[2] = 208, P[3] = 84;
-    if (!b.dry) M.plabel[k] = N.btn[k];
+    const char *btn = fw_nbtn(n, k);
+    if (!b.dry) M.plabel[k] = btn;
     const uint32_t key = fw_fnv(fw_fnv(fw_fnv(fw_fnv(fw_slot("pill", k), (uint32_t)P[0]), (uint32_t)P[2]), (uint32_t)lroundf(fw_dens * 100)), fw_px.sig);
     if (!fw_have(b, fw_fnv(key, n))) fw_put(b, fw_ring_shape(fw_fnv(key, n), fw_slot("pill", k), P[0], P[1], P[2], P[3], P[3] / 2, 5, N.col));
     float em = 34;
-    while (em > 22 && fw_width(L.font, N.btn[k], em) > P[2] - 40) em -= 2;
-    fw_add(b, fw_at(L, 0, N.btn[k], P[0] + P[2] / 2, P[1] + P[3] / 2 + em * 0.36f, em, FC_TIME, fw_fnv(fw_slot("pl", k), n)));
+    while (em > 22 && fw_width(L.font, btn, em) > P[2] - 40) em -= 2;
+    fw_add(b, fw_at(L, 0, btn, P[0] + P[2] / 2, P[1] + P[3] / 2 + em * 0.36f, em, FC_TIME, fw_fnv(fw_slot("pl", k), n)));
   }
 }
 static void fw_done(FwBuild &b, const char *label, int count) {
   const FaceLayer &L = *b.L;
   fw_bell(b, count);
   fw_add(b, fw_icon(L, IC_CHECK, FW_CX, 128, 84, FC_OK, fw_slot("tick")));
-  fw_add(b, fw_at(L, 0, "Confirmed", FW_CX, 236, 40, FC_TIME, fw_slot("done")));
-  if (label && strcmp(label, "Confirm")) fw_add(b, fw_at(L, 0, label, FW_CX, 284, 26, FC_DIM, fw_slot("doneL"), 0.9f));
+  fw_add(b, fw_at(L, 0, TR(FL_FLOW, "Confirmed", "Принято"), FW_CX, 236, 40, FC_TIME, fw_slot("done")));
+  if (label && strcmp(label, fw_nbtn(0, 0))) fw_add(b, fw_at(L, 0, label, FW_CX, 284, 26, FC_DIM, fw_slot("doneL"), 0.9f));
 }
 
 // ---------- The weather screen (29 Nov 2026, the stand watch206-weather.html): from the right edge to the left the
@@ -1242,6 +1251,14 @@ static const FwWx FW_WX[WS_N] = {
     {"Hurricane", 23, 23, 21, 25, 33, 2, {100, 100, 100, 90}, {23, 23, 22, 22}, {WS_HURRICANE, WS_HURRICANE, WS_HURRICANE, WS_STORM}, "Stay indoors", 0},
     {"Hail", 8, 5, 6, 14, 8, 6, {60, 30, 10, 0}, {8, 10, 12, 13}, {WS_HAIL, WS_RAIN, WS_CLOUD, WS_PARTLY}, "Hail ends in an hour", 0}};
 static const char *const FW_DIRS[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+// the same in Russian (lang.h: TR — the layer's language): the sky's word, the one thing to know, where the wind is from
+static const char *const FW_WX_RU[WS_N][2] = {
+    {"Ясно", "Сухо до вечера"}, {"Солнечно", "Солнце до %s"}, {"Облачно", "Без дождя"}, {"Дождь", "Дождь до %s"},
+    {"Гроза", "Гроза до %s"}, {"Снег", "Снег до ночи"}, {"Ветрено", "Порывы до 20 м/с"}, {"Туман", "Туман до %s"},
+    {"Ураган", "Лучше дома"}, {"Град", "Град ещё час"}};
+static const char *const FW_DIRS_RU[8] = {"С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ"};
+static inline const char *fw_wx_name(int sky) { return TR(FL_FLOW, FW_WX[sky].name, FW_WX_RU[sky][0]); }
+static inline const char *fw_wx_say(int sky) { return TR(FL_FLOW, FW_WX[sky].say, FW_WX_RU[sky][1]); }
 // the skies' colours: by meaning — warm sun, white cloud, blue water, a cold blue for the wind and the storm's eye
 static const FwC FC_WRAY = {255, 214, 120}, FC_WBACK = {150, 160, 182}, FC_WSTORM = {140, 150, 176}, FC_WBOLT = {255, 232, 140},
                  FC_WWIND = {176, 214, 255}, FC_WFOG = {168, 178, 196}, FC_WSPIN = {124, 190, 255}, FC_WHAIL = {210, 232, 255};
@@ -1490,41 +1507,44 @@ static FwC fw_wet(int sky) { return sky == WS_SNOW ? FC_SNOW : sky == WS_HAIL ? 
 static void fw_wx_top(FwBuild &b, int sky, float y, float ih, float cap) {
   const FaceLayer &L = *b.L;
   const FwWx &w = FW_WX[sky];
+  const char *name = fw_wx_name(sky);
   static char t[8];
   snprintf(t, sizeof t, "%d°", w.now);
   const float te = cap / 0.72f, tw = fw_width(L.font2, t, te), iw = ih * 0.92f;
-  const float ce = fw_emfit(L.font, w.name, cap * 0.42f / 0.72f, fmaxf(60, 420 - iw - 14 - tw - 16)), cw = fw_width(L.font, w.name, ce);
+  const float ce = fw_emfit(L.font, name, cap * 0.42f / 0.72f, fmaxf(60, 420 - iw - 14 - tw - 16)), cw = fw_width(L.font, name, ce);
   const float x0 = FW_CX - (iw + 14 + tw + 16 + cw) / 2, tc = fw_cap(L.font2, te);
   fw_sky_put(b, sky, x0 + iw / 2, y, ih, fw_slot("sky"));
   fw_add(b, fw_text(1, t, x0 + iw + 14, y + tc / 2, te, FC_TIME, fw_slot("temp")));
-  fw_add(b, fw_text(0, w.name, x0 + iw + 14 + tw + 16, y + tc / 2, ce, FC_DIM, fw_slot("cond")));
+  fw_add(b, fw_text(0, name, x0 + iw + 14 + tw + 16, y + tc / 2, ce, FC_DIM, fw_slot("cond")));
 }
 static void fw_weather(FwBuild &b, int v, int sky) {
   const FaceLayer &L = *b.L;
   const FwWx &w = FW_WX[sky];
-  static char t[8], f[8], u[4][8], hl[5][8], say[48];
+  const char *name = fw_wx_name(sky), *wsay = fw_wx_say(sky), *now_w = TR(FL_FLOW, "Now", "Сейчас"),
+             *feels = TR(FL_FLOW, "feels like", "ощущается как");
+  static char t[8], f[8], u[4][8], hl[5][8], say[96];  // (say: Russian — two bytes a letter)
   snprintf(t, sizeof t, "%d°", w.now), snprintf(f, sizeof f, "%d°", w.feels);
   switch (v) {
     default:  // Big: the icon left, the temperature right, the word and "feels"
       fw_sky_put(b, sky, 146, 200, 170, fw_slot("sky"));
       {
-        const float te = fw_emfit(L.font2, t, 92 / 0.72f, 200), ce = fw_emfit(L.font, w.name, 28, 200);
+        const float te = fw_emfit(L.font2, t, 92 / 0.72f, 200), ce = fw_emfit(L.font, name, 28, 200);
         fw_add(b, fw_at(L, 1, t, 356, 230, te, FC_TIME, fw_slot("temp")));
-        fw_add(b, fw_at(L, 0, w.name, 356, 278, ce, FC_TIME, fw_slot("cond")));
-        fw_wn(b, "feels like", f, 356, 308, 19.5f, FC_DIM, fw_slot("feels"), 1, 0.9f);
+        fw_add(b, fw_at(L, 0, name, 356, 278, ce, FC_TIME, fw_slot("cond")));
+        fw_wn(b, feels, f, 356, 308, 19.5f, FC_DIM, fw_slot("feels"), 1, 0.9f);
       }
       break;
     case WV_STACK:
       fw_sky_put(b, sky, FW_CX, 112, 116, fw_slot("sky"));
       fw_add(b, fw_at(L, 1, t, FW_CX, 262, fw_emfit(L.font2, t, 83, 300), FC_TIME, fw_slot("temp")));
-      fw_add(b, fw_at(L, 0, w.name, FW_CX, 306, fw_emfit(L.font, w.name, 25, 320), FC_DIM, fw_slot("cond")));
+      fw_add(b, fw_at(L, 0, name, FW_CX, 306, fw_emfit(L.font, name, 25, 320), FC_DIM, fw_slot("cond")));
       break;
     case WV_SCENE: {
       const uint32_t key = fw_fnv(fw_slot("scene"), sky);
       if (!fw_have(b, key)) fw_put(b, fw_sky_scene(key, fw_slot("scene"), sky));
       const float te = fw_emfit(L.font2, t, 106, 260), tc = fw_cap(L.font2, te);
       fw_add(b, fw_text(1, t, 66, 350, te, FC_TIME, fw_slot("temp")));
-      fw_add(b, fw_text(0, w.name, 68, 350 - tc - 18, fw_emfit(L.font, w.name, 25, 300), FC_TIME, fw_slot("cond")));
+      fw_add(b, fw_text(0, name, 68, 350 - tc - 18, fw_emfit(L.font, name, 25, 300), FC_TIME, fw_slot("cond")));
       break;
     }
     case WV_PRECIP: {
@@ -1569,7 +1589,7 @@ static void fw_weather(FwBuild &b, int v, int sky) {
         snprintf(hl[k], sizeof hl[k], "%d°", ts[k]);
         fw_add(b, fw_at(L, 1, hl[k], px[k], py[k] - 13, 19.5f, FC_TIME, fw_slot("tl", k)));
         if (k) fw_hh(u[k - 1], sizeof u[k - 1], k, false), fw_add(b, fw_at(L, 1, u[k - 1], px[k], 336, 17, FC_DIM, fw_slot("th", k), 0.9f));
-        else fw_add(b, fw_at(L, 0, "Now", px[k], 336, 17, FC_DIM, fw_slot("th", k), 0.9f));
+        else fw_add(b, fw_at(L, 0, now_w, px[k], 336, 17, FC_DIM, fw_slot("th", k), 0.9f));
       }
       break;
     }
@@ -1578,7 +1598,7 @@ static void fw_weather(FwBuild &b, int v, int sky) {
       for (int k = 0; k < 5; k++) {
         const bool now = !k;
         fw_sky_put(b, now ? sky : w.hs[k - 1], xs[k], 190, now ? 74 : 40, now ? fw_slot("sky") : fw_slot("hsky", k));
-        if (now) fw_add(b, fw_at(L, 0, "Now", xs[k], 122, 21, FC_TIME, fw_slot("hl", k)));
+        if (now) fw_add(b, fw_at(L, 0, now_w, xs[k], 122, 21, FC_TIME, fw_slot("hl", k)));
         else fw_hh(u[k - 1], sizeof u[k - 1], k, false), fw_add(b, fw_at(L, 1, u[k - 1], xs[k], 122, 18, FC_DIM, fw_slot("hl", k)));
         snprintf(hl[k], sizeof hl[k], "%d°", now ? w.now : w.t[k - 1]);
         fw_add(b, fw_at(L, 1, hl[k], xs[k], 288, now ? 50 : 30, FC_TIME, now ? fw_slot("temp") : fw_slot("ht", k)));
@@ -1593,14 +1613,14 @@ static void fw_weather(FwBuild &b, int v, int sky) {
     case WV_SAY: {
       fw_wx_top(b, sky, 112, 72, 58);
       fw_hh(hl[0], sizeof hl[0], w.at, true);
-      if (strstr(w.say, "%s")) snprintf(say, sizeof say, w.say, hl[0]);
-      else strlcpy(say, w.say, sizeof say);
-      static char lines[4][64];
+      if (strstr(wsay, "%s")) snprintf(say, sizeof say, wsay, hl[0]);
+      else strlcpy(say, wsay, sizeof say);
+      static char lines[4][FW_LINE];
       float em;
       const int nl = fw_fit(L.font, say, 400, 90, 33, 19, lines, em);
       const float lh = fw_cap(L.font, em) * 1.6f, y0 = 248 - (nl - 1) * lh / 2 + fw_cap(L.font, em) / 2;
       for (int k = 0; k < nl && k < 2; k++) fw_add(b, fw_at(L, 0, lines[k], FW_CX, y0 + k * lh, em, FC_TIME, fw_slot("say", k)));
-      fw_wn(b, "feels like", f, FW_CX, 322, 19.5f, FC_DIM, fw_slot("feels"), 1, 0.9f);
+      fw_wn(b, feels, f, FW_CX, 322, 19.5f, FC_DIM, fw_slot("feels"), 1, 0.9f);
       break;
     }
     case WV_RANGE: {
@@ -1620,8 +1640,8 @@ static void fw_weather(FwBuild &b, int v, int sky) {
       FwG *m = fw_dots_new(b, fw_fnv(fw_slot("mark"), (uint32_t)lroundf(mx)), fw_slot("mark"), 1);
       if (m) fw_dot(m, mx, y + 0.5f, 7, 1.4f, 1, FC_TIME, FK_GLOW), fw_put(b, m);
       snprintf(u[0], sizeof u[0], "%d°", w.lo), snprintf(u[1], sizeof u[1], "%d°", w.hi);
-      fw_wn(b, "min", u[0], x0 - 4, y + 36, 18, FC_DIM, fw_slot("lo"), 0);
-      fw_wn(b, "max", u[1], x1 + 4, y + 36, 18, FC_DIM, fw_slot("hi"), 2);
+      fw_wn(b, TR(FL_FLOW, "min", "мин"), u[0], x0 - 4, y + 36, 18, FC_DIM, fw_slot("lo"), 0);
+      fw_wn(b, TR(FL_FLOW, "max", "макс"), u[1], x1 + 4, y + 36, 18, FC_DIM, fw_slot("hi"), 2);
       break;
     }
     case WV_WIND: {
@@ -1651,21 +1671,21 @@ static void fw_weather(FwBuild &b, int v, int sky) {
       snprintf(u[0], sizeof u[0], "%d", w.wind);
       const float se = 89, sw = fw_width(L.font2, u[0], se);
       fw_add(b, fw_text(1, u[0], 270, 196, se, FC_TIME, fw_slot("temp")));
-      fw_add(b, fw_text(0, "m/s", 270 + sw + 10, 196, 25, FC_DIM, fw_slot("unit")));
+      fw_add(b, fw_text(0, TR(FL_FLOW, "m/s", "м/с"), 270 + sw + 10, 196, 25, FC_DIM, fw_slot("unit")));
       fw_sky_put(b, sky, 284, 244, 30, fw_slot("sky"));
       const float te = 25, tw = fw_width(L.font2, t, te), tc = fw_cap(L.font2, te);
       fw_add(b, fw_text(1, t, 310, 244 + tc / 2, te, FC_TIME, fw_slot("cond")));
-      snprintf(say, sizeof say, "· %s", FW_DIRS[w.dir]);
+      snprintf(say, sizeof say, "· %s", TR(FL_FLOW, FW_DIRS[w.dir], FW_DIRS_RU[w.dir]));
       fw_add(b, fw_text(0, say, 310 + tw + 8, 244 + tc / 2, te, FC_TIME, fw_slot("dir")));
       snprintf(u[1], sizeof u[1], "%d", (w.wind * 29 + 10) / 20);
-      fw_wn(b, "gusts to", u[1], 270, 292, 19.5f, FC_DIM, fw_slot("gust"), 0, 0.9f);
+      fw_wn(b, TR(FL_FLOW, "gusts to", "порывы до"), u[1], 270, 292, 19.5f, FC_DIM, fw_slot("gust"), 0, 0.9f);
       break;
     }
     case WV_RADAR: {
       fw_wx_top(b, sky, 90, 56, 40);
       fw_hh(hl[0], sizeof hl[0], w.at, true);
-      if (strstr(w.say, "%s")) snprintf(say, sizeof say, w.say, hl[0]);
-      else strlcpy(say, w.say, sizeof say);
+      if (strstr(wsay, "%s")) snprintf(say, sizeof say, wsay, hl[0]);
+      else strlcpy(say, wsay, sizeof say);
       fw_add(b, fw_at(L, 0, say, FW_CX, 160, fw_emfit(L.font, say, 21, 400), FC_DIM, fw_slot("say")));
       const FwC c = fw_wet(sky);
       const float x0 = 74, x1 = 428;
@@ -1686,7 +1706,7 @@ static void fw_weather(FwBuild &b, int v, int sky) {
         }
         fw_put(b, g);
       }
-      fw_add(b, fw_text(0, "Now", x0 - 6, 324, 17, FC_DIM, fw_slot("rl", 0), 0.9f));
+      fw_add(b, fw_text(0, now_w, x0 - 6, 324, 17, FC_DIM, fw_slot("rl", 0), 0.9f));
       fw_hh(u[0], sizeof u[0], 2, true), fw_hh(u[1], sizeof u[1], 4, true);
       fw_add(b, fw_at(L, 1, u[0], x0 + (x1 - x0) * 8 / 15, 324, 17, FC_DIM, fw_slot("rl", 1), 0.9f));
       fw_add(b, fw_text(1, u[1], x1 + 6 - fw_width(L.font2, u[1], 17), 324, 17, FC_DIM, fw_slot("rl", 2), 0.9f));
@@ -1706,6 +1726,7 @@ static const char *const FW_PL_NAMES[PL_N] = {"ours", "board", "terminal", "vfd"
 enum : uint8_t { FP_WIFI, FP_MUTE, FP_AOD, FP_OFF, FP_LOCK, FP_VOL, FP_N };  // (shade_watch.h SI_*: the same order)
 static const uint32_t FP_ICON[FP_N] = {0xf1eb, 0xf6a9, 0xf017, 0xf011, 0xf023, 0xf028};
 static const char *const FP_NAME[FP_N] = {"Wi-Fi", "Mute", "Always On", "Screen", "Lock", "Volume"};
+static const char *const FP_NAME_RU[FP_N] = {"Wi-Fi", "Без звука", "Всегда вкл", "Экран", "Замок", "Звук"};
 static const FwC FC_PACC = {168, 199, 250}, FC_PDIM = {120, 128, 142}, FC_PINK = {236, 238, 244}, FC_PWHITE = {255, 255, 255},
                  FC_LED = {255, 176, 60}, FC_LGRN = {120, 236, 120}, FC_LRED = {255, 90, 70}, FC_LYEL = {255, 210, 80},
                  FC_PHOS = {110, 255, 140}, FC_VFD = {120, 240, 255}, FC_PBAT = {150, 226, 120};
@@ -1885,11 +1906,11 @@ static void fw_panel(FwBuild &b, int look) {
       break;
     }
     case PL_BOARD: {  // the LED board: bars of segments, buttons of letters, a status line
-      fw_ptext(b, 0, "BRIGHTNESS", 44, 54, 19, FC_LED, fw_slot("pbl", 0), 0.85f);
+      fw_ptext(b, 0, TR(FL_FLOW, "BRIGHTNESS", "ЯРКОСТЬ"), 44, 54, 19, FC_LED, fw_slot("pbl", 0), 0.85f);
       fw_pled(b, 0, 44, 458, 64, 34, 12, FC_LED, false, 5);
-      fw_ptext(b, 0, "VOLUME", 44, 146, 19, FC_LGRN, fw_slot("pbl", 1), 0.85f);
+      fw_ptext(b, 0, TR(FL_FLOW, "VOLUME", "ГРОМКОСТЬ"), 44, 146, 19, FC_LGRN, fw_slot("pbl", 1), 0.85f);
       fw_pled(b, 1, 44, 458, 156, 34, 12, FC_LGRN, true, 5);
-      static const char *const NM[4] = {"WI-FI", "MUTE", "AOD", "LOCK"};
+      const char *const NM[4] = {"WI-FI", TR(FL_FLOW, "MUTE", "ТИХО"), TR(FL_FLOW, "AOD", "ВСЕГДА"), TR(FL_FLOW, "LOCK", "ЗАМОК")};
       static const uint8_t ID[4] = {FP_WIFI, FP_MUTE, FP_AOD, FP_LOCK};
       for (int k = 0; k < 4; k++) {
         const float x = 44 + k * 106, y = 222, w = 96, h = 92;
@@ -1899,13 +1920,13 @@ static void fw_panel(FwBuild &b, int look) {
         fw_ptext(b, 0, NM[k], x + w / 2, y + h / 2 + 7, 19, on ? FC_PWHITE : FC_LED, fw_slot("plbt", k), 1, 1);
         fw_hit(PH_BTN, ID[k], x, y, x + w, y + h);
       }
-      static char st[40];
-      snprintf(st, sizeof st, "BAT %s   %s   %s", fw_pct, fw_temp, FN_WIFI ? "WI-FI" : "");
+      static char st[64];
+      snprintf(st, sizeof st, TR(FL_FLOW, "BAT %s   %s   %s", "БАТ %s   %s   %s"), fw_pct, fw_temp, FN_WIFI ? "WI-FI" : "");
       fw_ptext(b, 0, st, FW_CX, 366, 17, FC_LED, fw_slot("pstat"), 0.6f, 1);
       break;
     }
     case PL_TERM: {  // a green terminal: words, bars of blocks, a cursor
-      static const char *const SL[2] = {"BRIGHTNESS", "VOLUME"};
+      const char *const SL[2] = {TR(FL_FLOW, "BRIGHTNESS", "ЯРКОСТЬ"), TR(FL_FLOW, "VOLUME", "ГРОМКОСТЬ")};
       for (int s = 0; s < 2; s++) {
         const float y = 44 + s * 52, x0 = 214, x1 = 462, bw = (x1 - x0) / 14;
         fw_ptext(b, 0, SL[s], 40, y + 18, 19, FC_PHOS, fw_slot("ptl", s), 0.9f);
@@ -1916,15 +1937,15 @@ static void fw_panel(FwBuild &b, int look) {
         }
         fw_hit(PH_SLIDE, s, 30, y - 12, 470, y + 34, 0, false, x0, x1, 14);
       }
-      static const char *const NM[4] = {"WI-FI", "MUTE", "ALWAYS ON", "LOCK"};
+      const char *const NM[4] = {"WI-FI", TR(FL_FLOW, "MUTE", "БЕЗ ЗВУКА"), TR(FL_FLOW, "ALWAYS ON", "ВСЕГДА ВКЛ"), TR(FL_FLOW, "LOCK", "ЗАМОК")};
       static const uint8_t ID[4] = {FP_WIFI, FP_MUTE, FP_AOD, FP_LOCK};
-      static char row[4][24];
+      static char row[4][40];  // (Russian: two bytes a letter)
       for (int k = 0; k < 4; k++) {
         const float y = 156 + k * 48;
         const bool on = fw_pb_on(ID[k]);
         snprintf(row[k], sizeof row[k], "%s%s", on ? "> " : "  ", NM[k]);
         fw_ptext(b, 0, row[k], 40, y + 22, 20, FC_PHOS, fw_slot("ptr", k), on ? 1 : 0.45f);
-        fw_ptext(b, 0, on ? "ON" : "OFF", 462, y + 22, 20, FC_PHOS, fw_slot("ptv", k), on ? 1 : 0.45f, 2);
+        fw_ptext(b, 0, on ? TR(FL_FLOW, "ON", "ВКЛ") : TR(FL_FLOW, "OFF", "ВЫКЛ"), 462, y + 22, 20, FC_PHOS, fw_slot("ptv", k), on ? 1 : 0.45f, 2);
         fw_hit(PH_BTN, ID[k], 30, y, 472, y + 44);
       }
       FwG *c = fw_dots_new(b, fw_pkey("pcur", 0), fw_slot("pcur"), 30);
@@ -1936,7 +1957,7 @@ static void fw_panel(FwBuild &b, int look) {
       break;
     }
     case PL_VFD: {  // a vacuum fluorescent display: its unlit segments faintly there
-      static const char *const SL[2] = {"BRIGHTNESS", "VOLUME"};
+      const char *const SL[2] = {TR(FL_FLOW, "BRIGHTNESS", "ЯРКОСТЬ"), TR(FL_FLOW, "VOLUME", "ГРОМКОСТЬ")};
       for (int s = 0; s < 2; s++) {
         const float cx = s ? 374 : 128, v = s ? vol : bri;
         snprintf(pct[s], sizeof pct[s], "%d", (int)(v * 100 + 0.5f));
@@ -1976,7 +1997,7 @@ static void fw_panel(FwBuild &b, int look) {
         if (i) fw_picon(i, s ? fw_pb_icon(FP_VOL, false) : 0xf185, x + 42, 348, 3, FC_PINK, 0.9f, 0), fw_put(b, i);
         fw_hit(PH_SLIDE, s, x - 10, y1 - 12 * (h + gp) - 10, x + 94, y1 + 46, 0, true, y1, y1 - 12 * (h + gp), 12);
       }
-      static const char *const NM[4] = {"WI-FI", "MUTE", "AOD", "LOCK"};
+      const char *const NM[4] = {"WI-FI", TR(FL_FLOW, "MUTE", "ТИХО"), TR(FL_FLOW, "AOD", "ВСЕГДА"), TR(FL_FLOW, "LOCK", "ЗАМОК")};
       static const uint8_t ID[4] = {FP_WIFI, FP_MUTE, FP_AOD, FP_LOCK};
       for (int k = 0; k < 4; k++) {
         const float x = k % 2 ? 392 : 290, y = k / 2 ? 186 : 40, w = 92, h = 130;
@@ -1995,8 +2016,8 @@ static void fw_panel(FwBuild &b, int look) {
       fw_hit(PH_STEP, 0, 18, 40, 80, 112, -1), fw_hit(PH_STEP, 0, 422, 40, 484, 112, 1);
       for (int k = 0; k < FP_N; k++)
         fw_pbutton(b, k, 22 + (k % 3) * 156, 130 + (k / 3) * 110, 146, 100, 22, 50, FC_LED, FC_LED, 6, 7, true, 3, FC_LED, 1, look);
-      static char st[40];
-      snprintf(st, sizeof st, "BAT %s   %s   %s", fw_pct, fw_temp, FN_WIFI ? "WI-FI" : "");
+      static char st[64];
+      snprintf(st, sizeof st, TR(FL_FLOW, "BAT %s   %s   %s", "БАТ %s   %s   %s"), fw_pct, fw_temp, FN_WIFI ? "WI-FI" : "");
       fw_ptext(b, 0, st, FW_CX, 378, 17, FC_LED, fw_slot("pstat"), 0.6f, 1);
       break;
     }
@@ -2029,7 +2050,7 @@ static void fw_panel(FwBuild &b, int look) {
           fw_dot(g, x + w - 18, y + 16, 8, 1.1f, on ? 1 : 0.45f, on ? FC_LGRN : FC_LRED, on ? FK_GLOW : FK_STATIC);
           fw_put(b, g);
         }
-        fw_ptext(b, 0, FP_NAME[k], x + w / 2, y + 82, 17, on ? FC_PINK : FC_PDIM, fw_slot("plbl", k), 1, 1);
+        fw_ptext(b, 0, TR(FL_FLOW, FP_NAME[k], FP_NAME_RU[k]), x + w / 2, y + 82, 17, on ? FC_PINK : FC_PDIM, fw_slot("plbl", k), 1, 1);
         fw_hit(PH_BTN, k, x, y, x + w, y + h);
       }
       break;
@@ -2070,6 +2091,14 @@ static const char *const FW_QA[5][2] = {
     {"When is my next meeting?", "Team meeting at 15:00, in 2 hours 10 minutes. It moved to Zoom."},
     {"Set a timer for 10 minutes", "Done: a 10-minute timer is running. I'll tell you when it ends."},
     {"What should I cook for dinner?", "Pasta with tomatoes and garlic: 20 minutes, all at home. Start a timer for it?"}};
+// the same in Russian (lang.h: TR — the layer's language; a word at most 13 letters: fw_agw's 27 bytes)
+static const char *const FW_QA_RU[5][2] = {
+    {"Какая погода завтра?", "Завтра в Лондоне +8°, облачно. После обеда дождь — лучше взять зонт."},
+    {"Сколько я прошёл сегодня?", "8420 шагов, около 6 км. До цели 1580 — хватит короткой вечерней прогулки."},
+    {"Когда следующая встреча?", "Встреча команды в 15:00, через 2 часа 10 минут. Её перенесли в Zoom."},
+    {"Таймер на 10 минут", "Готово: таймер на 10 минут запущен. Скажу, когда он закончится."},
+    {"Что приготовить на ужин?", "Пасту с томатами и чесноком: 20 минут, всё есть дома. Запустить таймер?"}};
+static inline const char *fw_qa(int qa, int s) { return TR(FL_FLOW, FW_QA[qa][s], FW_QA_RU[qa][s]); }
 // where its name stands (the small clock before 30 Nov 2026), where the words go (each look its own): its middle and
 // size; the answer's left, width (the pixel letters come out ~6 % wider than measured: a margin), first baseline; the
 // question's baseline, middle, width, and how far its lines go (30 Nov 2026, the sizes: it wraps) — up to qlim (< qy:
@@ -2342,15 +2371,17 @@ static float fw_ag_db() { return -90; }
 static char fw_agw[2][40][28];  // (0 — the question's words, 1 — the answer's)
 static int fw_agn[2], fw_agqa = -1;
 static void fw_ag_split(int qa) {
-  if (qa == fw_agqa) return;
-  fw_agqa = qa;
+  const int key = qa + (lang_ru(FL_FLOW) ? 100 : 0);  // (the language too: the editor's page may change it)
+  if (key == fw_agqa) return;
+  fw_agqa = key;
   for (int s = 0; s < 2; s++) {
-    const char *p = FW_QA[qa][s];
+    const char *p = fw_qa(qa, s);
     int n = 0;
     while (*p && n < 40) {
       while (*p == ' ') p++;
       int k = 0;
       while (*p && *p != ' ' && k < 27) fw_agw[s][n][k++] = *p++;
+      while (k && ((uint8_t)*p & 0xC0) == 0x80) k--, p--;  // (a cut never halves a letter: UTF-8)
       while (*p && *p != ' ') p++;  // (a word longer than 27 bytes: cut)
       if (k) fw_agw[s][n][k] = 0, n++;
     }
@@ -2530,7 +2561,8 @@ static void fw_luma(FwBuild &b, int page) {
     fw_clock(b, 251, -1, 169, 153, 0, 1, LU_INK);
   } else {
     static const char *const title[] = {"", "Apps", "Weather", "Assistant", "Controls", "Battery", "Vacuum", "Settings"};
-    label(title[page], 251, 60, 36, LU_INK);
+    static const char *const title_ru[] = {"", "Приложения", "Погода", "Ассистент", "Панель", "Батарея", "Пылесос", "Настройки"};
+    label(TR(FL_FLOW, title[page], title_ru[page]), 251, 60, 36, LU_INK);
     label(fw_hm, 408, 57, 25, LU_DIM, 1);
   }
   if (page == LU_FACE || page == LU_VOICE) {
@@ -2545,18 +2577,20 @@ static void fw_luma(FwBuild &b, int page) {
       fw_put(b,g);
     }
     if (voice) {
-      label(M.aph == AP_LISTEN ? "Listening" : "Thinking", 251, 313, 38, LU_MINT);
-      label(M.aph == AP_THINK || M.ademo ? "Demo" : "Release to finish", 251, 362, 25, LU_DIM);
+      label(M.aph == AP_LISTEN ? TR(FL_FLOW, "Listening", "Слушаю") : TR(FL_FLOW, "Thinking", "Думаю"), 251, 313, 38, LU_MINT);
+      label(M.aph == AP_THINK || M.ademo ? TR(FL_FLOW, "Demo", "Демо") : TR(FL_FLOW, "Release to finish", "Отпустить — стоп"), 251, 362, 25, LU_DIM);
     } else {
       fw_add(b, fw_icon(L, M.wsky == WS_SUN ? IC_SUN : M.wsky == WS_PARTLY ? IC_PARTLY :
                        M.wsky == WS_SNOW ? IC_SNOWY : M.wsky == WS_RAIN ? IC_RAINY : IC_CLOUD,
                        76, 352, 43, LU_BLUE, fw_slot("luCloud")));
       label(temp, 132, 365, 35, LU_INK, 1);
-      label("Apps", 251, 365, 32, LU_MINT);
-      label("Voice", 399, 365, 32, LU_IRIS);
+      label(TR(FL_FLOW, "Apps", "Приложения"), 251, 365, 32, LU_MINT);
+      label(TR(FL_FLOW, "Voice", "Голос"), 399, 365, 32, LU_IRIS);
     }
   } else if (page == LU_APPS) {
-    static const char *const names[] = {"Weather", "Voice", "Controls", "Battery", "Vacuum", "Settings"};
+    static const char *const names_en[] = {"Weather", "Voice", "Controls", "Battery", "Vacuum", "Settings"};
+    static const char *const names_ru[] = {"Погода", "Голос", "Панель", "Батарея", "Пылесос", "Настройки"};
+    const char *const *names = TR(FL_FLOW, names_en, names_ru);
     const FwC colors[] = {LU_BLUE, LU_IRIS, LU_GOLD, LU_MINT, LU_BLUE, LU_DIM};
     for (int i=0; i<6; i++) {
       int x=99+i%3*152, y=146+i/3*144;
@@ -2589,7 +2623,8 @@ static void fw_luma(FwBuild &b, int page) {
   } else if (page == LU_SKY) {
     fw_sky_put(b, M.wsky, 136, 177, 157, fw_slot("luSky"));
     label(temp, 348, 193, 101, LU_INK, 1);
-    label(w.name, 348, 242, fw_emfit(L.font,w.name,32,218), LU_BLUE);
+    const char *name = fw_wx_name(M.wsky);
+    label(name, 348, 242, fw_emfit(L.font,name,32,218), LU_BLUE);
     for(int i=0;i<4;i++) {
       char hr[8], deg[8];
       snprintf(hr,sizeof hr,"%02d:00",(fw_hour+i+1)%24);
@@ -2602,7 +2637,7 @@ static void fw_luma(FwBuild &b, int page) {
       int y=128+i*118, n=(int)(20*(i ? fw_hw_vol() : fw_hw_bright())+0.5f);
       FwC c=i ? LU_MINT : LU_GOLD;
       char value[8]; snprintf(value,sizeof value,"%d%%",n*5);
-      fw_add(b,fw_text(0,i ? "Volume" : "Brightness",55,y,32,LU_INK,fw_slot("luControl",i)));
+      fw_add(b,fw_text(0,i ? TR(FL_FLOW, "Volume", "Громкость") : TR(FL_FLOW, "Brightness", "Яркость"),55,y,32,LU_INK,fw_slot("luControl",i)));
       label(value,402,y,32,c,1);
       if (FwG *g=shape(21+i,n,140)) {
         for(int k=0;k<20;k++) for(int j=-3;j<=3;j++)
@@ -2610,7 +2645,7 @@ static void fw_luma(FwBuild &b, int page) {
         fw_put(b,g);
       }
     }
-    label("Settings",251,366,30,LU_DIM);
+    label(TR(FL_FLOW, "Settings", "Настройки"),251,366,30,LU_DIM);
   } else if (page == LU_POWER) {
     int pc=fw_pct[0]=='-' ? -1 : atoi(fw_pct);
     FwC c=pc>=0 && pc<20 ? LU_GOLD : LU_MINT;
@@ -2622,7 +2657,8 @@ static void fw_luma(FwBuild &b, int page) {
       fw_put(b,g);
     }
     label(fw_pct,251,243,74,LU_INK,1);
-    label(fw_bat_ic==IC_BAT_CHG ? "Charging" : fw_run_on ? "On battery" : "Last run",251,298,26,c);
+    label(fw_bat_ic==IC_BAT_CHG ? TR(FL_FLOW, "Charging", "Заряжается") : fw_run_on ? TR(FL_FLOW, "On battery", "От батареи")
+          : TR(FL_FLOW, "Last run", "Прошлый раз"),251,298,26,c);
     label(fw_run,251,366,36,LU_DIM,1);
   } else if (page == LU_BOT) {
     const bool run=M.luBot==1;
@@ -2635,14 +2671,15 @@ static void fw_luma(FwBuild &b, int page) {
       }
       fw_put(b,g);
     }
-    label("Demo",342,149,26,LU_DIM);
-    label(run ? "Cleaning" : M.luBot ? "Paused" : "Docked",342,207,42,LU_INK);
-    label(M.luRoom ? "Kitchen" : "All rooms",342,257,30,M.luBot ? LU_DIM : LU_BLUE);
-    label(run ? "Pause" : M.luBot ? "Resume" : "Start",133,349,38,LU_MINT);
-    label("Dock",356,349,38,LU_GOLD);
+    label(TR(FL_FLOW, "Demo", "Демо"),342,149,26,LU_DIM);
+    label(run ? TR(FL_FLOW, "Cleaning", "Уборка") : M.luBot ? TR(FL_FLOW, "Paused", "Пауза") : TR(FL_FLOW, "Docked", "На базе"),342,207,42,LU_INK);
+    label(M.luRoom ? TR(FL_FLOW, "Kitchen", "Кухня") : TR(FL_FLOW, "All rooms", "Все комнаты"),342,257,30,M.luBot ? LU_DIM : LU_BLUE);
+    label(run ? TR(FL_FLOW, "Pause", "Пауза") : M.luBot ? TR(FL_FLOW, "Resume", "Дальше") : TR(FL_FLOW, "Start", "Старт"),133,349,38,LU_MINT);
+    label(TR(FL_FLOW, "Dock", "На базу"),356,349,38,LU_GOLD);
   } else if (page == LU_PREF) {
-    const char *keys[]={"Motion","Clock","Controls"};
-    const char *values[]={M.luStill ? "Still" : "Flow",M.lu12 ? "12 h" : "24 h","Open"};
+    const char *keys[]={TR(FL_FLOW, "Motion", "Движение"),TR(FL_FLOW, "Clock", "Часы"),TR(FL_FLOW, "Controls", "Панель")};
+    const char *values[]={M.luStill ? TR(FL_FLOW, "Still", "Покой") : TR(FL_FLOW, "Flow", "Поток"),
+                          M.lu12 ? TR(FL_FLOW, "12 h", "12 ч") : TR(FL_FLOW, "24 h", "24 ч"),TR(FL_FLOW, "Open", "Открыть")};
     for(int i=0;i<3;i++) {
       int y=145+95*i;
       fw_add(b,fw_text(0,keys[i],56,y,35,LU_INK,fw_slot("luPref",i)));
@@ -2657,7 +2694,7 @@ static void fw_build(FwRun &M, const FaceLayer &L, const FwScreen &sc, FwBuild &
   fw_now(tm);
   snprintf(fw_hm, sizeof fw_hm, "%02d:%02d", tm.tm_hour, tm.tm_min);
   snprintf(fw_ss, sizeof fw_ss, "%02d", tm.tm_sec);
-  strlcpy(fw_day, FW_DAYS[tm.tm_wday % 7], sizeof fw_day);
+  strlcpy(fw_day, TR(FL_FLOW, FW_DAYS[tm.tm_wday % 7], RU_WD2[tm.tm_wday % 7]), sizeof fw_day);
   snprintf(fw_date, sizeof fw_date, "%d", tm.tm_mday);
   fw_wx_now(), fw_bat_now(), fw_run_now();
   fw_hour = tm.tm_hour;
@@ -2678,7 +2715,7 @@ static void fw_build(FwRun &M, const FaceLayer &L, const FwScreen &sc, FwBuild &
     case FS_GONE: fw_bell(b, 0); break;
     default:
       fw_bell(b, 0);
-      fw_add(b, fw_at(L, 0, "No notifications", FW_CX, FW_CY + 14, 36, FC_DIM, fw_slot("none")));
+      fw_add(b, fw_at(L, 0, TR(FL_FLOW, "No notifications", "Нет уведомлений"), FW_CX, FW_CY + 14, 36, FC_DIM, fw_slot("none")));
       break;
   }
   fw_background(b, M.bg);
@@ -3566,7 +3603,7 @@ static void fw_pre_take(FwRun &M, uint32_t now) {
 // background task. A screen then comes without sampling in the frame (a note's words took 37 ms: two frames lost)
 static FwBuild fw_pb;
 static void fw_pre_step(FwRun &M, const FaceLayer &L, uint32_t now) {
-  static const char *const DONE[3] = {"Confirm", "Bought it", "OK"};
+  const char *const DONE[3] = {fw_nbtn(0, 0), fw_nbtn(1, 0), fw_nbtn(1, 1)};
   const int i = M.pre_i;
   const FwScreen sc = M.face == FW_LUMA ? fw_sc(FS_LUMA, i % LU_COUNT) : i == 0 ? fw_sc(FS_FACE) : i <= 3 ? fw_sc(FS_NOTE, i - 1) : i <= 6 ? fw_sc(FS_MENU, i - 4)
                     : i <= 9 ? fw_sc(FS_DONE, 0, DONE[i - 7]) : i <= 11 ? fw_sc(i == 10 ? FS_GONE : FS_EMPTY) : fw_sc(FS_PANEL);
@@ -3791,9 +3828,12 @@ static void fw_ag_tick(FwRun &M, const FaceLayer &L, float dt) {
   }
   if (M.aph != AP_ANSWER) return;
   // the answer typed (~22–36 letters a second), shown a whole word at a time
-  const char *ans = FW_QA[M.aqa % 5][1];
+  const char *ans = fw_qa(M.aqa % 5, 1);
   const float len = (float)strlen(ans);
-  if (M.t - M.at0 > 0.5f) M.ai = fminf(len, M.ai + dt * (22 + 14 * fw_sin(M.t * 3) * fw_sin(M.t * 3)));
+  int letters = 0;  // (M.ai counts bytes: a Russian letter is two — the same letters a second)
+  for (const char *p = ans; *p; p++) letters += ((uint8_t)*p & 0xC0) != 0x80;
+  const float bpl = letters ? len / letters : 1;
+  if (M.t - M.at0 > 0.5f) M.ai = fminf(len, M.ai + dt * bpl * (22 + 14 * fw_sin(M.t * 3) * fw_sin(M.t * 3)));
   int whole = 0;  // (the words typed to the end)
   for (int i = 0, inw = 0; i < (int)M.ai; i++) {
     if (ans[i] != ' ' && !inw) inw = 1;

@@ -368,6 +368,7 @@ struct RtUi {
   char path[220];
   // The band keys: their words; the row's scroll (more than ten folders)
   char key_s[RD_FOLDER_MAX][24];
+  bool key_ru;  // (the words' language when key_s was made: the editor's page switches it — rt_keys again)
   float key_off, key_off0, key_most;
   bool key_drag;
   // The window: its place (stations, 0 — the first under the needle), dragged / turned by the finger, or by a spring
@@ -527,6 +528,22 @@ static const RdSt *rt_heart_st() {  // what the heart is for: the station that p
   return u.state == 1 && i >= 0 && i < u.n ? &u.rows[i] : nullptr;
 }
 
+static void rt_keys(RtUi &u) {  // a key's word: the folder's first word in capitals, cut to the key
+  u.key_ru = lang_ru(FL_RADIO);
+  const int nf = min(RD_FOLDER_N, RD_FOLDER_MAX);
+  for (int i = 0; i < nf; i++) {
+    char w[RD_NAME];
+    rd_copy(w, rd_fname(RD_FOLDER[i].name), sizeof(w));
+    w[strcspn(w, " ")] = 0;
+    lang_upper(w);  // (Latin and Cyrillic)
+    rd_copy(u.key_s[i], w, sizeof(u.key_s[i]));
+    while (halo_text_width(gl_rr_t12, u.key_s[i], 1) > RT_KEY_W - RT_KEY_IN && strlen(u.key_s[i]) > 1) {
+      size_t n = strlen(u.key_s[i]);
+      do n--; while (n && ((uint8_t)u.key_s[i][n] >> 6) == 2);
+      u.key_s[i][n] = 0;
+    }
+  }
+}
 // From radio_build: the folder on the dial looked at, the keys' words, the fonts' middles
 static void rt_build() {
   void *m = heap_caps_calloc(1, sizeof(RtUi), MALLOC_CAP_SPIRAM);
@@ -544,20 +561,7 @@ static void rt_build() {
   rd_mid_t14 = halo_text_mid(gl_ra_t14, "STATIONS"), rd_mid_ic24 = halo_text_mid(gl_ra_ic24, RD_BARS);
   u.poster = true;
 #endif
-  const int nf = min(RD_FOLDER_N, RD_FOLDER_MAX);
-  for (int i = 0; i < nf; i++) {  // a key's word: the folder's first word in capitals, cut to the key
-    char w[RD_NAME];
-    rd_copy(w, RD_FOLDER[i].name, sizeof(w));
-    w[strcspn(w, " ")] = 0;
-    for (char *p = w; *p; p++)
-      if (*p >= 'a' && *p <= 'z') *p -= 32;
-    rd_copy(u.key_s[i], w, sizeof(u.key_s[i]));
-    while (halo_text_width(gl_rr_t12, u.key_s[i], 1) > RT_KEY_W - RT_KEY_IN && strlen(u.key_s[i]) > 1) {
-      size_t n = strlen(u.key_s[i]);
-      do n--; while (n && ((uint8_t)u.key_s[i][n] >> 6) == 2);
-      u.key_s[i][n] = 0;
-    }
-  }
+  rt_keys(u);
   u.key_most = fmaxf(0, rt_key_cols() * RT_KEY_P - (RT_KEY_P - RT_KEY_W) - (RT_KEYS_X1 - RT_KEY_X0));
   u.vol_f = -1;
   rt_open(rd_folder);
@@ -813,6 +817,9 @@ static void radio_layout(const HaloView &v0) {
   rt_v = v;
 #endif
   // The band keys: a lamp lit on the one looked at
+#ifdef __EMSCRIPTEN__
+  if (u.key_ru != lang_ru(FL_RADIO)) rt_keys(u);  // (the page switched the language)
+#endif
   const int nf = min(RD_FOLDER_N, RD_FOLDER_MAX), cols = rt_key_cols();
   for (int i = 0; i < nf; i++) {
     const float x = RT_KEY_X0 + i % cols * RT_KEY_P - u.key_off, cx = x + RT_KEY_W / 2, y = RT_KEY_Y + i / cols * RT_KEY_PY;
@@ -926,9 +933,10 @@ static void radio_layout(const HaloView &v0) {
     for (auto &e : u.eq) e.alpha = 0, halo_view_commit(e, v);
   // … or a word: loading (breathing), failed (a tap — again), nothing there; the needle (its mark — radio_draw)
   const RdFolder &fd = RD_FOLDER[u.view];
-  const char *msg = u.state == 0 ? "Loading\xE2\x80\xA6"
-                  : u.state == 2 ? (rn_net == RN_NOWIFI ? "No Wi-Fi \xC2\xB7 tap to retry" : "No connection \xC2\xB7 tap to retry")
-                  : !u.n ? (fd.kind == RF_FAV ? "No favorites yet" : "Nothing here") : "";
+  const char *msg = u.state == 0 ? TR(FL_RADIO, "Loading\xE2\x80\xA6", "Загрузка\xE2\x80\xA6")
+                  : u.state == 2 ? (rn_net == RN_NOWIFI ? TR(FL_RADIO, "No Wi-Fi \xC2\xB7 tap to retry", "Нет Wi-Fi \xC2\xB7 повторить")
+                                                        : TR(FL_RADIO, "No connection \xC2\xB7 tap to retry", "Нет связи \xC2\xB7 повторить"))
+                  : !u.n ? (fd.kind == RF_FAV ? TR(FL_RADIO, "No favorites yet", "Избранного нет") : TR(FL_RADIO, "Nothing here", "Пусто")) : "";
   const float br = u.state == 0 ? 0.55f + 0.45f * sinf(rd_clock * 5) : 1;
   gl_text_mid(u.msg, gl_rr_t24, msg, rt_mid_t24, CX, RT_LOGO_Y + 30, 1, RD_DIM, *msg ? br : 0, &halo_black);
   halo_view_commit(u.msg, v);
@@ -956,8 +964,8 @@ static void radio_layout(const HaloView &v0) {
   at.color = RD_RAY_OFF, al.color = RD_ORANGE, at.alpha = vf < 0.99f ? 1 : 0, al.alpha = vf > 0.01f ? 1 : 0, at.on_black = al.on_black = true;
   at.on = al.on = nullptr;
   halo_view_commit(at, v), halo_view_commit(al, v);
-  rt_knob(0, RT_VOLK_X, -135 + 270 * vf, "VOLUME", v);
-  rt_knob(1, RT_TUNK_X, fmodf(sc * RT_DEG, 360), "TUNING", v);
+  rt_knob(0, RT_VOLK_X, -135 + 270 * vf, TR(FL_RADIO, "VOLUME", "ГРОМКОСТЬ"), v);
+  rt_knob(1, RT_TUNK_X, fmodf(sc * RT_DEG, 360), TR(FL_RADIO, "TUNING", "НАСТРОЙКА"), v);
   rt_damage(u.notch_dmg[0], (uint32_t)(int32_t)(rt_notch[0] * 16) * 2654435761u, RT_VOLK_X - RT_KNOB_R, RT_KNOB_Y - RT_KNOB_R, RT_VOLK_X + RT_KNOB_R, RT_KNOB_Y + RT_KNOB_R);
   rt_damage(u.notch_dmg[1], (uint32_t)(int32_t)(rt_notch[1] * 16) * 2654435761u, RT_TUNK_X - RT_KNOB_R, RT_KNOB_Y - RT_KNOB_R, RT_TUNK_X + RT_KNOB_R, RT_KNOB_Y + RT_KNOB_R);
 #endif
@@ -1206,7 +1214,8 @@ static void rt_poster_layout(const HaloView &v) {
   rt_damage(u.pt_song_dmg, rd_hash(rp_song) ^ (uint32_t)(int32_t)(mq * 16) ^ (rt_song_err() ? 0x5bd1e995u : 0),
             CX - PT_SONG_W / 2, PT_SONG_Y - hh, CX + PT_SONG_W / 2, PT_SONG_Y + hh);
   // STATIONS and VOLUME: an icon over a spaced word (pressed — dimmer), the line between
-  static const char *const WORD[2] = {"STATIONS", "VOLUME"};
+  // (ЗВУК, not ГРОМКОСТЬ: the two words stand 128 px apart, the line between them)
+  const char *const WORD[2] = {TR(FL_RADIO, "STATIONS", "СТАНЦИИ"), TR(FL_RADIO, "VOLUME", "ЗВУК")};
   for (int k = 0; k < 2; k++) {
     const float x = CX + (k ? PT_WORD_DX : -PT_WORD_DX), pr = halo_clamp01((k ? u.p_vo : u.p_st).s.x), a = 1 - 0.4f * pr;
     gl_text_mid(u.pt_ic[k], gl_ra_ic24, k ? RD_VOL : RD_BARS, rd_mid_ic24, x, PT_IC_Y, 1, RD_ORANGE, a, &halo_black);
@@ -1219,7 +1228,7 @@ static void rt_poster_layout(const HaloView &v) {
   const bool playing = rd_on && rd_has_cur;
   const float pb = halo_clamp01(u.p_pb.s.x), k = 1 - 0.05f * pb;
   rt_rrect(u.pt_btn, CX, PT_BTN_Y, PT_BTN_W * k, PT_BTN_H * k, PT_BTN_H / 2 * k, RD_ORANGE, 1, v);
-  const char *word = playing ? "Stop" : "Play";
+  const char *word = playing ? TR(FL_RADIO, "Stop", "Стоп") : TR(FL_RADIO, "Play", "Пуск");
   const float tw = halo_text_width(gl_ra_t24, word), x0 = CX - (tw + 34) / 2;
   rt_icon(u.pt_btn_ic, playing ? RD_STOP : RD_PLAY, x0 + 10, PT_BTN_Y, 0.5f, RD_ON_ORANGE, 1, &u.pt_btn, v);
   gl_text_mid(u.pt_btn_t, gl_ra_t24, word, rd_mid_t24, x0 + 34 + tw / 2, PT_BTN_Y, 1, RD_ON_ORANGE, 1, &u.pt_btn);

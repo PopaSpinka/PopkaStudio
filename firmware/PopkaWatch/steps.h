@@ -29,15 +29,7 @@ struct StDays { int32_t d[7]; uint32_t n[7]; };   // (NVS "days")
 
 static void steps_show(uint32_t n) {  // into every Steps layer: 6,233
   fc_steps = n;
-  char s[16];
-  snprintf(s, sizeof(s), "%lu", (unsigned long)n);
-  const int len = strlen(s);
-  char *o = fc_steps_s;
-  for (int i = 0; i < len; i++) {
-    *o++ = s[i];
-    if ((len - 1 - i) % 3 == 0 && i < len - 1) *o++ = ',';
-  }
-  *o = 0;
+  lang_group(fc_steps_s, n, lang_ru(FL_STEPS));  // (Russian: 6 233)
   face_set_all(FL_STEPS, fc_steps_s, !fc_still);
 }
 

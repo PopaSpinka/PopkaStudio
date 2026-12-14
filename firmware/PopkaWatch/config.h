@@ -45,3 +45,6 @@
 #define FN_TALK 0
 // A room's receiver (receiver.h): 0 — not one; 1 bedroom, 2 kitchen, 3 living room
 #define FN_RECEIVER 0
+// The words' language (lang.h): 1 — some are Russian; a bit a kind of layer (FL_*), bit 127 — the project's own
+#define FN_LANG 0
+#define FN_LANG_RU {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}

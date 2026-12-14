@@ -34,14 +34,14 @@ static const float WX_COL[WX_HOURS] = {147.8f, 233.3f, 317.65f};
 #define TT_R 219.0f  // the clock along the top edge: radius of the middle of its letters (HaloWatch.ino)
 #define DOTS_R 217.0f
 
-static char wx_now_s[WX_MAX][8], wx_hi_s[WX_MAX][8], wx_lo_s[WX_MAX][8], wx_feels_s[WX_MAX][20];
+static char wx_now_s[WX_MAX][8], wx_hi_s[WX_MAX][8], wx_lo_s[WX_MAX][8], wx_feels_s[WX_MAX][32];  // («Ощущается -12°»: 25 bytes)
 static char wx_hour[WX_HOURS][8];  // "7AM" ... — the same on every page
 static char wx_time[8] = "--:--";  // the clock along the top edge: "12:59" (12 hours, no leading zero)
 #ifndef HALO_ROUND
 #define RW_LABELS 5   // the chart's captions: now and every two hours after it
 #define RW_POINTS 9   // the chart's hours: now and the next eight
-static char wx_word_s[WX_MAX][16], wx_hl_s[WX_MAX][20];  // "Partly cloudy", "H 24° L 16°"
-static char rw_label[RW_LABELS][8];                       // "Now", "2 PM" ...
+static char wx_word_s[WX_MAX][32], wx_hl_s[WX_MAX][24];  // "Partly cloudy", "H 24° L 16°" («Малооблачно», «В 24° Н 16°»)
+static char rw_label[RW_LABELS][16];                      // "Now", "2 PM" ... («Сейчас»: 12 bytes)
 #endif
 static HaloSpringK K_PAGER;
 
@@ -52,11 +52,12 @@ static void wx_fill(bool animate = false) {
     wx_deg(wx_now_s[p], sizeof(wx_now_s[p]), d.now);
     wx_num(wx_hi_s[p], sizeof(wx_hi_s[p]), d.hi);
     wx_num(wx_lo_s[p], sizeof(wx_lo_s[p]), d.lo);
-    if (d.feels == WX_NONE) snprintf(wx_feels_s[p], sizeof(wx_feels_s[p]), "Feels like --°");
-    else snprintf(wx_feels_s[p], sizeof(wx_feels_s[p]), "Feels like %d°", d.feels);
+    const char *feels = TR(FL_FEELS, "Feels like", "Ощущается");
+    if (d.feels == WX_NONE) snprintf(wx_feels_s[p], sizeof(wx_feels_s[p]), "%s --°", feels);
+    else snprintf(wx_feels_s[p], sizeof(wx_feels_s[p]), "%s %d°", feels, d.feels);
 #ifndef HALO_ROUND
-    snprintf(wx_word_s[p], sizeof(wx_word_s[p]), "%s", RW_WORD[d.kind & 3]);
-    snprintf(wx_hl_s[p], sizeof(wx_hl_s[p]), "H %s° L %s°", wx_hi_s[p], wx_lo_s[p]);
+    snprintf(wx_word_s[p], sizeof(wx_word_s[p]), "%s", wx_word(FL_WXHILO, d.kind & 3));
+    snprintf(wx_hl_s[p], sizeof(wx_hl_s[p]), TR(FL_WXHILO, "H %s° L %s°", "В %s° Н %s°"), wx_hi_s[p], wx_lo_s[p]);
 #endif
   }
   for (int k = 0; k < face_scr_n; k++)
@@ -74,14 +75,14 @@ static void wx_fill(bool animate = false) {
   }
   for (int i = 0; i < WX_HOURS; i++) {
     const int hh = (h + i) % 24;
-    if (fc_h24) snprintf(wx_hour[i], sizeof(wx_hour[i]), "%02d:00", hh);
+    if (fc_h24 || lang_ru(FL_HOURLY)) snprintf(wx_hour[i], sizeof(wx_hour[i]), "%02d:00", hh);
     else snprintf(wx_hour[i], sizeof(wx_hour[i]), "%d%s", hh % 12 ? hh % 12 : 12, hh < 12 ? "AM" : "PM");
   }
 #ifndef HALO_ROUND
-  strcpy(rw_label[0], "Now");
+  strlcpy(rw_label[0], TR(FL_HOURLY, "Now", "Сейчас"), sizeof(rw_label[0]));
   for (int i = 1; i < RW_LABELS; i++) {
     const int hh = (h + 2 * i) % 24;
-    if (fc_h24) snprintf(rw_label[i], sizeof(rw_label[i]), "%02d:00", hh);
+    if (fc_h24 || lang_ru(FL_HOURLY)) snprintf(rw_label[i], sizeof(rw_label[i]), "%02d:00", hh);
     else snprintf(rw_label[i], sizeof(rw_label[i]), "%d %s", hh % 12 ? hh % 12 : 12, hh < 12 ? "AM" : "PM");
   }
 #endif

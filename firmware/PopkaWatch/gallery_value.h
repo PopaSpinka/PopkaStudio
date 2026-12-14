@@ -39,9 +39,9 @@ static void gw_value(const FaceLayer &L, bool live, char *out, int n, int depth)
 #if HAS_AODSET
       case FL_AODSET: {  // Always On: after how long, or Off
         const int t = pw_ao_get(AO_IDLE);
-        if (!pw_ao_get(AO_ON)) snprintf(out, n, "Off");
-        else if (t % 60 == 0) snprintf(out, n, "%d m", t / 60);
-        else snprintf(out, n, "%d s", t);
+        if (!pw_ao_get(AO_ON)) snprintf(out, n, "%s", TR(FL_CARD, "Off", "Выкл"));
+        else if (t % 60 == 0) snprintf(out, n, TR(FL_CARD, "%d m", "%d мин"), t / 60);
+        else snprintf(out, n, TR(FL_CARD, "%d s", "%d с"), t);
         return;
       }
 #endif
@@ -52,7 +52,7 @@ static void gw_value(const FaceLayer &L, bool live, char *out, int n, int depth)
 #endif
 #if HAS_THEMESET
       case FL_THEMESET:  // Theme: on now, or waiting for its hour
-        snprintf(out, n, "%s", th_on ? "On" : th_sched ? "Auto" : "Off");
+        snprintf(out, n, "%s", th_on ? TR(FL_CARD, "On", "Вкл") : th_sched ? TR(FL_CARD, "Auto", "Авто") : TR(FL_CARD, "Off", "Выкл"));
         return;
 #endif
 #if HAS_POMODORO

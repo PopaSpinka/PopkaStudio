@@ -174,8 +174,8 @@ struct DvRun {
   DvChart chart;
   HaloMask lab[2];
   float lab_x[2], lab_y[2];
-  char lab_s[2][32], lab_on[2][32];
-  char big[16], sub[48], info[48], val[16], state[24];
+  char lab_s[2][64], lab_on[2][64];  // (UTF-8: Russian is 2 bytes a letter)
+  char big[16], sub[96], info[96], val[16], state[48];
   uint32_t enter_ms, text_at, lab_at[2];
   uint8_t tone;  // Power: the state's color — 0 dim, 1 green, 2 red
   uint8_t used;  // items laid out last frame (the rest stay hidden: not committed again)
@@ -224,12 +224,12 @@ static void dv_run_free(FaceRun &R) {
 
 static float dv_mid_t20, dv_mid_t24, dv_mid_n34, dv_mid_n80, dv_mid_c16;
 static HaloEase DV_EASE;
-// "45 min" (by 5), "1 h 30 min" (by 10), "8 h": a forecast, rounded down
+// "45 min" (by 5), "1 h 30 min" (by 10), "8 h": a forecast, rounded down (Power's words)
 static void dv_about(char *out, int n, float s) {
   const int m = (int)(s / 60);
-  if (m < 60) snprintf(out, n, "%d min", max(5, m / 5 * 5));
-  else if (m < 120) m % 60 >= 10 ? snprintf(out, n, "1 h %d min", m % 60 / 10 * 10) : snprintf(out, n, "1 h");
-  else snprintf(out, n, "%d h", m / 60);
+  if (m < 60) snprintf(out, n, TR(FL_CHARGE, "%d min", "%d мин"), max(5, m / 5 * 5));
+  else if (m < 120) m % 60 >= 10 ? snprintf(out, n, TR(FL_CHARGE, "1 h %d min", "1 ч %d мин"), m % 60 / 10 * 10) : snprintf(out, n, "%s", TR(FL_CHARGE, "1 h", "1 ч"));
+  else snprintf(out, n, TR(FL_CHARGE, "%d h", "%d ч"), m / 60);
 }
 
 #ifdef __EMSCRIPTEN__
@@ -483,30 +483,36 @@ static void ch_poll() {  // every 5 s from loop(): where the percent was when US
   if (!b.ok || !b.present || b.percent < 0) return void(ch_ref_pct = -1);
   if (ch_ref_pct < 0 || b.usb != ch_ref_usb) ch_ref_pct = b.percent, ch_ref_s = millis() / 1000, ch_ref_usb = b.usb;
 }
-// "full in about 40 min", "about 8 h left"; nothing known yet — ""
+// "full in about 40 min", "about 8 h left"; nothing known yet — "". ch_fc_time — the time alone ("40 min": the square's
+// second line)
+static char ch_fc_time[48];
 static void ch_forecast(const HaloBattery &b, char *out, int n) {
-  *out = 0;
+  *out = 0, ch_fc_time[0] = 0;
 #ifdef __EMSCRIPTEN__
-  if (b.charging) snprintf(out, n, "full in about 40 min");
+  if (b.charging) snprintf(out, n, "%s", TR(FL_CHARGE, "full in about 40 min", "полная через 40 мин"));
+  if (b.charging) snprintf(ch_fc_time, sizeof(ch_fc_time), "%s", TR(FL_CHARGE, "40 min", "40 мин"));
 #else
   if (ch_ref_pct < 0 || b.usb != ch_ref_usb) return;
   const uint32_t s = millis() / 1000 - ch_ref_s;
   const int moved = b.usb ? b.percent - ch_ref_pct : ch_ref_pct - b.percent;
   if (moved < 2 || s < 300) return;
-  char a[24];
-  if (b.usb && b.charging) dv_about(a, sizeof(a), (100 - b.percent) * s / (float)moved), snprintf(out, n, "full in about %s", a);
-  else if (!b.usb) dv_about(a, sizeof(a), b.percent * s / (float)moved), snprintf(out, n, "about %s left", a);
+  char a[48];
+  if (b.usb && b.charging) dv_about(a, sizeof(a), (100 - b.percent) * s / (float)moved), snprintf(out, n, TR(FL_CHARGE, "full in about %s", "полная через %s"), a);
+  else if (!b.usb) dv_about(a, sizeof(a), b.percent * s / (float)moved), snprintf(out, n, TR(FL_CHARGE, "about %s left", "хватит на %s"), a);
+  if (*out) snprintf(ch_fc_time, sizeof(ch_fc_time), "%s", a);
 #endif
 }
 #endif
 
 // ---------- About's card (a gallery item: gallery.h lays it out as a card, by its place in the list) ----------
 #if HAS_ABOUT
-// Its value: "29%", "106 KB", "89%", "47.0°", "−69 dB", "1.00 g"
-static void dc_value(int what, char *s, int n) {
+// Its value: "29%", "106 KB", "89%", "47.0°", "−69 dB", "1.00 g"; kind — the layer whose words (the card's; a rectangle's
+// About screen shows them too: FL_DEVICE)
+static void dc_value(int what, char *s, int n, int kind = FL_DEVCARD) {
+  (void)kind;
   switch (what) {
     case DV_CPU: snprintf(s, n, "%d%%", (int)lroundf((dv_last(dv_load0) + dv_last(dv_load1)) / 2)); break;
-    case DV_MEM: snprintf(s, n, "%d KB", (int)lroundf(dv_last(dv_free))); break;
+    case DV_MEM: snprintf(s, n, TR(kind, "%d KB", "%d КБ"), (int)lroundf(dv_last(dv_free))); break;
     case DV_BAT: {
 #ifdef __EMSCRIPTEN__
       snprintf(s, n, "89%%");
@@ -517,9 +523,10 @@ static void dc_value(int what, char *s, int n) {
       break;
     }
     case DV_TEMP: snprintf(s, n, "%.1f\xC2\xB0", dv_last(dv_temp)); break;
-    case DV_SND: snprintf(s, n, "\xE2\x88\x92%d dB", (int)lroundf(fminf(90, -dv_db))); break;
+    case DV_SND: snprintf(s, n, TR(kind, "\xE2\x88\x92%d dB", "\xE2\x88\x92%d дБ"), (int)lroundf(fminf(90, -dv_db))); break;
     default: snprintf(s, n, "%.2f g", sqrtf(dv_ax * dv_ax + dv_ay * dv_ay + dv_az * dv_az)); break;
   }
+  if (lang_ru(kind)) lang_comma(s);  // (Russian: «47,0°»)
 }
 // A chart's values as places in a box h tall (0 — the top): fixed range lo..hi, or (lo ≥ hi) around the values,
 // at least `span` tall
@@ -706,27 +713,32 @@ static HaloItem &dv_arc(HaloItem &it, float a0, float a1, uint32_t color) {  // 
 
 #if HAS_ABOUT
 static const char *const DV_TITLE[DV_N] = {"Processor", "Memory", "Battery", "Temperature", "Sound", "Motion"};
+#if HAS_LANG
+static const char *const DV_TITLE_RU[DV_N] = {"Процессор", "Память", "Батарея", "Температура", "Звук", "Движение"};
+#endif
+#define DV_TITLE_OF(w) TR(FL_DEVICE, DV_TITLE[w], DV_TITLE_RU[w])
 // The screen's words, twice a second: the big number, the line under it, the line under the picture, the two values
 // along the arc; and the arcs' shares (0..1)
 static void dv_texts(DvRun &d, int what, float &fl, float &fr) {
-  char l0[32], l1[32];
+  char l0[64], l1[64];
   const float t = dv_last(dv_temp);
   switch (what) {
     case DV_CPU: {
       const float a = dv_last(dv_load0), b = dv_last(dv_load1);
       fl = a / 100, fr = b / 100;
       snprintf(d.big, sizeof(d.big), "%d%%", (int)lroundf((a + b) / 2));
-      snprintf(d.sub, sizeof(d.sub), "2 cores \xC2\xB7 %d MHz", dv_mhz);
-      snprintf(d.info, sizeof(d.info), "%.1f \xC2\xB0" "C \xC2\xB7 %d tasks", t, dv_tasks);
-      snprintf(l0, sizeof(l0), "CORE 0 \xC2\xB7 %d%%", (int)lroundf(a)), snprintf(l1, sizeof(l1), "CORE 1 \xC2\xB7 %d%%", (int)lroundf(b));
+      snprintf(d.sub, sizeof(d.sub), TR(FL_DEVICE, "2 cores \xC2\xB7 %d MHz", "2 ядра \xC2\xB7 %d МГц"), dv_mhz);
+      snprintf(d.info, sizeof(d.info), TR(FL_DEVICE, "%.1f \xC2\xB0" "C \xC2\xB7 %d tasks", "%.1f \xC2\xB0" "C \xC2\xB7 задач: %d"), t, dv_tasks);
+      snprintf(l0, sizeof(l0), TR(FL_DEVICE, "CORE 0 \xC2\xB7 %d%%", "ЯДРО 0 \xC2\xB7 %d%%"), (int)lroundf(a));
+      snprintf(l1, sizeof(l1), TR(FL_DEVICE, "CORE 1 \xC2\xB7 %d%%", "ЯДРО 1 \xC2\xB7 %d%%"), (int)lroundf(b));
       break;
     }
     case DV_MEM: {
       const float fr_ = dv_last(dv_free);
       fl = 1 - fr_ / fmaxf(1, dv_heap_total), fr = 1 - dv_ps_free / fmaxf(1, dv_ps_total);
       snprintf(d.big, sizeof(d.big), "%d", (int)lroundf(fr_));
-      snprintf(d.sub, sizeof(d.sub), "KB free \xC2\xB7 lowest %d KB", (int)lroundf(dv_heap_low));
-      snprintf(d.info, sizeof(d.info), "PSRAM %.1f of %d MB free", dv_ps_free / 1024, (int)lroundf(dv_ps_total / 1024));
+      snprintf(d.sub, sizeof(d.sub), TR(FL_DEVICE, "KB free \xC2\xB7 lowest %d KB", "КБ свободно \xC2\xB7 минимум %d"), (int)lroundf(dv_heap_low));
+      snprintf(d.info, sizeof(d.info), TR(FL_DEVICE, "PSRAM %.1f of %d MB free", "PSRAM: свободно %.1f из %d МБ"), dv_ps_free / 1024, (int)lroundf(dv_ps_total / 1024));
       snprintf(l0, sizeof(l0), "RAM \xC2\xB7 %d%%", (int)lroundf(fl * 100)), snprintf(l1, sizeof(l1), "PSRAM \xC2\xB7 %d%%", (int)lroundf(fr * 100));
       break;
     }
@@ -734,9 +746,10 @@ static void dv_texts(DvRun &d, int what, float &fl, float &fr) {
 #ifdef HALO_NO_POWER_CHIP  // (the 1.43C: one thermometer, the chip's own — the other arc stays empty)
       fl = halo_clamp01((t - 20) / 60), fr = 0;
       snprintf(d.big, sizeof(d.big), "%.1f\xC2\xB0", t);
-      snprintf(d.sub, sizeof(d.sub), "ESP32-S3 chip");
+      snprintf(d.sub, sizeof(d.sub), "%s", TR(FL_DEVICE, "ESP32-S3 chip", "чип ESP32-S3"));
       d.info[0] = 0;
-      snprintf(l0, sizeof(l0), "CHIP \xC2\xB7 %d\xC2\xB0", (int)lroundf(t)), snprintf(l1, sizeof(l1), "NO POWER CHIP");
+      snprintf(l0, sizeof(l0), TR(FL_DEVICE, "CHIP \xC2\xB7 %d\xC2\xB0", "ЧИП \xC2\xB7 %d\xC2\xB0"), (int)lroundf(t));
+      snprintf(l1, sizeof(l1), "%s", TR(FL_DEVICE, "NO POWER CHIP", "НЕТ ЧИПА ПИТАНИЯ"));
 #else
 #ifdef __EMSCRIPTEN__
       const float pmu = 38.4f;
@@ -745,9 +758,10 @@ static void dv_texts(DvRun &d, int what, float &fl, float &fr) {
 #endif
       fl = halo_clamp01((t - 20) / 60), fr = halo_clamp01((pmu - 20) / 60);
       snprintf(d.big, sizeof(d.big), "%.1f\xC2\xB0", t);
-      snprintf(d.sub, sizeof(d.sub), "ESP32-S3 chip");
-      snprintf(d.info, sizeof(d.info), "Power chip %.1f \xC2\xB0" "C", pmu);
-      snprintf(l0, sizeof(l0), "CHIP \xC2\xB7 %d\xC2\xB0", (int)lroundf(t)), snprintf(l1, sizeof(l1), "POWER \xC2\xB7 %d\xC2\xB0", (int)lroundf(pmu));
+      snprintf(d.sub, sizeof(d.sub), "%s", TR(FL_DEVICE, "ESP32-S3 chip", "чип ESP32-S3"));
+      snprintf(d.info, sizeof(d.info), TR(FL_DEVICE, "Power chip %.1f \xC2\xB0" "C", "Чип питания %.1f \xC2\xB0" "C"), pmu);
+      snprintf(l0, sizeof(l0), TR(FL_DEVICE, "CHIP \xC2\xB7 %d\xC2\xB0", "ЧИП \xC2\xB7 %d\xC2\xB0"), (int)lroundf(t));
+      snprintf(l1, sizeof(l1), TR(FL_DEVICE, "POWER \xC2\xB7 %d\xC2\xB0", "ПИТАНИЕ \xC2\xB7 %d\xC2\xB0"), (int)lroundf(pmu));
 #endif
       break;
     }
@@ -759,25 +773,26 @@ static void dv_texts(DvRun &d, int what, float &fl, float &fr) {
 #endif
       fl = b.present && b.percent >= 0 ? b.percent / 100.0f : 0, fr = halo_clamp01((b.temp10 / 10.0f - 20) / 60);
       b.present && b.percent >= 0 ? snprintf(d.big, sizeof(d.big), "%d%%", b.percent) : snprintf(d.big, sizeof(d.big), "--");
-      snprintf(d.sub, sizeof(d.sub), "%.2f V Â· %s", b.mv / 1000.0f, b.charging ? "charging" : b.usb ? "on USB" : "on battery");
+      snprintf(d.sub, sizeof(d.sub), TR(FL_DEVICE, "%.2f V \xC2\xB7 %s", "%.2f В \xC2\xB7 %s"), b.mv / 1000.0f,
+               b.charging ? TR(FL_DEVICE, "charging", "заряжается") : b.usb ? TR(FL_DEVICE, "on USB", "от USB") : TR(FL_DEVICE, "on battery", "от батареи"));
 #ifdef HALO_NO_POWER_CHIP  // (no power chip: no system voltage, no second thermometer)
       fr = 0, d.info[0] = 0;
-      snprintf(l0, sizeof(l0), "BATTERY \xC2\xB7 %d%%", (int)lroundf(fl * 100));
-      snprintf(l1, sizeof(l1), "NO POWER CHIP");
+      snprintf(l0, sizeof(l0), TR(FL_DEVICE, "BATTERY \xC2\xB7 %d%%", "БАТАРЕЯ \xC2\xB7 %d%%"), (int)lroundf(fl * 100));
+      snprintf(l1, sizeof(l1), "%s", TR(FL_DEVICE, "NO POWER CHIP", "НЕТ ЧИПА ПИТАНИЯ"));
 #else
-      snprintf(d.info, sizeof(d.info), "System %.2f V", b.vsys_mv / 1000.0f);
-      snprintf(l0, sizeof(l0), "BATTERY Â· %d%%", (int)lroundf(fl * 100));
-      snprintf(l1, sizeof(l1), "POWER CHIP Â· %dÂ°", (int)lroundf(b.temp10 / 10.0f));
+      snprintf(d.info, sizeof(d.info), TR(FL_DEVICE, "System %.2f V", "Система %.2f В"), b.vsys_mv / 1000.0f);
+      snprintf(l0, sizeof(l0), TR(FL_DEVICE, "BATTERY \xC2\xB7 %d%%", "БАТАРЕЯ \xC2\xB7 %d%%"), (int)lroundf(fl * 100));
+      snprintf(l1, sizeof(l1), TR(FL_DEVICE, "POWER CHIP \xC2\xB7 %d\xC2\xB0", "ЧИП ПИТАНИЯ \xC2\xB7 %d\xC2\xB0"), (int)lroundf(b.temp10 / 10.0f));
 #endif
       break;
     }
     case DV_SND: {
       fl = halo_clamp01((dv_db1 + 80) / 70), fr = halo_clamp01((dv_db2 + 80) / 70);
       snprintf(d.big, sizeof(d.big), "\xE2\x88\x92%d", (int)lroundf(fminf(90, -dv_db)));
-      snprintf(d.sub, sizeof(d.sub), "dB \xC2\xB7 2 microphones");
-      snprintf(d.info, sizeof(d.info), "Speaker %d%%", halo_audio_get_volume());
-      snprintf(l0, sizeof(l0), "MIC 1 \xC2\xB7 \xE2\x88\x92%d", (int)lroundf(fminf(90, -dv_db1)));
-      snprintf(l1, sizeof(l1), "MIC 2 \xC2\xB7 \xE2\x88\x92%d", (int)lroundf(fminf(90, -dv_db2)));
+      snprintf(d.sub, sizeof(d.sub), "%s", TR(FL_DEVICE, "dB \xC2\xB7 2 microphones", "дБ \xC2\xB7 2 микрофона"));
+      snprintf(d.info, sizeof(d.info), TR(FL_DEVICE, "Speaker %d%%", "Динамик %d%%"), halo_audio_get_volume());
+      snprintf(l0, sizeof(l0), TR(FL_DEVICE, "MIC 1 \xC2\xB7 \xE2\x88\x92%d", "МИК 1 \xC2\xB7 \xE2\x88\x92%d"), (int)lroundf(fminf(90, -dv_db1)));
+      snprintf(l1, sizeof(l1), TR(FL_DEVICE, "MIC 2 \xC2\xB7 \xE2\x88\x92%d", "МИК 2 \xC2\xB7 \xE2\x88\x92%d"), (int)lroundf(fminf(90, -dv_db2)));
       break;
     }
     default: {  // the motion: the tilt from the axes (+X — the top of the screen, +Y — left)
@@ -785,18 +800,21 @@ static void dv_texts(DvRun &d, int what, float &fl, float &fr) {
       fl = halo_clamp01(fabsf(tx) / 45), fr = halo_clamp01(fabsf(ty) / 45);
 #if HAS_STEPS
       snprintf(d.big, sizeof(d.big), "%s", fc_steps_s);
-      snprintf(d.sub, sizeof(d.sub), "steps today");
+      snprintf(d.sub, sizeof(d.sub), "%s", TR(FL_DEVICE, "steps today", "шагов сегодня"));
 #else
       snprintf(d.big, sizeof(d.big), "%.2f", sqrtf(dv_ax * dv_ax + dv_ay * dv_ay + dv_az * dv_az));
       snprintf(d.sub, sizeof(d.sub), "g \xC2\xB7 QMI8658A");
 #endif
-      if (dv_imu_t_ok) snprintf(d.info, sizeof(d.info), "Motion sensor %.1f \xC2\xB0" "C", dv_imu_t);
-      else snprintf(d.info, sizeof(d.info), "Motion sensor");
-      snprintf(l0, sizeof(l0), "TILT X \xC2\xB7 %d\xC2\xB0", (int)lroundf(tx)), snprintf(l1, sizeof(l1), "TILT Y \xC2\xB7 %d\xC2\xB0", (int)lroundf(ty));
+      if (dv_imu_t_ok) snprintf(d.info, sizeof(d.info), TR(FL_DEVICE, "Motion sensor %.1f \xC2\xB0" "C", "Датчик движения %.1f \xC2\xB0" "C"), dv_imu_t);
+      else snprintf(d.info, sizeof(d.info), "%s", TR(FL_DEVICE, "Motion sensor", "Датчик движения"));
+      snprintf(l0, sizeof(l0), TR(FL_DEVICE, "TILT X \xC2\xB7 %d\xC2\xB0", "НАКЛОН X \xC2\xB7 %d\xC2\xB0"), (int)lroundf(tx));
+      snprintf(l1, sizeof(l1), TR(FL_DEVICE, "TILT Y \xC2\xB7 %d\xC2\xB0", "НАКЛОН Y \xC2\xB7 %d\xC2\xB0"), (int)lroundf(ty));
       break;
     }
   }
   strncpy(d.lab_s[0], l0, sizeof(d.lab_s[0]) - 1), strncpy(d.lab_s[1], l1, sizeof(d.lab_s[1]) - 1);
+  if (lang_ru(FL_DEVICE))  // (Russian: «4,08 В», «47,0°»)
+    lang_comma(d.big), lang_comma(d.sub), lang_comma(d.info), lang_comma(d.lab_s[0]), lang_comma(d.lab_s[1]);
 }
 
 #ifdef HALO_ROUND
@@ -809,7 +827,7 @@ static void dv_detail_layout(const FaceLayer &L, DvRun &d, const HaloView &v) {
   if (!d.text_at || (!fc_calm && halo_ms() - d.text_at >= 500)) d.text_at = halo_ms() | 1, dv_texts(d, what, fl[what], fr[what]);
   const float k = halo_ease(DV_EASE, (halo_ms() - d.enter_ms) / 700.0f);  // the arcs grow as it opens
   int n = 0;
-  dv_text(it[n++], gl_t24, DV_TITLE[what], dv_mid_t24, CX, DV_TITLE_Y, 1, DV_TEXT, 1, 1, &halo_black);
+  dv_text(it[n++], gl_t24, DV_TITLE_OF(what), dv_mid_t24, CX, DV_TITLE_Y, 1, DV_TEXT, 1, 1, &halo_black);
   dv_text(it[n++], gl_n80, d.big, dv_mid_n80, CX, DV_BIG_Y, 1, DV_TEXT, 1, 1, &halo_black);
   dv_text(it[n++], gl_t20, d.sub, dv_mid_t20, CX, DV_SUB_Y, 1, DV_DIM, 1, 1, &halo_black);
   dv_text(it[n++], gl_t20, d.info, dv_mid_t20, CX, DV_INFO_Y, 1, DV_TEXT, 1, 1, &halo_black);
@@ -943,7 +961,7 @@ static bool ch_head_on;
 static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
   static bool ready;
   static float mid_title, mid_name, mid_val, mid_ic, mid_st;
-  static char val[4][16], st[40];
+  static char val[4][16], st[64];
 #ifdef CH_RESTART
   static float mid_rs;
   if (!ready) mid_rs = halo_text_mid(gl_t24, "Restart");
@@ -957,9 +975,11 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
   const bool has = b.ok && b.present && b.percent >= 0;
   const uint32_t sc = d.tone == 1 ? DV_GREEN : d.tone == 2 ? DV_RED : DV_DIM;
   has ? snprintf(st, sizeof st, "%s \xC2\xB7 %d%%", d.state, b.percent) : snprintf(st, sizeof st, "%s", d.state);
-  has ? snprintf(val[0], sizeof val[0], "%.2f V", b.mv / 1000.0f) : snprintf(val[0], sizeof val[0], "\xE2\x80\x94");
+  has ? snprintf(val[0], sizeof val[0], TR(FL_CHARGE, "%.2f V", "%.2f В"), b.mv / 1000.0f) : snprintf(val[0], sizeof val[0], "\xE2\x80\x94");
   snprintf(val[1], sizeof val[1], "%s", d.lab_s[0]), snprintf(val[2], sizeof val[2], "%s", d.lab_s[1]);
   snprintf(val[3], sizeof val[3], "%.1f\xC2\xB0", b.temp10 / 10.0f);
+  if (lang_ru(FL_CHARGE))
+    for (auto &x : val) lang_comma(x);
   HaloItem *it = d.it;
   int n = 0;
   auto text = [&](const HaloFont &fo, const char *s, float mid, float x, float y, uint32_t c, int align, const HaloItem *on) {
@@ -973,7 +993,7 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
 #ifdef CH_RESTART
   if (ch_rs_go_ms) {  // held to the end: the word alone, then the power goes (ch_rs_update)
     dv_text(it[n++], gl_w_ic30, "\xEF\x80\x9E", mid_ic, CX, CY - 26, 1.6f, DV_TEXT, 1, 1, &halo_black);
-    text(gl_t24, "Restarting", mid_rs, CX, CY + 36, DV_TEXT, 1, &halo_black);
+    text(gl_t24, TR(FL_CHARGE, "Restarting", "Перезапуск..."), mid_rs, CX, CY + 36, DV_TEXT, 1, &halo_black);
     return dv_commit(d, n, v, nullptr);
   }
 #endif
@@ -985,10 +1005,10 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
   const float px = 14, pw = W - 28, sy = 149, sh = 74, tx0 = 26;
 #endif
 #ifdef HAS_APPHEAD
-  ah_layout(ch_head, "Power", 0, 1, v), ch_head_on = true;
+  ah_layout(ch_head, TR(FL_CHARGE, "Power", "Питание"), 0, 1, v), ch_head_on = true;
   (void)tx0;
 #else
-  text(gl_title, "Power", mid_title, tx0, RG_TITLE_Y, DV_TEXT, 0, &halo_black);
+  text(gl_title, TR(FL_CHARGE, "Power", "Питание"), mid_title, tx0, RG_TITLE_Y, DV_TEXT, 0, &halo_black);
 #endif
   const bool bolt = b.usb && b.charging;
   // (under the title, from 112 down to 486 on the 2.06: on a shorter watch that stack in proportion, its top where it was)
@@ -1005,6 +1025,9 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
   it[n - 1].alpha = bolt ? 1 : 0;
   text(gl_t24, st, mid_st, px + (bolt ? 72 : 30), Y(sy), sc, 0, &sp);
   static const char *const NAME[4] = {"Battery", "USB", "System", "Power chip"};
+#if HAS_LANG
+  static const char *const NAME_RU[4] = {"Батарея", "USB", "Система", "Чип"};
+#endif
   static const char *const ICON[4] = {"\xEF\x89\x80", "\xEF\x83\xA7", "\xEF\x8B\x9B", "\xEF\x8B\x89"};
   static const uint32_t COL[4] = {0x8FDCAE, 0xFFC979, 0x8AD6F0, 0xFFAB91};
   for (int j = 0; j < 4; j++) {
@@ -1013,14 +1036,14 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
     HaloItem &p = shape(HI_RRECT, qx + qw / 2, y, qw, 86, 43, 0x26292D, true);
     HaloItem &c = shape(HI_CIRCLE, qx + 40, y, 0, 0, 22, COL[j], false);
     dv_text(it[n++], gl_w_ic30, ICON[j], mid_ic, qx + 40, y, 0.8f, 0x1B1B1F, 1, 1, &c);
-    text(gl_t20, NAME[j], mid_name, qx + 74, y - 15, 0xC9CACF, 0, &p);
+    text(gl_t20, TR(FL_CHARGE, NAME[j], NAME_RU[j]), mid_name, qx + 74, y - 15, 0xC9CACF, 0, &p);
     text(gl_w_n30, val[j], mid_val, qx + 74, y + 15, DV_TEXT, 0, &p);
 #elif defined(CH_RESTART)  // (a tile 187 × 90: the icon and the name, the value under them)
     const float qw = (pw - 8) / 2, qx = px + (j % 2) * (qw + 8), y = Y(182 + (j / 2) * 98);
     HaloItem &p = shape(HI_RRECT, qx + qw / 2, y + 45 * k, qw, 90 * k, 30 * k, 0x26292D, true);
     HaloItem &c = shape(HI_CIRCLE, qx + 34, y + 30 * k, 0, 0, 19, COL[j], false);
     dv_text(it[n++], gl_w_ic30, ICON[j], mid_ic, qx + 34, y + 30 * k, 0.7f, 0x1B1B1F, 1, 1, &c);
-    text(gl_t20, NAME[j], mid_name, qx + 62, y + 30 * k, 0xC9CACF, 0, &p);
+    text(gl_t20, TR(FL_CHARGE, NAME[j], NAME_RU[j]), mid_name, qx + 62, y + 30 * k, 0xC9CACF, 0, &p);
     text(gl_w_n30, val[j], mid_val, qx + 22, y + 66 * k, DV_TEXT, 0, &p);
 #else
     // (27 Nov 2026: 60 high, 66 apart — the last one's round ends inside the glass's R114 arc; 66 high, 74 apart
@@ -1029,7 +1052,7 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
     HaloItem &p = shape(HI_RRECT, px + pw / 2, y, pw, 60 * k, 30 * k, 0x26292D, true);
     HaloItem &c = shape(HI_CIRCLE, px + 38, y, 0, 0, 22, COL[j], false);
     dv_text(it[n++], gl_w_ic30, ICON[j], mid_ic, px + 38, y, 0.8f, 0x1B1B1F, 1, 1, &c);
-    text(gl_t20, NAME[j], mid_name, px + 72, y, 0xC9CACF, 0, &p);
+    text(gl_t20, TR(FL_CHARGE, NAME[j], NAME_RU[j]), mid_name, px + 72, y, 0xC9CACF, 0, &p);
     text(gl_w_n30, val[j], mid_val, px + pw - 28, y, DV_TEXT, 2, &p);
 #endif
   }
@@ -1048,7 +1071,7 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
     const uint32_t tc = fr > 0 ? DV_TEXT : CH_RS_RED;
     const float off = fr > 0 ? 86 : 58;  // (the icon and the word, together about the middle)
     dv_text(it[n++], gl_w_ic30, "\xEF\x80\x9E", mid_ic, cx - off, cy, 0.8f, tc, 1, 1, nullptr);
-    text(gl_t24, fr > 0 ? "Keep holding" : "Restart", mid_rs, cx - off + 24, cy, tc, 0, nullptr);
+    text(gl_t24, fr > 0 ? TR(FL_CHARGE, "Keep holding", "Держите") : TR(FL_CHARGE, "Restart", "Перезапуск"), mid_rs, cx - off + 24, cy, tc, 0, nullptr);
   }
 #endif
   dv_commit(d, n, v, nullptr);
@@ -1059,7 +1082,7 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
 // battery's, USB's and the system's voltage, the power chip's temperature — as tiles two by two; the chip at the bottom.
 extern const HaloFont gl_r_title, gl_c_t14, gl_q_n34;
 static float cq_mid_title, cq_mid_14, cq_mid_34, cq_mid_t24;
-static char cq_fc[2][24], cq_val[4][16];
+static char cq_fc[2][48], cq_val[4][16];
 static void ch_square(DvRun &d, const HaloBattery &b, const HaloView &v) {
   static bool ready;
   if (!ready) {
@@ -1071,20 +1094,19 @@ static void ch_square(DvRun &d, const HaloBattery &b, const HaloView &v) {
   const bool has = b.ok && b.present && b.percent >= 0, low = has && !b.usb && b.percent <= 20;
   const uint32_t lvl = low ? DV_RED : DV_GREEN, sc = d.tone == 1 ? DV_GREEN : d.tone == 2 ? DV_RED : DV_DIM;
   // the forecast in two lines: "full in about" / "40 min", "lasts about" / "8 h"
-  char f[40];
+  char f[80];
   ch_forecast(b, f, sizeof(f));
-  const char *ab = strstr(f, "about ");
-  if (ab) {
-    snprintf(cq_fc[0], sizeof(cq_fc[0]), b.usb ? "full in about" : "lasts about");
-    snprintf(cq_fc[1], sizeof(cq_fc[1]), "%s", ab + 6);
-    char *left = strstr(cq_fc[1], " left");
-    if (left) *left = 0;
+  if (*f && ch_fc_time[0]) {
+    snprintf(cq_fc[0], sizeof(cq_fc[0]), "%s", b.usb ? TR(FL_CHARGE, "full in about", "полная через") : TR(FL_CHARGE, "lasts about", "хватит на"));
+    snprintf(cq_fc[1], sizeof(cq_fc[1]), "%s", ch_fc_time);
   } else {
     cq_fc[0][0] = cq_fc[1][0] = 0;
   }
-  has ? snprintf(cq_val[0], sizeof(cq_val[0]), "%.2f V", b.mv / 1000.0f) : snprintf(cq_val[0], sizeof(cq_val[0]), "\xE2\x80\x94");
+  has ? snprintf(cq_val[0], sizeof(cq_val[0]), TR(FL_CHARGE, "%.2f V", "%.2f В"), b.mv / 1000.0f) : snprintf(cq_val[0], sizeof(cq_val[0]), "\xE2\x80\x94");
   snprintf(cq_val[1], sizeof(cq_val[1]), "%s", d.lab_s[0]), snprintf(cq_val[2], sizeof(cq_val[2]), "%s", d.lab_s[1]);
   snprintf(cq_val[3], sizeof(cq_val[3]), "%.1f\xC2\xB0", b.temp10 / 10.0f);
+  if (lang_ru(FL_CHARGE))
+    for (auto &x : cq_val) lang_comma(x);
   const float k = halo_ease(DV_EASE, (halo_ms() - d.enter_ms) / 700.0f), shown = (has ? b.percent : 0) * k;
   if (has) snprintf(d.big, sizeof(d.big), "%d%%", (int)lroundf(shown));
   else snprintf(d.big, sizeof(d.big), "--");
@@ -1100,7 +1122,7 @@ static void ch_square(DvRun &d, const HaloBattery &b, const HaloView &v) {
     q.on_black = black, q.on = nullptr;
     return q;
   };
-  text(gl_r_title, "Power", cq_mid_title, RG_PAD, RG_TITLE_Y, DV_TEXT, 0, &halo_black);
+  text(gl_r_title, TR(FL_CHARGE, "Power", "Питание"), cq_mid_title, RG_PAD, RG_TITLE_Y, DV_TEXT, 0, &halo_black);
   const bool bolt = b.usb && b.charging;
   dv_text(it[n++], gl_ic24, "\xEF\x83\xA7", gl_mid_icon, 25, 70, 0.75f, sc, bolt ? 1 : 0, 1, &halo_black);
   text(gl_t20, d.state, dv_mid_t20, bolt ? 40 : 16, 70, sc, 0, &halo_black);
@@ -1110,13 +1132,16 @@ static void ch_square(DvRun &d, const HaloBattery &b, const HaloView &v) {
   bar(16, 188, W - 32, 16, 8, 0x3A3F44, true);
   bar(16, 188, fmaxf(16, (W - 32) * shown / 100), 16, 8, lvl, false).alpha = shown > 0 ? 1 : 0;
   static const char *const CAP[4] = {"BATTERY", "USB", "SYSTEM", "POWER CHIP"};
+#if HAS_LANG
+  static const char *const CAP_RU[4] = {"БАТАРЕЯ", "USB", "СИСТЕМА", "ЧИП ПИТАНИЯ"};
+#endif
   for (int j = 0; j < 4; j++) {
     const float x = 16 + (j % 2) * 230, y = 222 + (j / 2) * 104;
     HaloItem &t = bar(x, y, 218, 94, 18, 0x2D3236, true);
-    text(gl_c_t14, CAP[j], cq_mid_14, x + 18, y + 28, DV_DIM, 0, &t, 1);
+    text(gl_c_t14, TR(FL_CHARGE, CAP[j], CAP_RU[j]), cq_mid_14, x + 18, y + 28, DV_DIM, 0, &t, 1);
     text(gl_q_n34, cq_val[j], cq_mid_34, x + 18, y + 64, DV_TEXT, 0, &t);
   }
-  text(gl_c_t14, "AXP2101 \xC2\xB7 Li-ion 3.7 V", cq_mid_14, CX, 454, DV_DIM, 1, &halo_black);
+  text(gl_c_t14, TR(FL_CHARGE, "AXP2101 \xC2\xB7 Li-ion 3.7 V", "AXP2101 \xC2\xB7 Li-ion 3.7 В"), cq_mid_14, CX, 454, DV_DIM, 1, &halo_black);
   dv_commit(d, n, v, nullptr);
 }
 #endif
@@ -1128,32 +1153,33 @@ static void ch_layout(DvRun &d, const HaloView &v) {
   if (!d.text_at || (!fc_calm && halo_ms() - d.text_at >= 250)) {
     d.text_at = halo_ms() | 1;
     uint32_t sc = DV_DIM;
-    const char *st = "On battery";
-    if (!b.ok) st = "Reading...";
-    else if (!b.present) st = "No battery";
-    else if (b.usb && b.charging) st = "Charging", sc = DV_GREEN;
-    else if (b.usb) st = b.percent >= 99 ? "Fully charged" : "On USB", sc = b.percent >= 99 ? DV_GREEN : DV_DIM;
-    else if (low) st = "Low battery", sc = DV_RED;
+    const char *st = TR(FL_CHARGE, "On battery", "От батареи");
+    if (!b.ok) st = TR(FL_CHARGE, "Reading...", "Чтение...");
+    else if (!b.present) st = TR(FL_CHARGE, "No battery", "Нет батареи");
+    else if (b.usb && b.charging) st = TR(FL_CHARGE, "Charging", "Заряжается"), sc = DV_GREEN;
+    else if (b.usb) st = b.percent >= 99 ? TR(FL_CHARGE, "Fully charged", "Заряжена") : TR(FL_CHARGE, "On USB", "От USB"), sc = b.percent >= 99 ? DV_GREEN : DV_DIM;
+    else if (low) st = TR(FL_CHARGE, "Low battery", "Мало заряда"), sc = DV_RED;
     snprintf(d.state, sizeof(d.state), "%s", st);
     d.tone = sc == DV_GREEN ? 1 : sc == DV_RED ? 2 : 0;
-    char f[40];
+    char f[80];
     ch_forecast(b, f, sizeof(f));
-    if (!has) snprintf(d.info, sizeof(d.info), b.ok ? "Powered from USB" : "");
-    else if (*f) snprintf(d.info, sizeof(d.info), "%.2f V \xC2\xB7 %s", b.mv / 1000.0f, f);
-    else snprintf(d.info, sizeof(d.info), "%.2f V", b.mv / 1000.0f);
+    if (!has) snprintf(d.info, sizeof(d.info), "%s", b.ok ? TR(FL_CHARGE, "Powered from USB", "Питание от USB") : "");
+    else if (*f) snprintf(d.info, sizeof(d.info), TR(FL_CHARGE, "%.2f V \xC2\xB7 %s", "%.2f В \xC2\xB7 %s"), b.mv / 1000.0f, f);
+    else snprintf(d.info, sizeof(d.info), TR(FL_CHARGE, "%.2f V", "%.2f В"), b.mv / 1000.0f);
 #ifdef HALO_NO_POWER_CHIP  // (the 1.43C: what it knows instead — on USB or not, the charger's word, the chip's own warmth)
-    snprintf(d.lab_s[0], sizeof(d.lab_s[0]), b.usb ? "Yes" : "No");
-    snprintf(d.lab_s[1], sizeof(d.lab_s[1]), b.charging ? "On" : "Off");
+    snprintf(d.lab_s[0], sizeof(d.lab_s[0]), "%s", b.usb ? TR(FL_CHARGE, "Yes", "Да") : TR(FL_CHARGE, "No", "Нет"));
+    snprintf(d.lab_s[1], sizeof(d.lab_s[1]), "%s", b.charging ? TR(FL_CHARGE, "On", "Вкл") : TR(FL_CHARGE, "Off", "Выкл"));
 #if HAS_ABOUT  // (About keeps the chip's temperature for its charts; Power alone asks the chip)
     snprintf(d.sub, sizeof(d.sub), "%d\xC2\xB0", (int)lroundf(dv_last(dv_temp)));
 #else
     snprintf(d.sub, sizeof(d.sub), "%d\xC2\xB0", (int)lroundf(temperatureRead()));
 #endif
 #else
-    b.vbus_mv ? snprintf(d.lab_s[0], sizeof(d.lab_s[0]), "%.2f V", b.vbus_mv / 1000.0f) : snprintf(d.lab_s[0], sizeof(d.lab_s[0]), "\xE2\x80\x94");
-    snprintf(d.lab_s[1], sizeof(d.lab_s[1]), "%.2f V", b.vsys_mv / 1000.0f);
+    b.vbus_mv ? snprintf(d.lab_s[0], sizeof(d.lab_s[0]), TR(FL_CHARGE, "%.2f V", "%.2f В"), b.vbus_mv / 1000.0f) : snprintf(d.lab_s[0], sizeof(d.lab_s[0]), "\xE2\x80\x94");
+    snprintf(d.lab_s[1], sizeof(d.lab_s[1]), TR(FL_CHARGE, "%.2f V", "%.2f В"), b.vsys_mv / 1000.0f);
     snprintf(d.sub, sizeof(d.sub), "%d\xC2\xB0", (int)lroundf(b.temp10 / 10.0f));
 #endif
+    if (lang_ru(FL_CHARGE)) lang_comma(d.info), lang_comma(d.lab_s[0]), lang_comma(d.lab_s[1]);  // (Russian: «4,08 В»)
   }
 #if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
   return ch_watch(d, b, v);
@@ -1185,19 +1211,25 @@ static void ch_layout(DvRun &d, const HaloView &v) {
   // USB, the system, the power chip
 #ifdef HALO_NO_POWER_CHIP
   static const char *const COL[3] = {"USB", "CHARGER", "CHIP"};
+#if HAS_LANG
+  static const char *const COL_RU[3] = {"USB", "ЗАРЯДКА", "ЧИП"};
+#endif
 #else
   static const char *const COL[3] = {"USB", "SYSTEM", "POWER CHIP"};
+#if HAS_LANG  // ("ЧИП ПИТАНИЯ" would run into its neighbour: 98 px apart)
+  static const char *const COL_RU[3] = {"USB", "СИСТЕМА", "ПИТАНИЕ"};
+#endif
 #endif
   const char *val[3] = {d.lab_s[0], d.lab_s[1], d.sub};
   for (int j = 0; j < 3; j++) {
     const float x = CX + (j - 1) * 98;
-    dv_text(it[n++], gl_c16, COL[j], dv_mid_c16, x, 290, 1, DV_DIM, 1, 1, &halo_black);
+    dv_text(it[n++], gl_c16, TR(FL_CHARGE, COL[j], COL_RU[j]), dv_mid_c16, x, 290, 1, DV_DIM, 1, 1, &halo_black);
     dv_text(it[n++], gl_t20, val[j], dv_mid_t20, x, 318, 1, DV_TEXT, 1, 1, &halo_black);
   }
 #ifdef HALO_NO_POWER_CHIP  // (its charger, and the battery read from an ADC pin)
-  dv_text(it[n++], gl_c16, "ETA6098 \xC2\xB7 LI-ION 3.7 V", dv_mid_c16, CX, 366, 1, DV_DIM, 1, 1, &halo_black);
+  dv_text(it[n++], gl_c16, TR(FL_CHARGE, "ETA6098 \xC2\xB7 LI-ION 3.7 V", "ETA6098 \xC2\xB7 LI-ION 3.7 В"), dv_mid_c16, CX, 366, 1, DV_DIM, 1, 1, &halo_black);
 #else
-  dv_text(it[n++], gl_c16, "AXP2101 \xC2\xB7 LI-ION 3.7 V", dv_mid_c16, CX, 366, 1, DV_DIM, 1, 1, &halo_black);
+  dv_text(it[n++], gl_c16, TR(FL_CHARGE, "AXP2101 \xC2\xB7 LI-ION 3.7 V", "AXP2101 \xC2\xB7 LI-ION 3.7 В"), dv_mid_c16, CX, 366, 1, DV_DIM, 1, 1, &halo_black);
 #endif
   dv_commit(d, n, v, nullptr);
 }

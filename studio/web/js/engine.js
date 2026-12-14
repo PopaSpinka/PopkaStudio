@@ -10,8 +10,9 @@
 // on a layer with a link, HaloWatch's transition, back with a swipe up from the bottom edge; the gallery (a swipe up on
 // the face), its cards, the Android 16 transition, back with a swipe from the left edge.
 import { BOARD, WAY, TW, TH, ROUND, WATCH, lacks } from './screen.js';
+import WORDS_RU from './words-ru.json' with { type: 'json' };
 import { SHADE_OWN, shadeLines, pagesOf, editPage } from './shade.js';
-import { state, KIND_INDEX, FX, KINDS, ICONS, TAPS, RADIO_LINKED, WFACE_PARTS, fnOf, timeOf, zoneShift, citiesOf, weatherOf, CLOCK_LOOKS, clockLook, WXLOOKS, swipeSide, AGENT_MOODS, galLook, wxLook, PAGED, morphNumbers, flowNumbers, shiftNumbers, FLOW_PARTS, VACUUM_PARTS, VACUUM_ORDERS, vpartOf, vpartFontScale, talkNumbers, tpartFonts, tpartFontScale, tpartNumbers } from './state.js';
+import { state, KIND_INDEX, FX, KINDS, ICONS, TAPS, RADIO_LINKED, WFACE_PARTS, fnOf, timeOf, zoneShift, citiesOf, weatherOf, CLOCK_LOOKS, clockLook, WXLOOKS, swipeSide, AGENT_MOODS, galLook, wxLook, PAGED, morphNumbers, flowNumbers, shiftNumbers, FLOW_PARTS, VACUUM_PARTS, VACUUM_ORDERS, vpartOf, vpartFontScale, talkNumbers, tpartFonts, tpartFontScale, tpartNumbers, langBits } from './state.js';
 
 const PERIOD = 1000 / 60;
 // Pictures put on the page since it opened (all copies): the overlay draws again only after one (a layer's box may have
@@ -298,7 +299,10 @@ export class Engine {
     if (!this.shown) return void (this.stale = true);  // (off: when it is seen again)
     const index = new Map(screens.map((s, i) => [s.id, i]));
     const main = index.get(state.project?.main) ?? -1;  // the gallery
-    const all = screens.map((s, si) => ({ n: s.name, l: s.layers.map((l) => {
+    // (the studio's own words in Russian where the layer speaks it — words-ru.json, studio.py localize)
+    const projRu = !!fnOf('lang').on, ruOf = (l) => l.words === 'ru' || (l.words !== 'en' && projRu);
+    const say = (w, ru) => (ru && typeof w === 'string' && Object.hasOwn(WORDS_RU, w) && w !== '_' ? WORDS_RU[w] : w);
+    const all = screens.map((s, si) => ({ n: say(s.name, projRu), l: s.layers.map((l) => {
       const mine = this.pin < 0 || this.pin === si;
       const was = this.applied.get(l.id) || { font: -1, icons: -1, font2: -1, font3: -1, font4: -1 };
       let font = -1, icons = -1, font2 = -1, font3 = -1, font4 = -1, tf = [];
@@ -357,7 +361,7 @@ export class Engine {
         tap: to > 0 ? to : -1, fx: FX[l.tap?.fx]?.index ?? 1, p: Math.fround(l.goal ?? l.count ?? l.radius ?? l.angle ?? l.gap ?? l.span ?? 0), hidden: !!l.hidden,
         p2: Math.fround(P2[l.type] ? P2[l.type](l) : l.twinkle ?? SPARKLES[l.sparkles] ?? ((l.type === 'steps' || l.type === 'weather') && l.pill === false ? 1 : 0)),
         p3: Math.fround(l.type === 'card' ? galLook(s) : PAGED.has(l.type) ? wxLook(s) : P3[l.type] ? P3[l.type](l) : l.meteors ?? l.rainbow ?? 0),  // (a card: its gallery's look)
-        t: l.text ?? '', u: l.subtitle ?? '', i: l.icon && ICONS[l.icon] ? String.fromCodePoint(ICONS[l.icon]) : '',
+        t: say(l.text ?? '', ruOf(l)), u: say(l.subtitle ?? '', ruOf(l)), i: l.icon && ICONS[l.icon] ? String.fromCodePoint(ICONS[l.icon]) : '',
         ...(l.type === 'morph' ? morphNumbers(l) : {}),  // (Dot morph: its own numbers — studio.py layer_numbers)
         ...(l.type === 'flow' ? flowNumbers(l) : {}),  // (Dot flow's)
         ...(l.type === 'shift' ? shiftNumbers(l) : {}),  // (Liquid's and Focus')
@@ -365,6 +369,14 @@ export class Engine {
         ...(l.type === 'tpart' ? tpartNumbers(l) : {}),  // (Timer's part: which, its stretch, its corners — timer.h)  // (the Agent's: its margins; its seven fonts — talk.h tk_f)
       };
     }) }));
+    // The words' language (lang.h): before the layers — a change makes them all anew, in it
+    const lang = langBits(state.project);
+    if (lang !== this.lang && this.M._studio_lang) {
+      this.lang = lang, this.last = null;
+      const p = this.M.stringToNewUTF8(lang);
+      this.M._studio_lang(p);
+      this.M._free(p);
+    }
     const json = JSON.stringify(all);
     if (json !== this.last) {
       this.last = json;
@@ -393,7 +405,7 @@ export class Engine {
     // first shade among these screens — the home's; a preview's own); not edited yet — the firmware's today's panel
     if (SHADE_OWN) {
       const sh = screens.map((s) => s.layers.find((l) => l.type === 'shade')).find(Boolean);
-      const ql = sh?.items ? shadeLines(sh, screens) : ['default'];
+      const ql = sh?.items ? shadeLines(sh, screens, !!fnOf('lang').on) : ['default'];
       const q = ql.join('\n');
       if (q !== this.qs) this.qs = q, ql.forEach((x) => this.command('qs ' + x));
       // the page shown: the one being edited (a preview — its main one)

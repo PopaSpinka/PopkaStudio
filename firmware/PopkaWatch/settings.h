@@ -189,9 +189,9 @@ static uint8_t dp_level(float steps) {  // between the table's steps — linearl
 #ifdef HALO_ROUND
 static const char *dp_hint_text() {  // what BOOT does (the editor's Buttons): 1 — screen off, 2 — lock, 3 — Always On
   switch (pw_boot_fn()) {
-    case 1: return "Press BOOT to turn the screen off";
-    case 2: return "Press BOOT to lock";
-    case 3: return "Press BOOT for Always On";
+    case 1: return TR(FL_DISPLAY, "Press BOOT to turn the screen off", "BOOT — выключить экран");
+    case 2: return TR(FL_DISPLAY, "Press BOOT to lock", "BOOT — блокировка");
+    case 3: return TR(FL_DISPLAY, "Press BOOT for Always On", "BOOT — Всегда вкл");
   }
   return "";
 }
@@ -260,8 +260,8 @@ static void display_update(float dt) {
 }
 
 static void display_layout(const HaloView &v) {
-  gl_text_mid(dp_head, gl_title, "Display", dp_mid_head, CX, DP_HEAD_Y, 1, GL_TEXT, 1, &halo_black);
-  gl_text_mid(dp_label, gl_t20, "Brightness", dp_mid_label, CX, DP_LABEL_Y, 1, GL_DIM, 1, &halo_black);
+  gl_text_mid(dp_head, gl_title, TR(FL_DISPLAY, "Display", "Экран"), dp_mid_head, CX, DP_HEAD_Y, 1, GL_TEXT, 1, &halo_black);
+  gl_text_mid(dp_label, gl_t20, TR(FL_DISPLAY, "Brightness", "Яркость"), dp_mid_label, CX, DP_LABEL_Y, 1, GL_DIM, 1, &halo_black);
   const char *hint = dp_hint_text();
   gl_text_mid(dp_hint, gl_t20, hint, dp_mid_hint, CX, DP_HINT_Y, 1, GL_DIM, *hint ? 1 : 0, &halo_black);
   dp_head.on_black = dp_label.on_black = dp_hint.on_black = true;
@@ -431,7 +431,7 @@ static void battery_poll() {
 #define BT_LINE2_Y 292.0f
 static uint32_t bt_enter_ms;
 static HaloEase EASE_EMPH;
-static char bt_pct[8], bt_line1[40], bt_line2[40], bt_top[40], bt_bot[40], bt_top_on[40], bt_bot_on[40];
+static char bt_pct[8], bt_line1[80], bt_line2[80], bt_top[80], bt_bot[80], bt_top_on[80], bt_bot_on[80];  // (UTF-8: Russian is 2 bytes a letter)
 static uint32_t bt_c1 = GL_DIM;  // the first line's color
 static float bt_mid_caps, bt_mid_t24, bt_mid_t20, bt_mid_pct;
 static HaloMask bt_top_m, bt_bot_m;  // the words along the arc, baked when they change
@@ -453,20 +453,24 @@ static void battery_enter() {
 // "3 h 20 min", "40 min", "less than a minute"
 static void bt_duration(char *out, int n, uint32_t s) {
   const uint32_t m = s / 60;
-  if (m < 1) snprintf(out, n, "less than a minute");
-  else if (m < 60) snprintf(out, n, "%lu min", (unsigned long)m);
-  else snprintf(out, n, "%lu h %lu min", (unsigned long)(m / 60), (unsigned long)(m % 60));
+  if (m < 1) snprintf(out, n, "%s", TR(FL_BATTERY, "less than a minute", "меньше минуты"));
+  else if (m < 60) snprintf(out, n, TR(FL_BATTERY, "%lu min", "%lu мин"), (unsigned long)m);
+  else snprintf(out, n, TR(FL_BATTERY, "%lu h %lu min", "%lu ч %lu мин"), (unsigned long)(m / 60), (unsigned long)(m % 60));
 }
 // A forecast, rounded down (a promise kept): "45 min" (by 5), "1 h 30 min" (by 10), "8 h", "2 days"
 static void bt_about(char *out, int n, float s) {
   const int m = (int)(s / 60);
-  if (m < 60) snprintf(out, n, "%d min", max(5, m / 5 * 5));
-  else if (m < 120) m % 60 >= 10 ? snprintf(out, n, "1 h %d min", m % 60 / 10 * 10) : snprintf(out, n, "1 h");
-  else if (m < 48 * 60) snprintf(out, n, "%d h", m / 60);
-  else snprintf(out, n, "%d days", m / (24 * 60));
+  if (m < 60) snprintf(out, n, TR(FL_BATTERY, "%d min", "%d мин"), max(5, m / 5 * 5));
+  else if (m < 120) m % 60 >= 10 ? snprintf(out, n, TR(FL_BATTERY, "1 h %d min", "1 ч %d мин"), m % 60 / 10 * 10) : snprintf(out, n, "%s", TR(FL_BATTERY, "1 h", "1 ч"));
+  else if (m < 48 * 60) snprintf(out, n, TR(FL_BATTERY, "%d h", "%d ч"), m / 60);
+  else {
+    const int d = m / (24 * 60), d10 = d % 10, d100 = d % 100;  // (Russian: 2 дня, 5 дней, 21 день)
+    (void)d10, (void)d100;
+    snprintf(out, n, "%d %s", d, TR(FL_BATTERY, "days", d10 == 1 && d100 != 11 ? "день" : d10 >= 2 && d10 <= 4 && (d100 < 12 || d100 > 14) ? "дня" : "дней"));
+  }
 }
-static void bt_upper(char *s) {
-  for (; *s; s++) *s = toupper((unsigned char)*s);
+static void bt_upper(char *s) {  // (Latin and Cyrillic: lang.h)
+  lang_upper(s);
 }
 
 // Text by the middle of its letters at y; align 0 — x is the left edge, 1 — the middle
@@ -495,44 +499,44 @@ static void bt_texts() {
   const int pct = has ? b.percent : 0;
   const uint32_t now = time(nullptr);
   const bool low = has && !b.usb && pct <= 20;
-  char t[24] = "", d[32] = "", a[24];
+  char t[48] = "", d[80] = "", a[48];  // (UTF-8: Russian is 2 bytes a letter)
   uint32_t c1 = GL_DIM;
-  const char *state = "BATTERY";
+  const char *state = TR(FL_BATTERY, "BATTERY", "БАТАРЕЯ");
   bt_line1[0] = bt_line2[0] = 0;
-  if (!b.ok) snprintf(bt_line1, sizeof(bt_line1), "Reading...");
-  else if (!b.present) state = "NO BATTERY", snprintf(bt_line1, sizeof(bt_line1), "Powered from USB");
+  if (!b.ok) snprintf(bt_line1, sizeof(bt_line1), "%s", TR(FL_BATTERY, "Reading...", "Чтение..."));
+  else if (!b.present) state = TR(FL_BATTERY, "NO BATTERY", "НЕТ БАТАРЕИ"), snprintf(bt_line1, sizeof(bt_line1), "%s", TR(FL_BATTERY, "Powered from USB", "Питание от USB"));
   else if (b.usb) {
-    state = b.charging ? "CHARGING" : "ON USB";
+    state = b.charging ? TR(FL_BATTERY, "CHARGING", "ЗАРЯДКА") : TR(FL_BATTERY, "ON USB", "ОТ USB");
     const uint32_t s = bp.at && clock && now > bp.at ? now - bp.at : 0;
     const int added = pct - bp.pct;
     if (bp.at && clock) {
-      if (s < 60) snprintf(d, sizeof(d), "just plugged in");
-      else bt_duration(t, sizeof(t), s), snprintf(d, sizeof(d), "plugged in %s", t);
+      if (s < 60) snprintf(d, sizeof(d), "%s", TR(FL_BATTERY, "just plugged in", "только подключено"));
+      else bt_duration(t, sizeof(t), s), snprintf(d, sizeof(d), TR(FL_BATTERY, "plugged in %s", "на USB %s"), t);
     }
     if (!b.charging) {
       c1 = pct >= 99 ? BT_GREEN : GL_DIM;
-      snprintf(bt_line1, sizeof(bt_line1), pct >= 99 ? "Fully charged" : "Not charging");
+      snprintf(bt_line1, sizeof(bt_line1), "%s", pct >= 99 ? TR(FL_BATTERY, "Fully charged", "Заряжена") : TR(FL_BATTERY, "Not charging", "Не заряжается"));
     } else if (!bp.at || !clock) {
-      c1 = BT_GREEN, snprintf(bt_line1, sizeof(bt_line1), "%.2f V", b.mv / 1000.0f);
+      c1 = BT_GREEN, snprintf(bt_line1, sizeof(bt_line1), TR(FL_BATTERY, "%.2f V", "%.2f В"), b.mv / 1000.0f);
     } else {
       c1 = BT_GREEN;
-      if (added >= 2 && s >= 300) bt_about(a, sizeof(a), (100 - pct) * s / (float)added), snprintf(bt_line1, sizeof(bt_line1), "Full in about %s", a);
-      else snprintf(bt_line1, sizeof(bt_line1), "Estimating...");
-      snprintf(bt_line2, sizeof(bt_line2), "%d%% added since plugged in", max(0, added));
+      if (added >= 2 && s >= 300) bt_about(a, sizeof(a), (100 - pct) * s / (float)added), snprintf(bt_line1, sizeof(bt_line1), TR(FL_BATTERY, "Full in about %s", "Полная через %s"), a);
+      else snprintf(bt_line1, sizeof(bt_line1), "%s", TR(FL_BATTERY, "Estimating...", "Подсчёт..."));
+      snprintf(bt_line2, sizeof(bt_line2), TR(FL_BATTERY, "%d%% added since plugged in", "Добавлено %d%% на USB"), max(0, added));
     }
   } else {
-    state = low ? "LOW BATTERY" : "ON BATTERY";
+    state = low ? TR(FL_BATTERY, "LOW BATTERY", "МАЛО ЗАРЯДА") : TR(FL_BATTERY, "ON BATTERY", "ОТ БАТАРЕИ");
     if (bh.unplug && clock) {
       const uint32_t s = now > bh.unplug ? now - bh.unplug : 0;
       const int used = bh.unplug_pct - pct;
-      if (s < 60) snprintf(d, sizeof(d), "just unplugged");
-      else bt_duration(t, sizeof(t), s), snprintf(d, sizeof(d), "%s unplugged", t);
+      if (s < 60) snprintf(d, sizeof(d), "%s", TR(FL_BATTERY, "just unplugged", "только отключено"));
+      else bt_duration(t, sizeof(t), s), snprintf(d, sizeof(d), TR(FL_BATTERY, "%s unplugged", "без USB %s"), t);
       c1 = low ? BT_RED : BT_PRIMARY;
-      if (used >= 2 && s >= 600) bt_about(a, sizeof(a), pct * s / (float)used), snprintf(bt_line1, sizeof(bt_line1), "About %s left", a);
-      else snprintf(bt_line1, sizeof(bt_line1), "Estimating...");
-      snprintf(bt_line2, sizeof(bt_line2), "%d%% used since unplugged", max(0, used));
+      if (used >= 2 && s >= 600) bt_about(a, sizeof(a), pct * s / (float)used), snprintf(bt_line1, sizeof(bt_line1), TR(FL_BATTERY, "About %s left", "Хватит на %s"), a);
+      else snprintf(bt_line1, sizeof(bt_line1), "%s", TR(FL_BATTERY, "Estimating...", "Подсчёт..."));
+      snprintf(bt_line2, sizeof(bt_line2), TR(FL_BATTERY, "%d%% used since unplugged", "Потрачено %d%% без USB"), max(0, used));
     } else {
-      snprintf(bt_line1, sizeof(bt_line1), "%.2f V", b.mv / 1000.0f);
+      snprintf(bt_line1, sizeof(bt_line1), TR(FL_BATTERY, "%.2f V", "%.2f В"), b.mv / 1000.0f);
     }
   }
   if (clock) {
@@ -545,8 +549,9 @@ static void bt_texts() {
   } else {
     snprintf(bt_top, sizeof(bt_top), "%s", state);
   }
-  if (!*d && has) snprintf(d, sizeof(d), "%.2f V", b.mv / 1000.0f);  // (nothing known about the plug: the voltage)
+  if (!*d && has) snprintf(d, sizeof(d), TR(FL_BATTERY, "%.2f V", "%.2f В"), b.mv / 1000.0f);  // (nothing known about the plug: the voltage)
   snprintf(bt_bot, sizeof(bt_bot), "%s", d), bt_upper(bt_bot);
+  if (lang_ru(FL_BATTERY)) lang_comma(bt_line1), lang_comma(bt_bot);  // (Russian: «4,08 В»)
   bt_c1 = c1;
 }
 
@@ -609,9 +614,9 @@ static void battery_layout(const HaloView &v) {
   if (has) snprintf(bt_pct, sizeof(bt_pct), "%d%%", (int)lroundf(shown));
   else snprintf(bt_pct, sizeof(bt_pct), "--");
 #ifdef HAS_APPHEAD
-  ah_layout(bw_head, "Battery", 0, 1, v);  // (the top line: the gallery's — apphead.h)
+  ah_layout(bw_head, TR(FL_BATTERY, "Battery", "Батарея"), 0, 1, v);  // (the top line: the gallery's — apphead.h)
 #else
-  bt_text(bw_title, gl_title, "Battery", bw_mid_title, BW_TITLE_X, RG_TITLE_Y, GL_TEXT, 0, v);
+  bt_text(bw_title, gl_title, TR(FL_BATTERY, "Battery", "Батарея"), bw_mid_title, BW_TITLE_X, RG_TITLE_Y, GL_TEXT, 0, v);
 #endif
   auto box = [&](HaloItem &q, float x, float y, float w, float h, float r, uint32_t c, bool black, float a = 1) {
     q.kind = HI_RRECT, q.x = x + w / 2, q.y = y + h / 2, q.w = w, q.h = h, q.r = r, q.scale = 1, q.color = c, q.alpha = a;
@@ -666,13 +671,16 @@ static void battery_draw() {
 #define BQ_USB 0x3E7D52  // a slot on USB
 #define BQ_OLD 0x5FAE79  // on battery before the last unplug
 extern const HaloFont gl_r_title, gl_c_t14;
-static char bq_state[24];
+static char bq_state[48];
 static float bq_mid_title, bq_mid_14;
 static HaloItem bq_title, bq_state_t, bq_bars[3], bq_grid[3], bq_glab[3], bq_xlab[3], bq_bot;
 static HaloMask bq_m[3];  // the bars: on USB, on battery before the last unplug, since it
 static uint32_t bq_sig;
 static const char *const BQ_GLAB[3] = {"0%", "50%", "100%"};
 static const char *const BQ_XLAB[3] = {"24 h ago", "12 h", "Now"};
+#if HAS_LANG
+static const char *const BQ_XLAB_RU[3] = {"24 ч назад", "12 ч", "Сейчас"};
+#endif
 
 // Spaced capitals by the middle of their letters (bt_text with letter spacing)
 static void bq_caps(HaloItem &it, const char *s, float x, float y, int align, const HaloView &v) {
@@ -765,7 +773,7 @@ static void battery_layout(const HaloView &v) {
   else snprintf(bt_pct, sizeof(bt_pct), "--");
   const char *dot = strstr(bt_top, " \xC2\xB7 ");  // (the state, without the time: the time is at the top right)
   snprintf(bq_state, sizeof(bq_state), "%.*s", dot ? (int)(dot - bt_top) : (int)strlen(bt_top), bt_top);
-  bt_text(bq_title, gl_r_title, "Battery", bq_mid_title, RG_PAD, RG_TITLE_Y, GL_TEXT, 0, v);
+  bt_text(bq_title, gl_r_title, TR(FL_BATTERY, "Battery", "Батарея"), bq_mid_title, RG_PAD, RG_TITLE_Y, GL_TEXT, 0, v);
   bq_caps(bq_state_t, bq_state, 16, 66, 0, v);
   const float dy = bt_line2[0] ? 0 : 16;  // (one line: by the percent's middle)
   bt_text(bt_pct_t, gl_n92, bt_pct, bt_mid_pct, 16, 124, has ? GL_TEXT : GL_DIM, 0, v);
@@ -778,7 +786,7 @@ static void battery_layout(const HaloView &v) {
     g.color = BQ_GRID, g.alpha = 1, g.on_black = true, g.on = nullptr;
     halo_view_commit(g, v);
     bt_text(bq_glab[j], gl_c_t14, BQ_GLAB[j], bq_mid_14, W - 16, y, GL_DIM, 2, v);
-    bt_text(bq_xlab[j], gl_c_t14, BQ_XLAB[j], bq_mid_14, j == 0 ? BQ_X0 : j == 1 ? (BQ_X0 + BQ_X1) / 2 : BQ_X1, 410, GL_DIM, j, v);
+    bt_text(bq_xlab[j], gl_c_t14, TR(FL_BATTERY, BQ_XLAB[j], BQ_XLAB_RU[j]), bq_mid_14, j == 0 ? BQ_X0 : j == 1 ? (BQ_X0 + BQ_X1) / 2 : BQ_X1, 410, GL_DIM, j, v);
   }
   // the bars: on USB dark, on battery before the unplug middle, since it bright (low — red)
   bq_bake();

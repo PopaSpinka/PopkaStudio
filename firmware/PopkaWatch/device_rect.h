@@ -65,9 +65,16 @@ static const uint8_t DZ_WHAT[6] = {DV_CPU, DV_MEM, DV_TEMP, DV_BAT, DV_SND, DV_M
 static const uint32_t DZ_COL[6] = {0x8AD6F0, 0xC9A7E8, 0xFFAB91, 0x6DD58C, 0xF6B5EA, 0xFFC979};
 #ifdef HALO_WATCH_WIDE  // (a tile 134 wide: "Temperature" would run past it)
 static const char *const DZ_NAME[6] = {"Processor", "Memory", "Temp", "Battery", "Sound", "Motion"};
+#if HAS_LANG
+static const char *const DZ_NAME_RU[6] = {"Процессор", "Память", "Темп.", "Батарея", "Звук", "Движение"};
+#endif
 #else
 static const char *const DZ_NAME[6] = {"Processor", "Memory", "Temperature", "Battery", "Sound", "Motion"};
+#if HAS_LANG
+static const char *const DZ_NAME_RU[6] = {"Процессор", "Память", "Температура", "Батарея", "Звук", "Движение"};
 #endif
+#endif
+#define DZ_NAME_OF(i) TR(FL_DEVICE, DZ_NAME[i], DZ_NAME_RU[i])
 static const char *const DZ_ICON[6] = {"\xEF\x8B\x9B", "\xEF\x94\xB8", "\xEF\x8B\x89", "\xEF\x89\x80", "\xEF\x84\xB0", "\xEF\x88\x9E"};
 static int dz_sel = -1, dz_armed = -1;  // the tile shown large (-1 — the tiles); the finger came down on (6 — the large one)
 static Press dz_press[6];
@@ -117,44 +124,50 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
 #endif
   if (!d.text_at || (!fc_calm && halo_ms() - d.text_at >= 500)) {
     d.text_at = halo_ms() | 1;
-    for (int i = 0; i < 6; i++) dc_value(DZ_WHAT[i], d.row[i], sizeof d.row[i]);
+    for (int i = 0; i < 6; i++) dc_value(DZ_WHAT[i], d.row[i], sizeof d.row[i], FL_DEVICE);
     if (dz_sel >= 0) {  // the large one: its number and its two lines
       const int what = DZ_WHAT[dz_sel];
       if (what == DV_BAT) {
         hb.ok && hb.present && hb.percent >= 0 ? snprintf(d.big, sizeof d.big, "%d%%", hb.percent) : snprintf(d.big, sizeof d.big, "--");
-        snprintf(d.lab_s[0], 32, "%.2f V", hb.mv / 1000.0f);
-        snprintf(d.lab_s[1], 32, "%s", !hb.present ? "no battery" : hb.charging ? "charging" : hb.usb ? "on USB" : "on battery");
+        snprintf(d.lab_s[0], sizeof d.lab_s[0], TR(FL_DEVICE, "%.2f V", "%.2f В"), hb.mv / 1000.0f);
+        snprintf(d.lab_s[1], sizeof d.lab_s[1], "%s", !hb.present ? TR(FL_DEVICE, "no battery", "нет батареи") : hb.charging ? TR(FL_DEVICE, "charging", "заряжается")
+                 : hb.usb ? TR(FL_DEVICE, "on USB", "от USB") : TR(FL_DEVICE, "on battery", "от батареи"));
       } else if (what == DV_MOT) {
         snprintf(d.big, sizeof d.big, "%.2f", sqrtf(dv_ax * dv_ax + dv_ay * dv_ay + dv_az * dv_az));
-        snprintf(d.lab_s[0], 32, "g  ·  x %.2f  y %.2f", dv_ax, dv_ay), snprintf(d.lab_s[1], 32, "z %.2f", dv_az);
+        snprintf(d.lab_s[0], sizeof d.lab_s[0], "g  ·  x %.2f  y %.2f", dv_ax, dv_ay), snprintf(d.lab_s[1], sizeof d.lab_s[1], "z %.2f", dv_az);
       } else {
-        char l0[32], l1[32];
+        char l0[64], l1[64];  // (d.lab_s's size)
         const float t = dv_last(dv_temp);
         switch (what) {
           case DV_CPU: {
             const float a = dv_last(dv_load0), b = dv_last(dv_load1);
             snprintf(d.big, sizeof d.big, "%d%%", (int)lroundf((a + b) / 2));
-            snprintf(l0, 32, "Core 0  %d%%", (int)lroundf(a)), snprintf(l1, 32, "Core 1  %d%%", (int)lroundf(b));
+            snprintf(l0, sizeof l0, TR(FL_DEVICE, "Core 0  %d%%", "Ядро 0  %d%%"), (int)lroundf(a));
+            snprintf(l1, sizeof l1, TR(FL_DEVICE, "Core 1  %d%%", "Ядро 1  %d%%"), (int)lroundf(b));
             break;
           }
           case DV_MEM:
             snprintf(d.big, sizeof d.big, "%d", (int)lroundf(dv_last(dv_free)));
-            snprintf(l0, 32, "KB free"), snprintf(l1, 32, "PSRAM %d MB free", (int)lroundf(dv_ps_free / 1024));
+            snprintf(l0, sizeof l0, "%s", TR(FL_DEVICE, "KB free", "КБ свободно"));
+            snprintf(l1, sizeof l1, TR(FL_DEVICE, "PSRAM %d MB free", "PSRAM: %d МБ свободно"), (int)lroundf(dv_ps_free / 1024));
             break;
           case DV_TEMP:
             snprintf(d.big, sizeof d.big, "%.1f\xC2\xB0", t);
-            snprintf(l0, 32, "ESP32-S3 chip"), snprintf(l1, 32, "%d MHz", dv_mhz);
+            snprintf(l0, sizeof l0, "%s", TR(FL_DEVICE, "ESP32-S3 chip", "чип ESP32-S3"));
+            snprintf(l1, sizeof l1, TR(FL_DEVICE, "%d MHz", "%d МГц"), dv_mhz);
             break;
           default:
             snprintf(d.big, sizeof d.big, "\xE2\x88\x92%d", (int)lroundf(fminf(90, -dv_db)));
+            snprintf(l0, sizeof l0, "%s", TR(FL_DEVICE, "dB", "дБ"));
 #ifdef HALO_ONE_MIC
-            snprintf(l0, 32, "dB"), snprintf(l1, 32, "1 microphone");
+            snprintf(l1, sizeof l1, "%s", TR(FL_DEVICE, "1 microphone", "1 микрофон"));
 #else
-            snprintf(l0, 32, "dB"), snprintf(l1, 32, "2 microphones");
+            snprintf(l1, sizeof l1, "%s", TR(FL_DEVICE, "2 microphones", "2 микрофона"));
 #endif
         }
-        memcpy(d.lab_s[0], l0, 32), memcpy(d.lab_s[1], l1, 32);
+        memcpy(d.lab_s[0], l0, sizeof l0), memcpy(d.lab_s[1], l1, sizeof l1);
       }
+      if (lang_ru(FL_DEVICE)) lang_comma(d.big), lang_comma(d.lab_s[0]), lang_comma(d.lab_s[1]);  // (Russian: «4,08 В»)
     }
   }
   HaloItem *it = d.it;
@@ -171,9 +184,9 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
   };
   if (dz_sel < 0) {  // the tiles
 #ifdef HAS_APPHEAD
-    ah_layout(dz_head, "About", 0, 1, v);
+    ah_layout(dz_head, TR(FL_DEVICE, "About", "Устройство"), 0, 1, v);
 #else
-    text(gl_title, "About", dz_mid_title, 0, DZ_X, RG_TITLE_Y, DV_TEXT, &halo_black);
+    text(gl_title, TR(FL_DEVICE, "About", "Устройство"), dz_mid_title, 0, DZ_X, RG_TITLE_Y, DV_TEXT, &halo_black);
 #endif
     for (int i = 0; i < 6; i++) {
       float x, y;
@@ -183,7 +196,7 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
       HaloItem &c = shape(HI_CIRCLE, x + DZ_IC, y + WATCH_Y(DZ_IC), 0, 0, WATCH_Y(DZ_IC_R), DZ_COL[i], false);
       text(gl_w_ic30, DZ_ICON[i], dz_mid_ic, 1, x + DZ_IC, y + WATCH_Y(DZ_IC), 0x1B1B1F, &c);
       text(gl_w_n30, d.row[i], dz_mid_val, 0, x + 18, y + WATCH_Y(DZ_VAL_Y), DV_TEXT, &b);
-      text(gl_t20, DZ_NAME[i], dz_mid_name, 0, x + 18, y + WATCH_Y(DZ_NAME_Y), DV_DIM, &b);
+      text(gl_t20, DZ_NAME_OF(i), dz_mid_name, 0, x + 18, y + WATCH_Y(DZ_NAME_Y), DV_DIM, &b);
     }
     return dv_commit(d, n, v, nullptr);
   }
@@ -191,9 +204,9 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
   const int what = DZ_WHAT[dz_sel];
   const uint32_t acc = DZ_COL[dz_sel];
 #ifdef HAS_APPHEAD
-  ah_layout(dz_head, DZ_NAME[dz_sel], 0, 1, v);
+  ah_layout(dz_head, DZ_NAME_OF(dz_sel), 0, 1, v);
 #else
-  text(gl_title, DZ_NAME[dz_sel], dz_mid_title, 0, DZ_X, RG_TITLE_Y, acc, &halo_black);
+  text(gl_title, DZ_NAME_OF(dz_sel), dz_mid_title, 0, DZ_X, RG_TITLE_Y, acc, &halo_black);
 #endif
   HaloItem &card = shape(HI_RRECT, HALO_W / 2.0f, DZ_CARD_Y, DZ_CARD_W, DZ_CARD_H, 40, DZ_CARD, true);
   text(gl_r_n110, d.big, dz_mid_big, 0, DZ_X + 8, DZ_BIG_Y, DV_TEXT, &card);
@@ -250,6 +263,9 @@ extern const HaloFont gl_r_title, gl_r_n36, gl_c_t14, gl_q_ic22;
 static const uint8_t DQ_WHAT[5] = {DV_CPU, DV_MEM, DV_TEMP, DV_SND, DV_BAT};
 static const uint32_t DQ_COL[5] = {0x8AD6F0, 0xC9A7E8, 0xFFAB91, 0x8FDCAE, 0x6DD58C};
 static const char *const DQ_NAME[5] = {"Processor", "Memory", "Temperature", "Sound", "Battery"};
+#if HAS_LANG
+static const char *const DQ_NAME_RU[5] = {"Процессор", "Память", "Температура", "Звук", "Батарея"};
+#endif
 static const char *const DQ_ICON[5] = {"\xEF\x8B\x9B", "\xEF\x94\xB8", "\xEF\x8B\x89", "\xEF\x84\xB0", "\xEF\x89\x80"};
 static bool dq_ready;
 static float dq_mid_title, dq_mid_name, dq_mid_val, dq_mid_ic;
@@ -289,8 +305,8 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
   if (v.a > 0.01f) dv_seen(DV_SND);  // (the sound's row: the microphones are on while this is open)
   if (!d.text_at || (!fc_calm && halo_ms() - d.text_at >= 500)) {
     d.text_at = halo_ms() | 1;
-    for (int i = 0; i < 4; i++) dc_value(DQ_WHAT[i], d.row[i], sizeof d.row[i]);
-    dc_value(DV_BAT, d.val, sizeof d.val);
+    for (int i = 0; i < 4; i++) dc_value(DQ_WHAT[i], d.row[i], sizeof d.row[i], FL_DEVICE);
+    dc_value(DV_BAT, d.val, sizeof d.val, FL_DEVICE);
   }
   HaloItem *it = d.it;
   int n = 0;
@@ -304,7 +320,7 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
     q.kind = HI_RRECT, q.x = cx, q.y = cy, q.w = w, q.h = h, q.r = r, q.scale = 1, q.color = c, q.alpha = 1, q.on_black = black, q.on = nullptr;
     return q;
   };
-  text(gl_r_title, "About", dq_mid_title, 0, RG_PAD, RG_TITLE_Y, DV_TEXT, &halo_black);
+  text(gl_r_title, TR(FL_DEVICE, "About", "Устройство"), dq_mid_title, 0, RG_PAD, RG_TITLE_Y, DV_TEXT, &halo_black);
   for (int i = 0; i < 5; i++) {
     const float y = DQ_Y0 + i * DQ_STEP, cy = y + DQ_H / 2;
     const uint32_t col = DQ_COL[i], tint = dv_mix(DQ_CARD, col, 0.25f);
@@ -312,7 +328,7 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
     HaloItem &c = it[n++];
     c.kind = HI_CIRCLE, c.x = DQ_IC_X, c.y = cy, c.r = DQ_IC_R, c.scale = 1, c.color = tint, c.alpha = 1, c.on_black = false, c.on = nullptr;
     text(gl_q_ic22, DQ_ICON[i], dq_mid_ic, 1, DQ_IC_X, cy, col, &c);
-    text(gl_c_t14, DQ_NAME[i], dq_mid_name, 0, DQ_TX, y + DQ_NAME_Y, DV_DIM, &b);
+    text(gl_c_t14, TR(FL_DEVICE, DQ_NAME[i], DQ_NAME_RU[i]), dq_mid_name, 0, DQ_TX, y + DQ_NAME_Y, DV_DIM, &b);
     text(gl_r_n36, i < 4 ? d.row[i] : d.val, dq_mid_val, 0, DQ_TX, y + DQ_VAL_Y, DV_TEXT, &b);
     const float x0 = DQ_CH_X, y0 = y + DQ_CH_Y;
     const int what = DQ_WHAT[i];
@@ -369,6 +385,7 @@ extern const HaloFont gl_r_n110, gl_r_n36, gl_r_t32, gl_r_ic36, gl_r_title;
 #define DA_ROW_IN 46.0f                       // and from its left edge
 #define DA_FONT_LAB gl_c_t14
 #define DA_CHIP "ESP32-S3 chip"
+#define DA_CHIP_RU "чип ESP32-S3"
 #define DA_CARD 0x2D3236
 #define DA_ROWS 3
 extern const HaloFont gl_c_t14;
@@ -395,6 +412,7 @@ extern const HaloFont gl_c_t14;
 #define DA_ROW_VAL_R 30.0f      // the value: its right end this far from the row's
 #define DA_FONT_LAB gl_t24
 #define DA_CHIP "ESP32-P4 chip"
+#define DA_CHIP_RU "чип ESP32-P4"
 #else
 #define DA_CARD_X 32.0f
 #define DA_CARD_Y 96.0f
@@ -416,11 +434,16 @@ extern const HaloFont gl_c_t14;
 #define DA_ROW_IN 76.0f         // and from its left edge
 #define DA_FONT_LAB gl_t24      // the two lines, the rows' names
 #define DA_CHIP "ESP32-P4 chip"
+#define DA_CHIP_RU "чип ESP32-P4"
 #endif
 
 static const uint8_t DA_WHAT[4] = {DV_CPU, DV_MEM, DV_TEMP, DV_SND};
 static const uint32_t DA_COL[4] = {0x8AD6F0, 0xC9A7E8, 0xFFAB91, 0x8FDCAE};
 static const char *const DA_NAME[4] = {"Processor", "Memory", "Temperature", "Sound"};
+#if HAS_LANG
+static const char *const DA_NAME_RU[4] = {"Процессор", "Память", "Температура", "Звук"};
+#endif
+#define DA_NAME_OF(i) TR(FL_DEVICE, DA_NAME[i], DA_NAME_RU[i])
 static const char *const DA_ICON[4] = {"\xEF\x8B\x9B", "\xEF\x94\xB8", "\xEF\x8B\x89", "\xEF\x84\xB0"};
 static int da_sel = -1;      // the row shown large (-1 — the layer's own, from the editor)
 static int da_armed = -1;
@@ -463,27 +486,35 @@ static void dv_rect_update(const FaceScreen &S, float dt) {
   if (!f.down) da_armed = -1;
 }
 
-static void da_big(DvRun &d, int what, char *l0, char *l1) {  // the number and its two lines
+static void da_big(DvRun &d, int what, char *l0, char *l1) {  // the number and its two lines (l0, l1: d.lab_s — 64 bytes)
   const float t = dv_last(dv_temp);
+  const int n = sizeof d.lab_s[0];
   switch (what) {
     case DV_CPU: {
       const float a = dv_last(dv_load0), b = dv_last(dv_load1);
       snprintf(d.big, sizeof d.big, "%d%%", (int)lroundf((a + b) / 2));
-      snprintf(l0, 32, "Core 0  %d%%", (int)lroundf(a)), snprintf(l1, 32, "Core 1  %d%%", (int)lroundf(b));
+      snprintf(l0, n, TR(FL_DEVICE, "Core 0  %d%%", "Ядро 0  %d%%"), (int)lroundf(a));
+      snprintf(l1, n, TR(FL_DEVICE, "Core 1  %d%%", "Ядро 1  %d%%"), (int)lroundf(b));
       break;
     }
     case DV_MEM:
       snprintf(d.big, sizeof d.big, "%d", (int)lroundf(dv_last(dv_free)));
-      snprintf(l0, 32, "KB free"), snprintf(l1, 32, "PSRAM %d MB free", (int)lroundf(dv_ps_free / 1024));
+      snprintf(l0, n, "%s", TR(FL_DEVICE, "KB free", "КБ свободно"));
+#ifdef HALO_COMPACT  // (the small rectangle: the line beside the number is short)
+      snprintf(l1, n, TR(FL_DEVICE, "PSRAM %d MB free", "PSRAM: %d МБ"), (int)lroundf(dv_ps_free / 1024));
+#else
+      snprintf(l1, n, TR(FL_DEVICE, "PSRAM %d MB free", "PSRAM: %d МБ свободно"), (int)lroundf(dv_ps_free / 1024));
+#endif
       break;
     case DV_TEMP:
       snprintf(d.big, sizeof d.big, "%.1f\xC2\xB0", t);
-      snprintf(l0, 32, DA_CHIP), snprintf(l1, 32, "%d MHz", dv_mhz);
+      snprintf(l0, n, "%s", TR(FL_DEVICE, DA_CHIP, DA_CHIP_RU)), snprintf(l1, n, TR(FL_DEVICE, "%d MHz", "%d МГц"), dv_mhz);
       break;
     default:
       snprintf(d.big, sizeof d.big, "\xE2\x88\x92%d", (int)lroundf(fminf(90, -dv_db)));
-      snprintf(l0, 32, "dB"), snprintf(l1, 32, "2 microphones");
+      snprintf(l0, n, "%s", TR(FL_DEVICE, "dB", "дБ")), snprintf(l1, n, "%s", TR(FL_DEVICE, "2 microphones", "2 микрофона"));
   }
+  if (lang_ru(FL_DEVICE)) lang_comma(d.big), lang_comma(l0), lang_comma(l1);  // (Russian: «47,0°»)
 }
 
 static void dv_detail_layout(const FaceLayer &L, DvRun &d, const HaloView &v) {
@@ -501,7 +532,7 @@ static void dv_detail_layout(const FaceLayer &L, DvRun &d, const HaloView &v) {
   if (!d.text_at || (!fc_calm && halo_ms() - d.text_at >= 500)) {
     d.text_at = halo_ms() | 1;
     da_big(d, what, d.lab_s[0], d.lab_s[1]);
-    for (int i = 0; i < DA_ROWS; i++) dc_value(DA_WHAT[i], d.row[i], sizeof d.row[i]);
+    for (int i = 0; i < DA_ROWS; i++) dc_value(DA_WHAT[i], d.row[i], sizeof d.row[i], FL_DEVICE);
   }
   int n = 0;
   auto text = [&](const HaloFont &f, const char *s, float mid, int align, float x, float y, uint32_t c, const HaloItem *on, float sc = 1) {
@@ -514,10 +545,10 @@ static void dv_detail_layout(const FaceLayer &L, DvRun &d, const HaloView &v) {
     q.kind = HI_RRECT, q.x = cx, q.y = cy, q.w = w, q.h = h, q.r = r, q.scale = 1, q.color = c, q.alpha = a, q.on_black = black, q.on = nullptr;
     return q;
   };
-  text(gl_r_title, "About", da_mid_title, 0, RG_PAD, RG_TITLE_Y, DV_TEXT, &halo_black);
+  text(gl_r_title, TR(FL_DEVICE, "About", "Устройство"), da_mid_title, 0, RG_PAD, RG_TITLE_Y, DV_TEXT, &halo_black);
   // The big card
   HaloItem &card = bar(DA_CARD_X + DA_CARD_W / 2, DA_CARD_Y + DA_CARD_H / 2, DA_CARD_W, DA_CARD_H, RG_RADIUS, DA_CARD, true);
-  text(gl_r_t32, DA_NAME[da_sel], da_mid_t32, 0, DA_CARD_X + RK(30), DA_CARD_Y + RK(44), DV_TEXT, &card);
+  text(gl_r_t32, DA_NAME_OF(da_sel), da_mid_t32, 0, DA_CARD_X + RK(30), DA_CARD_Y + RK(44), DV_TEXT, &card);
   text(gl_r_n110, d.big, da_mid_big, 0, DA_CARD_X + RK(30), DA_CARD_Y + RK(130), DV_TEXT, &card);
   const float bw = halo_text_width(gl_r_n110, d.big), lx = DA_CARD_X + fmaxf(DA_LAB_X, RK(30) + bw + RK(36));
   text(DA_FONT_LAB, d.lab_s[0], da_mid_t24, 0, lx, DA_CARD_Y + RK(108), DV_DIM, &card);
@@ -548,7 +579,7 @@ static void dv_detail_layout(const FaceLayer &L, DvRun &d, const HaloView &v) {
     const float y = DA_ROW_Y0 + i * DA_ROW_STEP, cy = y + DA_ROW_H / 2, p = halo_clamp01(da_press[i].s.x), m = halo_clamp01(da_m[i].x);
     HaloItem &b = bar(DA_ROW_X + DA_ROW_W / 2, cy, DA_ROW_W, DA_ROW_H, RG_RADIUS + (RG_RADIUS_DOWN - RG_RADIUS) * p, dv_mix(DA_CARD, DA_COL[i], 0.22f * m), true);
     text(gl_r_ic36, DA_ICON[i], da_mid_ic, 1, DA_ROW_X + RK(42) - (DA_ROW_IN < 76 ? 6 : 0), cy, DA_COL[i], &b);
-    text(DA_FONT_LAB, DA_NAME[i], da_mid_t24, 0, DA_ROW_X + DA_ROW_IN, y + DA_ROW_NAME_Y, DV_DIM, &b);
+    text(DA_FONT_LAB, DA_NAME_OF(i), da_mid_t24, 0, DA_ROW_X + DA_ROW_IN, y + DA_ROW_NAME_Y, DV_DIM, &b);
 #ifdef DA_ROW_VAL_R
     text(gl_r_n36, d.row[i], da_mid_val, 2, DA_ROW_X + DA_ROW_W - DA_ROW_VAL_R, y + DA_ROW_VAL_Y, DV_TEXT, &b);
 #else

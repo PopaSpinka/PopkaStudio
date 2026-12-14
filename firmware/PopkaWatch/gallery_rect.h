@@ -201,6 +201,7 @@ extern const HaloFont gl_c_t14;
 #endif
 
 static const char *const RW_WORD[4] = {"Partly cloudy", "Sunny", "Cloudy", "Rain"};  // by WX_PARTLY ...
+#define RG_TXT_N 64  // a live card's line (R.txt): the city and the sky in words — UTF-8, a Russian letter 2 bytes
 // The live card's glyph (gl_r_ic28 has the cards' icons): by WX_PARTLY ...
 static const char *const RG_WX_GLYPH[4] = {"", "", "", ""};
 
@@ -222,18 +223,18 @@ static void rg_layer_build(const FaceScreen &S, int i) {
 #if defined(HALO_WATCH)  // (a pill: the icon's middle; the live one's line is made each frame, its roll stays hidden)
   R.top = halo_text_mid(gl_w_ic30, "\uf0f3");
   if (!rg_live(L)) return;
-  R.txt = (char *)calloc(48, 1);
+  R.txt = (char *)calloc(RG_TXT_N, 1);
   halo_roll_init(R.roll, gl_w_t28, "0123456789", 0, 0);
 #elif defined(RG_LAUNCHER)  // (a tile: the icon's middle, the name's; the live one — the sky's, its temperature by its middle)
   R.top = rg_live(L) ? halo_text_mid(gl_q_ic48, "\uf185") : halo_text_mid(gl_q_ic30, "\uf0f3");
   R.mid = halo_text_mid(gl_r_t28, rg_live(L) ? "New York" : gl_str(L.text));
   if (!rg_live(L)) return;
-  R.txt = (char *)calloc(48, 1);
+  R.txt = (char *)calloc(RG_TXT_N, 1);
   halo_roll_init(R.roll, gl_q_n28, "0123456789", 1, 0);
 #else
   R.top = halo_text_mid(gl_r_ic28, "\uf0f3");
   if (!rg_live(L)) return;
-  R.txt = (char *)calloc(48, 1);
+  R.txt = (char *)calloc(RG_TXT_N, 1);
   halo_roll_init(R.roll, gl_r_n64, "0123456789", 0, 0);
 #endif
   halo_roll_set(R.roll, fc_temp, false);
@@ -514,9 +515,7 @@ static void rg_card(const FaceScreen &S, int i, const GalRun &g, int c, float a,
     const float tx = x0 + RG_TEXT_X;
     const char *sub = gl_str(L.sub);
     if (live) {
-      snprintf(R.txt, 48, "%s, %s", fc_temp, RW_WORD[d.kind & 3]);
-      char *w = strchr(R.txt, ',');
-      if (w && w[1] && w[2]) w[2] = tolower((unsigned char)w[2]);
+      snprintf(R.txt, RG_TXT_N, "%s, %s", fc_temp, wx_word(FL_CARD, d.kind & 3, WXW_LOWER));
       sub = R.txt;
       halo_roll_layout(R.roll, tx, y0 + h / 2, GL_TEXT, 0, &bg, v);
     }
@@ -553,9 +552,9 @@ static void rg_card(const FaceScreen &S, int i, const GalRun &g, int c, float a,
 #endif
   gl_text_mid(it[2], gl_r_ic28, live ? RG_WX_GLYPH[d.kind & 3] : gl_str(L.icon), R.top, ix, iy, 1, 0x1B1B1F, ac, &dc);
   if (live) {
-    int n = snprintf(R.txt, 48, "%s, ", wx_city[0].name);
-    snprintf(R.txt + n, 48 - n, "%s", RW_WORD[d.kind & 3]);
-    R.txt[n] = tolower((unsigned char)R.txt[n]);
+    int n = snprintf(R.txt, RG_TXT_N, "%s, ", wx_city[0].name);
+    if (n >= RG_TXT_N) n = RG_TXT_N - 1;
+    snprintf(R.txt + n, RG_TXT_N - n, "%s", wx_word(FL_CARD, d.kind & 3, WXW_LOWER));
     gl_text_base(it[3], RG_FONT_SUB, R.txt, x0 + RK(24), y0 + RG_LIVE_SUB_Y, 1, GL_DIM, ac, &bg);
     it[4].alpha = 0;
     halo_roll_layout(R.roll, x0 + RK(24), y0 + RG_LIVE_T_Y, GL_TEXT, ac, &bg, v);

@@ -335,10 +335,10 @@ static void ota_layout() {
   ota_bg.color = 0x000000, ota_bg.alpha = a;
   halo_item_commit(ota_bg);
   if (st == OTA_RESTART) {
-    gl_text_mid(ota_label, gl_ota_t40, "Restarting", ota_mid_restart, CX, CY - 18, 1, GL_TEXT, 1, &halo_black);
+    gl_text_mid(ota_label, gl_ota_t40, TRS("Restarting", "Перезапуск"), ota_mid_restart, CX, CY - 18, 1, GL_TEXT, 1, &halo_black);
     ota_num.alpha = ota_track.alpha = ota_fill.alpha = 0;
   } else {
-    gl_text_mid(ota_label, gl_ota_t28, "Updating", ota_mid_label, CX, CY - 84, 1, GL_DIM, a, &halo_black);
+    gl_text_mid(ota_label, gl_ota_t28, TRS("Updating", "Обновление"), ota_mid_label, CX, CY - 84, 1, GL_DIM, a, &halo_black);
     snprintf(ota_pct_s, sizeof ota_pct_s, "%d%%", (int)ota_pct);
     gl_text_mid(ota_num, gl_ota_n128, ota_pct_s, ota_mid_num, CX, CY - 8, 1, GL_TEXT, a, &halo_black);
     ota_track.kind = ota_fill.kind = HI_RRECT, ota_track.h = ota_fill.h = 10, ota_track.r = ota_fill.r = 5;

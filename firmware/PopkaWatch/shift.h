@@ -79,6 +79,13 @@ static const SfNote SF_NOTES[3] = {
     {SFI_CART, SFC_MINT, "Мама", "Слава, не\xC2\xA0забудь купить молоко!", {"Купил", "Окей"}, 2},
     {SFI_CAR, SFC_AMBER, "Аня", "Слава, я\xC2\xA0уже выехала", {"Окей", nullptr}, 1}};
 static const char *const SF_DAYS[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
+// the notifications in English (lang.h: TR — the layer's language; the Russian above): from, the text, the buttons
+static const char *const SF_NOTES_EN[3][4] = {{"Calendar", "Meeting at\xC2\xA0" "15:00 moved", "Confirm", nullptr},
+                                              {"Mom", "Slava, don't forget to\xC2\xA0" "buy milk!", "Bought it", "OK"},
+                                              {"Anya", "Slava, I'm on my\xC2\xA0" "way", "OK", nullptr}};
+static inline const char *sf_nfrom(int n) { return TR(FL_SHIFT, SF_NOTES_EN[n][0], SF_NOTES[n].from); }
+static inline const char *sf_ntext(int n) { return TR(FL_SHIFT, SF_NOTES_EN[n][1], SF_NOTES[n].text); }
+static inline const char *sf_nbtn(int n, int k) { return TR(FL_SHIFT, SF_NOTES_EN[n][2 + k], SF_NOTES[n].btn[k]); }
 
 // ================= The data =================
 struct SfMip {
@@ -524,7 +531,7 @@ static void sf_build(SfRun &M, const FaceLayer &L, uint8_t s, int n, const char 
     sf_at(b, L, 1, ":", x0 + cell * 2 + colw / 2, base, E, SFC_COLON, SFT_COLON);
     // "FRI 27" right of the middle's left, the rain and "22°" from its right (0.9 of Dot flow's sizes)
     const float s9 = 0.9f, e1 = 27, e2 = 36, y = 356;
-    const char *day = SF_DAYS[tm.tm_wday % 7];
+    const char *day = TR(FL_SHIFT, SF_DAYS[tm.tm_wday % 7], RU_WD2[tm.tm_wday % 7]);
     snprintf(b.date, sizeof b.date, "%d", tm.tm_mday);
     const float dw = sf_width(L.font, day, e1), total = dw + 9 * s9 + sf_width(L.font2, b.date, e2), dx0 = SF_CX - 16 - total;
     sf_add(b, 0, day, 0, dx0, y, e1, SFC_DAY, SFT_DAY);
@@ -538,9 +545,9 @@ static void sf_build(SfRun &M, const FaceLayer &L, uint8_t s, int n, const char 
   if (s == SFS_NOTE) {
     const SfNote &N = SF_NOTES[n % 3];
     sf_icon(b, L, N.icon, SF_CX, 104, 64, N.col, SFT_ICON);
-    sf_at(b, L, 0, N.from, SF_CX, 172, 26, SFC_DIM, SFT_FROM, 0.9f);
+    sf_at(b, L, 0, sf_nfrom(n % 3), SF_CX, 172, 26, SFC_DIM, SFT_FROM, 0.9f);
     float em;
-    const int nl = sf_fit(L, N.text, 430, 130, b, em);
+    const int nl = sf_fit(L, sf_ntext(n % 3), 430, 130, b, em);
     const float lh = em * 1.16f, y0 = 268 - (nl - 1) * lh / 2 + em * 0.36f;
     for (int k = 0; k < nl; k++) sf_at(b, L, 0, b.lines[k], SF_CX, y0 + k * lh, em, SFC_TIME, SFT_L0 + k);
   } else if (s == SFS_MENU) {  // held: the notification turns into its buttons (the bell stays)
@@ -549,22 +556,23 @@ static void sf_build(SfRun &M, const FaceLayer &L, uint8_t s, int n, const char 
     M.npills = N.nb;
     for (int k = 0; k < N.nb; k++) {
       const float *P = N.nb == 1 ? one : two[k];
-      memcpy(M.pills[k], P, sizeof M.pills[k]), M.plabel[k] = N.btn[k];
+      const char *btn = sf_nbtn(n % 3, k);
+      memcpy(M.pills[k], P, sizeof M.pills[k]), M.plabel[k] = btn;
       if (b.n < SF_ITEMS) {
         SfItem &it = b.it[b.n++];
         it = {};
         it.font = 3, it.x = P[0], it.y = P[1], it.w = P[2], it.h = P[3], it.col = N.col, it.a = 1, it.slot = SFT_PILL0 + k;
       }
       float em = 34;
-      while (em > 22 && sf_width(L.font, N.btn[k], em) > P[2] - 40) em -= 2;
-      sf_at(b, L, 0, N.btn[k], P[0] + P[2] / 2, P[1] + P[3] / 2 + em * 0.36f, em, SFC_TIME, SFT_PL0 + k);
+      while (em > 22 && sf_width(L.font, btn, em) > P[2] - 40) em -= 2;
+      sf_at(b, L, 0, btn, P[0] + P[2] / 2, P[1] + P[3] / 2 + em * 0.36f, em, SFC_TIME, SFT_PL0 + k);
     }
   } else if (s == SFS_DONE) {
     sf_icon(b, L, SFI_CHECK, SF_CX, 128, 84, SFC_OK, SFT_TICK);
-    sf_at(b, L, 0, "Подтверждено", SF_CX, 236, 40, SFC_TIME, SFT_DONE);
-    if (label && strcmp(label, "Подтвердить")) sf_at(b, L, 0, label, SF_CX, 284, 26, SFC_DIM, SFT_DONEL, 0.9f);
+    sf_at(b, L, 0, TR(FL_SHIFT, "Confirmed", "Подтверждено"), SF_CX, 236, 40, SFC_TIME, SFT_DONE);
+    if (label && strcmp(label, sf_nbtn(0, 0))) sf_at(b, L, 0, label, SF_CX, 284, 26, SFC_DIM, SFT_DONEL, 0.9f);
   } else if (s == SFS_EMPTY) {
-    sf_at(b, L, 0, "Уведомлений нет", SF_CX, SF_CY + 14, 36, SFC_DIM, SFT_NONE);
+    sf_at(b, L, 0, TR(FL_SHIFT, "No notifications", "Уведомлений нет"), SF_CX, SF_CY + 14, 36, SFC_DIM, SFT_NONE);
   }
 }
 // the items as elements: their masks (made now if new), their keys, their middles
@@ -1700,7 +1708,7 @@ static void sf_prewarm(SfRun &M, const FaceLayer &L) {
   else if (i < 6) M.nunread = (uint8_t)(3 - (i - 3)), sf_build(M, L, SFS_MENU, i - 3, nullptr, b);
   else if (i < 9) {
     const SfNote &N = SF_NOTES[i - 6];
-    for (int k = 0; k < N.nb; k++) M.nunread = (uint8_t)(3 - (i - 6)), sf_build(M, L, SFS_DONE, i - 6, N.btn[k], b), sf_elements(M, L, b, els);
+    for (int k = 0; k < N.nb; k++) M.nunread = (uint8_t)(3 - (i - 6)), sf_build(M, L, SFS_DONE, i - 6, sf_nbtn(i - 6, k), b), sf_elements(M, L, b, els);
     b.n = 0;
   } else if (i == 9) M.nunread = 0, sf_build(M, L, SFS_EMPTY, 0, nullptr, b);
   else {  // the clock's digits, every one (a minute changes one in place)

@@ -135,8 +135,10 @@ static int ph_state = -1;     // the state on screen
 static bool ph_armed;
 static uint32_t ph_sure_ms;   // Unpair tapped once: till when the second tap does it (0 — not asked)
 static float ph_mid_title, ph_mid_24, ph_mid_28, ph_mid_ic22, ph_mid_ic60;
-static char ph_time_s[8], ph_line_s[28];
+static char ph_time_s[8], ph_line_s[64];  // (UTF-8: a Russian letter 2 bytes)
 static const char *const PH_STEPS[3] = {"Open PopkaWatch", "Tap Pair here", "Pick this watch"};
+static const char *const PH_STEPS_RU[3] = {"Открыть PopkaWatch", "Связать на часах", "Выбрать эти часы"};
+#define PH_TR(en, ru) TR(FL_PHONE, en, ru)  // the screen's words in its language (lang.h)
 static const char *const PH_NUM[3] = {"1", "2", "3"};
 
 static void phone_build() {
@@ -214,12 +216,12 @@ static void phone_layout(const HaloView &view) {
   const bool sure = st == 2 && ph_sure_ms;
 #ifdef HAS_APPHEAD
   static AppHead head;  // the top line: the gallery's (apphead.h)
-  ah_layout(head, st != 2 ? "Pair a phone" : "Phone", 0, 1, view);
+  ah_layout(head, st != 2 ? PH_TR("Pair a phone", "Связь с телефоном") : PH_TR("Phone", "Телефон"), 0, 1, view);
   ph_head = &head;
 #endif
   if (st != 2) {  // the steps
 #ifndef HAS_APPHEAD
-    ph_text(gl_title, "Pair a phone", ph_mid_title, PH_TITLE_AL, PH_TITLE_X, PH_TITLE_Y, GL_TEXT, &halo_black);
+    ph_text(gl_title, PH_TR("Pair a phone", "Связь с телефоном"), ph_mid_title, PH_TITLE_AL, PH_TITLE_X, PH_TITLE_Y, GL_TEXT, &halo_black);
 #endif
     for (int i = 0; i < 3; i++) {
       const bool done = st == 1 && i < 2;
@@ -227,7 +229,7 @@ static void phone_layout(const HaloView &view) {
       HaloItem &c = ph_shape(HI_CIRCLE, PH_STEP_X, y, 0, 0, PH_STEP_R, done ? PH_OK : PH_PILL);
       if (done) ph_text(gl_ph_ic22, PH_CHECK, ph_mid_ic22, 1, PH_STEP_X, y, PH_OK_INK, &c);
       else ph_text(gl_t24, PH_NUM[i], ph_mid_24, 1, PH_STEP_X, y, GL_TEXT, &c);
-      ph_text(gl_t24, PH_STEPS[i], ph_mid_24, 0, PH_STEP_X + PH_STEP_TX, y, done ? GL_DIM : GL_TEXT, &halo_black);
+      ph_text(gl_t24, PH_TR(PH_STEPS, PH_STEPS_RU)[i], ph_mid_24, 0, PH_STEP_X + PH_STEP_TX, y, done ? GL_DIM : GL_TEXT, &halo_black);
     }
     if (st == 1) {  // the window: how much of it is gone, the time left
       const int left = wxb_pair_left_s();
@@ -241,20 +243,20 @@ static void phone_layout(const HaloView &view) {
     const int since = wxb_since_min();
     const bool lost = wxb_pair_fails() >= 2;
 #ifdef HALO_ROUND
-    ph_text(gl_t24, "Phone", ph_mid_24, 1, CX, 76, GL_DIM, &halo_black);
+    ph_text(gl_t24, PH_TR("Phone", "Телефон"), ph_mid_24, 1, CX, 76, GL_DIM, &halo_black);
 #elif defined(HAS_APPHEAD)
 #else
-    ph_text(gl_title, "Phone", ph_mid_title, PH_TITLE_AL, PH_TITLE_X, PH_TITLE_Y, GL_TEXT, &halo_black);
+    ph_text(gl_title, PH_TR("Phone", "Телефон"), ph_mid_title, PH_TITLE_AL, PH_TITLE_X, PH_TITLE_Y, GL_TEXT, &halo_black);
 #endif
     HaloItem &c = ph_shape(HI_CIRCLE, PH_OK_X, PH_OK_Y, 0, 0, PH_OK_R, lost ? PH_PILL : PH_OK);
     ph_text(gl_ph_ic60, PH_CHECK, ph_mid_ic60, 1, PH_OK_X, PH_OK_Y, lost ? GL_DIM : PH_OK_INK, &c);
-    if (sure) snprintf(ph_line_s, sizeof ph_line_s, "Tap again to unpair");
-    else if (lost) snprintf(ph_line_s, sizeof ph_line_s, "Phone not answering");
-    else if (since < 0) snprintf(ph_line_s, sizeof ph_line_s, "Waiting for the phone");
-    else if (since < 1) snprintf(ph_line_s, sizeof ph_line_s, "Updated just now");
-    else if (since < 60) snprintf(ph_line_s, sizeof ph_line_s, "Updated %d min ago", since);
-    else snprintf(ph_line_s, sizeof ph_line_s, "Updated %d h ago", since / 60);
-    ph_text(gl_ph_t28, "Paired with iPhone", ph_mid_28, PH_L_AL, PH_L_X, PH_L1_Y, GL_TEXT, &halo_black);
+    if (sure) snprintf(ph_line_s, sizeof ph_line_s, "%s", PH_TR("Tap again to unpair", "Нажать ещё раз"));
+    else if (lost) snprintf(ph_line_s, sizeof ph_line_s, "%s", PH_TR("Phone not answering", "Телефон молчит"));
+    else if (since < 0) snprintf(ph_line_s, sizeof ph_line_s, "%s", PH_TR("Waiting for the phone", "Ожидание телефона"));
+    else if (since < 1) snprintf(ph_line_s, sizeof ph_line_s, "%s", PH_TR("Updated just now", "Связь только что"));
+    else if (since < 60) snprintf(ph_line_s, sizeof ph_line_s, PH_TR("Updated %d min ago", "Связь %d мин назад"), since);
+    else snprintf(ph_line_s, sizeof ph_line_s, PH_TR("Updated %d h ago", "Связь %d ч назад"), since / 60);
+    ph_text(gl_ph_t28, PH_TR("Paired with iPhone", "Связан с iPhone"), ph_mid_28, PH_L_AL, PH_L_X, PH_L1_Y, GL_TEXT, &halo_black);
     ph_text(gl_t24, ph_line_s, ph_mid_24, PH_L_AL, PH_L_X, PH_L2_Y, sure ? PH_BAD : GL_DIM, &halo_black);
   }
   // The button, the whole width: Pair (filled), Cancel (quiet), Unpair (quiet, red words; asked again — filled red).
@@ -262,7 +264,7 @@ static void phone_layout(const HaloView &view) {
   const uint32_t fill = st == 0 ? PH_ACC : sure ? PH_BAD : PH_PILL, ink = st == 0 ? PH_ACC_INK : sure ? 0x2B0B08 : st == 1 ? GL_TEXT : PH_BAD;
   const float bs = 1 - 0.04f * pr;
   HaloItem &b = ph_shape(HI_RRECT, CX, PH_BTN_Y, PH_BTN_W * bs, PH_BTN_H * bs, PH_BTN_H * bs / 2, ph_mix(fill, 0xFFFFFF, 0.12f * pr));
-  HaloItem &bt = ph_text(gl_ph_t28, st == 0 ? "Pair" : st == 1 ? "Cancel" : "Unpair", ph_mid_28, 1, CX, PH_BTN_Y, ink, &b);
+  HaloItem &bt = ph_text(gl_ph_t28, st == 0 ? PH_TR("Pair", "Связать") : st == 1 ? PH_TR("Cancel", "Отмена") : PH_TR("Unpair", "Отвязать"), ph_mid_28, 1, CX, PH_BTN_Y, ink, &b);
   bt.scale = bs;
   const int used = ph_n;
   for (int i = used; i < PH_IT; i++) {  // the rest: hidden, set afresh

@@ -28,6 +28,8 @@ static const char *const TS_FROM_12[5] = {"6 PM", "7 PM", "8 PM", "9 PM", "10 PM
 static const char *const TS_TO_24[5] = {"5:00", "6:00", "7:00", "8:00", "9:00"};
 static const char *const TS_TO_12[5] = {"5 AM", "6 AM", "7 AM", "8 AM", "9 AM"};
 static const char *const TS_DAYS_S[3] = {"Every day", "Weekdays", "Weekends"};
+static const char *const TS_DAYS_RU[3] = {"Все дни", "Будни", "Выходные"};
+#define TS_TR(en, ru) TR(FL_THEMESET, en, ru)  // the screen's words in its language (lang.h)
 
 static void themeset_build() {
 #ifdef __EMSCRIPTEN__
@@ -88,25 +90,26 @@ static void themeset_layout(const HaloView &v) {
   const float a = sched ? 1 : AO_DIM_A;
 #ifdef HAS_APPHEAD
   static AppHead head;  // (the watch held wide: the gallery's top line — apphead.h)
-  ah_layout(head, "Theme", o, 1, v);
+  ah_layout(head, TS_TR("Theme", "Тема"), o, 1, v);
   ts_head = &head;
 #else
-  ao_text(gl_title, "Theme", ao_mid_title, 0, AO_TITLE_X, AO_TITLE_Y - o, GL_TEXT, 1, &halo_black);
+  ao_text(gl_title, TS_TR("Theme", "Тема"), ao_mid_title, 0, AO_TITLE_X, AO_TITLE_Y - o, GL_TEXT, 1, &halo_black);
 #endif
   float y = AO_TOP;
-  ao_pill(y, o, AO_IC[4], "One colour", theme_get(TH_ON), 1, TH_ON);
+  ao_pill(y, o, AO_IC[4], TS_TR("One colour", "Один цвет"), theme_get(TH_ON), 1, TH_ON);
   y += AO_PILL_STEP;
-  ao_pill(y, o, AO_IC[1], "Schedule", sched, 1, TH_SCHED);
+  ao_pill(y, o, AO_IC[1], TS_TR("Schedule", "Расписание"), sched, 1, TH_SCHED);
   y += 84;
   int sel = -1;
   for (int i = 0; i < 5; i++) if (th_from == TS_FROM[i] * 60) sel = i;
-  ao_chips(y, o, "From", 5, fc_h24 ? TS_FROM_24 : TS_FROM_12, sel, nullptr, TH_FROM, TS_FROM, a);
+  const bool h24 = fc_h24 || lang_ru(FL_THEMESET);  // (Russian has no AM / PM: its hours are 24)
+  ao_chips(y, o, TS_TR("From", "С"), 5, h24 ? TS_FROM_24 : TS_FROM_12, sel, nullptr, TH_FROM, TS_FROM, a);
   sel = -1;
   for (int i = 0; i < 5; i++) if (th_to == TS_TO[i] * 60) sel = i;
-  ao_chips(y, o, "To", 5, fc_h24 ? TS_TO_24 : TS_TO_12, sel, nullptr, TH_TO, TS_TO, a);
+  ao_chips(y, o, TS_TR("To", "До"), 5, h24 ? TS_TO_24 : TS_TO_12, sel, nullptr, TH_TO, TS_TO, a);
   sel = -1;
   for (int i = 0; i < 3; i++) if (th_days == TS_DAYS[i]) sel = i;
-  ao_chips(y, o, "Days", 3, TS_DAYS_S, sel, nullptr, TH_DAYS, TS_DAYS, a);
+  ao_chips(y, o, TS_TR("Days", "Дни"), 3, TS_TR(TS_DAYS_S, TS_DAYS_RU), sel, nullptr, TH_DAYS, TS_DAYS, a);
   ts_max = fmaxf(0, y + 6 - HALO_H);
   ts_n = ao_n < TS_IT ? ao_n : TS_IT, ts_nhit = ao_nhit < TS_HITS ? ao_nhit : TS_HITS;
   ao_it = it0, ao_hit = hit0, ao_n = n0, ao_nhit = nhit0;

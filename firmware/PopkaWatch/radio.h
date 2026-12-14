@@ -94,6 +94,18 @@ struct RdFolder {  // a Browse folder (radiodata.h): the favourites, the most li
   uint32_t col;
   uint8_t icon;  // RD_FIC
 };
+// A folder's name as shown: a project's own Russian names come from the studio (write_radiodata: words-ru.json); the
+// page's engine keeps the template's English ones, so there the defaults are translated here
+static const char *rd_fname(const char *n) {
+#ifdef __EMSCRIPTEN__
+  static const char *const RU[][2] = {{"Favorites", "Мои станции"}, {"Top", "Топ"}, {"Jazz", "Джаз"}, {"Rock", "Рок"},
+                                      {"Classical", "Классика"}, {"News & Talk", "Новости"}, {"Ambient", "Эмбиент"}};
+  if (lang_ru(FL_RADIO))
+    for (auto &w : RU)
+      if (!strcmp(n, w[0])) return w[1];
+#endif
+  return n;
+}
 static const char *const RD_FIC[] = {"\xEF\x80\x84", "\xEF\x81\xAD", "\xEF\x80\x81", "\xEF\x84\xB0", "\xEF\x82\xAC"};  // heart, fire, note, microphone, globe
 #include "radiodata.h"  // the project's favourites and folders (studio.py)
 
@@ -152,8 +164,7 @@ static void rd_mono(char *out, size_t cap, const char *name) {  // the logo's le
     const int a = rd_char_len(w[0]), b = rd_char_len(w[1]);
     if ((size_t)(a + b) < cap) memcpy(out, w[0], a), memcpy(out + a, w[1], b), out[a + b] = 0;
   }
-  for (char *p = out; *p; p++)
-    if (*p >= 'a' && *p <= 'z') *p -= 32;
+  lang_upper(out);  // (Latin and Cyrillic: a Russian station's letters too)
 }
 static void rd_station_make(RdSt &o, const char *name, const char *url, const char *uuid, const char *cc,
                             const char *tags, int kbps, uint32_t col) {
@@ -391,7 +402,7 @@ struct RdUi {
   Press b_press[HALO_LIST_MAX];
   HaloItem b_time, b_head, b_card[RD_FOLDER_MAX], b_dot[RD_FOLDER_MAX], b_ic[RD_FOLDER_MAX], b_text[RD_FOLDER_MAX],
       b_sub[RD_FOLDER_MAX], b_eq[3];
-  char b_sub_s[RD_FOLDER_MAX][32];
+  char b_sub_s[RD_FOLDER_MAX][48];  // (Russian: 2 bytes a letter)
   RdEdge b_edge;
   // a folder's stations
   HaloList s_list;
@@ -435,7 +446,11 @@ static void radio_build() {
   rd_fav_load();
   rd_folder = 0;
   rd_list_favs();
-  rp_name(rd_list_n ? rd_list[0].name : "Radio");
+#ifdef HALO_ROUND
+  rp_name(rd_list_n ? rd_list[0].name : TR(FL_RNAME, "Radio", "Радио"));
+#else
+  rp_name(rd_list_n ? rd_list[0].name : TR(FL_RADIO, "Radio", "Радио"));
+#endif
 #if RD_NET
   rn_begin();
 #endif
@@ -494,14 +509,24 @@ static void radio_tick(float dt) {  // every frame, whatever is on screen
   rp_slide = rp_slide_s.x;
   // The song's line: the title, or how it goes (what the stream does)
   char s[RD_TITLE];
-  if (!rd_has_cur) snprintf(s, sizeof(s), "%s", rd_list_n ? (rd_list[0].tag[0] ? rd_list[0].tag : "Radio") : "No stations");
-  else if (!rd_on) strlcpy(s, "Stopped", sizeof(s));
-  else if (rn_net == RN_NOWIFI) strlcpy(s, "No Wi-Fi", sizeof(s));
-  else if (rn_net == RN_FAILED && !rn_playing) strlcpy(s, "Can't connect", sizeof(s));
-  else if (!rn_playing) strlcpy(s, rn_net == RN_JOINING ? "Joining Wi-Fi\xE2\x80\xA6" : "Buffering\xE2\x80\xA6", sizeof(s));  // (connected, or filling its 2 s)
+  // (its words — FL_RSONG's language; on a rectangle the screen is FL_RADIO's)
+#ifdef HALO_ROUND
+#define RD_SONG_KIND FL_RSONG
+#else
+#define RD_SONG_KIND FL_RADIO
+#endif
+  if (!rd_has_cur)
+    snprintf(s, sizeof(s), "%s", rd_list_n ? (rd_list[0].tag[0] ? rd_list[0].tag : TR(RD_SONG_KIND, "Radio", "Радио"))
+                                           : TR(RD_SONG_KIND, "No stations", "Нет станций"));
+  else if (!rd_on) strlcpy(s, TR(RD_SONG_KIND, "Stopped", "Остановлено"), sizeof(s));
+  else if (rn_net == RN_NOWIFI) strlcpy(s, TR(RD_SONG_KIND, "No Wi-Fi", "Нет Wi-Fi"), sizeof(s));
+  else if (rn_net == RN_FAILED && !rn_playing) strlcpy(s, TR(RD_SONG_KIND, "Can't connect", "Нет связи"), sizeof(s));
+  else if (!rn_playing)  // (connected, or filling its 2 s)
+    strlcpy(s, rn_net == RN_JOINING ? TR(RD_SONG_KIND, "Joining Wi-Fi\xE2\x80\xA6", "Подключение к Wi-Fi\xE2\x80\xA6")
+                                    : TR(RD_SONG_KIND, "Buffering\xE2\x80\xA6", "Загрузка\xE2\x80\xA6"), sizeof(s));
   else {
     rn_title_copy(s, sizeof(s));
-    if (!s[0]) snprintf(s, sizeof(s), "%s%s%s", rd_cur.tag[0] ? rd_cur.tag : "Live", rd_cur.cc[0] ? " \xC2\xB7 " : "", rd_cur.cc);
+    if (!s[0]) snprintf(s, sizeof(s), "%s%s%s", rd_cur.tag[0] ? rd_cur.tag : TR(RD_SONG_KIND, "Live", "Эфир"), rd_cur.cc[0] ? " \xC2\xB7 " : "", rd_cur.cc);
   }
   if (strcmp(s, rp_song)) strlcpy(rp_song, s, sizeof(rp_song)), rp_song_gen++, rp_song_t = 0;
   rp_song_t = fminf(rp_song_t + dt, 1e6f);  // (the marquee: each song part by its own width — rp_marquee)
@@ -777,7 +802,7 @@ static void radio_part_layout(const FaceScreen &S, int i, float a, const HaloVie
       e.kind = HI_EDGE, e.x = CX, e.y = CX, e.r = 227, e.h = RP_EDGE_H, e.w = 300, e.v = 48 + (32 - 48) * ep, e.scale = 1;
       e.color = L.color, e.alpha = a, e.on_black = true, e.on = nullptr;
       gl_text_mid(P.it[1], gl_ra_ic24, playing ? RD_STOP : RD_PLAY, rd_mid_ic24, CX - 30, ey, 0.85f, L.color2, a, &e);
-      gl_text_mid(P.it[2], gl_ra_t24, playing ? "Stop" : "Play", rd_mid_t24, CX + 14, ey, 1, L.color2, a, &e);
+      gl_text_mid(P.it[2], gl_ra_t24, playing ? TR(FL_RPLAY, "Stop", "Стоп") : TR(FL_RPLAY, "Play", "Пуск"), rd_mid_t24, CX + 14, ey, 1, L.color2, a, &e);
       for (int j = 0; j < 3; j++) halo_view_commit(P.it[j], v);
       box_add(R.box, e);
       R.ax = CX, R.ay = RP_PLAY_Y;
@@ -1030,7 +1055,7 @@ static void rb_layout(const HaloView &view) {
   HaloList &l = u.b_list;
   rd_list_time(u.b_time, l, v);
   const HaloListFx &hd = l.fx[0];
-  gl_text_mid(u.b_head, gl_ra_n32, "Radio", rd_mid_n32, CX, hd.top + 32 * hd.s, hd.s, RD_TEXT, hd.a_bg, &halo_black);
+  gl_text_mid(u.b_head, gl_ra_n32, TR(FL_RBROWSE, "Radio", "Радио"), rd_mid_n32, CX, hd.top + 32 * hd.s, hd.s, RD_TEXT, hd.a_bg, &halo_black);
   halo_view_commit(u.b_head, v);
   bool eq = false;
   rb_v0 = RD_FOLDER_MAX, rb_v1 = 0;
@@ -1048,10 +1073,18 @@ static void rb_layout(const HaloView &view) {
     const float ef = eqc ? rd_eq_fade() : 0;
     gl_text_mid(u.b_ic[i], gl_ra_ic24, RD_FIC[fd.icon % 5], rd_mid_ic24, x0 + 56 * s, cy, s * 1.08f, 0x1B1B1F,
                 ac * (1 - ef), &dc);
-    gl_text_base(u.b_text[i], gl_ra_t24, fd.name, x0 + 104 * s, y0 + 46 * s, s, RD_TEXT, ac, &u.b_card[i]);
-    const char *sub = fd.kind == RF_TOP ? "most listened" : fd.kind == RF_TAG ? "genre" : fd.kind == RF_CC ? "country" : nullptr;
-    if (cur) snprintf(u.b_sub_s[i], sizeof(u.b_sub_s[i]), "on the dial%s", rd_on && rn_playing ? " \xC2\xB7 playing" : rd_eq_mode() == RD_EQ_LOAD ? " \xC2\xB7 buffering" : "");
-    else if (!sub) snprintf(u.b_sub_s[i], sizeof(u.b_sub_s[i]), "%d station%s", rd_fav_n, rd_fav_n == 1 ? "" : "s");
+    gl_text_base(u.b_text[i], gl_ra_t24, rd_fname(fd.name), x0 + 104 * s, y0 + 46 * s, s, RD_TEXT, ac, &u.b_card[i]);
+    const char *sub = fd.kind == RF_TOP ? TR(FL_RBROWSE, "most listened", "популярные") : fd.kind == RF_TAG ? TR(FL_RBROWSE, "genre", "жанр")
+                    : fd.kind == RF_CC ? TR(FL_RBROWSE, "country", "страна") : nullptr;
+    if (cur)
+      snprintf(u.b_sub_s[i], sizeof(u.b_sub_s[i]), "%s%s", TR(FL_RBROWSE, "on the dial", "на шкале"),
+               rd_on && rn_playing ? TR(FL_RBROWSE, " \xC2\xB7 playing", " \xC2\xB7 играет")
+               : rd_eq_mode() == RD_EQ_LOAD ? TR(FL_RBROWSE, " \xC2\xB7 buffering", " \xC2\xB7 загрузка") : "");
+    else if (!sub && lang_ru(FL_RBROWSE)) {  // (1 станция, 2 станции, 5 станций)
+      const int n10 = rd_fav_n % 10, n100 = rd_fav_n % 100;
+      snprintf(u.b_sub_s[i], sizeof(u.b_sub_s[i]), "%d %s", rd_fav_n,
+               n10 == 1 && n100 != 11 ? "станция" : n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14) ? "станции" : "станций");
+    } else if (!sub) snprintf(u.b_sub_s[i], sizeof(u.b_sub_s[i]), "%d station%s", rd_fav_n, rd_fav_n == 1 ? "" : "s");
     else strlcpy(u.b_sub_s[i], sub, sizeof(u.b_sub_s[i]));
     gl_text_base(u.b_sub[i], gl_ra_t20, u.b_sub_s[i], x0 + 104 * s, y0 + 80 * s, s, RD_DIM, ac, &u.b_card[i]);
     for (HaloItem *it : {&dc, &u.b_ic[i], &u.b_text[i], &u.b_sub[i]}) halo_view_commit(*it, v);
@@ -1176,7 +1209,7 @@ static void rs_layout(const HaloView &view) {
   const RdFolder &fd = RD_FOLDER[u.s_folder];
   rd_list_time(u.s_time, l, v);
   const HaloListFx &hd = l.fx[0];
-  gl_text_mid(u.s_head, gl_ra_n32, fd.name, rd_mid_n32, CX, hd.top + 32 * hd.s, hd.s, RD_TEXT, hd.a_bg, &halo_black);
+  gl_text_mid(u.s_head, gl_ra_n32, rd_fname(fd.name), rd_mid_n32, CX, hd.top + 32 * hd.s, hd.s, RD_TEXT, hd.a_bg, &halo_black);
   halo_view_commit(u.s_head, v);
   const int n = u.s_state == 1 ? u.s_n : 0;
   bool eq = false;
@@ -1229,14 +1262,15 @@ static void rs_layout(const HaloView &view) {
       halo_view_commit(it, v);
     }
   }
-  const char *msg = u.s_state == 2 ? (rn_net == RN_NOWIFI ? "No Wi-Fi" : "No connection")
-                    : u.s_state == 1 && !u.s_n ? (fd.kind == RF_FAV ? "No favorites yet" : "Nothing here") : "";
+  const char *msg = u.s_state == 2 ? (rn_net == RN_NOWIFI ? TR(FL_RFOLDER, "No Wi-Fi", "Нет Wi-Fi") : TR(FL_RFOLDER, "No connection", "Нет связи"))
+                    : u.s_state == 1 && !u.s_n ? (fd.kind == RF_FAV ? TR(FL_RFOLDER, "No favorites yet", "Избранного нет") : TR(FL_RFOLDER, "Nothing here", "Пусто"))
+                    : "";
   gl_text_mid(u.s_msg, gl_ra_t24, msg, rd_mid_t24, CX, 214, 1, RD_DIM, *msg ? 1 : 0, &halo_black);
   halo_view_commit(u.s_msg, v);
   HaloItem &rb = u.s_btn;
   rb.kind = HI_RRECT, rb.x = CX, rb.y = 274, rb.w = 124, rb.h = 52, rb.r = 26, rb.scale = 1, rb.color = RD_CARD;
   rb.alpha = u.s_state == 2 ? 1 : 0, rb.on_black = true, rb.on = nullptr;
-  gl_text_mid(u.s_btn_t, gl_ra_t20, "Retry", rd_mid_t20, CX, 274, 1, RD_TEXT, rb.alpha, &rb);
+  gl_text_mid(u.s_btn_t, gl_ra_t20, TR(FL_RFOLDER, "Retry", "Повтор"), rd_mid_t20, CX, 274, 1, RD_TEXT, rb.alpha, &rb);
   halo_view_commit(rb, v), halo_view_commit(u.s_btn_t, v);
   rd_edge_layout(u.s_edge, v);  // what plays (a tap — back to the main screen)
 }

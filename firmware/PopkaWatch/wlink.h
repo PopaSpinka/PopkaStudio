@@ -106,7 +106,7 @@ static float wl_spin;        // the spinner's turn
 static float wl_mid_title, wl_mid_20, wl_mid_24, wl_mid_28, wl_mid_22, wl_mid_17, wl_mid_ic;
 static RxWatch wl_l[WL_ROWS], wl_k;
 static int wl_ln;
-static char wl_name[WL_ROWS][24], wl_pct[WL_ROWS][8], wl_kname[24], wl_kline[40], wl_kpct[8], wl_kdbm[12], wl_head[16];
+static char wl_name[WL_ROWS][24], wl_pct[WL_ROWS][8], wl_kname[24], wl_kline[80], wl_kpct[8], wl_kdbm[12], wl_head[40];  // (Russian: 2 bytes a letter)
 
 enum { WB_FIND, WB_STOP, WB_AGAIN, WB_FORGET, WB_FIND2, WB_CONN0 };  // the buttons (WB_CONN0 + i — the i-th pill's)
 
@@ -141,10 +141,10 @@ static void wl_addr(char *out, size_t n, const uint8_t *mac) {  // "PopkaWatch �
   snprintf(out, n, "PopkaWatch \xC2\xB7\xC2\xB7%02X%02X", mac[1], mac[0]);
 }
 static void wl_ago(char *out, size_t n, int32_t ms) {
-  if (ms < 0) snprintf(out, n, "not heard yet");
-  else if (ms < 60000) snprintf(out, n, "heard %d s ago", (int)(ms / 1000) < 1 ? 1 : (int)(ms / 1000));
-  else if (ms < 3600000) snprintf(out, n, "heard %d min ago", (int)(ms / 60000));
-  else snprintf(out, n, "heard %d h ago", (int)(ms / 3600000));
+  if (ms < 0) snprintf(out, n, "%s", TR(FL_WLINK, "not heard yet", "ещё не слышно"));
+  else if (ms < 60000) snprintf(out, n, TR(FL_WLINK, "heard %d s ago", "%d с назад"), (int)(ms / 1000) < 1 ? 1 : (int)(ms / 1000));
+  else if (ms < 3600000) snprintf(out, n, TR(FL_WLINK, "heard %d min ago", "%d мин назад"), (int)(ms / 60000));
+  else snprintf(out, n, TR(FL_WLINK, "heard %d h ago", "%d ч назад"), (int)(ms / 3600000));
 }
 
 // ---------- the buttons' places (the mockup's, 480 × 480) ----------
@@ -302,20 +302,21 @@ static void wlink_layout(const HaloView &view) {
   const float in = halo_clamp01(wl_in.x);
   HaloView v = view;  // a state just shown: from 97 % and transparent
   v.a *= in, v.s *= 0.97f + 0.03f * in;
-  wl_text(gl_title, "Watch", wl_mid_title, 0, 32, 52, GL_TEXT, &halo_black);
+  wl_text(gl_title, TR(FL_WLINK, "Watch", "Часы"), wl_mid_title, 0, 32, 52, GL_TEXT, &halo_black);
   const bool near = wl_k.age_ms >= 0 && wl_k.age_ms < WL_AWAY_MS;
   const int left = rx_find_left_ms();
-  if (st == 0) snprintf(wl_head, sizeof wl_head, "Not connected");
-  else if (st == 2) snprintf(wl_head, sizeof wl_head, near ? "Connected" : "Away");
-  else if (left > 0) snprintf(wl_head, sizeof wl_head, "Searching\xE2\x80\xA6");
+  if (st == 0) snprintf(wl_head, sizeof wl_head, "%s", TR(FL_WLINK, "Not connected", "Не подключены"));
+  else if (st == 2) snprintf(wl_head, sizeof wl_head, "%s", near ? TR(FL_WLINK, "Connected", "Подключены") : TR(FL_WLINK, "Away", "Не рядом"));
+  else if (left > 0) snprintf(wl_head, sizeof wl_head, "%s", TR(FL_WLINK, "Searching\xE2\x80\xA6", "Поиск\xE2\x80\xA6"));
+  else if (lang_ru(FL_WLINK)) snprintf(wl_head, sizeof wl_head, "Найдено: %d", wl_ln);
   else snprintf(wl_head, sizeof wl_head, wl_ln == 1 ? "1 found" : "%d found", wl_ln);
   wl_text(gl_t20, wl_head, wl_mid_20, 2, 448, 54, st == 2 && near ? WL_GREEN : GL_DIM, &halo_black);
 
   if (st == 0) {  // nothing kept: a dim watch, the words, Find watch
     wl_watch(CX, 190, 2.4f, WL_FAINT, 0x121316, false, 1);
-    wl_text(gl_t24, "No watch yet", wl_mid_24, 1, CX, 286, GL_TEXT, &halo_black);
-    wl_text(gl_wl_t17, "Turn Presence on in the watch project", wl_mid_17, 1, CX, 318, GL_DIM, &halo_black);
-    wl_button(WB_FIND, "Find watch", gl_wl_t28, wl_mid_28, WL_BLUE, WL_BLUE_INK, 1, true);
+    wl_text(gl_t24, TR(FL_WLINK, "No watch yet", "Часов нет"), wl_mid_24, 1, CX, 286, GL_TEXT, &halo_black);
+    wl_text(gl_wl_t17, TR(FL_WLINK, "Turn Presence on in the watch project", "Нужен Presence в проекте часов"), wl_mid_17, 1, CX, 318, GL_DIM, &halo_black);
+    wl_button(WB_FIND, TR(FL_WLINK, "Find watch", "Найти часы"), gl_wl_t28, wl_mid_28, WL_BLUE, WL_BLUE_INK, 1, true);
   } else if (st == 2) {  // kept: the card
     const RxWatch &w = wl_k;
     HaloItem &card = wl_rect(WL_X, 96, WL_W, 196, 30, WL_PILL);
@@ -324,7 +325,7 @@ static void wlink_layout(const HaloView &view) {
     wl_shape(HI_CIRCLE, 132, 138, 0, 0, 9, near ? WL_GREEN : WL_FAINT);
     snprintf(wl_kname, sizeof wl_kname, "PopkaWatch");
     wl_text(gl_wl_t28, wl_kname, wl_mid_28, 0, 168, 146, GL_TEXT, &card);
-    char ago[24];
+    char ago[48];
     wl_ago(ago, sizeof ago, w.age_ms);
     snprintf(wl_kline, sizeof wl_kline, "\xC2\xB7\xC2\xB7%02X%02X  \xC2\xB7  %s", w.mac[1], w.mac[0], ago);
     wl_text(gl_wl_t22, wl_kline, wl_mid_22, 0, 168, 180, GL_DIM, &card);
@@ -337,11 +338,11 @@ static void wlink_layout(const HaloView &view) {
       snprintf(wl_kdbm, sizeof wl_kdbm, "%d dBm", w.rssi);
       wl_text(gl_wl_t17, wl_kdbm, wl_mid_17, 0, 310, 220, GL_DIM, &card);
     }
-    wl_text(gl_wl_t17, wl_sure_ms ? "Tap Forget again to unlink this watch"
-                                  : "Who is home and the vacuum come from this watch",
+    wl_text(gl_wl_t17, wl_sure_ms ? TR(FL_WLINK, "Tap Forget again to unlink this watch", "\xC2\xABЗабыть\xC2\xBB ещё раз \xE2\x80\x94 отвязать часы")
+                                  : TR(FL_WLINK, "Who is home and the vacuum come from this watch", "Кто дома и пылесос \xE2\x80\x94 от этих часов"),
             wl_mid_17, 1, CX, 330, wl_sure_ms ? WL_RED : GL_DIM, &halo_black);
-    wl_button(WB_FORGET, "Forget", gl_t24, wl_mid_24, wl_sure_ms ? WL_RED : WL_PILL, wl_sure_ms ? 0x2B0B08 : WL_RED, 1);
-    wl_button(WB_FIND2, "Find again", gl_t24, wl_mid_24, WL_PILL, GL_TEXT, 1);
+    wl_button(WB_FORGET, TR(FL_WLINK, "Forget", "Забыть"), gl_t24, wl_mid_24, wl_sure_ms ? WL_RED : WL_PILL, wl_sure_ms ? 0x2B0B08 : WL_RED, 1);
+    wl_button(WB_FIND2, TR(FL_WLINK, "Find again", "Искать снова"), gl_t24, wl_mid_24, WL_PILL, GL_TEXT, 1);
   } else {  // the search's list
     for (int i = 0; i < wl_ln; i++) {
       const RxWatch &w = wl_l[i];
@@ -355,18 +356,18 @@ static void wlink_layout(const HaloView &view) {
       else snprintf(wl_pct[i], sizeof wl_pct[i], "--");
       wl_text(gl_wl_t17, wl_pct[i], wl_mid_17, 0, 138 + dx, y + 56, wl_mix(0, GL_DIM, u), &pill);
       wl_bars(196 + dx, y + 63, w.rssi, GL_DIM, 0.75f, u, wl_mix(0, WL_PILL, u));
-      if (u > 0.98f) wl_button(WB_CONN0 + i, "Connect", gl_t20, wl_mid_20, i == 0 ? WL_BLUE : WL_BTN, i == 0 ? WL_BLUE_INK : GL_TEXT, 1);
+      if (u > 0.98f) wl_button(WB_CONN0 + i, TR(FL_WLINK, "Connect", "Связать"), gl_t20, wl_mid_20, i == 0 ? WL_BLUE : WL_BTN, i == 0 ? WL_BLUE_INK : GL_TEXT, 1);
     }
     if (left > 0 && wl_ln < WL_ROWS) {  // still listening
       const float y = WL_ROW_Y + wl_ln * WL_ROW_DY;
       HaloItem &pill = wl_rect(WL_X, y, WL_W, WL_ROW_H, 26, 0x16171A);
       wl_spinner(72, y + 40, 13, GL_DIM);
-      wl_text(gl_wl_t22, rx_air() ? "Listening\xE2\x80\xA6" : "Waiting for Wi-Fi\xE2\x80\xA6", wl_mid_22, 0, 100, y + 40, GL_DIM, &pill);
+      wl_text(gl_wl_t22, rx_air() ? TR(FL_WLINK, "Listening\xE2\x80\xA6", "Поиск\xE2\x80\xA6") : TR(FL_WLINK, "Waiting for Wi-Fi\xE2\x80\xA6", "Ожидание Wi-Fi\xE2\x80\xA6"), wl_mid_22, 0, 100, y + 40, GL_DIM, &pill);
     } else if (!wl_ln) {  // the search ended with nobody
-      wl_text(gl_t24, "No watch heard", wl_mid_24, 1, CX, 170, GL_TEXT, &halo_black);
-      wl_text(gl_wl_t17, "Presence on, the watch near the board?", wl_mid_17, 1, CX, 204, GL_DIM, &halo_black);
+      wl_text(gl_t24, TR(FL_WLINK, "No watch heard", "Часы не найдены"), wl_mid_24, 1, CX, 170, GL_TEXT, &halo_black);
+      wl_text(gl_wl_t17, TR(FL_WLINK, "Presence on, the watch near the board?", "Presence включён, часы рядом?"), wl_mid_17, 1, CX, 204, GL_DIM, &halo_black);
     }
-    wl_button(left > 0 ? WB_STOP : WB_AGAIN, left > 0 ? "Stop" : "Search again", gl_wl_t22, wl_mid_22, 0, GL_DIM, 1);
+    wl_button(left > 0 ? WB_STOP : WB_AGAIN, left > 0 ? TR(FL_WLINK, "Stop", "Стоп") : TR(FL_WLINK, "Search again", "Искать снова"), gl_wl_t22, wl_mid_22, 0, GL_DIM, 1);
   }
   for (int i = wl_n; i < WL_IT; i++) {  // the rest: hidden, set afresh
     HaloItem &it = wl_it[i];

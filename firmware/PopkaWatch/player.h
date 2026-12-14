@@ -680,10 +680,10 @@ static void pl_fade_col(int x, float k, int y0, int y1) {  // the marquee's soft
 static void pl_texts(float alpha) {
   const HaloView &v = pl_v;
   if (!mu_n) {
-    halo_text(gl_title, "No music", halo_view_x(v, CX), halo_view_y(v, PL_TITLE_Y) - pl_mid_t * v.s,
+    halo_text(gl_title, TR(FL_MUSIC, "No music", "Нет музыки"), halo_view_x(v, CX), halo_view_y(v, PL_TITLE_Y) - pl_mid_t * v.s,
               halo_dim(PL_ON_SURFACE, (int)(alpha * 256)), 1, 1, v.s, 0, 0);
 #ifdef HALO_SD_CS
-#define PL_NO_MUSIC "MP3 / WAV in /music on microSD"
+#define PL_NO_MUSIC TR(FL_MUSIC, "MP3 / WAV in /music on microSD", "MP3 / WAV в /music на microSD")
 #else
 #define PL_NO_MUSIC "tools/halo_music.py --flash"
 #endif

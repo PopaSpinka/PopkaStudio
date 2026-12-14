@@ -318,6 +318,12 @@ static bool wgr_layout(const FaceScreen &S, int i, float a, const HaloView &v0) 
     case FL_WEEKARC: {
       if (!L.font) break;
       static const char *const LET[7] = {"S", "M", "T", "W", "T", "F", "S"};
+#if HAS_LANG
+      static const char *const LET_RU[7] = {"В", "П", "В", "С", "Ч", "П", "С"};  // (Sunday first, as LET)
+      const char *const *let = lang_ru(FL_WEEKARC) ? LET_RU : LET;
+#else
+      const char *const *let = LET;
+#endif
       const int today = ok ? t.tm_wday : -1;
       if (ok && (uint8_t)wg_s[7][0] != t.tm_mday) {  // (a new day: the seven numbers)
         wg_s[7][0] = t.tm_mday;
@@ -338,7 +344,7 @@ static bool wgr_layout(const FaceScreen &S, int i, float a, const HaloView &v0) 
         const bool now = j == today;
         const uint32_t c = j < today ? L.color : L.color2, n = now ? dark : wgr_mix(c, 0xFFFFFF, 0.3f);
         const HaloItem *on = now ? &cap : &halo_black;
-        wx_text(R.g[j], *L.font, LET[j], R.mid, 1, x, WR_WEEK_LET_Y, 1, now ? dark : c, a, on, L.spacing);
+        wx_text(R.g[j], *L.font, let[j], R.mid, 1, x, WR_WEEK_LET_Y, 1, now ? dark : c, a, on, L.spacing);
         halo_view_commit(R.g[j], v);
         if (L.font2) {
           wx_text(R.g[7 + j], *L.font2, wg_s[j], R.top, 1, x, WR_WEEK_NUM_Y, 1, n, ok ? a : 0, on, 0);
@@ -355,7 +361,9 @@ static bool wgr_layout(const FaceScreen &S, int i, float a, const HaloView &v0) 
       wx_deg(now_s, sizeof(now_s), d.now), wx_deg(hi_s, sizeof(hi_s), d.hi), wx_deg(lo_s, sizeof(lo_s), d.lo), wx_deg(fl_s, sizeof(fl_s), d.feels);
       ay = WR_INFO_Y;
       if (fmt != IF_ICONS) {
-        if (fmt == IF_WORDS) snprintf(wg_s[0], 48, "%s %s · feels like %s", now_s, WX_WORD[d.kind & 3], fl_s);  // (two rows)
+        if (fmt == IF_WORDS)  // (three rows: «-12° малооблачно · ощущается -15°» is 56 bytes)
+          snprintf(wg_s[0], 72, TR(FL_INFOLINE, "%s %s · feels like %s", "%s %s · ощущ. %s"), now_s,
+                   wx_word(FL_INFOLINE, d.kind & 3, WXW_LOWER), fl_s);
         else snprintf(wg_s[0], 48, "%s · %s / %s", now_s, hi_s, lo_s);
         wg_text(R.g[1], *L.font, wg_s[0], R.mid, CX, WR_INFO_Y, L.color, a, L.spacing, v);
         for (int j = 0; j < 6; j++)
@@ -395,7 +403,7 @@ static bool wgr_layout(const FaceScreen &S, int i, float a, const HaloView &v0) 
         const float x = WR_FC_X0 + j * WR_FC_STEP;
         const float y = WR_FC_BOX_Y + (known ? WR_FC_BOTTOM - (deg[j] - lo) * to_y : (WR_FC_TOP + WR_FC_BOTTOM) / 2);
         if (!ok) snprintf(wg_s[j], 24, "--");
-        else if (fc_h24) snprintf(wg_s[j], 24, "%02d", h);
+        else if (fc_h24 || lang_ru(FL_FORECAST)) snprintf(wg_s[j], 24, "%02d", h);
         else snprintf(wg_s[j], 24, "%d %cM", h % 12 ? h % 12 : 12, h < 12 ? 'A' : 'P');
         if (L.font2) wx_text(R.g[j], *L.font2, wg_s[j], R.top, 1, x, WR_FC_HOUR_Y, 1, L.color2, a, &halo_black, L.spacing), halo_view_commit(R.g[j], v);
         const HaloImage *im = L.icons ? L.icons[(c.t0 ? c.hk[k] : d.kind) & 3] : nullptr;
@@ -417,9 +425,11 @@ static bool wgr_layout(const FaceScreen &S, int i, float a, const HaloView &v0) 
     case FL_DATEFRAME: {
       if (!L.font) break;
       const float half = (L.p > 0 ? L.p : WR_FRAME_GAP) / 2;
-      snprintf(wg_s[0], 24, "%s", ok ? WEEKDAY_FULL[t.tm_wday] : "---");
-      if (ok) snprintf(wg_s[1], 24, "%s %d", MONTH_FULL[t.tm_mon], t.tm_mday);
-      else snprintf(wg_s[1], 24, "---");
+      const bool ru = lang_ru(FL_DATEFRAME);  // (a Russian date is day first: «4 НОЯБРЯ»; a row of 24 holds the longest)
+      snprintf(wg_s[0], 24, "%s", ok ? (ru ? RU_WD_FULL : WEEKDAY_FULL)[t.tm_wday] : "---");
+      if (!ok) snprintf(wg_s[1], 24, "---");
+      else if (ru) snprintf(wg_s[1], 24, "%d %s", t.tm_mday, RU_MON_DATE[t.tm_mon]);
+      else snprintf(wg_s[1], 24, "%s %d", MONTH_FULL[t.tm_mon], t.tm_mday);
       wg_text(R.g[0], *L.font, wg_s[0], R.mid, CX, WR_FRAME_CY - half - WR_FRAME_TEXT, L.color, a, L.spacing, v);
       wg_text(R.g[3], *L.font, wg_s[1], R.mid, CX, WR_FRAME_CY + half + WR_FRAME_TEXT, L.color, a, L.spacing, v);
       for (int j = 1; j <= 2; j++) {

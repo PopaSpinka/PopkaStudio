@@ -152,11 +152,11 @@ static void tm_fmt_tile(char *num, char *unit, uint32_t s) {  // a tile: "5" MIN
   if (s >= 3600) {
     if (s % 3600 == 0) snprintf(num, 8, "%u", (unsigned)(s / 3600));
     else snprintf(num, 8, "%u:%02u", (unsigned)(s / 3600), (unsigned)(s / 60 % 60));
-    strcpy(unit, "H");
+    strcpy(unit, TR(FL_TIMER, "H", "Ч"));
   } else {
     if (s % 60 == 0) snprintf(num, 8, "%u", (unsigned)(s / 60));
     else snprintf(num, 8, "%u:%02u", (unsigned)(s / 60), (unsigned)(s % 60));
-    strcpy(unit, s < 60 ? "SEC" : "MIN");
+    strcpy(unit, s < 60 ? TR(FL_TIMER, "SEC", "СЕК") : TR(FL_TIMER, "MIN", "МИН"));
     if (s < 60) snprintf(num, 8, "%u", (unsigned)s);
   }
 }
@@ -359,8 +359,8 @@ struct TmPool {
 #define TM_OV_IT 40
 static TmPool tm_P = {nullptr, {}, 0, TM_IT}, tm_OV = {nullptr, {}, 0, TM_OV_IT}, *tm_pool = &tm_P;
 static float tm_mid_n180, tm_mid_t30, tm_mid_n64, tm_mid_n120, tm_mid_t24, tm_mid_t18, tm_mid_ic30, tm_mid_ic44;
-static char tm_tile_num[TM_MAX][8], tm_tile_unit[TM_MAX][4], tm_time_s[12], tm_of_s[16], tm_dial_s[8];
-static char tm_ring_s[12], tm_end_s[8], tm_ended_len_s[20];
+static char tm_tile_num[TM_MAX][8], tm_tile_unit[TM_MAX][8], tm_time_s[12], tm_of_s[24], tm_dial_s[8];
+static char tm_ring_s[12], tm_end_s[8], tm_ended_len_s[32];  // (units and words: room for Russian, 2 bytes a letter)
 
 // The part the items are made for now, and its middle — what its dx, dy move and its size is about
 static int tm_cq = TPT_NONE;
@@ -446,15 +446,15 @@ static void tm_layout_list(float a, bool edit, float ek) {
   tm_part(TPT_NONE, 0, 0);
 #ifdef HAS_APPHEAD
   tm_head_on = true;
-  ah_layout(tm_head, edit ? "Edit" : "Timer", 0, a, tm_v, 1 - ek);
+  ah_layout(tm_head, edit ? TR(FL_TIMER, "Edit", "Правка") : TR(FL_TIMER, "Timer", "Таймер"), 0, a, tm_v, 1 - ek);
   const float dnx = AH_TIME_R, dny = AH_Y;
 #else
-  tm_text(gl_tm_t24, edit ? "Edit" : "Timer", tm_mid_t24, edit ? 64 : TM_CX, 34, TM_DIM, a, &halo_black, 1, edit ? 0 : 1);
+  tm_text(gl_tm_t24, edit ? TR(FL_TIMER, "Edit", "Правка") : TR(FL_TIMER, "Timer", "Таймер"), tm_mid_t24, edit ? 64 : TM_CX, 34, TM_DIM, a, &halo_black, 1, edit ? 0 : 1);
   const float dnx = TM_W - 64, dny = 34;
 #endif
   if (ek > 0.01f) {
     tm_part(TPT_DONE, dnx, dny);
-    tm_text(gl_tm_t24, "Done", tm_mid_t24, dnx, dny, tm_c(0), a * ek, &halo_black, 1, 2);
+    tm_text(gl_tm_t24, TR(FL_TIMER, "Done", "Готово"), tm_mid_t24, dnx, dny, tm_c(0), a * ek, &halo_black, 1, 2);
     if (edit) tm_hb_set(tm_hb[TB_DONE], dnx - 30, dny, 90, 44);
   }
   const float t = tm_pin >= 0 ? 0.3f : halo_ms() / 1000.0f;  // (the studio's still page: the wiggle stands)
@@ -563,17 +563,17 @@ static void tm_layout_new(float a) {
   tm_part(TPT_NNUM, cx, cy - 10);
   tm_text(gl_tm_n120, tm_dial_s, tm_mid_n120, cx, cy - 10, tm_c(0), a, &halo_black, tm_dial_m < 60 ? 0.92f : 0.62f);
   tm_part(TPT_NCAP, cx, cy + 58);
-  tm_text(gl_tm_t18, tm_dial_m < 60 ? "MIN" : "H : MIN", tm_mid_t18, cx, cy + 58, tm_c(0), a, &halo_black, 1, 1, 1);
+  tm_text(gl_tm_t18, tm_dial_m < 60 ? TR(FL_TIMER, "MIN", "МИН") : TR(FL_TIMER, "H : MIN", "Ч : МИН"), tm_mid_t18, cx, cy + 58, tm_c(0), a, &halo_black, 1, 1, 1);
   // Start and ×: their outer corners along the glass
   const float sk = tm_sc(TB_START), xk = tm_sc(TB_CANCEL);
   tm_part(TPT_START, st[0], st[1]);
   HaloItem &sp = tm_button(TB_START, st, TM_WIDE ? 2 : 4, tm_c(0), a);
   if (TM_WIDE) {
     tm_text(gl_tm_ic30, TM_IC_PLAY, tm_mid_ic30, st[0], st[1] - 18 * sk, tm_c(1), a, &sp, 1.25f * sk);
-    tm_text(gl_tm_t30, "Start", tm_mid_t30, st[0], st[1] + 26 * sk, tm_c(1), a, &sp, 0.8f * sk);
+    tm_text(gl_tm_t30, TR(FL_TIMER, "Start", "Старт"), tm_mid_t30, st[0], st[1] + 26 * sk, tm_c(1), a, &sp, 0.8f * sk);
   } else {
     tm_text(gl_tm_ic30, TM_IC_PLAY, tm_mid_ic30, st[0] - 50 * sk, st[1], tm_c(1), a, &sp, 0.9f * sk);
-    tm_text(gl_tm_t30, "Start", tm_mid_t30, st[0] + 14 * sk, st[1], tm_c(1), a, &sp, sk);
+    tm_text(gl_tm_t30, TR(FL_TIMER, "Start", "Старт"), tm_mid_t30, st[0] + 14 * sk, st[1], tm_c(1), a, &sp, sk);
   }
   tm_part(TPT_CANCEL, cn[0], cn[1]);
   HaloItem &cp = tm_button(TB_CANCEL, cn, TM_WIDE ? 4 : 8, tm_c(0), a);
@@ -603,7 +603,7 @@ static void tm_layout_run(float a, bool paused) {
       tm_text(gl_tm_ic30, paused ? TM_IC_PLAY : TM_IC_PAUSE, tm_mid_ic30, x, y, tm_c(1), a, &pl, 1.3f * k);
     } else if (i == 1) {  // +1 big, MIN under it
       tm_text(gl_tm_t30, "+1", tm_mid_t30, x, y - 10 * k, tm_c(1), a, &pl, 1.45f * k);
-      tm_text(gl_tm_t18, "MIN", tm_mid_t18, x, y + 26 * k, tm_c(2), a, &pl, 0.85f * k, 1, 2);
+      tm_text(gl_tm_t18, TR(FL_TIMER, "MIN", "МИН"), tm_mid_t18, x, y + 26 * k, tm_c(2), a, &pl, 0.85f * k, 1, 2);
     } else {
       tm_text(gl_tm_ic30, TM_IC_STOP, tm_mid_ic30, x, y, tm_c(1), a, &pl, 1.05f * k);
     }
@@ -617,7 +617,7 @@ static Press tm_ov_press[TO_N];
 static int tm_ov_armed = -1;
 static float tm_ovb[TO_N][4];  // (as tm_hb)
 static uint8_t tm_ov_owner;
-static char tm_aod_s[32], tm_over_s[12], tm_now_s[8], tm_date_s[16], tm_left_s[8];
+static char tm_aod_s[32], tm_over_s[12], tm_now_s[8], tm_date_s[24], tm_left_s[8];
 
 // The bottom pair, 14 px from the glass, its outer corners along it: the left one lw wide, the right one the rest; each
 // a part (ql, qr)
@@ -655,34 +655,38 @@ static void tm_layout_up(float t, uint32_t past) {
   snprintf(tm_over_s, sizeof tm_over_s, "+%u:%02u", (unsigned)(past / 60), (unsigned)(past % 60));
   const uint32_t dur = tm_pin >= 0 ? TM_DEMO_DUR_S : tm_dur_s;
   tm_part(TPT_ULABEL, TM_CX, cy - 80);
-  tm_text(gl_tm_t18, "TIME'S UP", tm_mid_t18, TM_CX, cy - 80, tm_c(0), 1, &halo_black, 1, 1, 2);
+  tm_text(gl_tm_t18, TR(FL_TIMER, "TIME'S UP", "ВРЕМЯ ВЫШЛО"), tm_mid_t18, TM_CX, cy - 80, tm_c(0), 1, &halo_black, 1, 1, 2);
   tm_part(TPT_ULEN, TM_CX, cy - 2);
   tm_text(gl_tm_n120, tm_ring_s, tm_mid_n120, TM_CX, cy - 2, tm_c(0), 1, &halo_black, dur >= 3600 ? 0.66f : 0.9f);
   tm_part(TPT_UOVER, TM_CX, cy + 66);
   tm_text(gl_tm_t24, tm_over_s, tm_mid_t24, TM_CX, cy + 66, tm_c(0), 1, &halo_black, 1.08f);
-  tm_ov_pair(true, TO_PLUS, TPT_UPLUS, "+1 min", TO_STOP, TPT_USTOP, TM_IC_STOP, "Stop", 1);
+  tm_ov_pair(true, TO_PLUS, TPT_UPLUS, TR(FL_TIMER, "+1 min", "+1 мин"), TO_STOP, TPT_USTOP, TM_IC_STOP,
+             TR(FL_TIMER, "Stop", "Стоп"), 1);
 }
 // Timer ended: the hourglass and its words, the end's time, the length; Restart / OK
 static void tm_layout_ended() {
   const float y0 = TM_WIDE ? 80 : 110;
   tm_part(TPT_ETITLE, TM_CX, y0);
   {
-    const float k = tq().k, tw = tm_tw(gl_tm_t24, "Timer ended") / k, x0 = TM_CX - (24 + 10 + tw) / 2;  // (in its own px)
+    const char *te = TR(FL_TIMER, "Timer ended", "Таймер истёк");
+    const float k = tq().k, tw = tm_tw(gl_tm_t24, te) / k, x0 = TM_CX - (24 + 10 + tw) / 2;  // (in its own px)
     tm_text(gl_tm_ic30, TM_IC_HG, tm_mid_ic30, x0 + 12, y0, tm_c(1), 1, &halo_black, 0.85f);
-    tm_text(gl_tm_t24, "Timer ended", tm_mid_t24, x0 + 34, y0, tm_c(0), 1, &halo_black, 1, 0);
+    tm_text(gl_tm_t24, te, tm_mid_t24, x0 + 34, y0, tm_c(0), 1, &halo_black, 1, 0);
   }
   tm_part(TPT_ETIME, TM_CX, y0 + 88);
   tm_text(gl_tm_n120, tm_end_s, tm_mid_n120, TM_CX, y0 + 88, tm_c(0), 1, &halo_black);
   tm_part(TPT_ELEN, TM_CX, y0 + 170);
   tm_text(gl_tm_t18, tm_ended_len_s, tm_mid_t18, TM_CX, y0 + 170, tm_c(0), 1, &halo_black, 1, 1, 2);
-  tm_ov_pair(false, TO_RESTART, TPT_ERESTART, "Restart", TO_OK, TPT_EOK, nullptr, "OK", 1);
+  tm_ov_pair(false, TO_RESTART, TPT_ERESTART, TR(FL_TIMER, "Restart", "Заново"), TO_OK, TPT_EOK, nullptr,
+             TR(FL_TIMER, "OK", "ОК"), 1);
 }
-static void tm_fmt_date(char *out, int n, time_t t) {  // FRI 28 AUG
+static void tm_fmt_date(char *out, int n, time_t t) {  // FRI 28 AUG (Russian: ПТ 28 АВГ)
   static const char *const WD[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
   static const char *const MO[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
   struct tm lt;
   localtime_r(&t, &lt);
-  snprintf(out, n, "%s %d %s", WD[lt.tm_wday % 7], lt.tm_mday, MO[lt.tm_mon % 12]);
+  if (lang_ru(FL_TIMER)) snprintf(out, n, "%s %d %s", RU_WD2[lt.tm_wday % 7], lt.tm_mday, RU_MON3[lt.tm_mon % 12]);
+  else snprintf(out, n, "%s %d %s", WD[lt.tm_wday % 7], lt.tm_mday, MO[lt.tm_mon % 12]);
 }
 // Always On while it runs (redo15, Always On 1): its own screen over the face — the time and the date, the minutes left
 // big, when it ends; k — how far in. Drawn at Always On's one frame a minute, as the face would be
@@ -707,17 +711,17 @@ static void tm_layout_aod(float k, bool paused) {
   const float ns = last ? 0.84f : (left > 99 * 60 ? 0.8f : 1), ny = TM_WIDE ? 182 : 236;
   tm_part(TPT_AMIN, TM_CX, ny);
   {
-    const float K = tq().k, nw = tm_tw(gl_tm_n180, tm_left_s, ns) / K, mw = tm_tw(gl_tm_t30, "min", 1.2f) / K, mg = 14;
+    const float K = tq().k, nw = tm_tw(gl_tm_n180, tm_left_s, ns) / K, mw = tm_tw(gl_tm_t30, TR(FL_TIMER, "min", "мин"), 1.2f) / K, mg = 14;
     const float nx = TM_CX - (nw + mg + mw) / 2;
     const uint32_t nc = paused ? tm_c(1) : tm_c(0);
     tm_text(gl_tm_n180, tm_left_s, tm_mid_n180, nx, ny, nc, k, &halo_black, ns, 0);
-    tm_text(gl_tm_t30, "min", tm_mid_t30, nx + nw + mg, ny + 62 * ns - 8, nc, k, &halo_black, 1.2f, 0);
+    tm_text(gl_tm_t30, TR(FL_TIMER, "min", "мин"), tm_mid_t30, nx + nw + mg, ny + 62 * ns - 8, nc, k, &halo_black, 1.2f, 0);
   }
   // at the bottom: when it ends (paused — "paused")
   char e[8];
   tm_fmt_clock(e, sizeof e, tm_pin >= 0 ? now + TM_DEMO_LEFT_MS / 1000 : tm_end_t);
-  if (paused) snprintf(tm_aod_s, sizeof tm_aod_s, "paused");
-  else snprintf(tm_aod_s, sizeof tm_aod_s, "ends %s", e);
+  if (paused) snprintf(tm_aod_s, sizeof tm_aod_s, "%s", TR(FL_TIMER, "paused", "пауза"));
+  else snprintf(tm_aod_s, sizeof tm_aod_s, TR(FL_TIMER, "ends %s", "до %s"), e);
   const float by = TM_H - (TM_WIDE ? 52 : 70);
   tm_part(TPT_AENDS, TM_CX, by);
   {
@@ -810,7 +814,7 @@ static void tm_ring_start() {
   tm_on = false, tm_ring = 1, tm_missed = false, tm_ring_ms = halo_ms(), tm_next_ms = tm_ring_ms + 150, tm_cycle = 0;
   tm_fmt_hms(tm_ring_s, sizeof tm_ring_s, tm_dur_s);
   tm_fmt_clock(tm_end_s, sizeof tm_end_s, tm_clock_ok() ? tm_end_t : time(nullptr));
-  snprintf(tm_ended_len_s, sizeof tm_ended_len_s, "%s TIMER", tm_ring_s);
+  snprintf(tm_ended_len_s, sizeof tm_ended_len_s, TR(FL_TIMER, "%s TIMER", "ТАЙМЕР %s"), tm_ring_s);
   tm_save_run();
   LOG("timer: time's up (%u s)\n", (unsigned)tm_dur_s);
 }
@@ -905,7 +909,7 @@ static void timer_tick(float dt) {
   tm_fmt_hms(tm_time_s, sizeof tm_time_s, s);
   char d[12];
   tm_fmt_hms(d, sizeof d, tm_pin >= 0 ? TM_DEMO_DUR_S : tm_dur_s);
-  snprintf(tm_of_s, sizeof tm_of_s, "OF %s", d);
+  snprintf(tm_of_s, sizeof tm_of_s, TR(FL_TIMER, "OF %s", "ИЗ %s"), d);
   for (int i = 0; i < tm_ntiles; i++) tm_fmt_tile(tm_tile_num[i], tm_tile_unit[i], tm_tiles[i]);
 }
 
@@ -1019,7 +1023,7 @@ static void timer_pin_page(const FaceScreen &S, int p) {
     tm_dial = tm_dial_m = 25;  // (New timer: 25 minutes on the dial)
     tm_fmt_hms(tm_ring_s, sizeof tm_ring_s, TM_DEMO_DUR_S);
     snprintf(tm_end_s, sizeof tm_end_s, "08:28");
-    snprintf(tm_ended_len_s, sizeof tm_ended_len_s, "%s TIMER", tm_ring_s);
+    snprintf(tm_ended_len_s, sizeof tm_ended_len_s, TR(FL_TIMER, "%s TIMER", "ТАЙМЕР %s"), tm_ring_s);
   }
 }
 
@@ -1064,7 +1068,7 @@ static void timer_over_layout(float amb, bool aod, const HaloView &view) {
     tm_layout_aod(k, tm_paused);
   } else if (k > 0.01f && !tm_ring && tm_missed) {  // ended unanswered: a small mark over the face (not a part)
     tm_part(TPT_NONE, 0, 0);
-    snprintf(tm_aod_s, sizeof tm_aod_s, "ended %s", tm_end_s);
+    snprintf(tm_aod_s, sizeof tm_aod_s, TR(FL_TIMER, "ended %s", "истёк %s"), tm_end_s);
     const float y = TM_H - 42;
     tm_text(gl_tm_ic30, TM_IC_HG, tm_mid_ic30, TM_CX - 96, y, TM_ACC, k, &halo_black, 0.68f);
     tm_text(gl_tm_t24, tm_aod_s, tm_mid_t24, TM_CX - 80, y, TM_ACC, k, &halo_black, 0.92f, 0);

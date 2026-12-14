@@ -889,6 +889,9 @@ static void face_tick(float dt) {
     }
     if (t.tm_yday != fc_yday) {  // "THU, 29 OCT" — the mockup's format
       fc_yday = t.tm_yday;
+      if (lang_ru(FL_DATE))  // («ПТ, 28 АВГ»: a Russian date is day first — lang.h)
+        snprintf(fc_date, sizeof(fc_date), "%s, %d %s", RU_WD2[t.tm_wday], t.tm_mday, RU_MON3[t.tm_mon]);
+      else
 #ifdef HALO_ROUND
       snprintf(fc_date, sizeof(fc_date), "%s, %d %s", WEEKDAY[t.tm_wday], t.tm_mday, MONTH[t.tm_mon]);
 #else

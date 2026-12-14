@@ -265,7 +265,7 @@ extern const HaloFont gl_w_n26;  // (studio.py: WATCH_FONTS — the watch held w
 #else
 #define RW_HMAX RW_COLS
 #endif
-static char ww_deg[WX_MAX][RW_HMAX][8], ww_hour[RW_HMAX][8];
+static char ww_deg[WX_MAX][RW_HMAX][8], ww_hour[RW_HMAX][16];  // («Сейчас»: 12 bytes)
 static float ww_deg_mid;
 static uint8_t ww_kind(int page, int j) {  // (j: hours from now)
   const WxDay d = wx_day(page);
@@ -276,12 +276,13 @@ static uint8_t ww_kind(int page, int j) {  // (j: hours from now)
   if (time(nullptr) > (time_t)c.t0) k = (int)((time(nullptr) - (time_t)c.t0) / 3600);
   return c.hk[k + j < WX_AHEAD ? k + j : WX_AHEAD - 1];
 }
+static char ww_now_h[8];  // this hour ("09:00"): the rows' first in Russian («Сейчас» is wider than their hours' column)
 static void ww_fill(int page, int n = RW_COLS, int step = 1) {
   const WxCity &c = wx_city[page];
   int k = 0;
   if (c.t0 && time(nullptr) > (time_t)c.t0) k = (int)((time(nullptr) - (time_t)c.t0) / 3600);
   snprintf(ww_deg[page][0], 8, "%s", wx_now_s[page]);
-  strcpy(ww_hour[0], "Now");
+  strlcpy(ww_hour[0], TR(FL_HOURLY, "Now", "Сейчас"), sizeof(ww_hour[0]));
   int h = 12;
   if (halo_clock_valid()) {
     const time_t now = time(nullptr);
@@ -289,10 +290,11 @@ static void ww_fill(int page, int n = RW_COLS, int step = 1) {
     localtime_r(&now, &t);
     h = t.tm_hour;
   }
+  snprintf(ww_now_h, sizeof ww_now_h, "%02d:00", h);
   for (int j = 1; j < n; j++) {
     const int hh = (h + j * step) % 24;
-    if (fc_h24) snprintf(ww_hour[j], 8, "%02d:00", hh);
-    else snprintf(ww_hour[j], 8, "%d%s", hh % 12 ? hh % 12 : 12, hh < 12 ? "AM" : "PM");
+    if (fc_h24 || lang_ru(FL_HOURLY)) snprintf(ww_hour[j], sizeof(ww_hour[j]), "%02d:00", hh);
+    else snprintf(ww_hour[j], sizeof(ww_hour[j]), "%d%s", hh % 12 ? hh % 12 : 12, hh < 12 ? "AM" : "PM");
   }
   for (int j = 1; j < n; j++) {
     const int q = k + j * step;
@@ -562,7 +564,7 @@ static void wx_layout_page(const FaceScreen &S, int i, int page, const WxPageVie
           rw_text(w.it[1 + j], gl_w_n26, ww_deg[page][j], ww_deg_mid, 2, P.X(RW_HDEG_X + L.dx), P.Y(y), s, GL_TEXT, k, &pl, 0);
           if (L.icons) image_at(w.it[1 + RW_COLS + j], *L.icons[ww_kind(page, j)], P.X(RW_HICON_X + L.dx), P.Y(y), s, k);
           else w.it[1 + RW_COLS + j].alpha = 0;
-          rw_text(w.it[1 + 2 * RW_COLS + j], *L.font, ww_hour[j], R.mid, 0, P.X(RW_HTIME_X + L.dx), P.Y(y), s,
+          rw_text(w.it[1 + 2 * RW_COLS + j], *L.font, !j && lang_ru(FL_HOURLY) ? ww_now_h : ww_hour[j], R.mid, 0, P.X(RW_HTIME_X + L.dx), P.Y(y), s,
                   j ? L.color2 : GL_TEXT, k, &pl, L.spacing);
           for (int q = 0; q < 3; q++) halo_view_commit(w.it[1 + q * RW_COLS + j], v);
         }

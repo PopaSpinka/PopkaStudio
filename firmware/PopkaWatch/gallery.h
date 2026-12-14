@@ -90,7 +90,7 @@ struct GalRun {
   uint32_t press_ms = 0;         // when the finger touched (a press shows a little later: gw_update)
   float hit[HALO_LIST_MAX][4];   // each card where it stood last frame (x, y, w, h; w 0 — nowhere): a tap's target
   char val[HALO_LIST_MAX][12];   // each card's number (gw_value; "" — none)
-  char tm[8] = "", day[12] = "", pct[8] = "";  // the Clock's time, day, battery percent (gw_clock)
+  char tm[8] = "", day[24] = "", pct[8] = "";  // the Clock's time, day, battery percent (gw_clock; day: UTF-8, «ПН 14»)
   HaloItem *ch = nullptr;        // the look's own items (PSRAM): the Drum's window, the Clock's words (GW_CH)
   ~GalRun() { free(ch); }
 #endif

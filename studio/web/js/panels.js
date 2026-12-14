@@ -137,6 +137,7 @@ const ICON = {
   aodset: '<svg viewBox="0 0 16 16"><path d="M13 9.6A5.5 5.5 0 1 1 6.4 3a4.3 4.3 0 0 0 6.6 6.6z"/></svg>',  // (Always On's settings screen)
   updset: '<svg viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7l3 3 3-3"/><path d="M3 10.5v1.8c0 .7.5 1.2 1.2 1.2h7.6c.7 0 1.2-.5 1.2-1.2v-1.8"/></svg>',  // (Update's screen)
   themeset: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11"/><path d="M8 5.2 12.6 5.2M8 8h5.4M8 10.8h4.6"/></svg>',  // (Theme's screen)
+  lang: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c-2 2-2 9 0 11M8 2.5c2 2 2 9 0 11"/></svg>',  // (Language)
   theme: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11"/><path d="M8 5.2 12.6 5.2M8 8h5.4M8 10.8h4.6"/></svg>',
   boot: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><circle cx="8" cy="8" r="2"/></svg>',
   pwr: '<svg viewBox="0 0 16 16"><path d="M8 2.5V8M4.6 4.6a4.8 4.8 0 1 0 6.8 0"/></svg>',
@@ -388,9 +389,10 @@ const kitOn = (id) => {
   const of = (k) => ({ ...FUNCTIONS[k], ...(yt.kit?.functions?.[k] || {}) });
   return !!yt.kit && (id === 'buttons' ? of('boot').on || (of('pwr').on && !lacks('pwr')) : !!of(id).on);
 };
-const sysRows = () => FN_ROWS.filter((id) => allowed('functions', id) && kitOn(id) && (id !== 'wifi' || !POPKAWATCH) && (id !== 'wx' || BOARD.wxble) && (id !== 'rx' || BOARD.receiver));
+const sysRows = () => FN_ROWS.filter((id) => id === 'lang' || allowed('functions', id) && kitOn(id) && (id !== 'wifi' || !POPKAWATCH) && (id !== 'wx' || BOARD.wxble) && (id !== 'rx' || BOARD.receiver));
 function sysSub(id) {
   const f = fnRow(id);
+  if (id === 'lang') return f.on ? 'Русский' : 'English';
   if (!f.on) return 'Off';
   if (id === 'aod') return T('After {0}', (AFTER.find(([v]) => v === f.idle) || [])[1] || T('{0} s', f.idle));
   if (id === 'buttons') return ['pwr', 'boot'].filter((b) => fnOf(b).on && !(b === 'pwr' && lacks('pwr'))).map((b) => b.toUpperCase()).join(' · ');
@@ -404,10 +406,10 @@ function sysMenu() {
   if (!wifi.asked) wifi.asked = true, wifiCall().then(renderFunctions, () => {});  // (Wi-Fi's network: its name in the row)
   return h('div', { class: 'shelf sys', role: 'menu', 'aria-label': 'System' }, ...sysRows().map((id) => {
     const f = fnRow(id), picked = state.sel?.type === 'fn' && fnRowOf(state.sel.id) === id;
-    const b = h('button', { class: 'sys-row' + (f.on ? '' : ' off') + (picked ? ' sel' : ''), role: 'menuitem' },
+    const b = h('button', { class: 'sys-row' + (f.on || id === 'lang' ? '' : ' off') + (picked ? ' sel' : ''), role: 'menuitem' },
       h('span', { class: 'sys-ic', html: ICON[id === 'wx' && isApp() ? 'app' : id] }),
       h('span', { class: 'sys-txt' }, h('span', { class: 'sys-name' }, f.name), h('span', { class: 'sys-sub' }, sysSub(id))),
-      h('span', { class: 'sys-st' }, f.on ? 'On' : 'Off'));
+      h('span', { class: 'sys-st' }, id === 'lang' ? (f.on ? 'RU' : 'EN') : f.on ? 'On' : 'Off'));
     b.addEventListener('click', () => select({ type: 'fn', id }));
     return b;
   }));
@@ -765,7 +767,16 @@ export function renderFunctions() {
 }
 
 // The rows: the buttons are one row — Buttons (both on its switch, each its own action in Properties)
-const FN_ROWS = ['aod', 'theme', 'buttons', 'wifi', 'bt', 'wx', 'rx'];
+const FN_ROWS = ['aod', 'theme', 'buttons', 'wifi', 'bt', 'wx', 'rx', 'lang'];
+// Language (lang.h): the words on the board's screen — the project's; a layer's own Language wins for its words
+const LANGS = [[false, 'English'], [true, 'Русский']];
+const WORDS = [['', 'Project'], ['en', 'EN'], ['ru', 'RU']];
+// The kinds of layer whose words have a language (firmware: TR(FL_*, …), lang.h)
+const WORDY = new Set(['date', 'weather', 'city', 'wxhilo', 'hourly', 'feels', 'title', 'card', 'steps', 'display', 'battery',
+  'stnum', 'stcap', 'stfoot', 'stchart', 'curve', 'weekarc', 'infoline', 'forecast', 'dateframe', 'music', 'recorder',
+  'devcard', 'device', 'charge', 'video', 'sclock', 'radio', 'rbtn', 'rbrowse', 'rfolder', 'rvolume', 'wxcurve', 'wxbaro',
+  'wxwear', 'wxbuddy', 'wxpixel', 'wxweek', 'pomodoro', 'flow', 'shift', 'vacuum', 'phone', 'presence', 'wface', 'aodset',
+  'talk', 'wlink', 'themeset', 'timer', 'updset', 'arc']);
 // Receiver (the passport's "receiver" — the 4B; receiver.h): the board's room, as the Presence layer names them
 const RX_ROOMS = [['bed', 'Bedroom'], ['kitchen', 'Kitchen'], ['living', 'Living room']];
 // System → App (the passport's "wxble": "client" — a watch): the PopkaWatch app on the iPhone is the watch's one gate
@@ -1939,6 +1950,10 @@ function layerProps(stage, l) {
     groups.push(text('Text', color('Color', () => l.color, upd('color'), 'color')));
   }
   if (TIMED.has(l.type)) groups.push(timeGroup());
+  if (WORDY.has(l.type)) {  // (its words: the project's language, or its own — lang.h)
+    groups.push(h('div', { class: 'group' }, segmented('Language', () => l.words || '', WORDS,
+      (v) => change(() => { if (v) l.words = v; else delete l.words; }, { structure: true }))));
+  }
   return groups;
 }
 
@@ -2164,6 +2179,10 @@ function themeProps() {
 }
 function fnProps(id) {
   if (id === 'theme') return themeProps();
+  if (id === 'lang') {  // (the words on the board: English or Russian; a layer's own Language — in its properties)
+    return [head(ICON.lang, 'Language', 'Function'),
+      h('div', { class: 'group' }, segmented('Words', () => !!fnOf('lang').on, LANGS, (v) => setFn('lang', { on: v }, { structure: true })))];
+  }
   if (id === 'buttons') {
     const f = fnRow(id);
     // as on the board (and on Try's bezel): PWR above, BOOT under it

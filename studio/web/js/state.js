@@ -700,7 +700,27 @@ export const FUNCTIONS = {
   // Theme (theme.h; the passport's functions list: the 2.06): the whole interface in one colour at its brightness (%);
   // a schedule — from / to in minutes of the day, the days a bit each (bit 0 — Sunday)
   theme: { name: 'Theme', on: false, color: '#FF453A', bright: 100, sched: false, from: 1080, to: 360, days: 127 },
+  // Language (lang.h, 14 Dec 2026): the words on the board's screen — on: Russian, off: English; a layer's own
+  // Language (its "words": 'en' / 'ru') wins for its words
+  lang: { name: 'Language', on: false },
 };
+// The words' language as the firmware takes it (lang.h; studio.py lang_bits — the same): a bit a kind of layer — its
+// words in Russian (any of its layers in Russian: its own Language, else the project's), bit 127 — the project's own
+// (the words of no layer); the parts' words are their app's. -> 32 hex digits
+export const WORDS_OWNER = { tpart: 'timer', vpart: 'vacuum', fpart: 'flow' };
+// Kinds that spoke Russian before Language came (Liquid / Focus): Russian unless their layer says EN
+export const RU_FIRST = new Set(['shift']);
+export function langBits(project) {
+  const ru = !!project.functions?.lang?.on, bits = new Uint8Array(16), set = (k) => { bits[k >> 3] |= 1 << (k & 7); };
+  const seen = new Map();
+  for (const s of project.screens || []) for (const l of s.layers || []) {
+    const kind = WORDS_OWNER[l.type] || l.type, own = l.words === 'ru' || (l.words !== 'en' && (ru || RU_FIRST.has(kind)));
+    if (KIND_INDEX[kind] !== undefined) seen.set(kind, (seen.get(kind) || false) || own);
+  }
+  for (const [kind, k] of Object.entries(KIND_INDEX)) if (seen.has(kind) ? seen.get(kind) : ru) set(k);
+  if (ru) set(127);
+  return [...bits].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 // The time (studio.py: ZONES, TIME): the zone the board keeps (iana — for the page's copies of the board) and 12 or
 // 24 hours. From Wi-Fi (the Wi-Fi function on) or from the computer (over USB after Flash)
 export const ZONES = [

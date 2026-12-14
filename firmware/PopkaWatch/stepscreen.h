@@ -66,8 +66,13 @@ static const uint32_t SS_DEMO_WEEK[6] = {8912, 10450, 12301, 4210, 9870, 10920};
 enum { SC_HBAR = 0, SC_HLAB = SS_HOURS, SC_WBAR = SC_HLAB + 3, SC_WLAB = SC_WBAR + 7, SC_DASH = SC_WLAB + 7,
        SC_N = SC_DASH + SS_DASHES };
 static const char *const SS_WDAY[7] = {"S", "M", "T", "W", "T", "F", "S"};
+#if HAS_LANG
+static const char *const SS_WDAY_RU[7] = {"В", "П", "В", "С", "Ч", "П", "С"};  // (ВС ПН ВТ СР ЧТ ПТ СБ)
+#endif
+#define SS_WDAY_OF(w) TR(FL_STCHART, SS_WDAY[w], SS_WDAY_RU[w])
 static char ss_hlab[3][4];
-static char ss_txt[6][24];  // the number, the caption, the footer — on each page (the same text wherever they are)
+static char ss_txt[6][64];  // (UTF-8: Russian is 2 bytes a letter)
+#define SS_TXT ((int)sizeof ss_txt[0])  // the number, the caption, the footer — on each page (the same text wherever they are)
 static float ss_mid_t16;
 static uint32_t ss_enter_ms;
 static HaloEase SS_EASE;
@@ -110,14 +115,8 @@ static SsData ss_data(uint32_t goal) {
   return d;
 }
 
-static void ss_commas(char *o, uint32_t n) {  // 6420 → "6,420"
-  char s[12];
-  const int len = snprintf(s, sizeof(s), "%lu", (unsigned long)n);
-  for (int i = 0; i < len; i++) {
-    *o++ = s[i];
-    if ((len - 1 - i) % 3 == 0 && i < len - 1) *o++ = ',';
-  }
-  *o = 0;
+static void ss_commas(char *o, uint32_t n, int kind) {  // 6420 → "6,420" (Russian: "6 420")
+  lang_group(o, n, lang_ru(kind));
 }
 static uint32_t ss_lighter(uint32_t c) {  // this hour, today below the goal: the accent halfway to white
   const uint32_t r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
@@ -191,7 +190,7 @@ static void ss_bar(HaloItem &it, float cx, float bottom, float w, float h, float
 #define SW_LAB_Y WATCH_Y(414.0f)
 #define SW_FOOT1_Y WATCH_Y(448.0f)
 #endif
-static char sw_pill[3][2][20];
+static char sw_pill[3][2][48];  // (UTF-8: Russian is 2 bytes a letter)
 static float sw_mid_t24, sw_mid_t20;
 
 static void ss_layout_watch(const FaceScreen &S, int i, float a, const HaloView &v, const FaceLayer &L, FaceRun &R, uint32_t goal,
@@ -216,12 +215,13 @@ static void ss_layout_watch(const FaceScreen &S, int i, float a, const HaloView 
     float y0 = SW_NUM_Y, y1 = SW_NUM_Y, x0 = SW_X, x1 = SW_X;
     int al0 = 0, al1 = 0;
     if (L.kind == FL_STNUM) {
-      ss_commas(t0, d.today), ss_commas(t1, d.avg);
+      ss_commas(t0, d.today, L.kind), ss_commas(t1, d.avg, L.kind);
     } else if (L.kind == FL_STCAP) {
-      ss_commas(g, goal), snprintf(t0, 24, "of %s today", g), snprintf(t1, 24, "a day this week"), y0 = SW_CAP_Y, y1 = SW_CAP1_Y;
+      ss_commas(g, goal, L.kind), snprintf(t0, SS_TXT, TR(FL_STCAP, "of %s today", "из %s сегодня"), g);
+      snprintf(t1, SS_TXT, "%s", TR(FL_STCAP, "a day this week", "в день за неделю")), y0 = SW_CAP_Y, y1 = SW_CAP1_Y;
     } else {  // the percent of the goal / the days at the goal
-      snprintf(t0, 24, "%d%%", (int)(100 * d.today / max(goal, (uint32_t)1)));
-      snprintf(t1, 24, "%d of 7 days at goal", d.at_goal);
+      snprintf(t0, SS_TXT, "%d%%", (int)(100 * d.today / max(goal, (uint32_t)1)));
+      snprintf(t1, SS_TXT, TR(FL_STFOOT, "%d of 7 days at goal", "цель в %d из 7 дней"), d.at_goal);
       y0 = SW_PCT_Y, x0 = W - SW_X, al0 = 2, y1 = SW_FOOT1_Y, x1 = CX, al1 = 1;
     }
     if (L.font) {
@@ -240,13 +240,17 @@ static void ss_layout_watch(const FaceScreen &S, int i, float a, const HaloView 
     int best = -1;
     for (int h = 0; h <= d.now_h && h < 24; h++)
       if (d.hours[h] && (best < 0 || d.hours[h] > d.hours[best])) best = h;
-    snprintf(sw_pill[0][0], 20, "%.1f km", d.today * 0.00072f), snprintf(sw_pill[0][1], 20, "distance");
-    snprintf(sw_pill[1][0], 20, "%lu kcal", (unsigned long)(d.today * 4 / 100)), snprintf(sw_pill[1][1], 20, "burned");
-    if (best < 0) snprintf(sw_pill[2][0], 20, "\xE2\x80\x94");
-    else if (fc_h24) snprintf(sw_pill[2][0], 20, "%02d:00", best);
-    else snprintf(sw_pill[2][0], 20, "%d %s", best % 12 ? best % 12 : 12, best < 12 ? "AM" : "PM");
+    const int pn = sizeof sw_pill[0][0];
+    snprintf(sw_pill[0][0], pn, TR(FL_STCHART, "%.1f km", "%.1f км"), d.today * 0.00072f);
+    if (lang_ru(FL_STCHART)) lang_comma(sw_pill[0][0]);  // («4,6 км»)
+    snprintf(sw_pill[0][1], pn, "%s", TR(FL_STCHART, "distance", "дистанция"));
+    snprintf(sw_pill[1][0], pn, TR(FL_STCHART, "%lu kcal", "%lu ккал"), (unsigned long)(d.today * 4 / 100));
+    snprintf(sw_pill[1][1], pn, "%s", TR(FL_STCHART, "burned", "сожжено"));
+    if (best < 0) snprintf(sw_pill[2][0], pn, "\xE2\x80\x94");
+    else if (fc_h24 || lang_ru(FL_STCHART)) snprintf(sw_pill[2][0], pn, "%02d:00", best);  // (Russian: no AM / PM)
+    else snprintf(sw_pill[2][0], pn, "%d %s", best % 12 ? best % 12 : 12, best < 12 ? "AM" : "PM");
 #ifdef SW_PILLS_ROW  // (side by side: a pill 142 wide, the number over its word)
-    snprintf(sw_pill[2][1], 20, "most active");
+    snprintf(sw_pill[2][1], pn, "%s", TR(FL_STCHART, "most active", "час пик"));
     for (int j = 0; j < 3; j++) {
       const float x = 22 + j * 156 + dx, y = SW_PILL_Y0 + dy;
       HaloItem &pb = R.g[2 + 3 * j];
@@ -255,7 +259,7 @@ static void ss_layout_watch(const FaceScreen &S, int i, float a, const HaloView 
       text(R.g[4 + 3 * j], gl_t20, sw_mid_t20, sw_pill[j][1], 1, x + 71, y + 66, P[0], GL_DIM, P[0].k * a, &pb);
     }
 #else
-    snprintf(sw_pill[2][1], 20, "most active hour");
+    snprintf(sw_pill[2][1], pn, "%s", TR(FL_STCHART, "most active hour", "самый активный час"));
     for (int j = 0; j < 3; j++) {
       const float y = SW_PILL_Y0 + j * SW_PILL_STEP + dy;
       HaloItem &pb = R.g[2 + 3 * j];
@@ -271,7 +275,7 @@ static void ss_layout_watch(const FaceScreen &S, int i, float a, const HaloView 
       const float bh = !d.has[j] ? 3 : fmaxf(3, SW_CH_H * d.days[j] / scale * grow), cx = SW_X + dx + (j + 0.5f) * wp;
       ss_bar(R.g[SC_WBAR + j], cx, bottom, wp * 0.56f, bh, 10, !d.has[j] ? SS_TRACK : d.days[j] >= goal ? accent : j == 6 ? now : L.color2,
              1, P[1], P[1].k * a, v);
-      wx_text(R.g[SC_WLAB + j], gl_t16, SS_WDAY[(d.wday + 1 + j) % 7], ss_mid_t16, 1, P[1].X(cx), P[1].Y(SW_LAB_Y + dy), P[1].s,
+      wx_text(R.g[SC_WLAB + j], gl_t16, SS_WDAY_OF((d.wday + 1 + j) % 7), ss_mid_t16, 1, P[1].X(cx), P[1].Y(SW_LAB_Y + dy), P[1].s,
               j == 6 ? GL_TEXT : L.color3, P[1].k * a, &halo_black);
       halo_view_commit(R.g[SC_WLAB + j], v);
     }
@@ -308,13 +312,14 @@ static void ss_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
     char *t0 = ss_txt[(L.kind - FL_STNUM) * 2], *t1 = ss_txt[(L.kind - FL_STNUM) * 2 + 1];
     char g[12];
     if (L.kind == FL_STNUM) {
-      ss_commas(t0, d.today), ss_commas(t1, d.avg), by = SS_NUM_Y;
+      ss_commas(t0, d.today, L.kind), ss_commas(t1, d.avg, L.kind), by = SS_NUM_Y;
     } else if (L.kind == FL_STCAP) {
-      ss_commas(g, goal), snprintf(t0, 24, "of %s today", g), snprintf(t1, 24, "a day this week"), by = SS_CAP_Y;
+      ss_commas(g, goal, L.kind), snprintf(t0, SS_TXT, TR(FL_STCAP, "of %s today", "из %s сегодня"), g);
+      snprintf(t1, SS_TXT, "%s", TR(FL_STCAP, "a day this week", "в день за неделю")), by = SS_CAP_Y;
     } else {
-      if (d.today >= goal) snprintf(t0, 24, "Goal reached");
-      else ss_commas(g, goal - d.today), snprintf(t0, 24, "%s to go", g);
-      snprintf(t1, 24, "%d of 7 days at goal", d.at_goal), by = SS_FOOT_Y;
+      if (d.today >= goal) snprintf(t0, SS_TXT, "%s", TR(FL_STFOOT, "Goal reached", "Цель достигнута"));
+      else ss_commas(g, goal - d.today, L.kind), snprintf(t0, SS_TXT, TR(FL_STFOOT, "%s to go", "ещё %s"), g);
+      snprintf(t1, SS_TXT, TR(FL_STFOOT, "%d of 7 days at goal", "цель в %d из 7 дней"), d.at_goal), by = SS_FOOT_Y;
     }
     for (int p = 0; p < 2; p++)
       if (L.font) ss_text(R.g[p], L, R.mid, p ? t1 : t0, CX + L.dx, by + L.dy, P[p], P[p].k * a, v);
@@ -335,7 +340,7 @@ static void ss_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
     static const int LAB_H[3] = {6, 12, 18};
     for (int j = 0; j < 3; j++) {
       const int h = LAB_H[j];
-      if (fc_h24) snprintf(ss_hlab[j], sizeof(ss_hlab[j]), "%02d", h);
+      if (fc_h24 || lang_ru(FL_STCHART)) snprintf(ss_hlab[j], sizeof(ss_hlab[j]), "%02d", h);  // (Russian: no A / P)
       else snprintf(ss_hlab[j], sizeof(ss_hlab[j]), "%d%c", h % 12 ? h % 12 : 12, h < 12 ? 'A' : 'P');
       wx_text(R.g[SC_HLAB + j], gl_t16, ss_hlab[j], ss_mid_t16, 1, P[0].X(x0 + (h - SS_FROM + 0.5f) * hp),
               P[0].Y(cy + SS_LABEL_DY * k), P[0].s * k, L.color3, P[0].k * a, &halo_black);
@@ -347,7 +352,7 @@ static void ss_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       const float bh = !d.has[j] ? 3 : fmaxf(3, SS_H * d.days[j] / scale * grow);
       ss_bar(R.g[SC_WBAR + j], x0 + (j + 0.5f) * wp, bottom, wp / k * 0.56f, bh, 8,
              !d.has[j] ? SS_TRACK : d.days[j] >= goal ? accent : j == 6 ? now : L.color2, k, P[1], P[1].k * a, v);
-      wx_text(R.g[SC_WLAB + j], gl_t16, SS_WDAY[(d.wday + 1 + j) % 7], ss_mid_t16, 1, P[1].X(x0 + (j + 0.5f) * wp),
+      wx_text(R.g[SC_WLAB + j], gl_t16, SS_WDAY_OF((d.wday + 1 + j) % 7), ss_mid_t16, 1, P[1].X(x0 + (j + 0.5f) * wp),
               P[1].Y(cy + SS_LABEL_DY * k), P[1].s * k, j == 6 ? GL_TEXT : L.color3, P[1].k * a, &halo_black);
       halo_view_commit(R.g[SC_WLAB + j], v);
     }

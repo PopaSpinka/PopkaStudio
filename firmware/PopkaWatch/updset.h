@@ -69,7 +69,8 @@ static HaloSpringK K_UP;
 static bool up_held;
 static float up_off;
 static uint32_t up_go_ms;  // carried to the end: when it restarts (0 — not yet)
-static char up_l1[32], up_l2[40];
+static char up_l1[48], up_l2[64];  // (UTF-8: a Russian letter 2 bytes)
+#define UP_TR(en, ru) TR(FL_UPDSET, en, ru)  // the screen's words in its language (lang.h)
 
 static void updset_build() {
 #ifdef __EMSCRIPTEN__
@@ -87,11 +88,8 @@ static void updset_build() {
   up_mid_ic34 = halo_text_mid(gl_up_ic34, UP_IC_DOWN);
   up_mid_title = halo_text_mid(gl_title, "Update");
   // What is on the watch: the version, the revision and when the studio loaded it ("2026-12-12T14:05")
-#ifdef __EMSCRIPTEN__
-  snprintf(up_l1, sizeof up_l1, "Firmware 3.6");
-  snprintf(up_l2, sizeof up_l2, "rev 86 \xC2\xB7 28 Aug, 08:28");
-#else
-  snprintf(up_l1, sizeof up_l1, "Firmware %s", POPKA_VERSION);
+#ifndef __EMSCRIPTEN__
+  snprintf(up_l1, sizeof up_l1, UP_TR("Firmware %s", "Прошивка %s"), POPKA_VERSION);
 #endif
 }
 static void updset_enter() {
@@ -100,19 +98,27 @@ static void updset_enter() {
 #ifndef __EMSCRIPTEN__  // (the loaded hour as the clock has it: 24 or 12 hours — fc_h24, the editor's Time)
   static const char *const MON[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
   int y, mo, d, h, mi;
-  if (sscanf(POPKA_LOADED, "%d-%d-%dT%d:%d", &y, &mo, &d, &h, &mi) == 5 && mo >= 1 && mo <= 12)
+  if (sscanf(POPKA_LOADED, "%d-%d-%dT%d:%d", &y, &mo, &d, &h, &mi) == 5 && mo >= 1 && mo <= 12) {
+#if HAS_LANG
+    if (lang_ru(FL_UPDSET)) {  // «сборка 86 · 28 авг, 08:28» (the 24 hours: Russian has no AM / PM)
+      char m[8];
+      snprintf(m, sizeof m, "%s", RU_MON3[mo - 1]), lang_lower(m);
+      snprintf(up_l2, sizeof up_l2, "сборка %d \xC2\xB7 %d %s, %02d:%02d", (int)POPKA_REV, d, m, h, mi);
+      return;
+    }
+#endif
     snprintf(up_l2, sizeof up_l2, "rev %d \xC2\xB7 %d %s, %02d:%02d", (int)POPKA_REV, d, MON[mo - 1], fc_h24 ? h : h % 12 ? h % 12 : 12, mi);
-  else snprintf(up_l2, sizeof up_l2, "rev %d", (int)POPKA_REV);
+  } else snprintf(up_l2, sizeof up_l2, UP_TR("rev %d", "сборка %d"), (int)POPKA_REV);
 #endif
 }
 
 // Why the slider can't be used now (nullptr — it can)
 static const char *up_blocked() {
 #ifndef __EMSCRIPTEN__
-  if (!um_version()) return "Load by cable once";
+  if (!um_version()) return UP_TR("Load by cable once", "Сначала по кабелю");
 #endif
   const HaloBattery b = halo_battery();
-  if (b.ok && b.present && b.percent >= 0 && b.percent < UP_MIN_PCT && !b.usb) return "Charge to 15% first";
+  if (b.ok && b.present && b.percent >= 0 && b.percent < UP_MIN_PCT && !b.usb) return UP_TR("Charge to 15% first", "Нужно 15% заряда");
   return nullptr;
 }
 static inline float up_knob_x() { return UP_TRACK_X + UP_TRACK_H / 2 + up_kx.x; }
@@ -172,27 +178,32 @@ static void updset_layout(const HaloView &v) {
   up_n = 0;
 #ifdef HAS_APPHEAD
   static AppHead head;  // the top line: the gallery's (apphead.h)
-  ah_layout(head, "Update", 0, 1, v);
+  ah_layout(head, UP_TR("Update", "Обновление"), 0, 1, v);
   up_head = &head;
 #else
-  up_text(gl_title, "Update", up_mid_title, 0, 52, 80, GL_TEXT, 1, &halo_black);
+  up_text(gl_title, UP_TR("Update", "Обновление"), up_mid_title, 0, 52, 80, GL_TEXT, 1, &halo_black);
 #endif
-  up_row(UP_TOP + UP_ROW1, UP_IC_CHIP, up_l1, up_l2);
-#if defined(UM_NET)
-  up_row(UP_TOP + UP_ROW2, UP_IC_WIFI, "Studio on Wi-Fi", UM_NET);
-#elif defined(__EMSCRIPTEN__)
-  up_row(UP_TOP + UP_ROW2, UP_IC_WIFI, "Studio on Wi-Fi", "Home Wi-Fi");
+#ifdef __EMSCRIPTEN__  // (the studio's made-up numbers, in the screen's language: the page can switch it any time)
+  up_row(UP_TOP + UP_ROW1, UP_IC_CHIP, UP_TR("Firmware 3.6", "Прошивка 3.6"),
+         UP_TR("rev 86 \xC2\xB7 28 Aug, 08:28", "сборка 86 \xC2\xB7 28 авг, 08:28"));
 #else
-  up_row(UP_TOP + UP_ROW2, UP_IC_WIFI, "Studio on Wi-Fi", "the computer's network");
+  up_row(UP_TOP + UP_ROW1, UP_IC_CHIP, up_l1, up_l2);
+#endif
+#if defined(UM_NET)
+  up_row(UP_TOP + UP_ROW2, UP_IC_WIFI, UP_TR("Studio on Wi-Fi", "Студия по Wi-Fi"), UM_NET);
+#elif defined(__EMSCRIPTEN__)
+  up_row(UP_TOP + UP_ROW2, UP_IC_WIFI, UP_TR("Studio on Wi-Fi", "Студия по Wi-Fi"), UP_TR("Home Wi-Fi", "Домашний Wi-Fi"));
+#else
+  up_row(UP_TOP + UP_ROW2, UP_IC_WIFI, UP_TR("Studio on Wi-Fi", "Студия по Wi-Fi"), UP_TR("the computer's network", "сеть компьютера"));
 #endif
   // The track, its words (they fade as the knob goes), the knob
   const char *why = up_blocked();
   const float cy = UP_TRACK_Y + UP_TRACK_H / 2, k = halo_clamp01(up_kx.x * (1.0f / UP_MAX));
   HaloItem &t = up_shape(HI_RRECT, UP_TRACK_X + UP_TRACK_W / 2, cy, UP_TRACK_W, UP_TRACK_H, UP_TRACK_H / 2, why ? UP_PILL : UP_TRACK);
   const float tx = UP_TRACK_X + UP_TRACK_H + (UP_TRACK_W - UP_TRACK_H) / 2;
-  if (up_go_ms) up_text(gl_t24, "Restarting", up_mid_24, 1, UP_TRACK_X + UP_TRACK_W / 2 - UP_TRACK_H / 2, cy, GL_TEXT, 1, &t);
+  if (up_go_ms) up_text(gl_t24, UP_TR("Restarting", "Перезапуск"), up_mid_24, 1, UP_TRACK_X + UP_TRACK_W / 2 - UP_TRACK_H / 2, cy, GL_TEXT, 1, &t);
   else if (why) up_text(gl_t24, why, up_mid_24, 1, tx, cy, UP_WARN, 1, &t);
-  else up_text(gl_t24, "Slide to update", up_mid_24, 1, tx, cy, GL_DIM, halo_clamp01(1 - k * 1.6f), &t);
+  else up_text(gl_t24, UP_TR("Slide to update", "Сдвиг — обновить"), up_mid_24, 1, tx, cy, GL_DIM, halo_clamp01(1 - k * 1.6f), &t);
   HaloItem &kn = up_shape(HI_CIRCLE, up_knob_x(), cy, 0, 0, UP_KNOB_R, why ? UP_OFF : UP_ACC);
   kn.on_black = false, kn.on = &t;
   up_text(gl_up_ic34, UP_IC_DOWN, up_mid_ic34, 1, up_knob_x(), cy, UP_INK, 1, &kn);
