@@ -158,11 +158,14 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   motion sensor, a clock chip, a speaker, two microphones and a microSD slot; 16 MB of flash. It shows the 2.06's
   watch screens at its own, smaller size — their places and the interface's fonts at 0.585 of the 2.06's. Its panel
   has no frame-sync line, so the frames keep step with a timer (a fast-moving edge can tear). The studio doesn't offer
-  Quick settings for it yet (the panel's editor lays the buttons out at the 2.06's size). Its panel is written at
-  80 MHz (Waveshare's examples use 24); clean on the one board tried. **Early support:** tried on the board — the
-  screen (its first row and round corners lined up by eye), touch, the watch face, the gallery and every app's screen
-  in it, the clock chip, the motion sensor and the power chip on USB; not tried yet — a battery, charging and sleep,
-  the speaker and the microphones, a microSD card, Wi-Fi, Bluetooth and the iPhone app. No Video.
+  Quick settings for it yet (the panel's editor lays the buttons out at the 2.06's size), nor six of the weather
+  widgets and the week arc (they don't fit 240 px). On the battery its Always On lights the face only when the board
+  wakes (each minute, a touch): its backlight is off while it really sleeps. Its panel is written at 80 MHz
+  (Waveshare's examples use 24); clean on the one board tried. **Early support:** tried on the board — the screen
+  (its first row and round corners lined up by eye), touch, the watch face, the gallery and every app's screen in it,
+  the clock chip, the motion sensor, the power chip on USB, the microphones (the Recorder), the screen's sleep and
+  real sleep on the cable; not tried yet — a battery and charging, the speaker, a microSD card, Wi-Fi, Bluetooth and
+  the iPhone app. No Video.
 
 Choose the board when you create a project; each project is for one board.
 
