@@ -195,6 +195,7 @@
 
 #ifdef HALO_BOARD_LCD183
 void hd_cal_touch(int x, int y);  // a touch's report, for lcd cal (halo_display_st7789.cpp: the glass's place by hand)
+bool hd_lit();  // the screen on: no real sleep then (its backlight's PWM has no output in light sleep — halo_power.cpp)
 #endif
 
 #ifdef HALO_XIO_ADDR

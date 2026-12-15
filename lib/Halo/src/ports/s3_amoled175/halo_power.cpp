@@ -1442,7 +1442,12 @@ void hp_frame_end() {
     const bool usb_was = false;
 #endif
     // Really asleep: nobody holds the board up, it is not on USB (or allowed), BOOT and the finger are up
-    if (!holds && (!usb || on_usb_ok) && !(usb_was && !on_usb_ok) && boot_up && !finger) {
+#ifdef HALO_BOARD_LCD183  // (and its screen dark: a lit one — Always On — keeps it up; its light goes out in light sleep)
+    const bool lit = hd_lit();
+#else
+    const bool lit = false;
+#endif
+    if (!holds && !lit && (!usb || on_usb_ok) && !(usb_was && !on_usb_ok) && boot_up && !finger) {
       sleep_palm_skips = 0;
       w = sleep_real();
 #ifdef HALO_BOARD_AMOLED206

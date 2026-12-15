@@ -15,11 +15,11 @@
 // No TE line on this board's connector (Waveshare's schematic): a 60 Hz timer gives the frames their step, as on the C6
 // (HALO_NO_TE: the frame engine draws every frame ahead, it has no pass to race or follow).
 //
-// Brightness: the backlight's PWM (GPIO40), the eye's curve (a square) — the low steps differ as much as the high ones.
-// Screen off: the light off and the panel in Sleep In (~2.9 mA less, measured on the board with a USB meter — 15 Dec
-// 2026), its memory kept. Not yet: Always On's light while the chip really sleeps on the battery — the Arduino core's
-// LEDC has no output in light sleep (IDF's default sleep mode); kept alive on RC_FAST (LEDC_SLEEP_MODE_KEEP_ALIVE) it
-// drew more, not less (the meter, 15 Dec 2026: ~52–60 mA asleep at Always On's level 15 against ~42 awake at level 2)
+// Brightness: the backlight's PWM (GPIO40), on a cube (bl_duty).
+// The light has no output while the chip really sleeps (the Arduino core's LEDC, IDF's default sleep mode: seen dark on
+// the board, 16 Dec 2026; kept alive on RC_FAST it came out bright instead of dim) — so a lit screen (Always On) keeps
+// the chip up (hd_lit, halo_power.cpp): only a dark screen really sleeps. Even duty 1 of 1023 shows the face. Screen
+// off: the light off and the panel in Sleep In (~2.9 mA less, measured), its memory kept
 #include <sdkconfig.h>
 #if CONFIG_IDF_TARGET_ESP32S3 && defined(HALO_BOARD_LCD183)  // only this board of the port: the others — halo_display.cpp
 #include "halo_s3.h"
@@ -198,16 +198,21 @@ void hd_wait_idle() {
   if (test_req) test_req = false, test_pattern();
 }
 
-#define BL_MAX 1023
+#define BL_BITS 13    // (8192 steps at 4.8 kHz — the 40 MHz clock's most at that rate: 1024 made a fade's low end steps
+#define BL_HZ 4800     // of 50–100 % — seen as flicker, 16 Dec 2026)
+#define BL_MAX ((1 << BL_BITS) - 1)
 static uint8_t bl_level = 180;
 static bool lit = true;          // the screen on (hd_set_power)
 static uint32_t slpin_ms;        // the panel sent to Sleep In at (0 — awake)
 static uint32_t slpout_ms;       // … and out of it at
+// The light's curve: a cube — this LCD's backlight shows a face even at 0.1 % (duty 1 of 1023, seen 16 Dec 2026), so
+// the low levels are its useful ones: Always On's default level (24) is about that dimmest still-readable face (7 of
+// 8191), full is full
 static uint32_t bl_duty(uint8_t level) {
-  return level ? max(1, (int)level * level * BL_MAX / 65025) : 0;
+  return level ? max(1, (int)((uint64_t)level * level * level * BL_MAX / 16581375)) : 0;
 }
 static bool bl_begin() {
-  return ledcAttach(HALO_PIN_LCD_BL, 5000, 10) && ledcWrite(HALO_PIN_LCD_BL, 0);
+  return ledcAttach(HALO_PIN_LCD_BL, BL_HZ, BL_BITS) && ledcWrite(HALO_PIN_LCD_BL, 0);
 }
 static void bl_write(uint32_t duty) {
   ledcWrite(HALO_PIN_LCD_BL, duty);
@@ -218,6 +223,10 @@ static void bl_show() {  // the light as it should be now: lcd cal — full; the
 void hd_set_brightness(uint8_t level) {
   bl_level = level;
   bl_show();
+}
+
+bool hd_lit() {  // the screen on (Always On too): the chip stays up — its light has no output in light sleep
+  return lit && !slpin_ms;
 }
 
 static void panel_regs();
@@ -403,6 +412,7 @@ bool hd_begin(uint32_t hz, int buffers, uint8_t brightness) {
     else if (sscanf(a, "inv %u", &v) == 1) invert_req = v ? 1 : 0;
     else if (sscanf(a, "y %u", &v) == 1 && v <= 320 - HALO_H) y_req = v;
     else if (!strcmp(a, "test")) test_req = true;
+    else if (sscanf(a, "bl %u", &v) == 1) return (void)(bl_write(min(v, (unsigned)BL_MAX)), LOG("lcd bl %u of %d\n", min(v, (unsigned)BL_MAX), BL_MAX));
     else if (!strncmp(a, "cal", 3)) {
       cal = !cal, cal_dirty = cal;
       bl_show();
@@ -411,7 +421,7 @@ bool hd_begin(uint32_t hz, int buffers, uint8_t brightness) {
       if (cal) return halo_damage(HALO_W / 2, HALO_H / 2, HALO_W / 2 + 1, HALO_H / 2 + 1);
     }
     else if (sscanf(a, "mhz %u", &v) == 1 && v >= 5 && v <= 80) hz_req = v * 1000000;
-    else return (void)Serial.println("lcd madctl HEX | lcd inv 0|1 | lcd y N | lcd test | lcd cal | lcd mhz N (5..80)");
+    else return (void)Serial.println("lcd madctl HEX | lcd inv 0|1 | lcd y N | lcd test | lcd cal | lcd bl DUTY | lcd mhz N (5..80)");
     if (test_req) halo_damage(HALO_W / 2, HALO_H / 2, HALO_W / 2 + 1, HALO_H / 2 + 1);  // (a frame, not drawn over the test)
     else halo_damage_all();
   });
