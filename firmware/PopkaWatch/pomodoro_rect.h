@@ -184,20 +184,20 @@ extern const HaloFont gl_r_pm_n190, gl_r_pm_ic44, gl_r_pm_ic30, gl_r_pm_n40, gl_
 #define PMS_SW_W 76.0f
 #define PMS_SW_H 42.0f
 #define PMR_SPACING 3   // START / PAUSE: letter-spaced
-#else
-#define PMR_IN 8.0f
-#define PMS_GAP 12.0f
-#define PMS_ROW_R 12.0f
-#define PMS_TX 10.0f
-#define PMS_STEP_R 6.0f
-#define PMS_VAL_DY -7.0f
-#define PMS_UNIT_DY 15.0f
-#define PMS_SW_W 50.0f
-#define PMS_SW_H 28.0f
+#else  // (a small watch: these in proportion — WATCH_SX, WATCH_SY)
+#define PMR_IN WATCH_SX(8.0f)
+#define PMS_GAP WATCH_SX(12.0f)
+#define PMS_ROW_R WATCH_SY(12.0f)
+#define PMS_TX WATCH_SX(10.0f)
+#define PMS_STEP_R WATCH_SY(6.0f)
+#define PMS_VAL_DY WATCH_SY(-7.0f)
+#define PMS_UNIT_DY WATCH_SY(15.0f)
+#define PMS_SW_W WATCH_SX(50.0f)
+#define PMS_SW_H WATCH_SY(28.0f)
 #define PMR_SPACING 2
 #endif
 #define PMR_CX (HALO_W / 2.0f)
-#define PMR_GAP (PMR_PILL_W / 2 + PMR_BR + (PMR_IN > 10 ? 26.0f : 14.0f))  // the pill's middle → a side button's
+#define PMR_GAP (PMR_PILL_W / 2 + PMR_BR + (PMR_IN > 10 ? 26.0f : WATCH_SX(14.0f)))  // the pill's middle → a side button's
 #ifndef PMR_GEAR_X  // (in the frame's corner, clear of it)
 #define PMR_GEAR_X (HALO_W - PMR_INS - PMR_FW / 2 - PMR_GR - PMR_IN)
 #define PMR_GEAR_Y (PMR_INS + PMR_FW / 2 + PMR_GR + PMR_IN)

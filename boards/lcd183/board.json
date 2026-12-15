@@ -73,7 +73,6 @@
     "snkdots",
     "snkspace",
     "snkiso",
-    "weekarc",
     "infoline",
     "forecast",
     "dateframe",
@@ -84,13 +83,7 @@
     "feels",
     "batring",
     "stepring",
-    "wxdigits",
-    "wxcurve",
-    "wxbaro",
-    "wxwear",
-    "wxbuddy",
-    "wxpixel",
-    "wxweek"
+    "wxwear"
   ],
   "screens": [
     "face",
@@ -105,11 +98,9 @@
     "wifi",
     "bt"
   ],
-  "shades": [
-    "full"
-  ],
   "without": [
-    "video"
+    "video",
+    "burnin"
   ],
   "looks": {
     "date": {
@@ -192,12 +183,6 @@
       "width": 104,
       "color": "#9A9A9F"
     },
-    "weekarc": {
-      "size": 10,
-      "weight": 620,
-      "width": 104,
-      "spacing": 0
-    },
     "infoline": {
       "size": 11,
       "weight": 620,
@@ -237,39 +222,12 @@
       "scale": 0.46
     },
     "stepring": {
-      "radius": 138
-    },
-    "wxdigits": {
-      "size": 96,
-      "spacing": -4,
-      "size2": 10
-    },
-    "wxcurve": {
-      "size": 12,
-      "size2": 10,
-      "scale": 0.33
-    },
-    "wxbaro": {
-      "size": 10,
-      "size2": 12
+      "radius": 221
     },
     "wxwear": {
       "size": 13,
       "size2": 10,
       "scale": 0.41
-    },
-    "wxbuddy": {
-      "size": 17,
-      "size2": 13
-    },
-    "wxpixel": {
-      "size": 10,
-      "spacing": 2
-    },
-    "wxweek": {
-      "size": 12,
-      "size2": 10,
-      "scale": 0.34
     }
   },
   "places": {
@@ -295,64 +253,15 @@
     "dotclock": {
       "hidden": true
     },
-    "wxdigits": {
-      "dy": -63,
-      "size": 72
-    },
-    "wxcurve": {
-      "dy": -63,
-      "size": 72
-    },
-    "wxbaro": {
-      "dy": -55,
-      "size": 77
-    },
     "wxwear": {
       "dy": -63,
       "size": 72
-    },
-    "wxbuddy": {
-      "dy": -63,
-      "size": 72
-    },
-    "wxpixel": {
-      "hidden": true
-    },
-    "wxweek": {
-      "dy": -65,
-      "size": 68
     }
   },
   "wxlooks": {
-    "wxdigits": {
-      "side": {
-        "name": "Under the clock"
-      }
-    },
-    "wxcurve": {
-      "band": {}
-    },
-    "wxbaro": {
-      "side": {
-        "name": "Ruler"
-      }
-    },
     "wxwear": {
       "side": {
         "name": "Under the clock"
-      }
-    },
-    "wxbuddy": {
-      "side": {
-        "name": "Under the clock"
-      }
-    },
-    "wxpixel": {
-      "whole": {}
-    },
-    "wxweek": {
-      "band": {
-        "name": "Five days"
       }
     }
   },

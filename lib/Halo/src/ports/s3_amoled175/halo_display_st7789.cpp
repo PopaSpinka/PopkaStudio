@@ -16,6 +16,10 @@
 // (HALO_NO_TE: the frame engine draws every frame ahead, it has no pass to race or follow).
 //
 // Brightness: the backlight's PWM (GPIO40), the eye's curve (a square) — the low steps differ as much as the high ones.
+// Screen off: the light off and the panel in Sleep In (~2.9 mA less, measured on the board with a USB meter — 15 Dec
+// 2026), its memory kept. Not yet: Always On's light while the chip really sleeps on the battery — the Arduino core's
+// LEDC has no output in light sleep (IDF's default sleep mode); kept alive on RC_FAST (LEDC_SLEEP_MODE_KEEP_ALIVE) it
+// drew more, not less (the meter, 15 Dec 2026: ~52–60 mA asleep at Always On's level 15 against ~42 awake at level 2)
 #include <sdkconfig.h>
 #if CONFIG_IDF_TARGET_ESP32S3 && defined(HALO_BOARD_LCD183)  // only this board of the port: the others — halo_display.cpp
 #include "halo_s3.h"
@@ -151,40 +155,96 @@ void hd_cal_touch(int x, int y) {
 
 static bool io_open(uint32_t hz);
 
+static void clear_panel() {  // (the bus is free) the panel's whole memory black, band by band
+  for (int i = 0; i < nbufs; i++) take_free();
+  uint16_t *b = bufs[0];
+  memset(b, 0, MAX_PX * 2);
+  for (int y = -lcd_y; y < 320 - lcd_y; y += HALO_ROWS) {
+    const int rows = min(HALO_ROWS, 320 - lcd_y - y);
+    window(0, y, HALO_W - 1, y + rows - 1);
+    esp_lcd_panel_io_tx_color(io, 0x2C, b, HALO_W * rows * 2);
+    take_free();
+  }
+  for (int i = 0; i < nbufs; i++) xSemaphoreGive(free_sem);
+}
+
 void hd_wait_idle() {
   for (int i = 0; i < nbufs; i++) take_free();
   for (int i = 0; i < nbufs; i++) xSemaphoreGive(free_sem);
   last_x = -1;  // the next frame's first band — always with its window
   // The bus is free here: what the lcd command asked for (bring-up: which way the panel is turned, its colours, its rows)
+  // (madctl, the first row, the clock: the frame that asked for them went out the old way — the whole screen again, the
+  // panel's rows outside ours black first)
+  bool again = false;
   if (madctl_req >= 0) {
-    madctl = madctl_req, madctl_req = -1;
+    madctl = madctl_req, madctl_req = -1, again = true;
     esp_lcd_panel_io_tx_param(io, 0x36, &madctl, 1);
   }
   if (invert_req >= 0) esp_lcd_panel_io_tx_param(io, invert_req ? 0x21 : 0x20, nullptr, 0), invert_req = -1;
-  if (y_req >= 0) lcd_y = y_req, y_req = -1, test_req = test_req || cal;
+  if (y_req >= 0) {
+    lcd_y = y_req, y_req = -1;
+    if (cal) test_req = true;
+    else clear_panel(), again = true;
+  }
   if (hz_req > 0) {  // (another clock: the port again — the bus is free here)
     esp_lcd_panel_io_del(io), io = nullptr;
     if (!io_open(hz_req)) io_open(spi_hz);
     else spi_hz = hz_req;
-    hz_req = -1;
+    hz_req = -1, again = true;
     LOG("display: SPI %.1f MHz\n", spi_hz / 1e6f);
   }
+  if (again && !cal) halo_damage_all();
   if (cal_dirty) cal_dirty = false, test_req = true;
   if (test_req) test_req = false, test_pattern();
 }
 
 #define BL_MAX 1023
 static uint8_t bl_level = 180;
+static bool lit = true;          // the screen on (hd_set_power)
+static uint32_t slpin_ms;        // the panel sent to Sleep In at (0 — awake)
+static uint32_t slpout_ms;       // … and out of it at
 static uint32_t bl_duty(uint8_t level) {
   return level ? max(1, (int)level * level * BL_MAX / 65025) : 0;
 }
+static bool bl_begin() {
+  return ledcAttach(HALO_PIN_LCD_BL, 5000, 10) && ledcWrite(HALO_PIN_LCD_BL, 0);
+}
+static void bl_write(uint32_t duty) {
+  ledcWrite(HALO_PIN_LCD_BL, duty);
+}
+static void bl_show() {  // the light as it should be now: lcd cal — full; the screen off — none; else the level
+  bl_write(cal ? bl_duty(255) : lit ? bl_duty(bl_level) : 0);
+}
 void hd_set_brightness(uint8_t level) {
   bl_level = level;
-  ledcWrite(HALO_PIN_LCD_BL, bl_duty(cal ? 255 : level));
+  bl_show();
 }
 
-void hd_set_power(bool on) {  // the picture stays in the panel's memory; only the light goes
-  ledcWrite(HALO_PIN_LCD_BL, on || cal ? bl_duty(cal ? 255 : bl_level) : 0);
+static void panel_regs();
+void hd_set_power(bool on) {  // between frames (the bus is free)
+  lit = on;
+  if (!on) {
+    bl_show();
+    if (!slpin_ms && !cal) {  // Display Off, Sleep In: the panel's scan and its booster stop, its memory stays
+      const uint32_t up = millis() - slpout_ms;  // (Sleep In no sooner than 120 ms after Sleep Out — the datasheet)
+      if (slpout_ms && up < 125) delay(125 - up);
+      esp_lcd_panel_io_tx_param(io, 0x28, nullptr, 0);
+      esp_lcd_panel_io_tx_param(io, 0x10, nullptr, 0);
+      slpin_ms = millis() | 1;
+    }
+    return;
+  }
+  if (slpin_ms) {  // Sleep Out no sooner than 120 ms after Sleep In, 5 ms before the next command (the datasheet)
+    const uint32_t gone = millis() - slpin_ms;
+    if (gone < 125) delay(125 - gone);
+    esp_lcd_panel_io_tx_param(io, 0x11, nullptr, 0);
+    delay(6);
+    panel_regs();  // (as set at the start — a panel that lost them would show it wrong)
+    esp_lcd_panel_io_tx_param(io, 0x29, nullptr, 0);
+    slpin_ms = 0, slpout_ms = millis() | 1;
+    halo_damage_all();  // (the whole picture again, in case its memory lost a frame meanwhile — as the 2.06)
+  }
+  bl_show();
 }
 
 void hd_raw_cmd(uint8_t cmd, int data) {  // (debug: lcdcmd) a command, one byte of data or none (−1) — between frames
@@ -269,14 +329,24 @@ static void cmd(uint8_t c, std::initializer_list<uint8_t> data = {}) {
   esp_lcd_panel_io_tx_param(io, c, data.size() ? data.begin() : nullptr, data.size());
 }
 
+// The panel's own defaults, as Waveshare's ESP-IDF BSP for this board leaves them (esp_lcd's ST7789: MADCTL, 16 bits a
+// pixel; then inversion on) — at the start and after Sleep Out
+static void panel_regs() {
+  cmd(0x36, {madctl});
+  cmd(0x3A, {0x55});  // 16 bits a pixel
+  // RAMCTRL: the pixel's high byte first, as HALO_PX lays it out (0xF0 — the panel's default; said anyway: the C6's
+  // maker sequence set little-endian there, and every colour came out swapped)
+  cmd(0xB0, {0x00, 0xF0});
+  cmd(0x21);  // inversion on: this panel (IPS)
+}
+
 bool hd_begin(uint32_t hz, int buffers, uint8_t brightness) {
   // A crash in sleep leaves the touch's and the motion sensor's pins "wake on level" with their interrupt on — a restart
   // keeps that, and the first interrupt (their service is installed later) looped: halo_display.cpp. Reset them first
   for (int p : {HALO_PIN_TP_INT, HALO_PIN_IMU_INT1, HALO_PIN_BOOT})
     gpio_wakeup_disable((gpio_num_t)p), gpio_intr_disable((gpio_num_t)p);
   // The light stays off until the panel's memory is black
-  ledcAttach(HALO_PIN_LCD_BL, 5000, 10);
-  ledcWrite(HALO_PIN_LCD_BL, 0);
+  if (!bl_begin()) LOG("display: the backlight's PWM did not start\n");
   bl_level = brightness;
   spi_hz = hz;
 
@@ -305,16 +375,9 @@ bool hd_begin(uint32_t hz, int buffers, uint8_t brightness) {
   delay(20);
   gpio_set_level((gpio_num_t)HALO_PIN_LCD_RST, 1);
   delay(120);
-  // The panel's own defaults, as Waveshare's ESP-IDF BSP for this board leaves them (esp_lcd's ST7789: Sleep Out, MADCTL,
-  // 16 bits a pixel; then inversion on)
   cmd(0x11);  // Sleep Out
   delay(120);
-  cmd(0x36, {madctl});
-  cmd(0x3A, {0x55});  // 16 bits a pixel
-  // RAMCTRL: the pixel's high byte first, as HALO_PX lays it out (0xF0 — the panel's default; said anyway: the C6's
-  // maker sequence set little-endian there, and every colour came out swapped)
-  cmd(0xB0, {0x00, 0xF0});
-  cmd(0x21);  // inversion on: this panel (IPS)
+  panel_regs();
 
   hc_stage(3);
   nbufs = constrain(buffers, 2, MAX_BUFS);
@@ -327,15 +390,7 @@ bool hd_begin(uint32_t hz, int buffers, uint8_t brightness) {
     memset(bufs[i], 0, MAX_PX * 2);
   }
   free_sem = xSemaphoreCreateCounting(nbufs, nbufs);
-  for (int y = -lcd_y; y < 320 - lcd_y; y += HALO_ROWS) {  // the panel's whole memory black, band by band
-    const int rows = min(HALO_ROWS, 320 - lcd_y - y);
-    uint16_t *b = hd_buffer();
-    memset(b, 0, MAX_PX * 2);
-    window(0, y, HALO_W - 1, y + rows - 1);
-    esp_lcd_panel_io_tx_color(io, 0x2C, b, HALO_W * rows * 2);
-    next_buf = (next_buf + 1) % nbufs;
-  }
-  hd_wait_idle();
+  clear_panel();
   cmd(0x29);  // Display On — black already
   hd_set_brightness(brightness);
 
@@ -350,7 +405,7 @@ bool hd_begin(uint32_t hz, int buffers, uint8_t brightness) {
     else if (!strcmp(a, "test")) test_req = true;
     else if (!strncmp(a, "cal", 3)) {
       cal = !cal, cal_dirty = cal;
-      ledcWrite(HALO_PIN_LCD_BL, bl_duty(cal ? 255 : bl_level));
+      bl_show();
       LOG("lcd cal %s: row %d, corners R%d%s\n", cal ? "on" : "off", lcd_y, cal_r,
           cal ? " — tap: top third up, bottom third down, middle left / right — corners smaller / bigger" : "");
       if (cal) return halo_damage(HALO_W / 2, HALO_H / 2, HALO_W / 2 + 1, HALO_H / 2 + 1);

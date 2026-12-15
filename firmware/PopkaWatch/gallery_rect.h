@@ -481,13 +481,13 @@ static void rg_card(const FaceScreen &S, int i, const GalRun &g, int c, float a,
   dc.on_black = true;
 #ifdef RG_GAME_PILLS
   if (q.game) {  // a pill: the game alive in a round window at the left (rg_game_draw), its name and line beside it
-    const float cx = x0 + RG_WIN_X + RG_WIN / 2, cy = y0 + h / 2, tx = x0 + RG_WIN_X + RG_WIN + 18;
-    bg.r = h / 2 - (h / 2 - 30) * p;
+    const float cx = x0 + RG_WIN_X + RG_WIN / 2, cy = y0 + h / 2, tx = x0 + RG_WIN_X + RG_WIN + WATCH_SX(18);
+    bg.r = h / 2 - (h / 2 - WATCH_SY(30)) * p;
     dc.kind = HI_RING, dc.x = cx, dc.y = cy, dc.r = RG_WIN / 2 - 1.5f, dc.w = 3, dc.v = 1, dc.color = L.color, dc.color2 = 0;
     dc.on_black = false;
     it[2].kind = HI_TEXT, it[2].alpha = 0;
-    gl_text_base(it[3], gl_w_t28, gl_str(L.text), tx, cy - 4, 1, GL_TEXT, ac, &bg);
-    gl_text_base(it[4], RG_FONT_SUB, gl_str(L.sub), tx, cy + 26, 1, GL_DIM, ac, &bg);
+    gl_text_base(it[3], gl_w_t28, gl_str(L.text), tx, cy - WATCH_SY(4), 1, GL_TEXT, ac, &bg);  // (WATCH_SY: a small watch)
+    gl_text_base(it[4], RG_FONT_SUB, gl_str(L.sub), tx, cy + WATCH_SY(26), 1, GL_DIM, ac, &bg);
     for (int j = 0; j < 5; j++) halo_view_commit(it[j], v);
     R.ax = bg.x, R.ay = bg.y;
     // The games alive only while the screen is still, each window every other frame, the three in turn: alone a game costs

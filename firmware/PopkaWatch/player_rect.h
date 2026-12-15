@@ -49,24 +49,24 @@
 #define PR_TEXT_MID 1
 #define PR_TITLE_Y WATCH_Y(82.0f)
 #define PR_ARTIST_Y WATCH_Y(118.0f)
-#define PR_LINE_X 26.0f
-#define PR_LINE_W (HALO_W - 52.0f)
+#define PR_LINE_X WATCH_SX(26.0f)
+#define PR_LINE_W (HALO_W - WATCH_SX(52.0f))
 #define PR_LINE_Y WATCH_Y(372.0f)
 #define PR_TIME_Y WATCH_Y(398.0f)
 #define PR_BTN_Y WATCH_Y(250.0f)
 #define PR_SMALL_Y WATCH_Y(448.0f)
-#define PR_VOL_X (CX - 62.0f)
+#define PR_VOL_X (CX - WATCH_SX(62.0f))
 #define PR_PREV_X WATCH_X(56.0f)  // (the row's widths: WATCH_X — on a narrower watch the big ring clears the side buttons)
 #define PR_BIG_X CX
 #define PR_NEXT_X (HALO_W - WATCH_X(56.0f))
-#define PR_LIKE_X (CX + 62.0f)
+#define PR_LIKE_X (CX + WATCH_SX(62.0f))
 #define PR_BIG_HIT WATCH_X(92.0f)
 #define PR_BIG_K WATCH_X(1.16f)
 #define PR_SIDE_W WATCH_X(76.0f)
-#define PR_SIDE_H 136.0f
-#define PR_SMALL_R 30.0f
-#define PR_ROW_HIT 70.0f
-#define PR_SMALL_HIT 34.0f
+#define PR_SIDE_H WATCH_SY(136.0f)
+#define PR_SMALL_R WATCH_SY(30.0f)
+#define PR_ROW_HIT WATCH_SY(70.0f)
+#define PR_SMALL_HIT WATCH_SY(34.0f)
 #elif defined(HALO_SQUARE)  // the square (variant 1C of web/mockups/square-media.html): as on the round board — a small cover
 // with the title and the artist beside it on top, the watch's wave button large in the middle between tall previous /
 // next, the time line under them, the volume and the heart in a row of their own at the bottom
@@ -222,11 +222,12 @@ static void player_update(float dt) {
     const float dx = f.x0 - PR_BIG_X, dy = f.y0 - PR_BTN_Y;
     const bool row = fabsf(dy) < PR_ROW_HIT, small = fabsf(f.y0 - PR_SMALL_Y) < PR_SMALL_HIT;
     if (dx * dx + dy * dy < PR_BIG_HIT * PR_BIG_HIT) pl_armed = 1;
-    else if (row && fabsf(f.x0 - PR_PREV_X) < 50) pl_armed = 0;
-    else if (row && fabsf(f.x0 - PR_NEXT_X) < 50) pl_armed = 2;
-    else if (small && fabsf(f.x0 - PR_VOL_X) < 44) pl_small_armed = 0;
-    else if (small && fabsf(f.x0 - PR_LIKE_X) < 44) pl_small_armed = 1;
-    pr_line = mu_n && fabsf(f.y0 - PR_LINE_Y) < 26 && f.x0 > PR_LINE_X - 14 && f.x0 < PR_LINE_X + PR_LINE_W + 14;
+    else if (row && fabsf(f.x0 - PR_PREV_X) < WATCH_SX(50)) pl_armed = 0;  // (a small watch: in proportion — WATCH_SX)
+    else if (row && fabsf(f.x0 - PR_NEXT_X) < WATCH_SX(50)) pl_armed = 2;
+    else if (small && fabsf(f.x0 - PR_VOL_X) < WATCH_SX(44)) pl_small_armed = 0;
+    else if (small && fabsf(f.x0 - PR_LIKE_X) < WATCH_SX(44)) pl_small_armed = 1;
+    pr_line = mu_n && fabsf(f.y0 - PR_LINE_Y) < WATCH_SY(26) && f.x0 > PR_LINE_X - WATCH_SX(14) &&
+              f.x0 < PR_LINE_X + PR_LINE_W + WATCH_SX(14);
   }
   if (pr_line && f.down && (!f.dragging || f.horiz) && halo_finger_claim(&pr_line)) pr_seek = halo_clamp01((f.x - PR_LINE_X) / PR_LINE_W);
   if (f.dragging) pl_armed = pl_small_armed = -1;

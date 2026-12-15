@@ -5281,8 +5281,9 @@ def main():
         k = float(sys.argv[at + 2])
         with open(os.path.join(FIRMWARE, "assets", "halo.conf"), encoding="utf-8") as f:
             lines = f.read().splitlines()
-        lines = [re.sub(r"^((?:image|mask)\s+\S+\s+)(\S+)", lambda m: m.group(1) + os.path.join(FIRMWARE, m.group(2)), line)
-                 for line in scaled_fonts(lines, k)]
+        # (quoted: halo_assets.py reads its lines with shlex — a folder with a space; Windows' backslashes as slashes)
+        at_fw = lambda m: m.group(1) + shlex.quote(os.path.join(FIRMWARE, m.group(2)).replace("\\", "/"))
+        lines = [re.sub(r"^((?:image|mask)\s+\S+\s+)(\S+)", at_fw, line) for line in scaled_fonts(lines, k)]
         with open(sys.argv[at + 1], "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
         return

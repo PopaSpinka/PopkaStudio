@@ -49,9 +49,15 @@ extern const HaloFont gl_r_n110, gl_w_n30, gl_w_ic30;
 #define DZ_STEP_Y (DZ_TILE_H + WATCH_SY(6))
 #define DZ_TILE_R WATCH_SY(30.0f)
 #define DZ_IC 38.0f
+#ifdef HALO_WATCH_SMALL  // (its names' font can't go under 10 px: the number and the name a little higher, the icon less)
+#define DZ_IC_R 22.0f
+#define DZ_VAL_Y 72.0f
+#define DZ_NAME_Y 95.0f
+#else
 #define DZ_IC_R 24.0f
 #define DZ_VAL_Y 76.0f
 #define DZ_NAME_Y 101.0f
+#endif
 #define DZ_CARD_Y ((WATCH_SY(112) + WATCH_Y(476.0f)) / 2)  // (the card: its top as on the 2.06, its bottom in proportion)
 #define DZ_CARD_W (HALO_W - 2 * DZ_PAD)
 #define DZ_CARD_H (WATCH_Y(476.0f) - WATCH_SY(112))

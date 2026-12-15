@@ -140,6 +140,9 @@
 #define HALO_IMU_WOM_PIN 0x80  // CAL1_H[7:6]: INT1, starting high
 #define HALO_IMU_INT_OUT 0x08  // CTRL1: INT1 output on
 #define HALO_IMU_INT_NAME "INT1"
+#define HALO_IMU_INT_GPIO "GPIO11"  // (the motion log's)
+#define HALO_USB_LOOK 1  // asleep, a look at USB every few seconds, the computer called again after (the 2.06's —
+                         // halo_power.cpp): its AXP2101's "plugged in" is not wired to the ESP32 either
 #define HALO_TOUCH_ADDR 0x15
 #define HALO_RTC_PCF85063 1
 #else
@@ -184,8 +187,9 @@
 #endif  // HALO_BOARD_AMOLED206
 
 // The audio bus and both codecs off when idle (halo_audio.cpp: the 2.06's, 1 Dec 2026): on a board that lives on its
-// battery. The 1.43C too — its codecs' LDO is always on, so only their own power-down saves anything
-#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED143C)
+// battery. The 1.43C too — its codecs' LDO is always on, so only their own power-down saves anything. The LCD 1.83 too —
+// the 2.06's two codecs, a battery
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183)
 #define HALO_AUDIO_PARK 1
 #endif
 
@@ -274,6 +278,11 @@ void hp_motion_poll();    // the 1.8: has the motion sensor seen motion since th
 void halo_audio_keep(bool keep);  // the audio bus kept up when idle
 void halo_audio_park();           // the audio bus off now (when nothing plays)
 int halo_audio_state();           // 0 — never started, 1 — on, 2 — off (halo_audio.cpp)
+#endif
+#if defined(HALO_USB_LOOK) && !defined(HALO_BOARD_AMOLED206)  // (the 2.06 has them above)
+bool ht_usb_now();    // USB power now, the power chip read anew (halo_touch.cpp)
+bool ht_usb_quick();  // the same in one read when nothing changed (asleep: the looks)
+void hp_usb_kick();   // as if unplugged a moment: the computer sees the board anew (halo_power.cpp)
 #endif
 #ifdef HALO_BATTERY_ADC
 bool ht_usb_now();  // the battery and the charger's pin read anew: on USB now (halo_touch.cpp; halo_power.cpp asks on waking)

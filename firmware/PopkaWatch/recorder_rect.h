@@ -50,22 +50,23 @@ static const float RR_BX[3] = {426, 426, 426};
 static const float RR_BY[3] = {100, 205, 310};  // record, play (the big one), the volume
 extern const HaloFont gl_q_n64;  // (studio.py: WATCH_APP_FONTS)
 #elif defined(HALO_WATCH)  // the rectangular watch (variant 2B of web/mockups/watch206-media.html): the square's, by its size
-#define RR_TIME_X 26.0f
-#define RR_TIME_Y WATCH_Y(98.0f)  // (its heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
-#define RR_STATE_R (HALO_W - 26.0f)
+#define RR_TIME_X WATCH_SX(26.0f)
+#define RR_TIME_Y WATCH_Y(98.0f)  // (its heights: WATCH_Y — the 2.06's, in proportion on a shorter watch; a
+                                  // small watch's widths and sizes too: WATCH_SX, WATCH_SY)
+#define RR_STATE_R (HALO_W - WATCH_SX(26.0f))
 #define RR_STATE_Y WATCH_Y(98.0f)
 #define RR_WAVE_Y WATCH_Y(256.0f)
 #define RR_CARD_Y WATCH_Y(256.0f)
-#define RR_CARD_W (HALO_W - 28.0f)
+#define RR_CARD_W (HALO_W - WATCH_SX(28.0f))
 #define RR_CARD_H WATCH_Y(220.0f)
 #define RR_BTN_Y WATCH_Y(434.0f)
-#define RR_SIDE_W 110.0f
-#define RR_SIDE_H 76.0f
-#define RR_BIG_R 48.0f
+#define RR_SIDE_W WATCH_SX(110.0f)
+#define RR_SIDE_H WATCH_SY(76.0f)
+#define RR_BIG_R WATCH_SY(48.0f)
 #define RR_N (24 * HALO_W / 410)  // (the columns: as many as fit — 24 on the 2.06)
 #define RR_ROWS (7 * HALO_H / 502)  // (the rows: as many as fit the card — 7 on the 2.06)
 #define RR_TIME_FONT gl_q_n64
-static const float RR_BX[3] = {72, CX, HALO_W - 72};
+static const float RR_BX[3] = {WATCH_SX(72), CX, HALO_W - WATCH_SX(72)};
 extern const HaloFont gl_q_n64;  // (studio.py: WATCH_APP_FONTS)
 #elif defined(HALO_SQUARE)  // the square (variant 2B of web/mockups/square-media.html), as on the round board: the timer smaller at
                     // the top left with what is going on at the right, the dots filling a dark card in the middle (28

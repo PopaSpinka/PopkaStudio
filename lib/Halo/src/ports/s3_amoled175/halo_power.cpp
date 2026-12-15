@@ -26,6 +26,9 @@
 // (not wired): the steps are counted silently and motion does not wake the board. Its Any-Motion engine (9.1) was
 // meant for the wake-up, but with the pedometer on its flag stays set and INT1 flips at the data rate, ~140 edges a
 // second, whatever its threshold (2026-11-04, on the board) — the board never slept
+#ifndef HALO_IMU_INT_GPIO
+#define HALO_IMU_INT_GPIO "GPIO21"  // (the motion log's pin: the LCD 1.83's own — halo_s3.h)
+#endif
 #ifdef HALO_NO_IMU
 // A board without the sensor (the 1.43C): every call says no, and the sleep below has nothing of it to watch
 #define HALO_PIN_IMU_INT1 -1
@@ -232,7 +235,7 @@ bool halo_motion_begin(int mg) {
     gpio_isr_handler_add((gpio_num_t)HALO_PIN_IMU_INT1, imu_isr, nullptr);
     imu_on = true;
   }
-  LOG("motion: wake-on-motion %d mg (QMI8658 " HALO_IMU_INT_NAME ", GPIO21)%s\n", mg, done ? "" : ", settings NOT confirmed");
+  LOG("motion: wake-on-motion %d mg (QMI8658 " HALO_IMU_INT_NAME ", " HALO_IMU_INT_GPIO ")%s\n", mg, done ? "" : ", settings NOT confirmed");
 #else
   imu_reg(0x2F);  // (a flag from before: reading it clears it)
   imu_poll = true;
@@ -376,7 +379,7 @@ static bool motion_new() {  // the board was lying still, and then it moved — 
   return IMU_WATCHED && !imu_live && imu_burst_us > asleep_at_us;
 }
 
-#ifdef HALO_BOARD_AMOLED206
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_USB_LOOK)  // (the LCD 1.83 too: its AXP2101's the same)
 // USB put in while the board really slept (1 Dec 2026, the user: "the port is gone whenever Always On is on — needs a
 // proper fix"): the power chip's "plugged in" is not wired to the ESP32 (boards/amoled206/hardware.md), so asleep the
 // board looks every USB_LOOK_MS — one read of the power chip, a few ms (~0.005 mA on average); USB there — it stays up
@@ -388,10 +391,12 @@ static bool motion_new() {  // the board was lying still, and then it moved — 
 #include <hal/usb_serial_jtag_ll.h>
 #include <driver/usb_serial_jtag.h>
 #define USB_LOOK_MS 3000  // (20 s, then 10, now 3: the dock as the watch is put on it; a look — one read of two bytes, ~1 ms)
+#ifdef HALO_BOARD_AMOLED206  // (the 2.06's benches)
 static void dr_tick(bool usb);  // (drain, below)
 static void sb_tick(bool usb);  // (sbench, below)
 static void ds_tick(bool usb);  // (dsleep, below)
 static void ds_go();
+#endif
 void hp_usb_kick() {  // as if unplugged a moment: the computer sees the board anew (usb_watch; "usbkick" by hand)
   usb_serial_jtag_pull_override_vals_t off = {}, as_reset = {};  // (all four pulls off: as if unplugged)
   as_reset.dp_pu = true;
@@ -405,16 +410,20 @@ static volatile bool usb_rearm;  // (a real sleep just ended: the cable may be a
 // looks the same to the power chip: the 3 tries go by (~11 s, each a 100-ms pull-up off — nothing else changes), then
 // one line says so and nothing more is done till the cable goes. Nothing on the watch waits for a computer: the port's
 // writes are dropped when no one reads (HWCDC), and "on USB" elsewhere means power — the dock, the hours' log
+#ifdef HALO_BOARD_AMOLED206  // (the dock: the 2.06's)
 bool hp_usb_computer() {  // a computer on the cable (its frames come): not a charger (power.h, the dock)
   return usb_serial_jtag_is_connected();
 }
+#endif
 static void usb_watch() {
   static uint32_t since, kicked;
   static uint8_t kicks;
   static bool told;
   if (usb_rearm) usb_rearm = false, since = 0, kicks = 0, told = false;
   const HaloBattery b = halo_battery();
+#ifdef HALO_BOARD_AMOLED206
   if (b.ok) dr_tick(b.usb), sb_tick(b.usb), ds_tick(b.usb);
+#endif
   if (!b.ok || !b.usb) return (void)(since = 0, kicks = 0, told = false);
   if (usb_serial_jtag_is_connected()) {
     if (kicks) LOG("usb: the computer answered (after %d tries)\n", kicks);
@@ -430,6 +439,8 @@ static void usb_watch() {
   hp_usb_kick();
   LOG("usb: power, no computer yet — calling it again (%d of 3)\n", kicks);
 }
+#endif  // HALO_BOARD_AMOLED206 || HALO_USB_LOOK
+#ifdef HALO_BOARD_AMOLED206
 
 // The current while really asleep, read off the battery (1 Dec 2026: the 2.06 asleep 98 % of a night and still ~40 mA).
 // drain S M — armed on USB; unplugged, 20 s later the run starts: every S s of real sleep the board wakes by itself for
@@ -1324,6 +1335,9 @@ static uint8_t sleep_real() {
     const uint32_t dms = dr_due_ms();  // (drain: the next sample)
     const bool sample = dms && (!ms || dms <= ms);
     if (sample) ms = dms;
+#elif defined(HALO_USB_LOOK)
+    bool look = false;  // (this sleep ends for a look at USB — the 2.06's, without its benches)
+    if (!on_usb_ok && (!ms || ms > USB_LOOK_MS)) ms = USB_LOOK_MS, look = true;
 #endif
     const uint8_t w = sleep_now(ms, IMU_WATCHED && !imu_live && !deaf);  // accel + gyro data: INT1 is off
 #ifdef HALO_IMU_POLLED
@@ -1346,6 +1360,11 @@ static uint8_t sleep_real() {
         if (usb) return 0;  // (USB: up for it — no wake-up for the sketch)
         if (sample && dr_state == 2) dr_sample();
         looks++;
+        continue;
+      }
+#elif defined(HALO_USB_LOOK)
+      if (look) {
+        if (ht_usb_quick()) return 0;  // (USB: up for it — no wake-up for the sketch)
         continue;
       }
 #endif
@@ -1379,7 +1398,7 @@ static uint8_t sleep_real() {
 }
 
 void hp_frame_end() {
-#ifdef HALO_BOARD_AMOLED206
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_USB_LOOK)
   usb_watch();  // (USB power and no word from the computer: connected again)
 #endif
   woke = 0;
@@ -1431,6 +1450,10 @@ void hp_frame_end() {
       usb_rearm = true;
       if (!w) LOG("sleep: %.1f s, %s — up for it (asleep for the screen)\n", (esp_timer_get_time() - asleep_at_us) / 1e6f,
                   holds ? "held up (a visit)" : "USB put in");
+      else
+#elif defined(HALO_USB_LOOK)
+      usb_rearm = true;
+      if (!w) LOG("sleep: %.1f s, USB put in — up for it (asleep for the screen)\n", (esp_timer_get_time() - asleep_at_us) / 1e6f);
       else
 #endif
 #ifdef HALO_PIN_CHG

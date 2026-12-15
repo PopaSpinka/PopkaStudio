@@ -138,6 +138,11 @@
 #define WQ_PIECES 9
 #ifdef HALO_GLASS_R
 #define WQ_GLASS ((float)HALO_GLASS_R)  // the glass's corners' radius (the port's; either way up)
+#ifdef HALO_WATCH_SMALL  // (a small watch's R46: a line further in than its corners would have them inside out — a "#")
+#define WQ_IN_MAX (WQ_GLASS - 4)
+#else
+#define WQ_IN_MAX 56
+#endif
 #else
 #define WQ_IN 5.0f    // the line's middle from the screen's edge
 #define WQ_R 26.0f    // the corners' radius (of the line's middle)
@@ -166,7 +171,8 @@ static void wq_edge(const FaceLayer &L, FaceRun &R, float a, const HaloView &v) 
   }
   const float w = 6 * L.k;
 #ifdef HALO_GLASS_R
-  const float rad = L.kind == FL_BATRING ? L.p : L.p2, in = fminf(56, fmaxf(3, 229 - (rad > 0 ? rad : 224))), rr = WQ_GLASS - in;
+  const float rad = L.kind == FL_BATRING ? L.p : L.p2, in = fminf(WQ_IN_MAX, fmaxf(3, 229 - (rad > 0 ? rad : 224))),
+              rr = WQ_GLASS - in;
 #else
   const float in = WQ_IN, rr = WQ_R;
 #endif

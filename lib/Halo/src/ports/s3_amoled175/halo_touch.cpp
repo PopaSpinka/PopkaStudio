@@ -298,7 +298,7 @@ static void battery_poll() {
 }
 #endif
 
-#ifdef HALO_BOARD_AMOLED206
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_USB_LOOK)
 // USB power now — read anew (halo_power.cpp: asleep, a look every 20 s: the power chip's "plugged in" is not wired to
 // the ESP32, so a cable put in while the board really slept went unseen till the next wake-up, and the computer's call
 // went unanswered)
@@ -313,7 +313,7 @@ bool ht_usb_now() {
   return batt.ok && batt.usb;
 }
 #endif
-#ifdef HALO_BOARD_AMOLED206
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_USB_LOOK)
 // Asleep, the looks for a cable (halo_power.cpp, every few seconds): the status bytes once — the same as before: done;
 // a change (or no answer) — read in full, as ht_usb_now
 bool ht_usb_quick() {
@@ -691,7 +691,7 @@ i2c_master_dev_t *ht_i2c_device(uint8_t addr) {
   return i2c_master_bus_add_device(bus, &dc, &h) == ESP_OK ? h : nullptr;
 }
 
-#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED143C)
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183)
 void ht_mic_chip_down(bool down) {
   static i2c_master_dev_t *adc;
   if (!adc) adc = ht_i2c_device(0x40);
@@ -1137,6 +1137,9 @@ bool ht_begin() {
     pmu_rails(true);  // (the factory leaves all 13 on: only DCDC1, ALDO1, ALDO2 feed anything)
     ht_mic_chip_down(true);  // (its reset leaves all four channels powered; before, only a use of the microphone ended it)
     hv_begin();              // the vibration motor: its pin low, its commands (halo_vibe.cpp)
+#endif
+#ifdef HALO_BOARD_LCD183
+    ht_mic_chip_down(true);  // (the 2.06's ES7210: its reset leaves all four channels powered — down till used)
 #endif
     pmu_set_bits(0x30, 0x1D), pmu_set_bits(0x68, 0x01), pmu_set_bits(0x18, 0x08);  // АЦП: батарея, USB, система,
                                                                                     // температура; поиск батареи, топливомер
