@@ -401,9 +401,9 @@ static float face_base_y(const FaceLayer &L) {
                         // and 36, made for the guessed ~64, they hid the date's first letter and the degree sign) and
                         // inside the battery's and the steps' rings, which now follow those corners (~4 px from the
                         // steps' inner line); one place for every screen — the studio takes each kind's place once
-#define RH_MARGIN 60.0f
-#define RH_LINE_Y 46.0f
-#define RH_CLOCK_Y 226.0f
+#define RH_MARGIN WATCH_SX(60.0f)  // (a small watch: in proportion — PopkaWatch.ino)
+#define RH_LINE_Y WATCH_SY(46.0f)
+#define RH_CLOCK_Y WATCH_SY(226.0f)
 #elif defined(HALO_WATCH_WIDE)  // the watch held wide (502 × 410, 1A of web/mockups/watch206-wide.html): the status line
                                // clear of the glass's corners, the clock (the passport's 168 px) a little above the middle
                                // (62 px in, 44 down: inside the R114 corners and the rings, as held tall; 34 and 40 were

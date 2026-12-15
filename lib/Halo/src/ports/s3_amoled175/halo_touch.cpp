@@ -11,6 +11,8 @@
 // The 1.43C (-DHALO_BOARD_AMOLED143C) has the same CST820 (INT GPIO17, reset GPIO16), its axes turned with the glass
 // (x = 465 − x, y = 465 − y: HALO_TOUCH_TURNED). It has no power chip: no PWR presses (its PWR switches the board's power
 // itself), and the battery is read from an ADC pin (HALO_BATTERY_ADC — battery_poll below).
+// The LCD 1.83 (-DHALO_BOARD_LCD183) has a CST816 (I2C 0x15, INT GPIO13, reset GPIO39) — the CST820's family and its
+// report, read the same way; the power chip is the 1.8's.
 //
 // Пока палец на экране, чип ~60 раз в секунду опускает линию INT (GPIO11) — новый отчёт. Прерывание запоминает
 // время и будит задачу чтения (ядро 0). Отчёт: записать 0xD0 0x00, прочитать 15 байт, подтвердить 0xD0 0x00 0xAB.
@@ -39,8 +41,8 @@
 #include <driver/gpio.h>
 #include <driver/i2c_master.h>
 
-#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_AMOLED143C)
-#define HT_REG_REPORT 1  // a report in registers 0x02..0x06 (FT3168, CST820), not the CST9217's
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183)
+#define HT_REG_REPORT 1  // a report in registers 0x02..0x06 (FT3168, CST820, CST816), not the CST9217's
 #endif
 #ifdef HALO_BATTERY_ADC
 #include <driver/usb_serial_jtag.h>
@@ -661,6 +663,9 @@ static void touch_task(void *) {
               y = HALO_PANEL_H - ((b[2] << 4) | (b[3] & 0x0F)) - HALO_PANEL_Y;
 #endif
     const HaloTouchSample s = {(int16_t)constrain(x, 0, HALO_W - 1), (int16_t)constrain(y, 0, HALO_H - 1), t};
+#ifdef HALO_BOARD_LCD183
+    hd_cal_touch(s.x, s.y);  // (lcd cal: the glass's place set by hand — halo_display_st7789.cpp)
+#endif
     portENTER_CRITICAL(&hist_mux);
     hist_head = (hist_head + 1) % HIST;
     hist[hist_head] = s;
@@ -1076,8 +1081,9 @@ bool ht_begin() {
   delay(10);
   gpio_set_level((gpio_num_t)HALO_PIN_TP_RST, 1);
 #endif
-#if defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_AMOLED143C)
-#ifdef HALO_BOARD_AMOLED143C  // (its reset was just now: the chip answers ~50 ms later — asked up to 300 ms)
+#if defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183)
+#if defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183)  // (its reset was just now: the chip answers ~50 ms
+                                                                  // later — asked up to 300 ms)
   bool found = false;
   for (int i = 0; i < 6 && !found; i++) delay(50), found = i2c_master_probe(bus, HALO_TOUCH_ADDR, 50) == ESP_OK;
 #else
@@ -1266,6 +1272,9 @@ bool ht_begin() {
 #elif defined(HALO_BOARD_AMOLED143C)
   LOG("touch: CST820 %s (id 0x%02X, INT mode 0x%02X), battery on an ADC pin %s (no power chip)\n", found ? "ok" : "NOT FOUND",
       tp_id, tp_mode, bat_ok ? "ok" : "NOT READ");
+#elif defined(HALO_BOARD_LCD183)
+  LOG("touch: CST816 %s (id 0x%02X, INT mode 0x%02X), PWR button (AXP2101) %s\n", found ? "ok" : "NOT FOUND", tp_id,
+      tp_mode, pmu ? "ok" : "NOT FOUND");
 #else
   LOG("touch: CST9217 %s, PWR button (AXP2101) %s\n", found ? "ok" : "NOT FOUND", pmu ? "ok" : "NOT FOUND");
 #endif

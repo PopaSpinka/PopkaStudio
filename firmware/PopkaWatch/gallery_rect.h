@@ -13,40 +13,41 @@ extern const HaloFont gl_r_title, gl_r_t28, gl_r_t32, gl_r_ic28, gl_r_n64;  // a
 static void games_mini_layout(uint8_t kind, const HaloView &page, float x, float y, float w, float h, float a);
 static void games_mini_draw(uint8_t kind);
 
-#if defined(HALO_WATCH)  // a rectangular watch, 410 × 502 (direction B of web/mockups/watch206-look.html): one column of
+#if defined(HALO_WATCH)  // (a small watch — the LCD 1.83: these in proportion, WATCH_SX / WATCH_SY — PopkaWatch.ino)
+                        // a rectangular watch, 410 × 502 (direction B of web/mockups/watch206-look.html): one column of
                         // pills the whole width, as the round watch's list — the icon in its circle, the title, its line;
                         // the live weather is a pill too (its sky, the degrees and the sky in words). The games — one a row
-#define RG_PAD 14.0f
-#define RG_GAP_X 0.0f
-#define RG_TOP 120.0f
-#define RG_ITEM_H 94.0f
+#define RG_PAD WATCH_SX(14.0f)
+#define RG_GAP_X WATCH_SX(0.0f)
+#define RG_TOP WATCH_SY(120.0f)
+#define RG_ITEM_H WATCH_SY(94.0f)
 #define RG_BIG_H RG_ITEM_H
-#define RG_STACK_GAP 10.0f
-#define RG_ROW_GAP 10.0f
-#define RG_END 30.0f
-#define RG_RADIUS 47.0f       // (half the pill)
-#define RG_RADIUS_DOWN 30.0f
-#define RG_TITLE_X 26.0f
-#define RG_TITLE_Y 84.0f      // (under the time, which is in the top middle)
+#define RG_STACK_GAP WATCH_SY(10.0f)
+#define RG_ROW_GAP WATCH_SY(10.0f)
+#define RG_END WATCH_SY(30.0f)
+#define RG_RADIUS WATCH_SY(47.0f)       // (half the pill)
+#define RG_RADIUS_DOWN WATCH_SY(30.0f)
+#define RG_TITLE_X WATCH_SX(26.0f)
+#define RG_TITLE_Y WATCH_SY(84.0f)      // (under the time, which is in the top middle)
 #define RG_FONT_TITLE gl_title
-#define RG_ICON_R 30.0f
-#define RG_ICON_X 48.0f       // a pill: the icon's middle from its left end
-#define RG_TEXT_X 94.0f       // its title's and line's left end
-#define RG_NAME_BASE 44.0f    // their baselines from its top
-#define RG_SUB_BASE 72.0f
+#define RG_ICON_R WATCH_SY(30.0f)
+#define RG_ICON_X WATCH_SX(48.0f)       // a pill: the icon's middle from its left end
+#define RG_TEXT_X WATCH_SX(94.0f)       // its title's and line's left end
+#define RG_NAME_BASE WATCH_SY(44.0f)    // their baselines from its top
+#define RG_SUB_BASE WATCH_SY(72.0f)
 #define RG_GAME_PILLS 1      // (the games as pills with a round window — the watch held wide has them too)
 #define RG_GAME_COLS 1       // the games (variant 2B of web/mockups/watch206-screens.html): pills too, the game alive
-#define RG_GAME_GAP 10.0f    // in a round window at the left
+#define RG_GAME_GAP WATCH_SX(10.0f)    // in a round window at the left
 #define RG_GAME_W (HALO_W - 2 * RG_PAD)
-#define RG_GAME_H 110.0f
+#define RG_GAME_H WATCH_SY(110.0f)
 #define RG_GAME_STEP (RG_GAME_W + RG_GAME_GAP)
-#define RG_WIN 90.0f         // the window: its width, its left from the pill's
-#define RG_WIN_X 12.0f
+#define RG_WIN WATCH_SX(90.0f)         // the window: its width, its left from the pill's
+#define RG_WIN_X WATCH_SX(12.0f)
 #define RG_SCENE_H RG_WIN
 #define RG_FONT_SUB gl_t20
-#define RG_SC_X (W - 9.0f)    // the scroll indicator: clear of the glass's round corners
-#define RG_SC_TOP 128.0f
-#define RG_SC_END 96.0f
+#define RG_SC_X (W - WATCH_SX(9.0f))    // the scroll indicator: clear of the glass's round corners
+#define RG_SC_TOP WATCH_SY(128.0f)
+#define RG_SC_END WATCH_SY(96.0f)
 #define RG_CARD_ITEMS 8      // a card's items: its parts in any of the looks (gallery_wide.h)
 extern const HaloFont gl_w_t28, gl_w_ic30;  // (studio.py: WATCH_FONTS)
 #elif defined(HALO_WATCH_WIDE)  // the watch held wide, 502 × 410 (2C of web/mockups/watch206-wide.html): the square's

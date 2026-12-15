@@ -924,6 +924,13 @@ def is_compact(board, way=None):
     return bool(variant(board, way).get("compact"))
 
 
+def scaled_fonts(lines, k):
+    """Font lines at k of their sizes (none under 10 px) — a small watch's interface (a passport's "fonts_k": the LCD
+    1.83's 240 px are 0.585 of the 2.06's 410, its layouts the 2.06's in proportion — WATCH_SX in the firmware)."""
+    return [re.sub(r"^(font\s+\S+\s+\S+\s+)(\d+)(?=\s)", lambda m: m.group(1) + str(max(10, round(int(m.group(2)) * k))), line)
+            for line in lines]
+
+
 # A square (the 4″ 480 x 480 board: a small rectangle as wide as it is tall — HALO_SQUARE in its port) has its own
 # layouts of some screens (web/mockups/square-screens.html) and the few fonts they need beyond the small rectangle's:
 # the launcher's icons (2D), its weather tile's sky and temperature; About's icons with the battery (6C); Power's
@@ -2841,6 +2848,7 @@ def write_sketch(project, folder, meta=None):
         used = ", ".join(sorted({layer["name"] for layer in all_layers
                                  if spec in (font_spec(layer, rect), font2_spec(layer, rect), *more_fonts(layer, rect))}))
         conf.append(f"font  {name}  {spec}   # {used}")
+    ui_at = len(conf)  # (from here the interface's own fonts: a small watch's at its share — below; the layers' are theirs)
     conf += GALLERY_FONTS
     if rect:
         small = is_compact(project.get("board"), orientation_of(project))
@@ -2878,6 +2886,9 @@ def write_sketch(project, folder, meta=None):
             conf += lines
     conf += OTA_FONTS if ota else []
     conf += STATION_FONTS if wx_roles(project)[1] else []  # (the weather station's screen: station.h)
+    fonts_k = variant(project.get("board"), orientation_of(project)).get("fonts_k")
+    if fonts_k:  # (a small watch: the interface's fonts in proportion — no passport says so but the LCD 1.83's)
+        conf[ui_at:] = scaled_fonts(conf[ui_at:], fonts_k)
     for old in glob.glob(os.path.join(folder, "assets/icons*_*.png")):
         os.remove(old)
     for (iset, scale), name in icons.items():
@@ -3251,7 +3262,8 @@ def build_engine(board):
         if not git_bash:
             raise RuntimeError("Git Bash (bash.exe) not found: install Git for Windows to build WASM engines")
         cmd = [git_bash, *cmd]
-    r = subprocess.run(cmd, env={**env, "PY": PY}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    k = {"HALO_FONTS_K": str(board["fonts_k"])} if board.get("fonts_k") else {}  # (a small watch: its fonts at its share)
+    r = subprocess.run(cmd, env={**env, "PY": PY, **k}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                        encoding="utf-8", errors="replace")
     name = f"{board['short']}{' (' + board['way'] + ')' if board.get('way') else ''}"
     if r.returncode:
@@ -5255,10 +5267,24 @@ def main():
             f.write(cyj(small + SQUARE_FONTS + [line for lines in SQUARE_APP_FONTS.values() for line in lines]) + "\n")
         return
     if "--watch-conf" in sys.argv:  # (engine/build.sh: a rectangular watch's — the small rectangle's and its own; held
-        # wide its gallery is the square's launcher: the square's too)
-        with open(sys.argv[sys.argv.index("--watch-conf") + 1], "w", encoding="utf-8") as f:
-            f.write(cyj(small + WATCH_FONTS + SQUARE_FONTS + WATCH_WIDE_FONTS + WATCH_SHADE_FONTS + ROUND_APP_FONTS["radio"]
-                               + [line for lines in WATCH_APP_FONTS.values() for line in lines]) + "\n")
+        # wide its gallery is the square's launcher: the square's too. A small watch's — at its share: K, its fonts_k)
+        at = sys.argv.index("--watch-conf")
+        lines = (small + WATCH_FONTS + SQUARE_FONTS + WATCH_WIDE_FONTS + WATCH_SHADE_FONTS + ROUND_APP_FONTS["radio"]
+                 + [line for lines in WATCH_APP_FONTS.values() for line in lines])
+        k = float(sys.argv[at + 2]) if len(sys.argv) > at + 2 else 0
+        with open(sys.argv[at + 1], "w", encoding="utf-8") as f:
+            f.write(cyj(scaled_fonts(lines, k) if k else lines) + "\n")
+        return
+    if "--template-conf" in sys.argv:  # (engine/build.sh, a small watch's engine: the template's fonts — the gallery's —
+        # at its share K, in place of firmware/PopkaWatch's own; its pictures from there)
+        at = sys.argv.index("--template-conf")
+        k = float(sys.argv[at + 2])
+        with open(os.path.join(FIRMWARE, "assets", "halo.conf"), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        lines = [re.sub(r"^((?:image|mask)\s+\S+\s+)(\S+)", lambda m: m.group(1) + os.path.join(FIRMWARE, m.group(2)), line)
+                 for line in scaled_fonts(lines, k)]
+        with open(sys.argv[at + 1], "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
         return
     if "--round-conf" in sys.argv:  # (engine/build.sh: the round board's own, beyond the template's)
         with open(sys.argv[sys.argv.index("--round-conf") + 1], "w", encoding="utf-8") as f:

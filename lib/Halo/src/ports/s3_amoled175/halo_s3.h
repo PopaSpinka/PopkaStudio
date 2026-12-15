@@ -111,6 +111,37 @@
 #define HALO_TOUCH_ADDR 0x15
 #define HALO_TOUCH_TURNED 1   // the touch is mounted with the glass: its axes are turned as the panel's (halo_touch.cpp)
 #define HALO_PANEL_X 8        // the panel's first column, counted its turned way (the 1.75C's 6 from the other end of 480)
+#elif defined(HALO_BOARD_LCD183)
+// ESP32-S3-Touch-LCD-1.83 (-DHALO_BOARD_LCD183): the 1.8's chips — AXP2101, QMI8658 (0x6B), PCF85063, a CST816 touch
+// (I2C 0x15: the CST820's report, the CST816 family's) — and the 1.75C's two codecs (ES8311, ES7210 at 0x40) on the same
+// sound pins as both, but not an AMOLED: a 240 × 284 IPS LCD, an ST7789P on plain SPI (one data line and a D/C pin) with
+// a PWM backlight and no TE line (halo_display_st7789.cpp). Every reset is a pin, no I/O expander (Waveshare's
+// schematic, the docs' pin table and its esp32_s3_touch_lcd_1_83 BSP)
+#define HALO_PIN_LCD_DC 4
+#define HALO_PIN_LCD_CS 5
+#define HALO_PIN_LCD_SCLK 6
+#define HALO_PIN_LCD_MOSI 7
+#define HALO_PIN_LCD_RST 38
+#define HALO_PIN_LCD_BL 40   // the backlight (PWM)
+#define HALO_LCD_Y 0         // the glass's first row on the panel: 284 of its 320 rows, from the top (Waveshare's
+                             // examples and BSP: no offset; 20 put the picture 20 rows low — seen on the board)
+#define HALO_PIN_SDA 15
+#define HALO_PIN_SCL 14
+#define HALO_PIN_TP_INT 13
+#define HALO_PIN_TP_RST 39
+#define HALO_PIN_BOOT 0
+#define HALO_PIN_IMU_INT1 11  // QMI8658 INT1 (its INT2 — GPIO21, not used)
+#define HALO_PIN_BCLK 9
+#define HALO_PIN_LRCK 45
+#define HALO_PIN_DOUT 8
+#define HALO_PIN_DIN 10  // ← ES7210 SDOUT1 (microphones 1 and 2)
+#define HALO_PIN_PA 46
+#define HALO_PIN_MCLK 16
+#define HALO_IMU_WOM_PIN 0x80  // CAL1_H[7:6]: INT1, starting high
+#define HALO_IMU_INT_OUT 0x08  // CTRL1: INT1 output on
+#define HALO_IMU_INT_NAME "INT1"
+#define HALO_TOUCH_ADDR 0x15
+#define HALO_RTC_PCF85063 1
 #else
 #define HALO_PIN_SD0 4
 #define HALO_PIN_SD1 5
@@ -156,6 +187,10 @@
 // battery. The 1.43C too — its codecs' LDO is always on, so only their own power-down saves anything
 #if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED143C)
 #define HALO_AUDIO_PARK 1
+#endif
+
+#ifdef HALO_BOARD_LCD183
+void hd_cal_touch(int x, int y);  // a touch's report, for lcd cal (halo_display_st7789.cpp: the glass's place by hand)
 #endif
 
 #ifdef HALO_XIO_ADDR

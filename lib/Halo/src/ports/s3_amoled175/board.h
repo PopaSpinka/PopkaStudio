@@ -1,7 +1,8 @@
 // Waveshare ESP32-S3-Touch-AMOLED-1.75C: the numbers every part of Halo needs to know about this board.
 // The same port runs the 1.75 (-B, -G), the 2.06 (-DHALO_BOARD_AMOLED206: a 410 × 502 rounded rectangle, the same
 // CO5300 panel chip), the 1.8 V2 (-DHALO_BOARD_AMOLED18: 368 × 448, CO5300 too) and the round 1.43C
-// (-DHALO_BOARD_AMOLED143C: the 1.75C's 466 × 466 and its panel chip, mounted the other way up): their differences below.
+// (-DHALO_BOARD_AMOLED143C: the 1.75C's 466 × 466 and its panel chip, mounted the other way up) and the LCD 1.83
+// (-DHALO_BOARD_LCD183: the 1.8's chips, but a 240 × 284 IPS LCD — an ST7789 on SPI): their differences below.
 #pragma once
 
 #if defined(HALO_BOARD_AMOLED206) && defined(HALO_LANDSCAPE)
@@ -18,12 +19,20 @@
 #elif defined(HALO_BOARD_AMOLED18)
 #define HALO_W 368
 #define HALO_H 448
+#elif defined(HALO_BOARD_LCD183)
+#define HALO_W 240
+#define HALO_H 284
 #else
 #define HALO_W 466
 #define HALO_H 466
 #endif
 #if defined(HALO_BOARD_AMOLED18)
 #define HALO_GLASS_R 102  // (the 1.8: not measured — the 2.06's R114 in proportion to its width, 368 / 410)
+#endif
+#if defined(HALO_BOARD_LCD183)
+#define HALO_GLASS_R 46  // the LCD 1.83's glass, set on the board by eye (lcd cal, 15 Dec 2026: row 0, R46). Waveshare's
+                          // drawing of the 1.83inch LCD Module has its visible area's corners at R5.0 mm, ~40 px — but
+                          // it is the first panel's (240 × 280), and the bezel hides a little more
 #endif
 #if defined(HALO_BOARD_AMOLED206)
 #define HALO_GLASS_R 114  // the glass's round corners, either way up: the panel lights 33.087 × 40.511 mm of its 410 × 502
@@ -91,7 +100,7 @@
 #define HALO_PX(c) __builtin_bswap16(c)            // a pixel in memory: the panel takes the high byte first
 #define HALO_CPU_MHZ 240
 #define HALO_TLS __thread
-#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18)
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_LCD183)
 #define HALO_COMPACT 1  // a small rectangle: screens are laid out from HALO_W and HALO_H (the WT32's tall layouts) …
 #if defined(HALO_LANDSCAPE)  // held wide: the small rectangle's wide layouts (the WT32 held wide) …
 #define HALO_WATCH_WIDE 1  // … but a watch held wide: its own of some screens (*_rect.h, branches HALO_WATCH_WIDE;
@@ -99,6 +108,10 @@
 #else
 #define HALO_WATCH 1    // … but a watch: its own layouts of some screens — pills the whole width, the round watch's sizes
                         // (*_rect.h, branches #if defined(HALO_WATCH); web/mockups/watch206-look.html)
+#if defined(HALO_BOARD_LCD183)
+#define HALO_WATCH_SMALL 1  // … and a small one (240 × 284): even the places the 1.8 keeps at the 2.06's numbers are taken
+                            // in proportion (WATCH_SX, WATCH_SY — PopkaWatch.ino)
+#endif
 #endif
 #else
 #define HALO_ROUND 1  // the screen is a circle: nothing outside it is drawn
@@ -129,4 +142,18 @@
 // matched the frame). From the row's first column it shows nowhere (in the 16 hidden columns before the screen, it
 // seems): every redraw's window starts there (halo_frame.cpp), one per band, to the end of what changed
 #define HALO_WINDOW_X0 1
+#endif
+#if defined(HALO_BOARD_LCD183)
+// The LCD 1.83: its microSD is the 1.8's — SD_MMC, one data line, on the same pins (Waveshare's BSP for this board;
+// its D3 is not driven, as there)
+#define HALO_SD_MMC 1
+#define HALO_SD_CLK 2
+#define HALO_SD_CMD 1
+#define HALO_SD_D0 3
+#define HALO_SD_CS -1
+#ifndef __EMSCRIPTEN__
+// No TE line from its panel (an ST7789 on plain SPI: halo_display_st7789.cpp) — the frames' step is a 60 Hz timer's, so
+// the frame engine has no pass to race or follow: every frame is drawn ahead (halo_frame.cpp)
+#define HALO_NO_TE 1
+#endif
 #endif

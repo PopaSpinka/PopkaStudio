@@ -9,34 +9,35 @@
 // the sky in words along the top, the time over them in the middle; the sky and the temperature big; the high/low at
 // the left and "feels like" at the right under them; then a pill of four hours — now and the next three: the degrees,
 // the sky, the hour (as the round watch's pill, with the degrees); the page dots at the bottom
-#define RW_CITY_X 26.0f       // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
+#define RW_CITY_X WATCH_SX(26.0f)       // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch;
+                                   // a small watch's widths too: WATCH_SX)
 #define RW_CITY_Y WATCH_Y(84.0f)
-#define RW_ICON_X 76.0f
+#define RW_ICON_X WATCH_SX(76.0f)
 #define RW_ICON_Y WATCH_Y(184.0f)
-#define RW_TEMP_X 136.0f
+#define RW_TEMP_X WATCH_SX(136.0f)
 #define RW_TEMP_Y WATCH_Y(182.0f)
-#define RW_TEXT_R (W - 26.0f)
+#define RW_TEXT_R (W - WATCH_SX(26.0f))
 #define RW_WORD_Y WATCH_Y(84.0f)
-#define RW_HILO_X 26.0f        // the high/low: its left end
+#define RW_HILO_X WATCH_SX(26.0f)        // the high/low: its left end
 #define RW_HILO_A 0
 #define RW_HILO_Y WATCH_Y(270.0f)
 #define RW_FEELS_Y WATCH_Y(270.0f)
 #define RW_TIME_R CX
 #define RW_TIME_A 1
-#define RW_TIME_Y 30.0f
-#define RW_PILL_X 14.0f        // the hours' pill
+#define RW_TIME_Y WATCH_SY(30.0f)
+#define RW_PILL_X WATCH_SX(14.0f)        // the hours' pill
 #define RW_PILL_Y WATCH_Y(300.0f)
-#define RW_PILL_W (HALO_W - 28.0f)
+#define RW_PILL_W (HALO_W - WATCH_SX(28.0f))
 #define RW_PILL_H WATCH_Y(142.0f)
 #define RW_COLS 4
-#define RW_COL_X0 (RW_PILL_X + 50.0f)
-#define RW_COL_STEP ((RW_PILL_W - 100.0f) / (RW_COLS - 1))
+#define RW_COL_X0 (RW_PILL_X + WATCH_SX(50.0f))
+#define RW_COL_STEP ((RW_PILL_W - WATCH_SX(100.0f)) / (RW_COLS - 1))
 #define RW_HDEG_Y (RW_PILL_Y + WATCH_Y(34.0f))
 #define RW_HICON_Y (RW_PILL_Y + WATCH_Y(74.0f))
 #define RW_HTIME_Y (RW_PILL_Y + WATCH_Y(114.0f))
 #define RW_DOTS_Y WATCH_Y(474.0f)
-#define RW_DOT_R 4.0f
-#define RW_DOT_STEP 14.0f
+#define RW_DOT_R WATCH_SX(4.0f)
+#define RW_DOT_STEP WATCH_SX(14.0f)
 #define RW_CHART_X 12  // (no chart here: the hourly layer is the pill)
 #define RW_CHART_Y 300
 #define RW_CHART_W 8
@@ -50,6 +51,7 @@
 #define RW_LABEL_X 0.0f
 #define RW_LABEL_STEP 0.0f
 #define RW_LABEL_Y 0.0f
+#define RW_PILL_R WATCH_SY(46.0f)
 extern const HaloFont gl_w_n26;  // (studio.py: WATCH_FONTS)
 #elif defined(HALO_WATCH_WIDE)  // the watch held wide, 502 × 410 (3A of web/mockups/watch206-wide.html): today at the left
 // — the city, the sky and the temperature big, the sky in words, the high/low, feels like; at the right the watch's pill

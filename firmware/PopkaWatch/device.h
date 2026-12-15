@@ -1001,8 +1001,8 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
   const float px = 22, pw = W - 44, sy = 122, sh = 92, tx0 = 36;
 #elif defined(CH_RESTART)  // (the state's pill lower: the four stand two by two under it, Restart under them)
   const float px = 14, pw = W - 28, sy = 143, sh = 62, tx0 = 26;
-#else
-  const float px = 14, pw = W - 28, sy = 149, sh = 74, tx0 = 26;
+#else  // (a small watch: its widths in proportion — WATCH_SX)
+  const float px = WATCH_SX(14), pw = W - WATCH_SX(28), sy = 149, sh = 74, tx0 = WATCH_SX(26);
 #endif
 #ifdef HAS_APPHEAD
   ah_layout(ch_head, TR(FL_CHARGE, "Power", "Питание"), 0, 1, v), ch_head_on = true;
@@ -1011,9 +1011,10 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
   text(gl_title, TR(FL_CHARGE, "Power", "Питание"), mid_title, tx0, RG_TITLE_Y, DV_TEXT, 0, &halo_black);
 #endif
   const bool bolt = b.usb && b.charging;
-  // (under the title, from 112 down to 486 on the 2.06: on a shorter watch that stack in proportion, its top where it was)
-  const float k = (WATCH_Y(486.0f) - 112) / 374;
-  auto Y = [k](float y) { return 112 + (y - 112) * k; };
+  // (under the title, from 112 down to 486 on the 2.06: on a shorter watch that stack in proportion, its top where it was;
+  // on a small one its top in proportion too — WATCH_SY)
+  const float k = (WATCH_Y(486.0f) - WATCH_SY(112)) / 374;
+  auto Y = [k](float y) { return WATCH_SY(112) + (y - 112) * k; };
 #if defined(CH_RESTART) && defined(HALO_WATCH_WIDE)  // (half the row: the percent alone; Restart takes the other half)
   const float sw = (pw - 10) / 2;
   if (has) snprintf(st, sizeof st, "%d%%", b.percent);
@@ -1021,9 +1022,9 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
   const float sw = pw;
 #endif
   HaloItem &sp = shape(HI_RRECT, px + sw / 2, Y(sy), sw, sh * k, sh * k / 2, dv_mix(0x26292D, sc, 0.14f), true);
-  text(gl_w_ic30, "\xEF\x83\xA7", mid_ic, px + 40, Y(sy), sc, 1, &sp);
+  text(gl_w_ic30, "\xEF\x83\xA7", mid_ic, px + WATCH_SX(40), Y(sy), sc, 1, &sp);
   it[n - 1].alpha = bolt ? 1 : 0;
-  text(gl_t24, st, mid_st, px + (bolt ? 72 : 30), Y(sy), sc, 0, &sp);
+  text(gl_t24, st, mid_st, px + (bolt ? WATCH_SX(72) : WATCH_SX(30)), Y(sy), sc, 0, &sp);
   static const char *const NAME[4] = {"Battery", "USB", "System", "Power chip"};
 #if HAS_LANG
   static const char *const NAME_RU[4] = {"Батарея", "USB", "Система", "Чип"};
@@ -1050,10 +1051,10 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
     // put them 12 px past it)
     const float y = Y(200 + j * 66 + 30);
     HaloItem &p = shape(HI_RRECT, px + pw / 2, y, pw, 60 * k, 30 * k, 0x26292D, true);
-    HaloItem &c = shape(HI_CIRCLE, px + 38, y, 0, 0, 22, COL[j], false);
-    dv_text(it[n++], gl_w_ic30, ICON[j], mid_ic, px + 38, y, 0.8f, 0x1B1B1F, 1, 1, &c);
-    text(gl_t20, TR(FL_CHARGE, NAME[j], NAME_RU[j]), mid_name, px + 72, y, 0xC9CACF, 0, &p);
-    text(gl_w_n30, val[j], mid_val, px + pw - 28, y, DV_TEXT, 2, &p);
+    HaloItem &c = shape(HI_CIRCLE, px + WATCH_SX(38), y, 0, 0, WATCH_SY(22), COL[j], false);
+    dv_text(it[n++], gl_w_ic30, ICON[j], mid_ic, px + WATCH_SX(38), y, 0.8f, 0x1B1B1F, 1, 1, &c);
+    text(gl_t20, TR(FL_CHARGE, NAME[j], NAME_RU[j]), mid_name, px + WATCH_SX(72), y, 0xC9CACF, 0, &p);
+    text(gl_w_n30, val[j], mid_val, px + pw - WATCH_SX(28), y, DV_TEXT, 2, &p);
 #endif
   }
 #ifdef CH_RESTART

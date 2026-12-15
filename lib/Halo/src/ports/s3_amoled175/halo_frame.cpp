@@ -547,7 +547,11 @@ static void frame_task(void *) {
                    blank = min(hd_te_blank(), period / 4);
     const float row_us = (float)(period - blank) / SCAN_ROWS;
     const uint32_t scan = te_t + blank;  // начало прохода после этого TE
+#ifdef HALO_NO_TE  // (no panel pass to race or follow — a timer's ticks: every frame ahead, board.h)
+    const bool chase = false;
+#else
     const bool chase = plan_chase || heavy_req || !fits_ahead(fd, t0 - te_t, blank, row_us, 1.15f);
+#endif
     const bool light = chase && fits_ahead(fd, 0, blank, row_us, 1.5f);  // успел бы впереди с запасом
 #if defined(HALO_TALL_BANDS) || defined(HALO_PASS_UP)  // (rec keeps bands of our rows, top down: not held wide, not turned)
     rec_cur = false;
@@ -785,6 +789,7 @@ static void frame_task(void *) {
     // анимации верное, прошлый кадр не висит дважды. Раньше он ждал TE и шёл вслед уже за следующим проходом — на
     // проход позже. Так было в начале каждого тяжёлого движения, перед которым что-то менялось впереди (нажатие на
     // карточку ленты — потом лента поехала: «показан дважды 1» на бросок), а следующий кадр шагал на два
+#ifndef HALO_NO_TE
     if (!plan_chase && plan_te == te_now + 1 && te_per) {
       HaloSpans dd[HALO_BANDS];
       portENTER_CRITICAL(&dmg_mux);
@@ -801,6 +806,7 @@ static void frame_task(void *) {
           fits_ahead(dd, (float)(trace_now() - te_c_t) + 50, bl, rus, 1.5f, (float)te_per))
         plan_te = te_now, plan_chase = true;
     }
+#endif
     if (shot_req) {
 #ifdef HALO_TALL_BANDS
       if (shot_cols) render_cols(shot_buf, true);
