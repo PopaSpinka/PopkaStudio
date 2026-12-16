@@ -162,11 +162,10 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
   widgets and the week arc (they don't fit 240 px). Its Always On is the dimmest face still readable (an LCD's
   backlight shows even at 0.1 %), and it keeps the board awake: the backlight has no light while the chip really
   sleeps, so on the battery Always On costs about as much as a dim awake screen. Its panel is written at 80 MHz
-  (Waveshare's examples use 24); clean on the one board tried. **Early support:** tried on the board — the screen
-  (its first row and round corners lined up by eye), touch, the watch face, the gallery and every app's screen in it,
-  the clock chip, the motion sensor, the power chip on USB, the microphones (the Recorder), the screen's sleep and
-  real sleep on the cable; not tried yet — a battery and charging, the speaker, a microSD card, Wi-Fi, Bluetooth and
-  the iPhone app. No Video.
+  (Waveshare's examples use 24); clean on the one board tried. **Early support:** tried in the studio and on the
+  board — the screen and touch, the watch face, the gallery and every app, the speaker and the microphones, Wi-Fi and
+  Bluetooth, Always On, the clock chip, the motion sensor and running on the battery; not tried yet — a microSD card
+  and the iPhone app. No Video.
 
 Choose the board when you create a project; each project is for one board.
 
