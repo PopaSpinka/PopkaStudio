@@ -914,21 +914,15 @@ WORDS_OWNER = {"tpart": "timer", "vpart": "vacuum", "fpart": "flow"}  # (a part'
 RU_FIRST = {"shift"}  # (Liquid / Focus spoke Russian before Language came: Russian unless their layer says EN)
 
 
-def compact_fonts(lines):
-    """A rectangle's font lines at a small rectangle's sizes (COMPACT_K; none under 10 px)."""
-    return [re.sub(r"^(font\s+\S+\s+\S+\s+)(\d+)(?=\s)", lambda m: m.group(1) + str(max(10, round(int(m.group(2)) * COMPACT_K))), line)
+def compact_fonts(lines, k=COMPACT_K):
+    """A rectangle's font lines at a small rectangle's sizes (COMPACT_K; none under 10 px) — or at k of their sizes: a
+    small watch's interface (its passport's "fonts_k": the LCD 1.83's 0.585 of the 2.06's — WATCH_SX in the firmware)."""
+    return [re.sub(r"^(font\s+\S+\s+\S+\s+)(\d+)(?=\s)", lambda m: m.group(1) + str(max(10, round(int(m.group(2)) * k))), line)
             for line in lines]
 
 
 def is_compact(board, way=None):
     return bool(variant(board, way).get("compact"))
-
-
-def scaled_fonts(lines, k):
-    """Font lines at k of their sizes (none under 10 px) — a small watch's interface (a passport's "fonts_k": the LCD
-    1.83's 240 px are 0.585 of the 2.06's 410, its layouts the 2.06's in proportion — WATCH_SX in the firmware)."""
-    return [re.sub(r"^(font\s+\S+\s+\S+\s+)(\d+)(?=\s)", lambda m: m.group(1) + str(max(10, round(int(m.group(2)) * k))), line)
-            for line in lines]
 
 
 # A square (the 4″ 480 x 480 board: a small rectangle as wide as it is tall — HALO_SQUARE in its port) has its own
@@ -2888,7 +2882,7 @@ def write_sketch(project, folder, meta=None):
     conf += STATION_FONTS if wx_roles(project)[1] else []  # (the weather station's screen: station.h)
     fonts_k = variant(project.get("board"), orientation_of(project)).get("fonts_k")
     if fonts_k:  # (a small watch: the interface's fonts in proportion — no passport says so but the LCD 1.83's)
-        conf[ui_at:] = scaled_fonts(conf[ui_at:], fonts_k)
+        conf[ui_at:] = compact_fonts(conf[ui_at:], fonts_k)
     for old in glob.glob(os.path.join(folder, "assets/icons*_*.png")):
         os.remove(old)
     for (iset, scale), name in icons.items():
@@ -5273,7 +5267,7 @@ def main():
                  + [line for lines in WATCH_APP_FONTS.values() for line in lines])
         k = float(sys.argv[at + 2]) if len(sys.argv) > at + 2 else 0
         with open(sys.argv[at + 1], "w", encoding="utf-8") as f:
-            f.write(cyj(scaled_fonts(lines, k) if k else lines) + "\n")
+            f.write(cyj(compact_fonts(lines, k) if k else lines) + "\n")
         return
     if "--template-conf" in sys.argv:  # (engine/build.sh, a small watch's engine: the template's fonts — the gallery's —
         # at its share K, in place of firmware/PopkaWatch's own; its pictures from there)
@@ -5283,7 +5277,7 @@ def main():
             lines = f.read().splitlines()
         # (quoted: halo_assets.py reads its lines with shlex — a folder with a space; Windows' backslashes as slashes)
         at_fw = lambda m: m.group(1) + shlex.quote(os.path.join(FIRMWARE, m.group(2)).replace("\\", "/"))
-        lines = [re.sub(r"^((?:image|mask)\s+\S+\s+)(\S+)", at_fw, line) for line in scaled_fonts(lines, k)]
+        lines = [re.sub(r"^((?:image|mask)\s+\S+\s+)(\S+)", at_fw, line) for line in compact_fonts(lines, k)]
         with open(sys.argv[at + 1], "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
         return

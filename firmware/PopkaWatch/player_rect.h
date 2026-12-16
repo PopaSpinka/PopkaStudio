@@ -222,7 +222,7 @@ static void player_update(float dt) {
     const float dx = f.x0 - PR_BIG_X, dy = f.y0 - PR_BTN_Y;
     const bool row = fabsf(dy) < PR_ROW_HIT, small = fabsf(f.y0 - PR_SMALL_Y) < PR_SMALL_HIT;
     if (dx * dx + dy * dy < PR_BIG_HIT * PR_BIG_HIT) pl_armed = 1;
-    else if (row && fabsf(f.x0 - PR_PREV_X) < WATCH_SX(50)) pl_armed = 0;  // (a small watch: in proportion — WATCH_SX)
+    else if (row && fabsf(f.x0 - PR_PREV_X) < WATCH_SX(50)) pl_armed = 0;
     else if (row && fabsf(f.x0 - PR_NEXT_X) < WATCH_SX(50)) pl_armed = 2;
     else if (small && fabsf(f.x0 - PR_VOL_X) < WATCH_SX(44)) pl_small_armed = 0;
     else if (small && fabsf(f.x0 - PR_LIKE_X) < WATCH_SX(44)) pl_small_armed = 1;

@@ -9,7 +9,7 @@
 // (a tap on "−"/"+" — a step, held — a step every 60 ms after half a second; a drag along the bar — from where it
 // stood, smooth: dp_rel; a tap on it — nothing); under it a pill to About when the project links one, and the hint what
 // BOOT does
-#define DW_X WATCH_SX(26.0f)  // the words' left (and right) margin (a small watch: these in proportion — WATCH_SX, WATCH_SY)
+#define DW_X WATCH_SX(26.0f)            // the words' left (and right) margin
 #define DW_TITLE_Y WATCH_SY(84.0f)
 #define DW_LABEL_Y WATCH_SY(140.0f)
 #define DW_PILL_X WATCH_SX(14.0f)

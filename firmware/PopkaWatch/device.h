@@ -1001,7 +1001,7 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
   const float px = 22, pw = W - 44, sy = 122, sh = 92, tx0 = 36;
 #elif defined(CH_RESTART)  // (the state's pill lower: the four stand two by two under it, Restart under them)
   const float px = 14, pw = W - 28, sy = 143, sh = 62, tx0 = 26;
-#else  // (a small watch: its widths in proportion — WATCH_SX)
+#else
   const float px = WATCH_SX(14), pw = W - WATCH_SX(28), sy = 149, sh = 74, tx0 = WATCH_SX(26);
 #endif
 #ifdef HAS_APPHEAD
@@ -1011,8 +1011,7 @@ static void ch_watch(DvRun &d, const HaloBattery &b, const HaloView &v) {
   text(gl_title, TR(FL_CHARGE, "Power", "Питание"), mid_title, tx0, RG_TITLE_Y, DV_TEXT, 0, &halo_black);
 #endif
   const bool bolt = b.usb && b.charging;
-  // (under the title, from 112 down to 486 on the 2.06: on a shorter watch that stack in proportion, its top where it was;
-  // on a small one its top in proportion too — WATCH_SY)
+  // (under the title, from 112 down to 486 on the 2.06: on a shorter watch that stack in proportion, its top where it was)
   const float k = (WATCH_Y(486.0f) - WATCH_SY(112)) / 374;
   auto Y = [k](float y) { return WATCH_SY(112) + (y - 112) * k; };
 #if defined(CH_RESTART) && defined(HALO_WATCH_WIDE)  // (half the row: the percent alone; Restart takes the other half)

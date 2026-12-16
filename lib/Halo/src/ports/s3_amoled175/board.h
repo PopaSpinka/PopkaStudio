@@ -30,9 +30,9 @@
 #define HALO_GLASS_R 102  // (the 1.8: not measured — the 2.06's R114 in proportion to its width, 368 / 410)
 #endif
 #if defined(HALO_BOARD_LCD183)
-#define HALO_GLASS_R 46  // the LCD 1.83's glass, set on the board by eye (lcd cal, 15 Dec 2026: row 0, R46). Waveshare's
-                          // drawing of the 1.83inch LCD Module has its visible area's corners at R5.0 mm, ~40 px — but
-                          // it is the first panel's (240 × 280), and the bezel hides a little more
+#define HALO_GLASS_R 46  // the LCD 1.83's glass, set on the board by eye (15 Dec 2026: R46). Waveshare's drawing of the
+                          // 1.83inch LCD Module has its visible area's corners at R5.0 mm, ~40 px — but it is the first
+                          // panel's (240 × 280), and the bezel hides a little more
 #endif
 #if defined(HALO_BOARD_AMOLED206)
 #define HALO_GLASS_R 114  // the glass's round corners, either way up: the panel lights 33.087 × 40.511 mm of its 410 × 502
@@ -130,30 +130,24 @@
 #define HALO_SD_MISO 3
 #define HALO_SD_CS 17
 #endif
-#if defined(HALO_BOARD_AMOLED18)
-#define HALO_ONE_MIC 1  // the 1.8: one microphone (the ES8311's), not two — what About says
+// The 1.8's microSD — and the LCD 1.83's, on the same pins (Waveshare's BSP for that board; its D3 is not driven)
+#if defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_LCD183)
 #define HALO_SD_MMC 1   // its microSD: SD_MMC, one data line — its CS (the card's D3) is on the I/O expander, held high
 #define HALO_SD_CLK 2
 #define HALO_SD_CMD 1
 #define HALO_SD_D0 3
 #define HALO_SD_CS -1   // (no CS pin: the card is there all the same — music.h, player.h)
+#endif
+#if defined(HALO_BOARD_AMOLED18)
+#define HALO_ONE_MIC 1  // the 1.8: one microphone (the ES8311's), not two — what About says
 // Its panel misdraws the first column of a window that starts inside a row — black and coloured pixels down the left
 // end of whatever was redrawn (an About chart's, every update); the picture sent is right (a copy of it on the board
 // matched the frame). From the row's first column it shows nowhere (in the 16 hidden columns before the screen, it
 // seems): every redraw's window starts there (halo_frame.cpp), one per band, to the end of what changed
 #define HALO_WINDOW_X0 1
 #endif
-#if defined(HALO_BOARD_LCD183)
-// The LCD 1.83: its microSD is the 1.8's — SD_MMC, one data line, on the same pins (Waveshare's BSP for this board;
-// its D3 is not driven, as there)
-#define HALO_SD_MMC 1
-#define HALO_SD_CLK 2
-#define HALO_SD_CMD 1
-#define HALO_SD_D0 3
-#define HALO_SD_CS -1
-#ifndef __EMSCRIPTEN__
-// No TE line from its panel (an ST7789 on plain SPI: halo_display_st7789.cpp) — the frames' step is a 60 Hz timer's, so
-// the frame engine has no pass to race or follow: every frame is drawn ahead (halo_frame.cpp)
+#if defined(HALO_BOARD_LCD183) && !defined(__EMSCRIPTEN__)
+// The LCD 1.83: no TE line from its panel (an ST7789 on plain SPI: halo_display_st7789.cpp) — the frames' step is a
+// 60 Hz timer's, so the frame engine has no pass to race or follow: every frame is drawn ahead (halo_frame.cpp)
 #define HALO_NO_TE 1
-#endif
 #endif

@@ -51,8 +51,7 @@ static const float RR_BY[3] = {100, 205, 310};  // record, play (the big one), t
 extern const HaloFont gl_q_n64;  // (studio.py: WATCH_APP_FONTS)
 #elif defined(HALO_WATCH)  // the rectangular watch (variant 2B of web/mockups/watch206-media.html): the square's, by its size
 #define RR_TIME_X WATCH_SX(26.0f)
-#define RR_TIME_Y WATCH_Y(98.0f)  // (its heights: WATCH_Y — the 2.06's, in proportion on a shorter watch; a
-                                  // small watch's widths and sizes too: WATCH_SX, WATCH_SY)
+#define RR_TIME_Y WATCH_Y(98.0f)  // (its heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
 #define RR_STATE_R (HALO_W - WATCH_SX(26.0f))
 #define RR_STATE_Y WATCH_Y(98.0f)
 #define RR_WAVE_Y WATCH_Y(256.0f)

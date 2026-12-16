@@ -42,7 +42,7 @@ extern const HaloFont gl_r_n110, gl_w_n30, gl_w_ic30;
 #define DZ_X WATCH_SX(26.0f)
 #define DZ_PAD WATCH_SX(22.0f)
 #define DZ_COLS 2
-#define DZ_TILE_W ((HALO_W - 2 * DZ_PAD - WATCH_SX(10)) / 2)  // (a small watch: WATCH_SX, WATCH_SY)
+#define DZ_TILE_W ((HALO_W - 2 * DZ_PAD - WATCH_SX(10)) / 2)
 #define DZ_TILE_H WATCH_Y(116.0f)  // (its heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
 #define DZ_STEP_X (DZ_TILE_W + WATCH_SX(10))
 #define DZ_Y0 WATCH_SY(108.0f)

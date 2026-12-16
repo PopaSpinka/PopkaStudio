@@ -298,7 +298,7 @@ static void battery_poll() {
 }
 #endif
 
-#if defined(HALO_BOARD_AMOLED206) || defined(HALO_USB_LOOK)
+#ifdef HALO_BOARD_AMOLED206
 // USB power now — read anew (halo_power.cpp: asleep, a look every 20 s: the power chip's "plugged in" is not wired to
 // the ESP32, so a cable put in while the board really slept went unseen till the next wake-up, and the computer's call
 // went unanswered)
@@ -313,7 +313,7 @@ bool ht_usb_now() {
   return batt.ok && batt.usb;
 }
 #endif
-#if defined(HALO_BOARD_AMOLED206) || defined(HALO_USB_LOOK)
+#ifdef HALO_BOARD_AMOLED206
 // Asleep, the looks for a cable (halo_power.cpp, every few seconds): the status bytes once — the same as before: done;
 // a change (or no answer) — read in full, as ht_usb_now
 bool ht_usb_quick() {
@@ -663,9 +663,6 @@ static void touch_task(void *) {
               y = HALO_PANEL_H - ((b[2] << 4) | (b[3] & 0x0F)) - HALO_PANEL_Y;
 #endif
     const HaloTouchSample s = {(int16_t)constrain(x, 0, HALO_W - 1), (int16_t)constrain(y, 0, HALO_H - 1), t};
-#ifdef HALO_BOARD_LCD183
-    hd_cal_touch(s.x, s.y);  // (lcd cal: the glass's place set by hand — halo_display_st7789.cpp)
-#endif
     portENTER_CRITICAL(&hist_mux);
     hist_head = (hist_head + 1) % HIST;
     hist[hist_head] = s;

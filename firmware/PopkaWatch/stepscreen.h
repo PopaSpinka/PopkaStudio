@@ -263,9 +263,9 @@ static void ss_layout_watch(const FaceScreen &S, int i, float a, const HaloView 
     for (int j = 0; j < 3; j++) {
       const float y = SW_PILL_Y0 + j * SW_PILL_STEP + dy;
       HaloItem &pb = R.g[2 + 3 * j];
-      box(pb, WATCH_SX(14) + dx, y, W - WATCH_SX(28), SW_PILL_H, SW_PILL_H / 2, 0x26292D, P[0], P[0].k * a);  // (WATCH_SX:
-      text(R.g[3 + 3 * j], gl_t24, sw_mid_t24, sw_pill[j][0], 0, WATCH_SX(40) + dx, y + SW_PILL_H / 2, P[0], GL_TEXT,  // a small
-           P[0].k * a, &pb);                                                                                       // watch)
+      box(pb, WATCH_SX(14) + dx, y, W - WATCH_SX(28), SW_PILL_H, SW_PILL_H / 2, 0x26292D, P[0], P[0].k * a);
+      text(R.g[3 + 3 * j], gl_t24, sw_mid_t24, sw_pill[j][0], 0, WATCH_SX(40) + dx, y + SW_PILL_H / 2, P[0], GL_TEXT,
+           P[0].k * a, &pb);
       text(R.g[4 + 3 * j], gl_t20, sw_mid_t20, sw_pill[j][1], 2, W - WATCH_SX(40) + dx, y + SW_PILL_H / 2, P[0], GL_DIM,
            P[0].k * a, &pb);
     }

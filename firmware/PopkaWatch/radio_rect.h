@@ -110,8 +110,7 @@ extern const HaloFont gl_ra_n52, gl_ra_n32, gl_ra_t24, gl_ra_t20, gl_ra_t14, gl_
 // glass's round corners, the station and its song, the tuning window, volume − / previous / Stop / next / volume +, the
 // volume's line. A station picked here (or a tap on the station's name) — back to the poster
 #define RT_POSTER 1
-#define RT_PILLS 1  // (its widths and heights: the 2.06's, in proportion on a smaller watch — WATCH_X, WATCH_Y; a
-                    // small watch's every size: WATCH_SX, WATCH_SY)
+#define RT_PILLS 1  // (its widths and heights: the 2.06's, in proportion on a smaller watch — WATCH_X, WATCH_Y)
 #define RT_KEY_X0 WATCH_SX(14.0f)
 #define RT_KEY_P WATCH_SX(74.0f)
 #define RT_KEY_W WATCH_SX(68.0f)

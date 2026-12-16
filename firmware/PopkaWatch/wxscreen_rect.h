@@ -9,8 +9,7 @@
 // the sky in words along the top, the time over them in the middle; the sky and the temperature big; the high/low at
 // the left and "feels like" at the right under them; then a pill of four hours — now and the next three: the degrees,
 // the sky, the hour (as the round watch's pill, with the degrees); the page dots at the bottom
-#define RW_CITY_X WATCH_SX(26.0f)       // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch;
-                                   // a small watch's widths too: WATCH_SX)
+#define RW_CITY_X WATCH_SX(26.0f)       // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
 #define RW_CITY_Y WATCH_Y(84.0f)
 #define RW_ICON_X WATCH_SX(76.0f)
 #define RW_ICON_Y WATCH_Y(184.0f)

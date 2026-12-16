@@ -583,7 +583,7 @@ static void battery_tick() {
 #define BW_L2_Y 328.0f
 #define BW_CAPS_Y 364.0f
 #else
-#define BW_X WATCH_SX(26.0f)  // (a small watch: in proportion — WATCH_SX, WATCH_SY)
+#define BW_X WATCH_SX(26.0f)
 #define BW_TITLE_X BW_X
 #define BW_BODY_W (HALO_W - 2 * BW_X - WATCH_SX(18))
 #define BW_BODY_Y WATCH_Y(140.0f)  // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
@@ -623,7 +623,7 @@ static void battery_layout(const HaloView &v) {
     q.on_black = black, q.on = nullptr;
     halo_view_commit(q, v);
   };
-  box(bw_out, BW_X, BW_BODY_Y, BW_BODY_W, BW_BODY_H, 34, BW_OUTLINE, true);
+  box(bw_out, BW_X, BW_BODY_Y, BW_BODY_W, BW_BODY_H, WATCH_SY(34), BW_OUTLINE, true);
   // The inside black and the charge — "on black" too: fading (a transition) they are a dimmed color, not blended pixel by
   // pixel (the black one opaque over the outline is what the eye sees anyway). Blended, the watch held wide's back from
   // Battery took 16.5 ms a core a frame (26 Nov 2026)
@@ -633,7 +633,7 @@ static void battery_layout(const HaloView &v) {
       BW_OUTLINE, true);
   const float in = BW_LINE + BW_GAP, fw_max = BW_BODY_W - 2 * in, fw = fmaxf(WATCH_SX(44), fw_max * shown / 100);
   box(bw_fill, BW_X + in, BW_BODY_Y + in, fw, BW_BODY_H - 2 * in, WATCH_SY(22), lvl, true, has && shown > 0.5f ? 1 : 0);
-  // The percent inside: dark on the charge when it is wide enough, else light on the black (a small watch: in proportion)
+  // The percent inside: dark on the charge when it is wide enough, else light on the black
   const float tw = halo_text_width(gl_n92, bt_pct), tx = BW_X + in + WATCH_SX(22);
   const bool on_fill = has && fw >= tw + WATCH_SX(44);
   HaloItem &pt = bt_pct_t;

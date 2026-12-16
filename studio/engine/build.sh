@@ -56,7 +56,6 @@ SRCS=("$ENGINE/halo_web.cpp" "$HALO/halo_draw.cpp" "$HALO/halo_ui.cpp" "$HALO/ha
 # A small watch (studio.py: its passport's "fonts_k", the LCD 1.83's): its page's fonts at that share of their sizes, as
 # its firmware's — the template's too
 K="${HALO_FONTS_K:-}"
-case "$K" in ""|0.[0-9]*) ;; *) echo "build.sh: HALO_FONTS_K is a share (0.585), not '$K'" >&2; exit 1 ;; esac
 # The board's own fonts, baked by halo_assets.py (~4 s) only when their list, the baker or a font file changed since the
 # last build of this engine (12 Dec 2026: baked anew every time)
 bake() {  # bake DIR CONF-FLAG

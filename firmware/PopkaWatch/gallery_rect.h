@@ -13,12 +13,11 @@ extern const HaloFont gl_r_title, gl_r_t28, gl_r_t32, gl_r_ic28, gl_r_n64;  // a
 static void games_mini_layout(uint8_t kind, const HaloView &page, float x, float y, float w, float h, float a);
 static void games_mini_draw(uint8_t kind);
 
-#if defined(HALO_WATCH)  // (a small watch — the LCD 1.83: these in proportion, WATCH_SX / WATCH_SY — PopkaWatch.ino)
-                        // a rectangular watch, 410 × 502 (direction B of web/mockups/watch206-look.html): one column of
+#if defined(HALO_WATCH)  // a rectangular watch, 410 × 502 (direction B of web/mockups/watch206-look.html): one column of
                         // pills the whole width, as the round watch's list — the icon in its circle, the title, its line;
                         // the live weather is a pill too (its sky, the degrees and the sky in words). The games — one a row
 #define RG_PAD WATCH_SX(14.0f)
-#define RG_GAP_X WATCH_SX(0.0f)
+#define RG_GAP_X 0.0f
 #define RG_TOP WATCH_SY(120.0f)
 #define RG_ITEM_H WATCH_SY(94.0f)
 #define RG_BIG_H RG_ITEM_H
@@ -486,7 +485,7 @@ static void rg_card(const FaceScreen &S, int i, const GalRun &g, int c, float a,
     dc.kind = HI_RING, dc.x = cx, dc.y = cy, dc.r = RG_WIN / 2 - 1.5f, dc.w = 3, dc.v = 1, dc.color = L.color, dc.color2 = 0;
     dc.on_black = false;
     it[2].kind = HI_TEXT, it[2].alpha = 0;
-    gl_text_base(it[3], gl_w_t28, gl_str(L.text), tx, cy - WATCH_SY(4), 1, GL_TEXT, ac, &bg);  // (WATCH_SY: a small watch)
+    gl_text_base(it[3], gl_w_t28, gl_str(L.text), tx, cy - WATCH_SY(4), 1, GL_TEXT, ac, &bg);
     gl_text_base(it[4], RG_FONT_SUB, gl_str(L.sub), tx, cy + WATCH_SY(26), 1, GL_DIM, ac, &bg);
     for (int j = 0; j < 5; j++) halo_view_commit(it[j], v);
     R.ax = bg.x, R.ay = bg.y;

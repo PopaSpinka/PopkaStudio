@@ -76,8 +76,7 @@ extern const HaloFont gl_r_pm_n190, gl_r_pm_ic44, gl_r_pm_ic30, gl_r_pm_n40, gl_
 #define PMR_FW WATCH_SX(9.0f)
 #define PMR_INS WATCH_SX(9.5f)
 #define PMR_RAD (HALO_GLASS_R - PMR_INS)
-#define PMR_ICON_Y WATCH_Y(120.0f)  // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch; a
-                                    // small watch's widths too: WATCH_SX)
+#define PMR_ICON_Y WATCH_Y(120.0f)  // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
 #define PMR_TIME_Y WATCH_Y(226.0f)
 #define PMR_TICK_Y WATCH_Y(308.0f)
 #define PMR_TICK_H WATCH_SY(14.0f)
@@ -184,9 +183,9 @@ extern const HaloFont gl_r_pm_n190, gl_r_pm_ic44, gl_r_pm_ic30, gl_r_pm_n40, gl_
 #define PMS_SW_W 76.0f
 #define PMS_SW_H 42.0f
 #define PMR_SPACING 3   // START / PAUSE: letter-spaced
-#else  // (a small watch: these in proportion — WATCH_SX, WATCH_SY)
-#define PMR_IN WATCH_SX(8.0f)
-#define PMS_GAP WATCH_SX(12.0f)
+#else
+#define PMR_IN 8.0f
+#define PMS_GAP 12.0f
 #define PMS_ROW_R WATCH_SY(12.0f)
 #define PMS_TX WATCH_SX(10.0f)
 #define PMS_STEP_R WATCH_SY(6.0f)

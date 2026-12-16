@@ -14,8 +14,7 @@
 // пачка — тут же следующая. Свободный буфер ждём на семафоре (ядро спит, а не крутится в цикле: так было 2–4 мс
 // на кадр в AmoledBoard).
 #include <sdkconfig.h>
-#if CONFIG_IDF_TARGET_ESP32S3 && !defined(HALO_BOARD_WT32SC01P) && !defined(HALO_BOARD_LCD4B) && !defined(HALO_BOARD_GUITION4848)  // this board's port: other boards build their own
-#if !defined(HALO_BOARD_LCD183)  // (the 1.83 of this port has an LCD, not a CO5300: halo_display_st7789.cpp)
+#if CONFIG_IDF_TARGET_ESP32S3 && !defined(HALO_BOARD_WT32SC01P) && !defined(HALO_BOARD_LCD4B) && !defined(HALO_BOARD_GUITION4848) && !defined(HALO_BOARD_LCD183)  // this port's CO5300 boards: the others build their own (the LCD 1.83: halo_display_st7789.cpp)
 #include "halo_s3.h"
 
 #include <driver/gpio.h>
@@ -675,5 +674,4 @@ bool hd_begin(uint32_t hz, int buffers, uint8_t brightness) {
   return true;
 }
 
-#endif  // !HALO_BOARD_LCD183
 #endif  // CONFIG_IDF_TARGET_ESP32S3
