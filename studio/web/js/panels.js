@@ -2474,7 +2474,10 @@ function qsText(label, get, set) {
 }
 const qsGroup = (title, ...kids) => h('div', { class: 'group' }, h('h3', {}, title), ...kids);
 // What a tap or a hold may do: the actions, and opening a screen of the project (not the home, not the gallery)
-const qsActions = () => [...QS_ACTIONS, ...screens().slice(1).filter((s) => s.id !== state.project.main).map((s) => ['s:' + s.id, T('Open: {0}', s.name)])];
+// (the map's own actions — with the GPS map in the project)
+const QS_MAP = new Set(['nfs', 'mapc', 'roam', 'racers', 'mapth']);
+const qsHasMap = () => screens().some((s) => s.layers.some((l) => l.type === 'gpsmap'));
+const qsActions = () => [...QS_ACTIONS.filter(([v]) => !QS_MAP.has(v) || qsHasMap()), ...screens().slice(1).filter((s) => s.id !== state.project.main).map((s) => ['s:' + s.id, T('Open: {0}', s.name)])];
 // The vacuum's bar in the shade: the Vacuum app's slider, its size fixed (shade_watch.h QV_BAR)
 const VAC_BAR = () => (TW > TH ? [458, 84] : [382, 80]);  // (as wide as the panel's sliders)
 const VAC_BOX = (look) => (look === 'b' ? VAC_BAR() : look === 't' ? [TW - (TW > TH ? 44 : 28), 96] : TW > TH ? [146, 100] : [122, 108]);

@@ -44,7 +44,7 @@ export const BRANDS = new Set(['bluetooth']);
 export const glyph = (name) => (ICON_CP[name] ? String.fromCodePoint(ICON_CP[name]) : '');
 // What a tap or a hold does (shade_watch.h QA_*, SI_*); a screen of the project — 's:<id>'
 export const QS_ACTIONS = [['', 'Nothing'], ['wifi', 'Wi-Fi: sync now'], ['mute', 'Mute'], ['aod', 'Always On'], ['off', 'Screen off'],
-  ['lock', 'Lock'], ['vol', 'Volume screen'], ['studio', 'Studio'], ['theme', 'Theme: one colour']];
+  ['lock', 'Lock'], ['vol', 'Volume screen'], ['studio', 'Studio'], ['theme', 'Theme: one colour'], ['nfs', 'Map: NFS ⇄ Classic'], ['mapc', 'Map: classic mode'], ['roam', 'Map: free ride, no route'], ['racers', 'Map: racers'], ['mapth', 'Map: Roadster theme']];
 // The status line's pieces (shade_watch.h QP_NAME)
 export const QS_PIECES = [['time', 'Time'], ['date', 'Date'], ['bat', 'Battery'], ['pct', 'Battery %'], ['wifi', 'Wi-Fi'], ['bt', 'Bluetooth'],
   ['steps', 'Steps'], ['wx', 'Weather'], ['mute', 'Muted'], ['chg', 'Charging'], ['aod', 'Always On']];

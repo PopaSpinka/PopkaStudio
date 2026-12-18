@@ -83,7 +83,7 @@ def bring_old_data():
             os.rmdir(src)
 
 
-VERSION = "3.9"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.10"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -1073,7 +1073,7 @@ WATCH_SHADE_FONTS = [
     "font  gl_qs_n18   GoogleSansFlex.ttf  18  digits \":%°- \" @wght=660,ROND=100   # Shade: the status line's numbers",
     "font  gl_qs_n24   GoogleSansFlex.ttf  24  digits \":%°- \" @wght=660,ROND=100   # Shade: the big numbers",
 ]
-QS_ACTIONS = ("wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme")
+QS_ACTIONS = ("wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme", "nfs", "mapc", "roam", "racers", "mapth")  # (the GPS map, gpsmap.h: nfs — NFS ⇄ classic, mapc — classic, roam — the free ride, racers — the other drivers' dots, mapth — the red Roadster theme)
 QS_PIECES = ("time", "date", "bat", "pct", "wifi", "bt", "steps", "wx", "mute", "chg", "aod")
 
 

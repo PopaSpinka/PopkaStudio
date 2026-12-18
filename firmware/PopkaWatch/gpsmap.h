@@ -92,6 +92,17 @@ static uint16_t kd_cpx;     // the plain run's pixel over the background (the ma
 static bool kd_skip = false;  // this frame: the turn doesn't read the map under the card's plain run
 static bool opt_kskip = true; // (gmap kskip 0|1: A/B)
 static bool opt_noroute = false;  // (gmap noroute 0|1: measure)
+// Free ride (18 Dec 2026, the user: "a mode of just driving in a random direction, the map shows no route"): the demo's
+// random trips with no route, no finish and no turns shown — the shade's button (shade_watch.h SI_ROAM), `gmap roam`;
+// kept in flash
+static bool roam = false;
+static bool rc_reset = true;  // (the racers, below: all of them anew)
+// The theme (18 Dec 2026, the user: "a button — a theme like the new Roadster's interface, all in red; not only
+// recoloured — the interface remade that way, the NFS mode and the classic one"): 0 — Neon Blue, 1 — Roadster: the map
+// and every look in one red, sharp outlined plates instead of the rounded ones, a dotted ground on the panels. The
+// shade's button (shade_watch.h SI_MAPTH), `gmap theme`; kept in flash. theme_want — asked for; the frame takes it
+static uint8_t theme = 0, theme_want = 0;
+static bool rc_on = true;     // (the racers shown: the shade's button Racers — SI_RACERS, `gmap racers`; kept in flash)
 
 // ---------- the road graph ----------
 static Adj *adj;
@@ -611,10 +622,12 @@ static bool build_grid() {  // each building in the one cell of its bbox's centr
 }
 
 // ---------- the look: Neon Blue ----------
-static const uint32_t C_BG0 = 0x0A1838, C_BG1 = 0x01040C, C_PARK = 0x061A1C, C_WATER = 0x0B2D63, C_BLD = 0x0F2249;
-static const uint32_t C_ROAD[5] = {0x62C2FF, 0x4CB0FF, 0x3896F0, 0x2B74C4, 0x1F5596};
-static const uint32_t C_GLOW = 0x3CA0FF, C_ROUTE = 0xA6FF3D, C_ROUTE_GLOW = 0x96FF3C, C_CAR = 0xFFFFFF, C_CAR_GLOW = 0x58C8FF;
-static const uint32_t C_INK = 0xEAF6FF, C_DIM = 0x7FA6D6, C_ACCENT = 0x62C2FF;
+// (the theme's: apply_theme sets them — Neon Blue's here)
+static uint32_t C_BG0 = 0x0A1838, C_BG1 = 0x01040C, C_PARK = 0x061A1C, C_WATER = 0x0B2D63, C_BLD = 0x0F2249;
+static uint32_t C_ROAD[5] = {0x62C2FF, 0x4CB0FF, 0x3896F0, 0x2B74C4, 0x1F5596};
+static uint32_t C_GLOW = 0x3CA0FF, C_ROUTE = 0xA6FF3D, C_ROUTE_GLOW = 0x96FF3C, C_CAR = 0xFFFFFF, C_CAR_GLOW = 0x58C8FF;
+static uint32_t C_INK = 0xEAF6FF, C_DIM = 0x7FA6D6, C_ACCENT = 0x62C2FF;
+static uint32_t C_DARK = 0x020816, C_LINE = 0x36709A, C_HOME_INK = 0x1A0D00, C_RIM = 0x000A1A, C_DOT = 0;
 static const float WID[5] = {10, 8, 6, 4.4f, 2.8f};
 enum : uint8_t { L_ROUTE = 5, L_CARGLOW = 6, NLAYERS = 7 };
 static uint32_t lay_core[NLAYERS], lay_glow[NLAYERS];  // spread 565 (0x07E0F81F)
@@ -637,8 +650,8 @@ struct Ctx {
   uint16_t *cap_b, *edge_b;
   EdgeP *edge_in;
   int edge_in_max, cap_max, edge_max, cb_max;
-  EdgeP car_e[4];
-  int ncar, ncap, nedge;
+  EdgeP car_e[8];  // the arrow: its black outline's edges first (ncar_o of them), then its own
+  int ncar, ncar_o, ncap, nedge;
   uint16_t poly_id;
   uint16_t cap_at[GM_NB + 1], edge_at[GM_NB + 1];
   uint8_t *cap_lo, *cap_hi;  // (bucketing: each one's band range)
@@ -664,8 +677,8 @@ static float home_sx, home_sy, dest_sx, dest_sy;
 // stands, what the HUD shows and where. Classic — the look as it was. The look is the board's: the layer's number
 // (p3's tens: the project's), then whatever a gallery card picked (face.h gallery_tick: a card's p2 10 + look) — kept in
 // flash with the project's number it was picked over, so a new Load with another look in the project wins
-enum : uint8_t { LK_CLASSIC, LK_CHIP, LK_PANEL, LK_TOP, LK_CELLS, LK_SIDE, LK_WIDE, LK_N };
-static const char *const LK_NAME[LK_N] = {"classic", "chip", "panel", "top", "cells", "side", "wide"};
+enum : uint8_t { LK_CLASSIC, LK_CHIP, LK_PANEL, LK_TOP, LK_CELLS, LK_SIDE, LK_WIDE, LK_NFS, LK_N };  // (LK_NFS: a mode, not a pick — below)
+static const char *const LK_NAME[LK_N] = {"classic", "chip", "panel", "top", "cells", "side", "wide", "nfs"};
 struct LookDef {
   int16_t car_x, car_y;  // the rider
   int16_t x0, y0, y1;    // the map: columns from x0, rows y0 .. y1 - 1 (inside the glass's circle)
@@ -680,9 +693,35 @@ static const LookDef LK[LK_N] = {
     {233, 214, 0, 0, 290, false, false, false, false, 233, 290, 300},    // Cells: three in a row below (12)
     {308, 290, 150, 0, 466, false, false, false, false, 308, 348, 250},  // Side: a strip on the left (13)
     {330, 290, 196, 0, 466, false, false, false, false, 330, 348, 210},  // Wide: a wide strip, the speed huge (13d)
+    {233, 233, 0, 0, 466, false, false, false, false, 0, 0, 0},          // NFS: the arrow in the very middle, nothing else
 };
-static const uint32_t C_HOME = 0xFFB020, C_PANEL = 0x010611, C_SIGN_INK = 0x021226;
+static uint32_t C_HOME = 0xFFB020, C_PANEL = 0x010611, C_SIGN_INK = 0x021226;
+static void apply_theme() {
+  struct Pal {
+    uint32_t bg0, bg1, park, water, bld, road[5], glow, route, route_glow, ink, dim, accent, dark, line, home_ink, rim, dot, home,
+        panel, sign_ink;
+  };
+  static const Pal P[2] = {
+      {0x0A1838, 0x01040C, 0x061A1C, 0x0B2D63, 0x0F2249, {0x62C2FF, 0x4CB0FF, 0x3896F0, 0x2B74C4, 0x1F5596}, 0x3CA0FF, 0xA6FF3D,
+       0x96FF3C, 0xEAF6FF, 0x7FA6D6, 0x62C2FF, 0x020816, 0x36709A, 0x1A0D00, 0x000A1A, 0, 0xFFB020, 0x010611, 0x021226},
+      // Roadster: black and one red — the ground nearly black, the houses a dark red, the roads red (the big ones
+      // brighter), the route white-hot in a red glow, the letters red
+      {0x160303, 0x040000, 0x1F0504, 0x000000, 0x340807, {0xD62A20, 0xC0241B, 0xA01C15, 0x7C1510, 0x5A0F0B}, 0xFF2414, 0xFFE2DA,
+       0xFF3A28, 0xFF4636, 0xA8241A, 0xFF3B2E, 0x0C0101, 0xC8261C, 0x1A0000, 0x000000, 0x5A0E0A, 0xFFE2DA, 0x0B0101, 0xFF4636},
+  };
+  const Pal &p = P[theme ? 1 : 0];
+  C_BG0 = p.bg0, C_BG1 = p.bg1, C_PARK = p.park, C_WATER = p.water, C_BLD = p.bld;
+  for (int i = 0; i < 5; i++) C_ROAD[i] = p.road[i];
+  C_GLOW = p.glow, C_ROUTE = p.route, C_ROUTE_GLOW = p.route_glow, C_INK = p.ink, C_DIM = p.dim, C_ACCENT = p.accent;
+  C_DARK = p.dark, C_LINE = p.line, C_HOME_INK = p.home_ink, C_RIM = p.rim, C_DOT = p.dot, C_HOME = p.home, C_PANEL = p.panel;
+  C_SIGN_INK = p.sign_ink;
+}
 static uint8_t look = LK_CLASSIC;
+// The NFS mode (18 Dec 2026, the user: "as in Need for Speed — the arrow exactly in the middle, always up, the map turns
+// under it, no interface at all: the map, the route and the arrow"). A mode over the look picked ("classic": whichever
+// of the looks above): the shade's buttons Classic and NFS (shade_watch.h SI_MAPC, SI_NFS), `gmap nfs`; kept in flash. look — what is shown
+static uint8_t look_pick = LK_CLASSIC;
+static bool nfs = false;
 static int look_proj = -1;           // (the project's look the board's was last taken from or picked over)
 static int16_t mp_xa[HALO_H], mp_xb[HALO_H];  // per row: the map's columns (xa > xb — none)
 static float fa_was = -1;            // (the layer's alpha fade_k was made for; -1 — make it anew)
@@ -807,12 +846,15 @@ static void build_live() {
   Ctx &X = *C;
   float zw = sqrtf(X.v_z);
   zw = zw < 0.75f ? 0.75f : zw > 1.25f ? 1.25f : zw;
-  if (!opt_noroute) {  // the route ahead (2.4 km)
+  if (!opt_noroute && !roam) {  // the route ahead (2.4 km)
     const float rc = 2.5f * zw, rg = 8 * zw;
     float x, y, ax, ay, bx, by;
-    rat(v_s, x, y);
+    // (NFS, the user: "it must not eat the route — the route stays behind the arrow": from 900 m back, more than the
+    // glass shows at the far zoom)
+    const float s0 = look == LK_NFS ? (v_s > 900 ? v_s - 900 : 0) : v_s;
+    rat(s0, x, y);
     to_screen(x, y, ax, ay);
-    const int i0 = ridx(v_s), i1 = ridx(v_s + 2400) + 1;
+    const int i0 = ridx(s0), i1 = ridx(v_s + 2400) + 1;
     // (a rounded corner's points are ~2 m apart: one capsule per 10 px of screen, or each glow overlapping the next
     // costs the bands ~3 ms a frame and overflows the internal capsule list)
     const int last = i1 < rt.n - 1 ? i1 : rt.n - 1;
@@ -823,14 +865,18 @@ static void build_live() {
       ax = bx, ay = by;
     }
   }
-  // the car: a glow, then the arrow (heading up: the arrow points up)
-  add_cap(X.v_ox, X.v_cary, X.v_ox, X.v_cary, 0, 17, L_CARGLOW);
-  {
+  // The car: the arrow with a black outline, no round glow behind it (18 Dec 2026, the user: "like the arrows on those
+  // racing minimaps — no round rim, a black edging; and some 10 % bigger, no more"). The outline — the arrow's shape
+  // 3 px out (its tip cut at 6), drawn first; the arrow itself was 22 × 26, now × 1.1
+  X.ncar = 0;
+  for (int pass = 0; pass < 2; pass++) {
     const float a = v_rot + v_h + PI_F / 2, c = cosf(a), s = sinf(a);
-    const float px[4] = {0, 11, 0, -11}, py[4] = {-15, 11, 5, 11};
+    static const float PX[2][4] = {{0, 16.1f, 0, -16.1f}, {0, 12.1f, 0, -12.1f}};
+    static const float PY[2][4] = {{-22.5f, 16.5f, 8.9f, 16.5f}, {-16.5f, 12.1f, 5.5f, 12.1f}};
+    const float *px = PX[pass], *py = PY[pass];
     float sx[4], sy[4];
     for (int i = 0; i < 4; i++) sx[i] = X.v_ox + c * px[i] - s * py[i], sy[i] = X.v_cary + s * px[i] + c * py[i];
-    X.ncar = 0;
+    if (pass) X.ncar_o = X.ncar;
     for (int i = 0; i < 4; i++) {
       float ax = sx[i], ay = sy[i], bx = sx[(i + 1) & 3], by = sy[(i + 1) & 3];
       if (ay == by) continue;
@@ -1098,10 +1144,10 @@ static void GM_HOT __attribute__((optimize("O2"))) draw_row(int y) {
       k = k1;
     }
   }
-  {  // the car on top of the route
+  for (int pass = 0; pass < 2 && X.ncar; pass++) {  // the car on top of the route: its black outline, then the arrow
     int n = 0;
     float Xs[8];
-    for (int k = 0; k < X.ncar; k++) {
+    for (int k = pass ? X.ncar_o : 0, k1 = pass ? X.ncar : X.ncar_o; k < k1; k++) {
       const EdgeP &e = X.car_e[k];
       if (y < e.r0 || y > e.r1) continue;
       const float x = e.x + (y - e.r0) * e.k;
@@ -1109,7 +1155,7 @@ static void GM_HOT __attribute__((optimize("O2"))) draw_row(int y) {
       while (i > 0 && Xs[i - 1] > x) Xs[i] = Xs[i - 1], i--;
       Xs[i] = x;
     }
-    const uint32_t c32 = fkr < 256 ? fade32(spread(HALO_PX(set_col[S_CAR])), fkr) : spread(HALO_PX(set_col[S_CAR]));
+    const uint32_t c32 = !pass ? 0 : fkr < 256 ? fade32(spread(HALO_PX(set_col[S_CAR])), fkr) : spread(HALO_PX(set_col[S_CAR]));
     const uint16_t cpx = px32(c32);
     for (int i = 0; i + 1 < n; i += 2) span(row, Xs[i], Xs[i + 1], x0, x1, c32, cpx, 32);
   }
@@ -1120,14 +1166,28 @@ static void GM_HOT __attribute__((optimize("O2"))) draw_row(int y) {
 // lives at (gu & 1023, gv & 1023). What it holds is a rectangle V of that grid, at most 1024 a side; as the car goes,
 // the job draws the strip ahead into the cells the strip behind gave up — nothing copied (the two pictures and their
 // copying moved 8.3 M pixels for every 1.5 M drawn). The second picture is only for a new zoom (or a jump).
-#define GM_CVS 1024  // the ring: CVS × CVS, RGB565, PSRAM (2 MB each, two; the overview 0.5 MB)
+// Three rings, one a zoom, all kept drawn round the rider (18 Dec 2026, the user: "no blur at all when I switch the
+// zoom, even two taps in a row"): a tap only changes which one the frame reads — nothing to wait for. To fit three,
+// a ring holds 896, not 1024: cell g lives at g mod 896 (the job's own sum, a piece at a time); the frame's turn still
+// reads through tables of 1024 with & 1023 — filled each layout for what V holds (V is at most 896 wide, so g & 1023
+// names one cell of it)
+#define GM_CVS 896   // a ring: CVS × CVS, RGB565, PSRAM (1.7 MB each, three; the overview 1 MB)
+#define GM_RING 1024 // the span of the frame's tables
+#define GM_NR 3
+#define GM_AHEAD 96  // px: how far ahead of the screen's middle a ring is aimed (448 − 96 − 31 the snap = 321 behind:
+                     // the circle, 236, and a third more — a ring is read at up to × 1.36 while the zoom is on its way)
+static const float GM_RZ[GM_NR] = {0.6f, 1, 1.6f};  // (the layer's zooms: GM_ZOOMS below)
 #define GM_OVS 704   // the overview: the whole district at ~0.3 px a metre
 #define GM_GOFF 2000.0f  // m: the world's grid starts this far west/north of the centre (every g ≥ 0)
-static Pic pic_a, pic_b, pic_ov;
-static Pic *front = &pic_a, *back = &pic_b;  // front — shown and grown; back — a new zoom being drawn
-static const Pic *shown = &pic_a;            // what this frame's bands read (the front, or the overview for a while)
-static uint32_t cv_roff[GM_CVS], ov_roff[GM_OVS];  // (static: the turn's loop addresses them as constants)
-static uint16_t cv_coff[GM_CVS], ov_coff[GM_OVS];
+static Pic pic_r[GM_NR], pic_ov;
+static Pic *volatile front = &pic_r[1];      // the wanted zoom's ring
+static const Pic *shown = &pic_r[1];         // what this frame's bands read (a ring — at rest the front; or the overview)
+static volatile bool rg_ok[GM_NR];           // the ring holds a picture (false — to be drawn anew, whole)
+static volatile bool rg_urgent[GM_NR];       // the circle is near its edge
+static uint32_t *cv_roff, ov_roff[GM_OVS];   // (cv_: a ring's cells, PSRAM — the job's; ov_, fr_: the turn's, internal)
+static uint16_t *cv_coff, ov_coff[GM_OVS];
+static uint32_t fr_ro[GM_RING];              // the shown ring's cells by g & 1023, for what V holds (the layout fills)
+static uint16_t fr_co[GM_RING];
 static const int gm_pad = 5;
 static bool pic_init(Pic &p, int S, uint32_t *ro, uint16_t *co) {
   // A row of tiles GM_PAD tiles longer than the picture: the data cache (32 KB, 8 ways, 32-byte lines) is 32 groups of
@@ -1142,7 +1202,7 @@ static bool pic_init(Pic &p, int S, uint32_t *ro, uint16_t *co) {
   p.vu0 = p.vu1 = p.vv0 = p.vv1 = 0;
   return true;
 }
-static inline int cell(const Pic *P, int g) { return P->ring ? g & (GM_CVS - 1) : g; }
+static inline int cell(const Pic *P, int g) { return P->ring ? g % GM_CVS : g; }  // (g ≥ 0: GM_GOFF)
 static inline int floor32(float v) { const int i = (int)(v + 65536) - 65536; return i & ~31; }
 // The rectangle the frame may read (V as the layout saw it, for the shown picture) and the layouts counted: the job
 // gives cells up (V made smaller), then waits two layouts before drawing into them — no band reads them after that
@@ -1182,7 +1242,7 @@ static void GM_HOT __attribute__((optimize("O2"))) smooth_piece(Pic *P, int c0, 
     for (int t = 0; t < (w >> 3); t++) memcpy(d + t * 64, tl + t * 64, 128);
   }
 }
-// One piece (grid rows gv0 .. gv0+CVB−1, columns gu0 .. gu0+w−1; never across a 1024 line of the ring) of picture P:
+// One piece (grid rows gv0 .. gv0+CVB−1, columns gu0 .. gu0+w−1; never across an 896 line of the ring) of picture P:
 // the screen's own code aimed at the piece (C — the job's context)
 static uint64_t jb_cyc[6];  // (measure, the job: static, finish, areas, rows, smoothing, -)
 static uint32_t jb_rpx, jb_strips;  // (pixels drawn; the ring's strips)
@@ -1195,7 +1255,7 @@ static void render_piece(Pic *P, int gv0, int gu0, int w) {
   const int SW = w + 2, H = GM_CVB + 2;  // (the margin: the smoothing reads every pixel's neighbours)
   const float z = P->z;
   X.v_px = P->ox, X.v_py = P->oy, X.v_cr = 1, X.v_sr = 0, X.v_z = z, X.v_ox = -(float)(gu0 - 1), X.VW = SW, X.VH = H;
-  X.g_fade = false, X.ncar = 0, X.v_cary = -(float)(gv0 - 1);
+  X.g_fade = false, X.ncar = X.ncar_o = 0, X.v_cary = -(float)(gv0 - 1);
   in_pic = true;
   const float m = 24 / z, wx0 = P->ox + (gu0 - 1) / z, wx1 = P->ox + (gu0 + w + 1) / z;
   const float wy0 = P->oy + (gv0 - 1) / z, wy1 = P->oy + (gv0 + GM_CVB + 1) / z;
@@ -1225,7 +1285,7 @@ static void render_run(Pic *P, int gv0, int gu0, int gu1) {
   while (gu0 < gu1) {
     int w = gu1 - gu0 < GM_CVW ? gu1 - gu0 : GM_CVW;
     if (P->ring) {
-      const int to_line = GM_CVS - (gu0 & (GM_CVS - 1));
+      const int to_line = GM_CVS - gu0 % GM_CVS;
       if (w > to_line) w = to_line;
     }
     render_piece(P, gv0, gu0, w);
@@ -1247,17 +1307,34 @@ static int ts_axis = 0, ts_side = 0, ts_a = 0, ts_w = 0, ts_r = 0, ts_c = 0;  //
 static uint32_t ts_seq = 0;
 // A strip waits till it is 128 wide (a piece's build reads its margin too: a 32-wide strip cost 3× its pixels) — the
 // circle is ~400 px inside the ring's leading side, so it may lag that much; urgent (the circle near V's edge) — any
-static volatile bool tor_urgent = true;
-static int tor_step(Pic *P) {  // 0 — nothing to do, 1 — a piece drawn, 2 — waiting for the layouts
-  const int S = P->S;
+// Which ring: the front first, then the others (theirs at most 128 wide — the front never waits long behind them);
+// only_front — while a whole picture is being drawn: just the front's urgent strips, between its pieces
+static Pic *ts_pic = nullptr;
+static int tor_step(bool only_front) {  // 0 — nothing to do, 1 — a piece drawn, 2 — waiting for the layouts
+  Pic *const F = front;
   if (!ts_axis) {
-    const int tu0 = P->tu0, tv0 = P->tv0;
-    const int d[4] = {P->vu0 - tu0, tu0 + S - P->vu1, P->vv0 - tv0, tv0 + S - P->vv1};  // west, east, north, south
-    int k = -1, best = tor_urgent ? 31 : 127;
-    for (int i = 0; i < 4; i++)
-      if (d[i] > best) best = d[i], k = i;
+    int k = -1, best = 0;
+    bool urgent = false;
+    Pic *P = nullptr;
+    for (int n = 0; n < (only_front ? 1 : GM_NR) && k < 0; n++) {
+      P = n == 0 ? F : &pic_r[(int)(F - pic_r) >= n ? n - 1 : n];
+      const int ri = (int)(P - pic_r);
+      if (!rg_ok[ri]) continue;
+      urgent = rg_urgent[ri];
+      if (only_front && !urgent) return 0;
+      const int S = P->S, tu0 = P->tu0, tv0 = P->tv0;
+      const int d[4] = {P->vu0 - tu0, tu0 + S - P->vu1, P->vv0 - tv0, tv0 + S - P->vv1};  // west, east, north, south
+      best = urgent ? 31 : 127;
+      for (int i = 0; i < 4; i++)
+        if (d[i] > best) best = d[i], k = i;
+    }
     if (k < 0) return 0;
-    ts_w = (best & ~31) < 256 ? best & ~31 : 256;
+    ts_pic = P;
+    const int S = P->S;
+    // (urgent — at most 96: V takes a strip only when all of it is drawn, and a 256 one, ~0.8 s, came after the circle
+    // had left the ring — a new route the other way, half a second of the overview)
+    const int wmax = urgent ? 96 : P == F ? 256 : 128;
+    ts_w = (best & ~31) < wmax ? best & ~31 : wmax;
     ts_axis = k < 2 ? 1 : 2, ts_side = k & 1 ? 1 : -1, ts_seq = 0;
     volatile int &lo = ts_axis == 1 ? P->vu0 : P->vv0, &hi = ts_axis == 1 ? P->vu1 : P->vv1;
     ts_a = ts_side > 0 ? hi : lo - ts_w;
@@ -1269,6 +1346,8 @@ static int tor_step(Pic *P) {  // 0 — nothing to do, 1 — a piece drawn, 2 �
     }
     ts_r = ts_axis == 1 ? P->vv0 : ts_a, ts_c = P->vu0;
   }
+  Pic *const P = ts_pic;
+  if (only_front && P != F) return 0;  // (another ring's strip: it waits)
   if (ts_seq && (int32_t)(fv_seq - ts_seq) < 0) return 2;
   if (ts_axis == 1) {
     if (ts_r < P->vv1) render_run(P, ts_r, ts_a, ts_a + ts_w), ts_r += GM_CVB;
@@ -1338,12 +1417,15 @@ static void job_task(void *) {
       continue;
     }
     if (jb_state == 1) {
-      const bool done = job_step();
-      if (jb_cancel) jb_cancel = false, jb_state = 0;
-      else if (done) jb_state = 2;
-      did = 1;
+      if (!jb_cancel && tor_run && tor_step(true) == 1) did = 1;  // (the front's edge is near: its strip first)
+      else {
+        const bool done = job_step();
+        if (jb_cancel) jb_cancel = false, jb_state = 0;
+        else if (done) jb_state = 2;
+        did = 1;
+      }
     } else if (jb_state == 0 && tor_run) {
-      did = tor_step(front);
+      did = tor_step(false);
       if (did == 1 && jb_pace) {
         const uint32_t d = millis() - t0;
         jb_busy = false;
@@ -1365,15 +1447,13 @@ static void job_go() {
 #endif
 }
 
-static uint32_t st_t0 = 0, st_last = 0, st_max = 0, st_pics = 0, st_frames = 0, st_ovf = 0;  // (gmap stat: the pictures)
+static uint32_t st_t0 = 0, st_last = 0, st_max = 0, st_pics = 0, st_frames = 0, st_ovf = 0, st_soft = 0;  // (gmap stat: the pictures)
 static uint32_t ms_n[2][3][2], ms_miss[2][3][2];  // [turning][angle: 0–7°, –23°, –45°][job drawing]
 static void canvas_take() {  // (the layout, jb_state 2: the job rests)
   if (jb_pic == &pic_ov) ov_ok = true;
   else {
     st_last = millis() - st_t0, st_max = st_last > st_max ? st_last : st_max, st_pics++;
-    Pic *t = front;
-    front = back, back = t;
-    ts_axis = 0, cv_ok = true;
+    rg_ok[jb_pic - pic_r] = true, cv_ok = true;
   }
   jb_next = -1, jb_state = 0;
 }
@@ -1388,18 +1468,28 @@ static void canvas_stop() {
 #endif
   jb_cancel = false, ts_axis = 0;
 }
-// The ring's target: CVS a side round (cx, cy), on the grid's 32s
+// A ring's target: CVS a side round (cx, cy), on the grid's 32s
 static void pic_target(Pic *P, float cx, float cy) {
   P->tu0 = floor32((cx + GM_GOFF) * P->z - GM_CVS / 2), P->tv0 = floor32((cy + GM_GOFF) * P->z - GM_CVS / 2);
 }
-static void canvas_start(Pic *P, float cx, float cy, float z, bool quick) {
+// quick (a new zoom, a jump): only what the screen's circle needs first — GM_QK a side round (qx, qy), where the circle
+// will be when it is drawn, kept inside the target; the ring's strips grow the rest (18 Dec 2026: was the middle 768 of
+// the target, 1.6–2.7 s of a stretched picture or the overview after every tap)
+#define GM_QK 576  // (the circle 472 + 52 a side: 16 the snap, 36 the ride while it is drawn)
+static void canvas_start(Pic *P, float cx, float cy, float z, bool quick, float qx = 0, float qy = 0) {
   P->z = z, st_t0 = millis();
   P->vu0 = P->vu1 = P->vv0 = P->vv1 = 0;  // (holds nothing till it is done)
   int u0, v0, n;
   if (P->ring) {
     P->ox = P->oy = -GM_GOFF;
     pic_target(P, cx, cy);
-    u0 = P->tu0 + (quick ? GM_CVS / 8 : 0), v0 = P->tv0 + (quick ? GM_CVS / 8 : 0), n = quick ? GM_CVS * 3 / 4 : GM_CVS;
+    u0 = P->tu0, v0 = P->tv0, n = GM_CVS;
+    if (quick) {
+      n = GM_QK;
+      u0 = floor32((qx + GM_GOFF) * z - GM_QK / 2 + 16), v0 = floor32((qy + GM_GOFF) * z - GM_QK / 2 + 16);
+      u0 = u0 < P->tu0 ? P->tu0 : u0 > P->tu0 + GM_CVS - n ? P->tu0 + GM_CVS - n : u0;
+      v0 = v0 < P->tv0 ? P->tv0 : v0 > P->tv0 + GM_CVS - n ? P->tv0 + GM_CVS - n : v0;
+    }
   } else P->ox = cx - P->S / (2 * z), P->oy = cy - P->S / (2 * z), u0 = v0 = 0, n = P->S;
   jb_pic = P, jb_ra = jb_next = v0, jb_rb = v0 + n, jb_ua = jb_u = u0, jb_ub = u0 + n;
   jb_state = 1;
@@ -1516,13 +1606,13 @@ static void GM_HOT __attribute__((optimize("O2"), noinline)) run_fade(uint16_t *
       }                                                                                                                \
     }                                                                                                                  \
   }
-static void GM_HOT __attribute__((optimize("O2"))) blit_big(const Pic *P, int ya, int yb) { GM_BLIT_BODY(cv_roff, cv_coff, GM_CVS - 1) }
+static void GM_HOT __attribute__((optimize("O2"))) blit_big(const Pic *P, int ya, int yb) { GM_BLIT_BODY(fr_ro, fr_co, GM_RING - 1) }
 static void GM_HOT __attribute__((optimize("O2"))) blit_ov(const Pic *P, int ya, int yb) { GM_BLIT_BODY(ov_roff, ov_coff, 0xFFFFu) }
 #ifndef __EMSCRIPTEN__
 // (gmap tb: the turn measured alone — the same loop reading a 64×64 picture in internal RAM: what is the PSRAM's)
 static uint32_t *tb_ro;
 static uint16_t *tb_co;
-static void GM_HOT __attribute__((optimize("O2"))) blit_tb(const Pic *P, int ya, int yb) { GM_BLIT_BODY(tb_ro, tb_co, GM_CVS - 1) }
+static void GM_HOT __attribute__((optimize("O2"))) blit_tb(const Pic *P, int ya, int yb) { GM_BLIT_BODY(tb_ro, tb_co, GM_RING - 1) }
 static void turn_bench() {
   canvas_stop();
   const UBaseType_t s_prio = uxTaskPriorityGet(nullptr);
@@ -1536,10 +1626,10 @@ static void turn_bench() {
   memcpy(s_fade, fade_k, sizeof fade_k);
   uint16_t *buf = (uint16_t *)heap_caps_malloc(HALO_W * HALO_ROWS * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   uint16_t *ip = (uint16_t *)heap_caps_malloc(64 * 64 * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-  tb_ro = (uint32_t *)heap_caps_malloc(GM_CVS * 4, MALLOC_CAP_INTERNAL);
-  tb_co = (uint16_t *)heap_caps_malloc(GM_CVS * 2, MALLOC_CAP_INTERNAL);
+  tb_ro = (uint32_t *)heap_caps_malloc(GM_RING * 4, MALLOC_CAP_INTERNAL);
+  tb_co = (uint16_t *)heap_caps_malloc(GM_RING * 2, MALLOC_CAP_INTERNAL);
   if (buf && ip && tb_ro && tb_co) {
-    for (int i = 0; i < GM_CVS; i++) tb_ro[i] = (i & 63) * 64, tb_co[i] = i & 63;
+    for (int i = 0; i < GM_RING; i++) tb_ro[i] = (i & 63) * 64, tb_co[i] = i & 63;
     for (int i = 0; i < 64 * 64; i++) ip[i] = (uint16_t)(i * 2654435761u >> 16);
     Pic &F = *front;
     Pic fake = F;
@@ -1571,7 +1661,7 @@ static void turn_bench() {
     line[n] = 0;
     LOG("gmap tb pad %d: mean %.1f, worst %.1f ms; over 24:%s\n", gm_pad, sum / cnt, worst, line);
     X.v_cr = 1, X.v_sr = 0;
-    for (int y = 0; y < GM_CVS; y++) tb_ro[y] = (y & 63) * 64, tb_co[y] = y & 63;
+    for (int y = 0; y < GM_RING; y++) tb_ro[y] = (y & 63) * 64, tb_co[y] = y & 63;
     float r[4];
     for (int m = 0; m < 4; m++) {
       if (m & 1) for (int y = 0; y < HALO_H; y++) fade_k[y] = 256;
@@ -1662,13 +1752,14 @@ static void apply_look() {
 }
 // The look picked on the board (a gallery card, `gmap look`): kept over this project's look
 static void set_look(int n, bool keep) {
-  look = (uint8_t)(n < 0 ? 0 : n >= LK_N ? LK_N - 1 : n);
+  look_pick = (uint8_t)(n < 0 ? 0 : n >= LK_NFS ? LK_NFS - 1 : n);
+  look = nfs ? LK_NFS : look_pick;
   apply_look();
   halo_damage_all();
 #ifndef __EMSCRIPTEN__
   if (keep) {
     Preferences pf;
-    if (pf.begin("gmap", false)) pf.putUChar("proj", (uint8_t)look_proj), pf.putUChar("look", look), pf.end();
+    if (pf.begin("gmap", false)) pf.putUChar("proj", (uint8_t)look_proj), pf.putUChar("look", look_pick), pf.end();
   }
 #endif
 }
@@ -1678,11 +1769,61 @@ static void look_from_project(int proj) {  // the project's look — or the one 
 #ifndef __EMSCRIPTEN__
   Preferences pf;
   if (pf.begin("gmap", true)) {
-    if (pf.getUChar("proj", 255) == proj && pf.getUChar("look", 255) < LK_N) n = pf.getUChar("look", 0);
+    if (pf.getUChar("proj", 255) == proj && pf.getUChar("look", 255) < LK_NFS) n = pf.getUChar("look", 0);
     pf.end();
   }
 #endif
   set_look(n, false);
+}
+static void set_nfs(bool on, bool keep) {
+  if (on == nfs) return;
+  nfs = on, look = nfs ? LK_NFS : look_pick;
+  apply_look();
+  halo_damage_all();
+#ifndef __EMSCRIPTEN__
+  if (keep) {
+    Preferences pf;
+    if (pf.begin("gmap", false)) pf.putBool("nfs", nfs), pf.end();
+  }
+#endif
+}
+static void set_roam(bool on, bool keep) {
+  if (on == roam) return;
+  roam = on;
+  if (roam && nv_mode != NV_DEMO) {  // (parked or led by the phone: the random trips again, as `gmap demo`)
+    float cx, cy;
+    rat(sim_s, cx, cy);
+    nv_mode = NV_DEMO, nv_did = 0, next_route(nearest_node(cx, cy)), gps.reset = true, nav_tell(0);
+  }
+  halo_damage_all();
+#ifndef __EMSCRIPTEN__
+  if (keep) {
+    Preferences pf;
+    if (pf.begin("gmap", false)) pf.putBool("roam", roam), pf.end();
+  }
+#endif
+}
+static void set_racers(bool on, bool keep) {
+  if (on == rc_on) return;
+  rc_on = on, rc_reset = true;
+  halo_damage_all();
+#ifndef __EMSCRIPTEN__
+  if (keep) {
+    Preferences pf;
+    if (pf.begin("gmap", false)) pf.putBool("racers", rc_on), pf.end();
+  }
+#endif
+}
+static void set_theme(int n, bool keep) {
+  n = n ? 1 : 0;
+  if (n == theme_want) return;
+  theme_want = (uint8_t)n;
+#ifndef __EMSCRIPTEN__
+  if (keep) {
+    Preferences pf;
+    if (pf.begin("gmap", false)) pf.putUChar("theme", theme_want), pf.end();
+  }
+#endif
 }
 static bool ctx_alloc(Ctx &X, int cap_max, int edge_max) {
   X.cap_max = X.cb_max = cap_max, X.edge_max = X.edge_in_max = edge_max;
@@ -1703,16 +1844,32 @@ static void release() {
   jb_state = 0, jb_next = -1, jb_pic = nullptr;
   if (ps_caps) ctx_frame.caps = ps_caps, ctx_frame.cap_b = ps_cb, ps_caps = nullptr, ps_cb = nullptr;
   ctx_free(ctx_frame), ctx_free(ctx_job);
-  for (Pic *p : {&pic_a, &pic_b, &pic_ov}) heap_caps_free(p->px), p->px = nullptr;
+  for (Pic *p : {&pic_r[0], &pic_r[1], &pic_r[2], &pic_ov}) heap_caps_free(p->px), p->px = nullptr;
+  free(cv_roff), free(cv_coff), cv_roff = nullptr, cv_coff = nullptr;
   free(cv_strip), free(icaps), free(icb), free(adj), free(elen), free(rw), free(bld), free(bld_pts), free(g_at), free(g_list);
   free(inner), free(rt.x), free(rt.y), free(rt.d), free(rt.vl), free(rt.e), free(kd_keep), free(kd_add);
   kd_keep = nullptr, kd_add = nullptr, kd_a = -1;
   cv_strip = nullptr, icaps = nullptr, icb = nullptr, adj = nullptr, elen = nullptr, rw = nullptr, bld = nullptr;
   bld_pts = nullptr, g_at = nullptr, g_list = nullptr, inner = nullptr, rt.x = rt.y = rt.d = rt.vl = nullptr, rt.e = nullptr;
-  front = &pic_a, back = &pic_b, shown = &pic_a, cv_ok = ov_ok = false, ready = false;
+  front = &pic_r[1], shown = &pic_r[1], cv_ok = ov_ok = false, ready = false;
+  for (int i = 0; i < GM_NR; i++) rg_ok[i] = false, rg_urgent[i] = false;
 }
 static bool init() {
+#ifndef __EMSCRIPTEN__
+  {
+    Preferences pf;
+    if (pf.begin("gmap", true)) theme_want = pf.getUChar("theme", 0) ? 1 : 0, pf.end();
+  }
+#endif
+  theme = theme_want, apply_theme();
   make_tables();
+#ifndef __EMSCRIPTEN__
+  {
+    Preferences pf;
+    if (pf.begin("gmap", true)) nfs = pf.getBool("nfs", false), roam = pf.getBool("roam", false), rc_on = pf.getBool("racers", true), pf.end();
+  }
+#endif
+  look = nfs ? LK_NFS : look_pick;
   apply_look();
   rw = ps<RouteWork>(1), inner = ps<int>(MAP_NODES);
   kd_keep = ps<uint8_t>(184 * 62), kd_add = ps<uint32_t>(184 * 62);  // (no plate: the two rects, as before)
@@ -1721,9 +1878,13 @@ static bool init() {
   if (!rw || !inner || !bld || !bld_pts || !rt.x || !rt.y || !rt.d || !rt.vl || !rt.e) return false;
   memcpy(bld, map_bld, sizeof map_bld), memcpy(bld_pts, map_bld_pts, sizeof map_bld_pts);
   if (!build_graph() || !build_grid()) return false;
-  if (!pic_init(pic_a, GM_CVS, cv_roff, cv_coff) || !pic_init(pic_b, GM_CVS, cv_roff, cv_coff) ||
-      !pic_init(pic_ov, GM_OVS, ov_roff, ov_coff))
-    return false;
+  cv_roff = ps<uint32_t>(GM_CVS), cv_coff = ps<uint16_t>(GM_CVS);
+  if (!cv_roff || !cv_coff) return false;
+  for (int i = 0; i < GM_NR; i++) {
+    if (!pic_init(pic_r[i], GM_CVS, cv_roff, cv_coff)) return false;
+    pic_r[i].z = GM_RZ[i], pic_r[i].ox = pic_r[i].oy = -GM_GOFF;
+  }
+  if (!pic_init(pic_ov, GM_OVS, ov_roff, ov_coff)) return false;
 #if FN_WXBLE  // (the phone's link: its Bluetooth takes ~70 KB of internal memory — with the strip there 0 KB were left,
               // 15 Dec 2026; in PSRAM the background drawing is a little slower, the frames are not)
   cv_strip = nullptr;
@@ -1752,6 +1913,7 @@ static bool init() {
   home_node = inner[0];
 #endif
   trips = 0, sim_s = sim_v = sim_t = sim_a = 0, gps.reset = true;
+  rc_reset = true;
   // 18 Dec 2026, the user: "the pairing with the phone doesn't work — for now just the demo trip: it drives somewhere
   // by itself, turns, as before". So the random trips from the start (as `gmap demo`); a place from the phone still
   // takes over (nav_poll) and the car parks there. Parked at home from the start — park_home() alone here.
@@ -1765,11 +1927,197 @@ static bool init() {
   return true;
 }
 
+// ---------- the racers ----------
+// 18 Dec 2026, the user: "random dots on the map — fake racers, as in Need for Speed: now and then they pass me, or
+// drive somewhere on the map, at random but sane speeds; dots with a thin outline, different colours of one brightness
+// and saturation — as if other players drove the map". Each wanders the road graph: at a crossing — half the time the
+// road towards the player (so they do come by), else any, never straight back. One that got far off (or into a dead
+// end) starts anew at a crossing just outside the glass.
+// Then: "not scripted — real people: he brakes before a turn down to a real speed, by the turn's angle, and turns; some
+// faster, some slower, now and then speeding up and easing off; maybe some drive as a pair". So each has a character
+// (its cruise speed, how hard it brakes and pulls away), knows its next road before the crossing — the turn's angle
+// gives the speed to take it at, and it brakes to that in time; its cruise drifts; and one may follow another: the
+// same roads, a few car lengths behind
+#define GM_RACERS 6
+#define GM_RHIST 6
+struct Racer {
+  uint16_t e, ne;         // its road and the next one (picked on entering this one)
+  bool fwd, nfwd, on, vis, has_next;
+  int8_t lead;            // whom it follows (-1 — nobody)
+  float t, v;             // metres along its edge (from a, or from b going back), its speed
+  float cruise, mood;     // its own cruise speed, and what it drifts by (0.8 .. 1.2)
+  float brake, pull;      // m/s²
+  float vcorn;            // the speed to take the coming crossing at
+  float x, y, sx, sy;
+  uint16_t h_node[GM_RHIST], h_e[GM_RHIST];  // the roads it took, by crossing (its follower takes the same)
+  bool h_fwd[GM_RHIST];
+  uint8_t hn;
+};
+static Racer rcr[GM_RACERS];
+static bool rc_show = false;
+static const uint32_t C_RACER[GM_RACERS] = {0xFFD84A, 0xFF5AD0, 0xFF8E4A, 0xB98AFF, 0xFF5A6E, 0x4AFFD8};
+static const uint32_t C_RACER_T[GM_RACERS] = {0xFF3B2E, 0xFF8A7E, 0xE02C20, 0xFFB0A6, 0xFF5E50, 0xC4261C};  // (Roadster: reds)
+static void racer_at(const Racer &r, float &x, float &y) {
+  const MapEdge &e = map_edges[r.e];
+  const int16_t *p = map_epts + e.off * 2;
+  float left = r.fwd ? r.t : elen[r.e] - r.t;
+  for (int k = 1; k < e.n; k++) {
+    const float ax = p[2 * k - 2] * INV_U, ay = p[2 * k - 1] * INV_U, dx = p[2 * k] * INV_U - ax, dy = p[2 * k + 1] * INV_U - ay;
+    const float L = sqrtf(dx * dx + dy * dy);
+    if (left <= L || k == e.n - 1) {
+      const float u = L > 0.01f ? (left < 0 ? 0 : left > L ? 1 : left / L) : 0;
+      x = ax + dx * u, y = ay + dy * u;
+      return;
+    }
+    left -= L;
+  }
+  x = p[0] * INV_U, y = p[1] * INV_U;
+}
+// the way an edge is driven at its end (out false) or at its start (out true), as an angle
+static float racer_dir(int e, bool fwd, bool out) {
+  const MapEdge &E = map_edges[e];
+  const int16_t *p = map_epts + E.off * 2;
+  const int n = E.n;
+  int i0, i1;
+  if (fwd) i0 = out ? 0 : n - 2, i1 = i0 + 1;
+  else i0 = out ? n - 1 : 1, i1 = i0 - 1;
+  return atan2f((float)(p[2 * i1 + 1] - p[2 * i0 + 1]), (float)(p[2 * i1] - p[2 * i0]));
+}
+static bool racer_pick(int node, int not_e, float px, float py, uint16_t &oe, bool &ofwd) {  // a road out of a crossing
+  const int a0 = adj_at[node], n = adj_at[node + 1] - a0;
+  int pick = -1;
+  if (n > 1 && (xr() & 1)) {  // towards the player
+    float bd = 1e30f;
+    for (int i = 0; i < n; i++) {
+      if (adj[a0 + i].e == not_e) continue;
+      const float dx = nx(adj[a0 + i].to) - px, dy = ny(adj[a0 + i].to) - py, d = dx * dx + dy * dy;
+      if (d < bd) bd = d, pick = i;
+    }
+  }
+  for (int k = 0; k < 8 && pick < 0 && n > 0; k++) {
+    const int i = xr() % n;
+    if (adj[a0 + i].e != not_e || n == 1) pick = i;
+  }
+  if (pick < 0 || elen[adj[a0 + pick].e] < 0.5f) return false;
+  oe = adj[a0 + pick].e, ofwd = adj[a0 + pick].fwd;
+  return true;
+}
+// On entering a road: the next one (its leader's, if it follows one) and the speed the turn into it allows
+static void racer_plan(Racer &r, float px, float py) {
+  const MapEdge &E = map_edges[r.e];
+  const int node = r.fwd ? E.b : E.a;
+  r.has_next = false;
+  if (r.lead >= 0) {
+    const Racer &L = rcr[r.lead];
+    if (!L.on) r.lead = -1;
+    else if (L.e == r.e && L.fwd == r.fwd) r.ne = L.ne, r.nfwd = L.nfwd, r.has_next = L.has_next;
+    else {
+      for (int k = 0; k < GM_RHIST && !r.has_next; k++) {  // (the latest first)
+        const int i = (L.hn + GM_RHIST - 1 - k) % GM_RHIST;
+        if (L.h_node[i] == node && L.h_e[i] != r.e) r.ne = L.h_e[i], r.nfwd = L.h_fwd[i], r.has_next = true;
+      }
+      if (!r.has_next) r.lead = -1;  // (lost it: on its own from here)
+    }
+  }
+  if (!r.has_next) r.has_next = racer_pick(node, r.e, px, py, r.ne, r.nfwd);
+  if (!r.has_next) { r.vcorn = 0; return; }  // (a dead end: it stops there, then starts anew elsewhere)
+  const float a = fabsf(wrap(racer_dir(r.ne, r.nfwd, true) - racer_dir(r.e, r.fwd, false)));
+  // straight on — as it goes; 45° — ~38 km/h; a right angle — ~19; back on itself — walking pace
+  r.vcorn = a < 0.3f ? 99 : 16 * (1 - a / (0.75f * PI_F));
+  if (r.vcorn < 3) r.vcorn = 3;
+}
+static void racer_character(Racer &r) {
+  r.cruise = 9.5f + frand() * 8.5f;  // 34 .. 65 km/h, × its mood: 27 .. 78
+  r.mood = 1, r.brake = 1.6f + frand() * 1.2f, r.pull = 1.1f + frand() * 1.1f;
+}
+static void racers_step(float dt, float px, float py) {
+  rc_show = rc_on;  // (their own button since the user asked: any mode)
+  if (!rc_show) return;
+  static bool first = true;
+  if (rc_reset) {
+    rc_reset = false, first = true;
+    for (Racer &r : rcr) r.on = r.vis = false, r.lead = -1;
+  }
+  const float R = 233 / (ctx_frame.v_z > 0.2f ? ctx_frame.v_z : 0.2f);  // the glass in metres
+  for (int i = 0; i < GM_RACERS; i++) {
+    Racer &r = rcr[i];
+    if (r.on) {
+      if (frand() < dt * 0.12f) r.mood = 0.8f + frand() * 0.4f;  // now and then: a push, or easing off
+      float want = r.cruise * r.mood;
+      if (r.lead >= 0 && rcr[r.lead].on) {  // a pair: its leader's speed, the gap held at ~16 m
+        const Racer &L = rcr[r.lead];
+        const float gap = sqrtf((L.x - r.x) * (L.x - r.x) + (L.y - r.y) * (L.y - r.y));
+        want = L.v + (gap - 16) * 0.6f;
+        want = want < 0 ? 0 : want > 23 ? 23 : want;
+        if (gap > 160) r.lead = -1;
+      } else r.lead = -1;
+      // the speed from which its braking still makes the crossing's: v² = vcorn² + 2·brake·(what is left)
+      const float left = elen[r.e] - r.t;
+      const float env = sqrtf(r.vcorn * r.vcorn + 2 * r.brake * (left > 0 ? left : 0));
+      if (want > env) want = env;
+      if (r.v < want) r.v += r.pull * dt, r.v = r.v > want ? want : r.v;
+      else r.v -= (r.brake + 1.5f) * dt, r.v = r.v < want ? want : r.v;
+      r.t += r.v * dt;
+      for (int k = 0; k < 4 && r.on && r.t >= elen[r.e]; k++) {
+        if (!r.has_next) { r.on = false; break; }
+        const float over = r.t - elen[r.e];
+        const MapEdge &E = map_edges[r.e];
+        r.h_node[r.hn] = r.fwd ? E.b : E.a, r.h_e[r.hn] = r.ne, r.h_fwd[r.hn] = r.nfwd, r.hn = (r.hn + 1) % GM_RHIST;
+        r.e = r.ne, r.fwd = r.nfwd, r.t = over;
+        racer_plan(r, px, py);
+      }
+      if (r.on) {
+        racer_at(r, r.x, r.y);
+        const float far = R + 420;
+        if ((r.x - px) * (r.x - px) + (r.y - py) * (r.y - py) > far * far) r.on = false;
+      }
+    }
+    if (!r.on) {  // anew
+      r.lead = -1, r.hn = 0;
+      for (int k = 0; k < GM_RHIST; k++) r.h_node[k] = 0xFFFF;
+      for (int j = 0; j < GM_RACERS; j++)
+        if (rcr[j].lead == i) rcr[j].lead = -1;
+      if (!first && frand() < 0.4f) {  // a pair: behind one that is out of sight, nobody behind it yet, room on its road
+        for (int j = 0; j < GM_RACERS && !r.on; j++) {
+          const Racer &L = rcr[j];
+          if (j == i || !L.on || L.vis || L.lead >= 0 || L.t < 18) continue;
+          bool taken = false;
+          for (int q = 0; q < GM_RACERS; q++) taken |= rcr[q].on && rcr[q].lead == j;
+          if (taken) continue;
+          r.e = L.e, r.fwd = L.fwd, r.t = L.t - 16, r.v = L.v, r.lead = (int8_t)j, r.on = true;
+        }
+      }
+      // (or alone: a crossing just outside the glass; the very first ones — anywhere near, to be seen at once)
+      for (int k = 0; k < 12 && !r.on; k++) {
+        const int nd = inner[xr() % ninner];
+        const float dx = nx(nd) - px, dy = ny(nd) - py, d2 = dx * dx + dy * dy;
+        const float lo = first ? 50 : R + 30, hi = R + 300;
+        if (d2 < lo * lo || d2 > hi * hi) continue;
+        if (racer_pick(nd, -1, px, py, r.e, r.fwd)) r.on = true, r.t = 0, r.v = -1;
+      }
+      if (i == GM_RACERS - 1) first = false;
+      if (!r.on) { r.vis = false; continue; }
+      racer_character(r);
+      if (r.v < 0) r.v = r.cruise * 0.8f;
+      racer_plan(r, px, py);
+      racer_at(r, r.x, r.y);
+    }
+    to_screen(r.x, r.y, r.sx, r.sy);
+    const float cx = r.sx - CX, cy = r.sy - CY;
+    r.vis = cx * cx + cy * cy < 250 * 250;
+  }
+}
+
 // ---------- each frame (the layout, core 1) ----------
 static uint64_t fr_cyc[4];  // (measure: the layout — the drive, the camera and the pictures, the capsules)
 static uint32_t fr_caps, fr_ps;  // (capsules, frames whose capsules stayed in PSRAM)
 static void frame(float dt) {
   uint32_t fc0 = GM_CC0();
+  if (theme != theme_want) {  // a new theme: its colours, then the map's pictures anew (the first one at once — ~1 s)
+    theme = theme_want, apply_theme(), make_tables(), apply_look();
+    kd_a = -1, cv_ok = ov_ok = false;
+    halo_damage_all();
+  }
   const float sdt = opt_pause ? 0 : dt * opt_speed;
   nav_poll();
   if (nv_mode == NV_LIVE) {  // the phone's fixes move the screen (real time: the pace is the demo's)
@@ -1808,7 +2156,7 @@ static void frame(float dt) {
   // turn reads the nearest pixel — at a few degrees off an axis (a city's grid against north) every straight edge
   // steps every few dozen pixels, roads and houses shimmer into a staircase; moving, nobody sees it, standing, everyone
   // does. At 0/90/180/270° each picture pixel is one screen pixel: crisp. The arrow shows the street's real heading
-  const bool parked = nv_mode == NV_DRIVE && nv_arrived;
+  const bool parked = nv_mode == NV_DRIVE && nv_arrived && look != LK_NFS;  // (NFS: the arrow up always, the map as it faces)
   const float want_h = parked ? roundf(hd / (PI_F / 2)) * (PI_F / 2) : hd;
   const float dh = wrap(want_h - cam_h);
   cam_h = wrap(cam_h + (view == 2 ? dh : dh * (dt * 5 < 1 ? dt * 5 : 1)));
@@ -1843,10 +2191,11 @@ static void frame(float dt) {
   v_man = -1;
   for (int k = 0; k < rt.nman; k++)
     if (rt.man[k].s > s + 3) { v_man = k; break; }
+  if (roam) v_man = -1;  // (a free ride: no turn to tell)
   if (v_man >= 0) fmt_dist(s_dist, sizeof s_dist, rt.man[v_man].s - s);
   snprintf(s_street, sizeof s_street, "%s", map_names[map_edges[rt.e[ridx(s)]].name]);
   if (v_man >= 0) fmt_split(s_dnum, sizeof s_dnum, s_dunit, sizeof s_dunit, rt.man[v_man].s - s);
-  if (look != LK_CLASSIC) {
+  if (look != LK_CLASSIC && look != LK_NFS) {
     static uint32_t t_was = ~0u;
     if (halo_ms() / 1000 != t_was) {  // the clock
       t_was = halo_ms() / 1000;
@@ -1870,10 +2219,11 @@ static void frame(float dt) {
       sign_w = s_sign[0] ? halo_text_width(gm_t22, s_sign) + 28 : 0;
     }
   }
+  racers_step(sdt, px, py);
   {  // marks
     float x, y;
     rat(rt.len, x, y), to_screen(x, y, dest_sx, dest_sy);
-    dest_vis = !rt.home && dest_sx > -20 && dest_sx < HALO_W + 20 && dest_sy > -20 && dest_sy < HALO_H + 20;
+    dest_vis = !roam && !rt.home && dest_sx > -20 && dest_sx < HALO_W + 20 && dest_sy > -20 && dest_sy < HALO_H + 20;
 #ifdef MAP_HOME_X
     // off the circle: held on the rim in its direction, like the N; near the N it steps inward, out of the letter's way
     to_screen(MAP_HOME_X * INV_U, MAP_HOME_Y * INV_U, home_sx, home_sy);
@@ -1901,77 +2251,142 @@ static void frame(float dt) {
       const float hx = MAP_HOME_X * INV_U - px, hy = MAP_HOME_Y * INV_U - py, hm = sqrtf(hx * hx + hy * hy);
       fmt_dist(s_hdist, sizeof s_hdist, hm), fmt_split(s_hnum, sizeof s_hnum, s_hunit, sizeof s_hunit, hm);
     }
-    home_vis = true;
+    home_vis = look != LK_NFS;  // (NFS: no marks but the route's end)
 #endif
   }
-  // The picture at the chosen zoom: the ring follows a point on the route ahead — where the car will be in ~10 s, at
-  // most 260 px off the screen's centre (the circle, 236 px, stays inside its 1024); a new zoom (or a jump) is drawn
-  // into the other picture, its middle first
+  // The pictures: a ring a zoom, each following a point on the route ahead of where the screen's middle is at its zoom
+  // (the rider is off the middle in most looks: the middle's place in the world is each zoom's own) — where the car
+  // will be in ~10 s, at most GM_AHEAD px off. The frame reads the ring nearest to the camera's zoom that holds the
+  // whole circle: at rest the wanted one, 1 : 1; while the zoom is on its way — the next one as soon as it covers
   const float want = opt_zoom;
+  int wi = 0;
+  for (int i = 1; i < GM_NR; i++)
+    if (fabsf(GM_RZ[i] - want) < fabsf(GM_RZ[wi] - want)) wi = i;
+  front = &pic_r[wi];
   // (the world under the screen's middle: to_screen turned round)
-  const float wcx = F0.v_px + (F0.v_cr * (CX - F0.v_ox) + F0.v_sr * (CY - F0.v_cary)) / F0.v_z;
-  const float wcy = F0.v_py + (-F0.v_sr * (CX - F0.v_ox) + F0.v_cr * (CY - F0.v_cary)) / F0.v_z;
-  const float vpx = v * opt_speed * want;
-  float ahead = vpx * 10;
-  if (ahead > 260) ahead = 260;
-  ahead /= want;
-  float ncx = wcx + cosf(hd) * ahead, ncy = wcy + sinf(hd) * ahead;
-  if (view != 2) {
-    const float sa = s + ahead + (CY - F0.v_cary) / F0.v_z;
-    rat(sa < rt.len ? sa : rt.len, ncx, ncy);
-    const float dx = ncx - wcx, dy = ncy - wcy, d = sqrtf(dx * dx + dy * dy);
-    if (d > ahead) ncx = wcx + dx * ahead / d, ncy = wcy + dy * ahead / d;
+  const float mx = F0.v_cr * (CX - F0.v_ox) + F0.v_sr * (CY - F0.v_cary), my = -F0.v_sr * (CX - F0.v_ox) + F0.v_cr * (CY - F0.v_cary);
+  const float wcx = F0.v_px + mx / F0.v_z, wcy = F0.v_py + my / F0.v_z;
+  // (the wanted one's aim every frame; the others' in turn, one a frame of four — theirs may be 0.1 s old)
+  static float aim_x[GM_NR], aim_y[GM_NR], mid_x[GM_NR], mid_y[GM_NR], q_x[GM_NR], q_y[GM_NR];
+  static uint32_t aim_n = 0;
+  aim_n++;
+  for (int i = 0; i < GM_NR; i++) {
+    if (cv_ok && i != wi && (aim_n & 3) != (uint32_t)i) continue;
+    const float z = GM_RZ[i], wz = z * gm_vs, vpx = v * opt_speed * z;
+    const float ahead = (vpx * 10 < GM_AHEAD ? vpx * 10 : GM_AHEAD) / z;
+    const float twx = F0.v_px + mx / wz, twy = F0.v_py + my / wz;
+    float ncx = twx + cosf(hd) * ahead, ncy = twy + sinf(hd) * ahead;
+    if (view != 2) {
+      const float sa = s + ahead + (CY - F0.v_cary) / wz;
+      rat(sa < rt.len ? sa : rt.len, ncx, ncy);
+      const float dx = ncx - twx, dy = ncy - twy, d = sqrtf(dx * dx + dy * dy);
+      if (d > ahead) ncx = twx + dx * ahead / d, ncy = twy + dy * ahead / d;
+    }
+    // (a quick picture's middle: where the ride takes the screen's middle by the time it is drawn — as long as the last one)
+    const float qt = (st_last < 600 ? 600 : st_last > 1800 ? 1800 : st_last) * 0.001f;
+    const float qlead = (vpx * qt < 80 ? vpx * qt : 80) / z;
+    float qx = twx + cosf(hd) * qlead, qy = twy + sinf(hd) * qlead;
+    if (view != 2 && !parked) {  // along the route, the map turned as it will be there: a corner swings the middle
+      // round the rider — up to ~180 px aside of a straight guess
+      const float sq = s + qlead < rt.len ? s + qlead : rt.len, rq = -(rhead(sq) + PI_F / 2), cq = cosf(rq), sn = sinf(rq);
+      rat(sq, qx, qy);
+      qx += (cq * (CX - F0.v_ox) + sn * (CY - F0.v_cary)) / wz, qy += (-sn * (CX - F0.v_ox) + cq * (CY - F0.v_cary)) / wz;
+    }
+    aim_x[i] = ncx, aim_y[i] = ncy, mid_x[i] = twx, mid_y[i] = twy, q_x[i] = qx, q_y[i] = qy;
   }
-  if (!cv_ok) {  // the first one: at once, then the overview in the background
-    canvas_now(back, ncx, ncy, want);
-    canvas_start(&pic_ov, 0, 0, GM_OVS / (2.0f * MAP_HALF * INV_U), false), job_go();
-  } else if (jb_state == 2) {
-    if (jb_pic == &pic_ov || fabsf(jb_pic->z - want) < 0.01f) canvas_take();
-    else jb_state = 0, jb_next = -1;  // (drawn for a zoom no longer wanted)
-  } else if (jb_state == 1) {
-    if (jb_pic != &pic_ov && fabsf(jb_pic->z - want) > 0.01f) jb_cancel = true;  // stops after its piece; anew next frame
-  } else if (fabsf(front->z - want) > 0.01f) {  // a new zoom: the middle first
-    canvas_start(back, ncx, ncy, want, true), job_go();
-  } else {
-    Pic &R = *front;
-    const int ou = R.tu0, ov = R.tv0;
-    pic_target(&R, ncx, ncy);
-    const int au = R.tu0 > R.vu0 ? R.tu0 : R.vu0, bu = R.tu0 + GM_CVS < R.vu1 ? R.tu0 + GM_CVS : R.vu1;
-    const int av = R.tv0 > R.vv0 ? R.tv0 : R.vv0, bv = R.tv0 + GM_CVS < R.vv1 ? R.tv0 + GM_CVS : R.vv1;
-    if (bu - au < GM_CVS / 2 || bv - av < GM_CVS / 2) {  // a jump: anew (the ring's strips would take long)
-      canvas_stop();
-      canvas_start(back, ncx, ncy, want, true), job_go();
-    } else if (R.tu0 != ou || R.tv0 != ov || !tor_run) tor_run = true, job_go();
+  if (!cv_ok) {  // the first one: the wanted zoom's, at once; the others and the overview in the background
+    for (int i = 0; i < GM_NR; i++) rg_ok[i] = false;
+    ov_ok = false;
+    canvas_now(&pic_r[wi], aim_x[wi], aim_y[wi], GM_RZ[wi]);
   }
-  // What the frame reads: V as it is now (the job only ever changes one number of it at a time), then counted
-  const Pic &Fp = *front;
-  const bool use_ov = ov_ok && Fp.z / F0.v_z > 1.3f;
+  if (jb_state == 2) canvas_take();
   {
-    const Pic &P = use_ov ? pic_ov : Fp;
-    __sync_synchronize();
-    fv_u0 = P.vu0, fv_u1 = P.vu1, fv_v0 = P.vv0, fv_v1 = P.vv1;
-    __sync_synchronize();
-    fv_seq = fv_seq + 1;
+    int need = -1;
+    bool moved = false;
+    for (int n = 0; n < GM_NR; n++) {  // (the wanted one first)
+      const int i = n == 0 ? wi : wi >= n ? n - 1 : n;
+      Pic &R = pic_r[i];
+      if (rg_ok[i]) {
+        const int ou = R.tu0, ov = R.tv0;
+        pic_target(&R, aim_x[i], aim_y[i]);
+        moved |= R.tu0 != ou || R.tv0 != ov;
+        const int au = R.tu0 > R.vu0 ? R.tu0 : R.vu0, bu = R.tu0 + GM_CVS < R.vu1 ? R.tu0 + GM_CVS : R.vu1;
+        const int av = R.tv0 > R.vv0 ? R.tv0 : R.vv0, bv = R.tv0 + GM_CVS < R.vv1 ? R.tv0 + GM_CVS : R.vv1;
+        // (half of what it holds: a quick picture is GM_QK a side till its strips grow it)
+        const int hu = (R.vu1 - R.vu0) / 2 < GM_CVS / 2 ? (R.vu1 - R.vu0) / 2 : GM_CVS / 2;
+        const int hv = (R.vv1 - R.vv0) / 2 < GM_CVS / 2 ? (R.vv1 - R.vv0) / 2 : GM_CVS / 2;
+        if (bu - au >= hu && bv - av >= hv) continue;  // (else a jump: anew — the ring's strips would take long)
+      }
+      if (need < 0) need = i;
+    }
+    if (jb_state != 0) {  // (a whole picture is being drawn: the front's urgent strips go on between its pieces)
+      if (moved) job_go();
+    } else if (need >= 0) {  // a ring anew: what the circle needs first, its strips grow the rest
+      canvas_stop();
+      rg_ok[need] = false;
+      canvas_start(&pic_r[need], aim_x[need], aim_y[need], GM_RZ[need], true, q_x[need], q_y[need]);
+      tor_run = true, job_go();
+    } else if (!ov_ok) {
+      canvas_stop();
+      canvas_start(&pic_ov, 0, 0, GM_OVS / (2.0f * MAP_HALF * INV_U), false);
+      tor_run = true, job_go();
+    } else if (moved || !tor_run) tor_run = true, job_go();
   }
-  const float rad = 236 * Fp.z / (F0.v_z > 0.1f ? F0.v_z : 0.1f);  // the circle's radius in the front picture
-  const float cu = Fp.z * (wcx - Fp.ox), cvv = Fp.z * (wcy - Fp.oy);
-  const float slack = use_ov ? 0 : fminf(fminf(cu - rad - fv_u0, fv_u1 - rad - cu), fminf(cvv - rad - fv_v0, fv_v1 - rad - cvv));
-  {  // the ring's pace: rest while its edge ahead is over 3 s away
-    const float dx = cosf(hd), dy = sinf(hd);
-    float ahead_px = 1e9f;
-    if (dx > 0.01f) ahead_px = fminf(ahead_px, (fv_u1 - rad - cu) / dx);
-    if (dx < -0.01f) ahead_px = fminf(ahead_px, (cu - rad - fv_u0) / -dx);
-    if (dy > 0.01f) ahead_px = fminf(ahead_px, (fv_v1 - rad - cvv) / dy);
-    if (dy < -0.01f) ahead_px = fminf(ahead_px, (cvv - rad - fv_v0) / -dy);
-    const float t_edge = vpx > 1 ? ahead_px / (vpx * Fp.z / want) : 1e9f;
-    jb_pace = opt_pace && !use_ov && t_edge > 3;
-    tor_urgent = slack < 120 || t_edge < 2;
+  // What the frame reads: each ring's V as it is now (the job only ever changes one number of it at a time), the one
+  // picked, then counted
+  int pick = -1, pu0 = 0, pu1 = 0, pv0 = 0, pv1 = 0;
+  float pcost = 1e9f, t_front = 1e9f;
+  for (int i = 0; i < GM_NR; i++) {
+    const Pic &P = pic_r[i];
+    if (!rg_ok[i]) { rg_urgent[i] = false; continue; }
+    const int u0 = P.vu0, u1 = P.vu1, v0 = P.vv0, v1 = P.vv1;
+    const float k = P.z / (F0.v_z > 0.1f ? F0.v_z : 0.1f), rad = 236 * k;  // the circle's radius in this picture
+    const float cu = P.z * (wcx - P.ox), cvv = P.z * (wcy - P.oy);
+    const float sl = fminf(fminf(cu - rad - u0, u1 - rad - cu), fminf(cvv - rad - v0, v1 - rad - cvv));
+    const float cost = k > 1 ? k : 1 / k;
+    if (sl >= 0 && cost < pcost) pcost = cost, pick = i, pu0 = u0, pu1 = u1, pv0 = v0, pv1 = v1;
+    {  // its edge: as the screen will stand at its own zoom — near (a strip at once) or over 3 s away (the job rests)
+      const float ru = P.z * (mid_x[i] - P.ox), rv = P.z * (mid_y[i] - P.oy), vpx = v * opt_speed * P.z;
+      const float sr = fminf(fminf(ru - 236 - u0, u1 - 236 - ru), fminf(rv - 236 - v0, v1 - 236 - rv));
+      const float dx = cosf(hd), dy = sinf(hd);
+      float ahead_px = 1e9f;
+      if (dx > 0.01f) ahead_px = fminf(ahead_px, (u1 - 236 - ru) / dx);
+      if (dx < -0.01f) ahead_px = fminf(ahead_px, (ru - 236 - u0) / -dx);
+      if (dy > 0.01f) ahead_px = fminf(ahead_px, (v1 - 236 - rv) / dy);
+      if (dy < -0.01f) ahead_px = fminf(ahead_px, (rv - 236 - v0) / -dy);
+      const float t_edge = vpx > 1 ? ahead_px / vpx : 1e9f;
+      rg_urgent[i] = sr < 100 || t_edge < 2;
+      if (i == wi) t_front = t_edge;
+    }
   }
-  shown = use_ov ? &pic_ov : front;
-  if (!use_ov && ov_ok && slack < 0) {  // (the circle off the ring: the overview, this frame)
+  if (pick >= 0) {
+    shown = &pic_r[pick];
+    fv_u0 = pu0, fv_u1 = pu1, fv_v0 = pv0, fv_v1 = pv1;
+    static int tb_u0 = -1, tb_u1 = -1, tb_v0 = -1, tb_v1 = -1;
+    if (pu0 != tb_u0 || pu1 != tb_u1) {  // the turn's tables: the cells of what V holds (the same for every ring)
+      tb_u0 = pu0, tb_u1 = pu1;
+      int m = pu0 % GM_CVS;
+      for (int g = pu0; g < pu1; g++) {
+        fr_co[g & (GM_RING - 1)] = cv_coff[m];
+        if (++m == GM_CVS) m = 0;
+      }
+    }
+    if (pv0 != tb_v0 || pv1 != tb_v1) {
+      tb_v0 = pv0, tb_v1 = pv1;
+      int m = pv0 % GM_CVS;
+      for (int g = pv0; g < pv1; g++) {
+        fr_ro[g & (GM_RING - 1)] = cv_roff[m];
+        if (++m == GM_CVS) m = 0;
+      }
+    }
+  } else if (ov_ok) {  // (no ring holds the circle — a jump, a theme: the overview meanwhile)
     shown = &pic_ov;
     fv_u0 = fv_v0 = 0, fv_u1 = fv_v1 = GM_OVS;
-  }
+  } else shown = front, fv_u0 = fv_u1 = fv_v0 = fv_v1 = 0;  // (nothing yet: the ground's colour)
+  __sync_synchronize();
+  fv_seq = fv_seq + 1;
+  jb_pace = opt_pace && pick == wi && t_front > 3;
+  st_soft += pick >= 0 && pcost > 1.02f;
   st_frames++, st_ovf += shown == &pic_ov;
   {  // (measure: frames shown twice, by turning / the angle / the job)
     static float last_rot = 0;
@@ -1993,7 +2408,7 @@ static void frame(float dt) {
     while (millis() - t0 < 8) {
       if (jb_state == 1) {
         if (job_step()) jb_state = 2;
-      } else if (jb_state != 0 || !tor_run || tor_step(front) != 1) break;
+      } else if (jb_state != 0 || !tor_run || tor_step(false) != 1) break;
     }
     C = &ctx_frame;
   }
@@ -2024,14 +2439,15 @@ static float rr_cov(float px, float py, float x0, float y0, float x1, float y1, 
 static void card_prep(float A) {  // (the layout, before the bands: only when the layer's alpha changes)
   if (!kd_keep || fabsf(A - kd_a) < 0.004f) return;
   kd_a = A;
-  const uint16_t acc = rgb565(C_ACCENT), dk = rgb565(0x020816);
+  const uint16_t acc = rgb565(C_ACCENT), dk = rgb565(C_DARK);
+  const float kr = theme ? 3 : 14, ka_o = theme ? 1.0f : 0.55f;  // (Roadster: a sharp plate, its outline whole)
   const float ar = (acc >> 11) & 31, ag = (acc >> 5) & 63, ab = acc & 31, dr = (dk >> 11) & 31, dg = (dk >> 5) & 63, db = dk & 31;
   for (int j = 0; j < GM_KH; j++) {
     const float py = GM_KY0 + j + 0.5f;
     for (int i = 0; i < GM_KW; i++) {
       const float px = GM_KX0 + i + 0.5f;
-      const float ao = 0.55f * A * rr_cov(px, py, CX - 92, 44, CX + 92, 106, 14);
-      const float ai = 0.92f * A * rr_cov(px, py, CX - 90.5f, 45.5f, CX + 90.5f, 104.5f, 12.5f);
+      const float ao = ka_o * A * rr_cov(px, py, CX - 92, 44, CX + 92, 106, kr);
+      const float ai = 0.92f * A * rr_cov(px, py, CX - 90.5f, 45.5f, CX + 90.5f, 104.5f, kr - 1.5f);
       const float keep = (1 - ao) * (1 - ai), ka = ao * (1 - ai);  // (the map's share; the rim's)
       const int k = (int)(keep * 32 + 0.5f);
       const uint32_t R = (uint32_t)(ar * ka + dr * ai + 0.5f), G = (uint32_t)(ag * ka + dg * ai + 0.5f), B = (uint32_t)(ab * ka + db * ai + 0.5f);
@@ -2096,7 +2512,8 @@ static inline uint16_t dim_px(uint32_t rgb, float A) {
 static void GM_HOT __attribute__((optimize("O2"))) panel_band(int ya, int yb, float A) {
   const LookDef &D = LK[look];
   if (D.x0 <= 0 && D.y0 <= 0 && D.y1 >= HALO_H) return;
-  const uint16_t pp = dim_px(C_PANEL, A), lp = dim_px(0x36709A, A);  // (the accent at 0.55 over the panel)
+  const uint16_t pp = dim_px(C_PANEL, A), lp = dim_px(C_LINE, A);  // (the accent at 0.55 over the panel)
+  const uint16_t dp = dim_px(C_DOT, A);
   for (int y = ya; y <= yb; y++) {
     const int w = circ_w[y];
     if (w < 0) continue;
@@ -2113,6 +2530,9 @@ static void GM_HOT __attribute__((optimize("O2"))) panel_band(int ya, int yb, fl
       for (int x = a - 2 > cl ? a - 2 : cl; x <= cr && x < a; x++) row[x] = lp;
       for (uint16_t *o = row + (b + 1 > cl ? b + 1 : cl), *e = row + cr; o <= e; o++) *o = pp;
     }
+    if (theme && (y & 15) == 8 && !hl)  // (Roadster: the panel's dotted ground)
+      for (int x = (cl & ~15) + 8; x <= cr; x += 16)
+        if (x >= cl && (a > b || x < a - 3 || x > b)) row[x] = dp;
   }
 }
 static void hud_look(int ya, int yb, float A) {
@@ -2148,7 +2568,7 @@ static void hud_look(int ya, int yb, float A) {
       if (man) turn(358, 70, 82), txt(gm_n26, s_dist, 358, 126, C_INK, 1, pbg);
       break;
     case LK_CELLS: {  // three cells below: home | the speed | the turn; the time under them
-      const uint16_t lp = dim_px(0x36709A, A);
+      const uint16_t lp = dim_px(C_LINE, A);
       for (int y = ya > 322 ? ya : 322; y <= yb && y <= 404; y++)
         for (int x : {162, 163, 302, 303})
           if (x >= hb.x0 && x <= hb.x1) gm_row(y)[x] = lp;
@@ -2177,7 +2597,10 @@ static void hud_look(int ya, int yb, float A) {
       break;
   }
   if (D.sign_w && sign_w && in(D.sign_y - 19, D.sign_y + 19)) {  // the street's sign
-    halo_rrect(D.sign_x - sign_w / 2.0f, D.sign_y - 18, D.sign_x + sign_w / 2.0f, D.sign_y + 18, 18, C_ACCENT, A);
+    if (theme) {  // (Roadster: a dark plate in a thin red outline, the street in red)
+      halo_rrect(D.sign_x - sign_w / 2.0f, D.sign_y - 18, D.sign_x + sign_w / 2.0f, D.sign_y + 18, 3, C_ACCENT, A);
+      halo_rrect(D.sign_x - sign_w / 2.0f + 1.5f, D.sign_y - 16.5f, D.sign_x + sign_w / 2.0f - 1.5f, D.sign_y + 16.5f, 1.5f, C_DARK, A);
+    } else halo_rrect(D.sign_x - sign_w / 2.0f, D.sign_y - 18, D.sign_x + sign_w / 2.0f, D.sign_y + 18, 18, C_ACCENT, A);
     halo_text(gm_t22, s_sign, D.sign_x, D.sign_y - gm_t22.line / 2.0f, C_SIGN_INK, A, 1);
   }
 }
@@ -2203,14 +2626,29 @@ static void draw_band() {
   // card's corners — 2.1–2.5 ms a frame on each core, more than the frame was over its budget)
   const float A = gm_a;
   auto in = [&](float y0, float y1) { return y1 >= ya && y0 <= yb + 1; };
-  if (dest_vis && in(dest_sy - 10, dest_sy + 10)) halo_circle(dest_sx, dest_sy, 9, C_ROUTE, A), halo_circle(dest_sx, dest_sy, 4, C_BG1, A);
+  if (rc_show)  // the racers: dots with a dark outline
+    for (int i = 0; i < GM_RACERS; i++) {
+      const Racer &r = rcr[i];
+      // (the user: "a bit bigger — about my arrow's size")
+      if (r.vis && in(r.sy - 15, r.sy + 15)) halo_circle(r.sx, r.sy, 14, C_RIM, A), halo_circle(r.sx, r.sy, 11, (theme ? C_RACER_T : C_RACER)[i], A);
+    }
+  if (dest_vis && in(dest_sy - 10, dest_sy + 10)) {
+    if (theme) halo_rrect(dest_sx - 9, dest_sy - 9, dest_sx + 9, dest_sy + 9, 2, C_ROUTE, A), halo_rrect(dest_sx - 5, dest_sy - 5, dest_sx + 5, dest_sy + 5, 1, C_BG1, A);
+    else halo_circle(dest_sx, dest_sy, 9, C_ROUTE, A), halo_circle(dest_sx, dest_sy, 4, C_BG1, A);
+  }
   if (home_vis && in(home_sy - 20, home_sy + 20)) {
     if (look == LK_CLASSIC) {
-      halo_circle(home_sx, home_sy, 17, 0x020816, 0.85f * A);
+      halo_circle(home_sx, home_sy, 17, C_DARK, 0.85f * A);
       halo_mask(gm_ic_home, home_sx - gm_ic_home.w / 2.0f, home_sy - gm_ic_home.h / 2.0f, C_ACCENT, A);
     } else {  // (a look: home is orange everywhere — the mark and its distance)
-      halo_circle(home_sx, home_sy, 19, 0x000000, A), halo_circle(home_sx, home_sy, 17, C_HOME, A);
-      halo_mask(gm_ic_home, home_sx - gm_ic_home.w * 0.4f, home_sy - gm_ic_home.h * 0.4f, 0x1A0D00, A, 0.8f);
+      if (theme) {  // (Roadster: a dark square in a red outline, the house white-hot)
+        halo_rrect(home_sx - 19, home_sy - 19, home_sx + 19, home_sy + 19, 3, C_ACCENT, A);
+        halo_rrect(home_sx - 17.5f, home_sy - 17.5f, home_sx + 17.5f, home_sy + 17.5f, 1.5f, C_DARK, A);
+        halo_mask(gm_ic_home, home_sx - gm_ic_home.w * 0.4f, home_sy - gm_ic_home.h * 0.4f, C_HOME, A, 0.8f);
+      } else {
+        halo_circle(home_sx, home_sy, 19, 0x000000, A), halo_circle(home_sx, home_sy, 17, C_HOME, A);
+        halo_mask(gm_ic_home, home_sx - gm_ic_home.w * 0.4f, home_sy - gm_ic_home.h * 0.4f, C_HOME_INK, A, 0.8f);
+      }
     }
   }
   panel_band(ya, yb, A);
@@ -2223,8 +2661,8 @@ static void draw_band() {
   if (LK[look].card && v_man >= 0 && in(44, 106)) {  // the turn card
     if (kd_keep) card_band(ya, yb);
     else {
-      halo_rrect(CX - 92, 44, CX + 92, 106, 14, C_ACCENT, 0.55f * A);
-      halo_rrect(CX - 90.5f, 45.5f, CX + 90.5f, 104.5f, 12.5f, 0x020816, 0.92f * A);
+      halo_rrect(CX - 92, 44, CX + 92, 106, theme ? 3 : 14, C_ACCENT, (theme ? 1.0f : 0.55f) * A);
+      halo_rrect(CX - 90.5f, 45.5f, CX + 90.5f, 104.5f, theme ? 1.5f : 12.5f, C_DARK, 0.92f * A);
     }
     GM_PF(4);
     const HaloMask *ic = turn_icon(rt.man[v_man]);
@@ -2260,8 +2698,40 @@ static void command(const char *a) {
     int n = (int)v;
     for (int i = 0; i < LK_N; i++)
       if (!strcmp(nm, LK_NAME[i])) n = i;
-    set_look(n, true);
+    set_nfs(n == LK_NFS, true);  // (a look picked: the classic mode with it)
+    if (n != LK_NFS) set_look(n, true);
     LOG("gmap look: %d %s\n", look, LK_NAME[look]);
+  }
+  else if (!strcmp(w, "nfs")) {  // gmap nfs [0 | 1]: the mode, as the shade's button (none — the other one)
+    int on = -1;
+    sscanf(a, "%*s %d", &on);
+    set_nfs(on < 0 ? !nfs : on != 0, true);
+    LOG("gmap nfs: %d (look %s)\n", nfs, LK_NAME[look]);
+  }
+  else if (!strcmp(w, "roam")) {  // gmap roam [0 | 1]: the free ride, as the shade's button (none — the other one)
+    int on = -1;
+    sscanf(a, "%*s %d", &on);
+    set_roam(on < 0 ? !roam : on != 0, true);
+    LOG("gmap roam: %d\n", roam);
+  }
+  else if (!strcmp(w, "rc")) {  // (debug) the racers: each one's speed, its turn's, whom it follows
+    for (int i = 0; i < GM_RACERS; i++) {
+      const Racer &r = rcr[i];
+      LOG("gmap rc %d: %s%s, %.0f km/h (cruise %.0f x %.2f), turn at %.0f km/h in %.0f m, follows %d\n", i, r.on ? "on" : "off",
+          r.vis ? " seen" : "", r.v * 3.6f, r.cruise * 3.6f, r.mood, r.vcorn > 90 ? 0.0f : r.vcorn * 3.6f, elen[r.e] - r.t, r.lead);
+    }
+  }
+  else if (!strcmp(w, "theme")) {  // gmap theme [0 | 1]: Neon Blue / Roadster, as the shade's button
+    int on = -1;
+    sscanf(a, "%*s %d", &on);
+    set_theme(on < 0 ? !theme_want : on, true);
+    LOG("gmap theme: %d\n", theme_want);
+  }
+  else if (!strcmp(w, "racers")) {  // gmap racers [0 | 1]: the dots, as the shade's button
+    int on = -1;
+    sscanf(a, "%*s %d", &on);
+    set_racers(on < 0 ? !rc_on : on != 0, true);
+    LOG("gmap racers: %d\n", rc_on);
   }
   else if (!strcmp(w, "speed")) opt_speed = constrain(v, 0.0f, 10.0f);
   else if (!strcmp(w, "pause")) opt_pause = true;
@@ -2309,8 +2779,8 @@ static void command(const char *a) {
     LOG("gmap nav: %s, state %u, place %u; fix %s (%.0f, %.0f m, %.1f m/s), along %.0f of %.0f m\n",
         nv_mode == NV_LIVE ? "live" : nv_mode == NV_DRIVE ? "drive" : "demo", nv_out_state(), nv_did,
         nv_fix ? "on the map" : "none", nv_fx, nv_fy, nv_fv, nv_mode == NV_LIVE ? gps.s_disp : sim_s, rt.len);
-    LOG("gmap pictures: %u drawn, last %u ms, max %u ms; the overview shown %u frames of %u\n", (unsigned)st_pics,
-        (unsigned)st_last, (unsigned)st_max, (unsigned)st_ovf, (unsigned)st_frames);
+    LOG("gmap pictures: %u drawn, last %u ms, max %u ms; the overview shown %u frames of %u; scaled %u; rings %d%d%d\n", (unsigned)st_pics,
+        (unsigned)st_last, (unsigned)st_max, (unsigned)st_ovf, (unsigned)st_frames, (unsigned)st_soft, rg_ok[0], rg_ok[1], rg_ok[2]);
     for (int t = 0; t < 2; t++)
       for (int g = 0; g < 3; g++)
         LOG("gmap frames %s, angle %s: job off %u (missed %u), job on %u (missed %u)\n", t ? "turning" : "straight",
@@ -2332,7 +2802,7 @@ static void command(const char *a) {
           front->vv1, front->tu0, front->tv0);
       memset(jb_cyc, 0, sizeof jb_cyc), jb_rpx = jb_strips = 0;
     }
-    st_max = st_ovf = st_frames = 0;
+    st_max = st_ovf = st_frames = st_soft = 0;
   }
 }
 
@@ -2360,7 +2830,27 @@ static void gm_layer_build(const FaceScreen &S, int i) {
 }
 // A gallery card picks the look (face.h gallery_tick: a card with p2 10 + look — studio.py "maplook")
 static void gm_pick_look(int n) {
-  if (gm::ready) gm::set_look(n, true);
+  if (gm::ready) gm::set_nfs(false, true), gm::set_look(n, true);  // (a look picked: the classic mode with it)
+}
+// The shade's two buttons, Classic and NFS (shade_watch.h SI_MAPC, SI_NFS): the mode — the one that is on is lit
+static bool gm_nfs_is_on() { return gm::nfs; }
+static void gm_nfs_set(bool on) {
+  if (gm::ready) gm::set_nfs(on, true);
+}
+// The shade's button Racers (SI_RACERS): the other drivers' dots on / off
+static bool gm_racers_is_on() { return gm::rc_on; }
+static void gm_racers_toggle() {
+  if (gm::ready) gm::set_racers(!gm::rc_on, true);
+}
+// The shade's button Roadster (SI_MAPTH): the red theme on / off
+static bool gm_theme_is_on() { return gm::theme_want != 0; }
+static void gm_theme_toggle() {
+  if (gm::ready) gm::set_theme(!gm::theme_want, true);
+}
+// The shade's button Free (SI_ROAM): the free ride on / off
+static bool gm_roam_is_on() { return gm::roam; }
+static void gm_roam_toggle() {
+  if (gm::ready) gm::set_roam(!gm::roam, true);
 }
 static void gm_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
   const FaceLayer &L = S.layers[i];
