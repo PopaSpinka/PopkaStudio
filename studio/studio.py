@@ -83,7 +83,7 @@ def bring_old_data():
             os.rmdir(src)
 
 
-VERSION = "3.7"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.8"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -224,6 +224,7 @@ LOOKS["agent"] = AGENT_LOOKS
 # user's picks of 3 Dec 2026): its look — p2
 PRESENCE_LOOKS = ("list", "rails", "table")
 LOOKS["presence"] = PRESENCE_LOOKS
+GPSMAP_FILES = ()  # (the GPS map's files: none in a public copy)
 # Watch face parts (wface.h WF_* — the same order; web/mockups/watch206-faces-wide10.html, the user's picks of 4 Dec
 # 2026 from faces 1, 2, 3, 4 and 8): which part — p2
 WFACE_PARTS = ("wxrow", "batpill", "wxstack", "datestack", "pxclock", "pxdate", "pxbat", "pxwx", "dateline", "frame",
@@ -914,9 +915,10 @@ WORDS_OWNER = {"tpart": "timer", "vpart": "vacuum", "fpart": "flow"}  # (a part'
 RU_FIRST = {"shift"}  # (Liquid / Focus spoke Russian before Language came: Russian unless their layer says EN)
 
 
-def compact_fonts(lines):
-    """A rectangle's font lines at a small rectangle's sizes (COMPACT_K; none under 10 px)."""
-    return [re.sub(r"^(font\s+\S+\s+\S+\s+)(\d+)(?=\s)", lambda m: m.group(1) + str(max(10, round(int(m.group(2)) * COMPACT_K))), line)
+def compact_fonts(lines, k=COMPACT_K):
+    """A rectangle's font lines at a small rectangle's sizes (COMPACT_K; none under 10 px) — or at k of their sizes: a
+    small watch's interface (its passport's "fonts_k": the LCD 1.83's 0.585 of the 2.06's — WATCH_SX in the firmware)."""
+    return [re.sub(r"^(font\s+\S+\s+\S+\s+)(\d+)(?=\s)", lambda m: m.group(1) + str(max(10, round(int(m.group(2)) * k))), line)
             for line in lines]
 
 
@@ -1113,6 +1115,8 @@ def qs_lines(layer, index):
         lines.append(f"pl {v(d, 'x')} {v(d, 'y')} {v(d, 's')} {v(n, 'x')} {v(n, 'y')} {v(n, 's')}")
     if isinstance(layer.get("unlock"), (int, float)) and int(layer["unlock"]) != 6:  # (locked: hold this long — shade.js)
         lines.append(f"lk {max(0, min(30, int(layer['unlock'])))}")
+    if layer.get("motion") == "fade":  # (round: it comes as the gallery does — shade.js shadeLines the same)
+        lines.append("mo f")
     page = lambda it: pindex.get(it.get("pg") or "main", main)
     own = [o for o in (layer.get("own") or []) if isinstance(o, dict) and len(o.get("hex") or []) == 48][:12]
     oindex = {o.get("id"): k for k, o in enumerate(own)}
@@ -1513,6 +1517,8 @@ def clean_layer(raw):
             layer["pages"] = p["pages"]
         if "own" in p:
             layer["own"] = p["own"]
+    if kind == "shade" and raw.get("motion") == "fade":  # (round: it comes as the gallery does — qs_lines "mo f")
+        layer["motion"] = "fade"
     if kind == "radio":
         layer["stations"], layer["folders"] = clean_stations(raw.get("stations")), clean_folders(raw.get("folders"))
     tap = layer["tap"]
@@ -2813,7 +2819,7 @@ def write_sketch(project, folder, meta=None):
                      "pixelart.h", "parrot.h", "bt.h", "bridge.h", "wxfetch.h", "settings.h", "stepscreen.h", "widgets.h", "widgets_rect.h", "wxwidgets.h",
                      "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "timer.h", "apphead.h", "phone.h", "wlink.h", "aodset.h", "theme.h", "themeset.h", "updset.h", "vacuum.h", "vacuum_px.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
                      "game_space.h", "game_iso.h", "live.h", "device.h", "hello.h", "ota.h", "energy.h", "boots.h", "gallery_wide.h", "gallery_value.h", "wifiscan.h", "shade_rect.h", "shade_watch.h",
-                     "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h", "presence.h", "receiver.h", "wface.h", "talk.h", "updmode.h"):
+                     "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h", "presence.h", *GPSMAP_FILES, "receiver.h", "wface.h", "talk.h", "updmode.h"):
             shutil.copy(os.path.join(FIRMWARE, name), os.path.join(folder, name))
     fonts, icons = {}, {}  # spec -> name, (set, scale) -> name
     all_layers = [layer for scr in screens for layer in scr["layers"]]
@@ -2841,6 +2847,7 @@ def write_sketch(project, folder, meta=None):
         used = ", ".join(sorted({layer["name"] for layer in all_layers
                                  if spec in (font_spec(layer, rect), font2_spec(layer, rect), *more_fonts(layer, rect))}))
         conf.append(f"font  {name}  {spec}   # {used}")
+    ui_at = len(conf)  # (from here the interface's own fonts: a small watch's at its share — below; the layers' are theirs)
     conf += GALLERY_FONTS
     if rect:
         small = is_compact(project.get("board"), orientation_of(project))
@@ -2878,6 +2885,9 @@ def write_sketch(project, folder, meta=None):
             conf += lines
     conf += OTA_FONTS if ota else []
     conf += STATION_FONTS if wx_roles(project)[1] else []  # (the weather station's screen: station.h)
+    fonts_k = variant(project.get("board"), orientation_of(project)).get("fonts_k")
+    if fonts_k:  # (a small watch: the interface's fonts in proportion — no passport says so but the LCD 1.83's)
+        conf[ui_at:] = compact_fonts(conf[ui_at:], fonts_k)
     for old in glob.glob(os.path.join(folder, "assets/icons*_*.png")):
         os.remove(old)
     for (iset, scale), name in icons.items():
@@ -3251,7 +3261,8 @@ def build_engine(board):
         if not git_bash:
             raise RuntimeError("Git Bash (bash.exe) not found: install Git for Windows to build WASM engines")
         cmd = [git_bash, *cmd]
-    r = subprocess.run(cmd, env={**env, "PY": PY}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    k = {"HALO_FONTS_K": str(board["fonts_k"])} if board.get("fonts_k") else {}  # (a small watch: its fonts at its share)
+    r = subprocess.run(cmd, env={**env, "PY": PY, **k}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                        encoding="utf-8", errors="replace")
     name = f"{board['short']}{' (' + board['way'] + ')' if board.get('way') else ''}"
     if r.returncode:
@@ -4583,6 +4594,9 @@ def save_project(data, pid="main"):
             raise ValueError("no such project")
         if "rev" in data and data["rev"] != cur["rev"]:  # (a page from before revisions has none: it just saves)
             return False, cur
+        for k in ("fixed", "name"):  # (a fixed project's own: the page can't change or drop them)
+            if cur.get("fixed") and k in cur:
+                data[k] = cur[k]
         data["rev"] = cur["rev"] + 1
         write_project(pid, data)
         return True, data["rev"]
@@ -4609,6 +4623,7 @@ def list_projects():
                     "orientation": orientation_of(data), **({"kind": "popkawatch"} if popkawatch(data) else {}),
                     # a copy from the YouTube tab (youtube_use): opened from its card there, not listed under Boards
                     **({"yt": True} if str(data.get("from") or "").startswith("youtube/") else {}),
+                    **({"fixed": True} if data.get("fixed") else {}),  # (kept for good: no rename, no delete — PopkaMaps)
                     "edited": os.path.getmtime(path), "thumb": os.path.getmtime(thumb) if os.path.exists(thumb) else 0})
     return sorted(out, key=lambda p: -p["edited"])
 
@@ -4660,14 +4675,18 @@ def rename_project(pid, name):
         data = read_project(pid)
         if data is None:
             raise ValueError("no such project")
+        if data.get("fixed"):
+            raise PermissionError("This project can't be renamed")
         data["name"] = " ".join(str(name).split())[:40] or project_name(pid, {})
         data["rev"] += 1
         write_project(pid, data)
 
 
 def delete_project(pid):
-    """Not gone: to projects/.trash (with its picture), under the time it went there."""
+    """Not gone: to projects/.trash (with its picture), under the time it went there. A fixed one stays (PermissionError)."""
     with project_lock:
+        if (read_project(pid) or {}).get("fixed"):
+            raise PermissionError("This project can't be deleted")
         trash = os.path.join(PROJECTS, ".trash")
         os.makedirs(trash, exist_ok=True)
         stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -5088,11 +5107,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.send(404, {"error": "no such project"})
                 return self.send(200, {"id": pid, "fresh": fresh, "projects": list_projects()})
             if url.path == "/api/projects":  # {"board", "name"} — a new one; {"rename": id, "name"}; {"delete": id}
-                if data.get("rename"):
-                    rename_project(data["rename"], data.get("name", ""))
-                elif data.get("delete"):
-                    delete_project(data["delete"])
-                else:
+                try:
+                    if data.get("rename"):
+                        rename_project(data["rename"], data.get("name", ""))
+                    elif data.get("delete"):
+                        delete_project(data["delete"])
+                except PermissionError as e:
+                    return self.send(409, {"error": str(e), "projects": list_projects()})
+                if not (data.get("rename") or data.get("delete")):
                     board = data.get("board")
                     if not any(b["id"] == board and not b.get("soon") for b in BOARDS):
                         return self.send(400, {"error": "no such board"})
@@ -5255,10 +5277,25 @@ def main():
             f.write(cyj(small + SQUARE_FONTS + [line for lines in SQUARE_APP_FONTS.values() for line in lines]) + "\n")
         return
     if "--watch-conf" in sys.argv:  # (engine/build.sh: a rectangular watch's — the small rectangle's and its own; held
-        # wide its gallery is the square's launcher: the square's too)
-        with open(sys.argv[sys.argv.index("--watch-conf") + 1], "w", encoding="utf-8") as f:
-            f.write(cyj(small + WATCH_FONTS + SQUARE_FONTS + WATCH_WIDE_FONTS + WATCH_SHADE_FONTS + ROUND_APP_FONTS["radio"]
-                               + [line for lines in WATCH_APP_FONTS.values() for line in lines]) + "\n")
+        # wide its gallery is the square's launcher: the square's too. A small watch's — at its share: K, its fonts_k)
+        at = sys.argv.index("--watch-conf")
+        lines = (small + WATCH_FONTS + SQUARE_FONTS + WATCH_WIDE_FONTS + WATCH_SHADE_FONTS + ROUND_APP_FONTS["radio"]
+                 + [line for lines in WATCH_APP_FONTS.values() for line in lines])
+        k = float(sys.argv[at + 2]) if len(sys.argv) > at + 2 else 0
+        with open(sys.argv[at + 1], "w", encoding="utf-8") as f:
+            f.write(cyj(compact_fonts(lines, k) if k else lines) + "\n")
+        return
+    if "--template-conf" in sys.argv:  # (engine/build.sh, a small watch's engine: the template's fonts — the gallery's —
+        # at its share K, in place of firmware/PopkaWatch's own; its pictures from there)
+        at = sys.argv.index("--template-conf")
+        k = float(sys.argv[at + 2])
+        with open(os.path.join(FIRMWARE, "assets", "halo.conf"), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        # (quoted: halo_assets.py reads its lines with shlex — a folder with a space; Windows' backslashes as slashes)
+        at_fw = lambda m: m.group(1) + shlex.quote(os.path.join(FIRMWARE, m.group(2)).replace("\\", "/"))
+        lines = [re.sub(r"^((?:image|mask)\s+\S+\s+)(\S+)", at_fw, line) for line in compact_fonts(lines, k)]
+        with open(sys.argv[at + 1], "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
         return
     if "--round-conf" in sys.argv:  # (engine/build.sh: the round board's own, beyond the template's)
         with open(sys.argv[sys.argv.index("--round-conf") + 1], "w", encoding="utf-8") as f:

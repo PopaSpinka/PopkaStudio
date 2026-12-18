@@ -122,7 +122,7 @@ enum : uint8_t {
   FL_TIMER,     // Timer: saved timers, drums, the motor at the end, a screen of its own (settings.h, timer.h; the 2.06)
   FL_TPART,     // a part of Timer's screens (a tile, the dial's ring, a button, a line…): where it stands, its size, its
                 // corners and colors — the screen's Timer draws it (timer.h TP_*); itself it draws nothing
-  FL_UPDSET     // Settings › Update: the slider into Update mode, a screen of its own (settings.h, updset.h; the 2.06)
+  FL_UPDSET,    // Settings › Update: the slider into Update mode, a screen of its own (settings.h, updset.h; the 2.06)
 };
 static inline bool fl_wxw(uint8_t k) {  // a weather widget (wxwidgets.h)
   return k >= FL_WXDIGITS && k <= FL_WXWEEK;
@@ -153,6 +153,9 @@ static inline bool fl_rpart(uint8_t k) {  // a part of the Radio's main screen
 #define HAS_PRESENCE 1
 #else
 #define HAS_PRESENCE 0
+#endif
+#ifndef HAS_GPSMAP
+#define HAS_GPSMAP 0
 #endif
 // Watch face parts (wface.h): in a firmware whose project has one (FN_WFACE, config.h), always in a rectangular watch's
 // page (its fonts are the watch's: WATCH_APP_FONTS)
@@ -285,6 +288,8 @@ struct FaceRun {
 #if HAS_PRESENCE
   struct PrRun *pr;        // who is home: its items, the rooms' words (presence.h; in PSRAM)
 #endif
+#if HAS_GPSMAP
+#endif
 #if HAS_WFACE
   struct WfRun *wf;        // a watch face's part: its items (wface.h; in PSRAM)
 #endif
@@ -401,9 +406,9 @@ static float face_base_y(const FaceLayer &L) {
                         // and 36, made for the guessed ~64, they hid the date's first letter and the degree sign) and
                         // inside the battery's and the steps' rings, which now follow those corners (~4 px from the
                         // steps' inner line); one place for every screen — the studio takes each kind's place once
-#define RH_MARGIN 60.0f
-#define RH_LINE_Y 46.0f
-#define RH_CLOCK_Y 226.0f
+#define RH_MARGIN WATCH_SX(60.0f)
+#define RH_LINE_Y WATCH_SY(46.0f)
+#define RH_CLOCK_Y WATCH_SY(226.0f)
 #elif defined(HALO_WATCH_WIDE)  // the watch held wide (502 × 410, 1A of web/mockups/watch206-wide.html): the status line
                                // clear of the glass's corners, the clock (the passport's 168 px) a little above the middle
                                // (62 px in, 44 down: inside the R114 corners and the rings, as held tall; 34 and 40 were
@@ -517,6 +522,8 @@ static bool face_over_others(const FaceScreen &S, int i);  // (below: does a lay
 #endif
 #if HAS_PRESENCE
 #include "presence.h"    // who is home
+#endif
+#if HAS_GPSMAP
 #endif
 #if HAS_WFACE
 #include "wface.h"       // watch face parts
@@ -662,6 +669,8 @@ static void face_layer_clear(FaceRun &R) {
 #if HAS_PRESENCE
   pr_layer_free(R);
 #endif
+#if HAS_GPSMAP
+#endif
 #if HAS_WFACE
   wf_layer_free(R);
 #endif
@@ -712,6 +721,8 @@ static void face_layer_build(const FaceScreen &S, int i) {
 #endif
 #if HAS_PRESENCE
   if (L.kind == FL_PRESENCE) return pr_layer_build(S, i);
+#endif
+#if HAS_GPSMAP
 #endif
 #if HAS_WFACE
   if (L.kind == FL_WFACE) return wf_layer_build(S, i);
@@ -830,6 +841,8 @@ static void face_build() {
   gal_build();
 #if HAS_STARS
   stars_commands();
+#endif
+#if HAS_GPSMAP
 #endif
 #if HAS_PRESENCE
   halo_command("who", pr_command);  // who <1|2> <bed|kitchen|living|away> · who demo on|off · who stat (presence.h)
@@ -1040,6 +1053,8 @@ static void screen_layout(int s, const HaloView &v) {
       pr_layout(S, i, L.hidden ? 0 : 1, v);
       continue;
     }
+#endif
+#if HAS_GPSMAP
 #endif
 #if HAS_WFACE
     if (L.kind == FL_WFACE) {
@@ -1257,6 +1272,8 @@ static void screen_draw(int s) {
 #if HAS_PRESENCE
     } else if (L.kind == FL_PRESENCE) {
       pr_draw(S, i);
+#endif
+#if HAS_GPSMAP
 #endif
 #if HAS_WFACE
     } else if (L.kind == FL_WFACE) {

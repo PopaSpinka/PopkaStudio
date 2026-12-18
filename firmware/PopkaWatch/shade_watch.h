@@ -179,6 +179,7 @@ struct QsSpec {
   uint16_t dot_s, nm_s;            // the dots' size (%), the name's letters (px)
   float pmid;                      // (run) the names' middle of the letters
   uint8_t unlock_s;                // locked: a finger held this long unlocks (seconds; 0 — only the button's long press)
+  bool fade;                       // (round) it comes as the gallery does (lib/Halo's Fade, mirrored): the line "mo f"
 };
 static QsSpec *qs, *qs_in;  // (PSRAM) what is drawn; what the lines build (the frame task takes it: qs_take)
 static volatile bool qs_new;
@@ -393,7 +394,9 @@ static void qs_status_default(QsStatus &st) {
 }
 static void qs_default(QsSpec &S);
 #define QS_UNLOCK_S 6  // (4 Dec 2026, the user's 2.06 in a case — no buttons at hand: "hold 6–8 s")
-static void qs_pl_default(QsSpec &S) { S.dot_x = S.dot_y = S.nm_x = S.nm_y = -1, S.dot_s = 100, S.nm_s = 0, S.unlock_s = QS_UNLOCK_S; }
+static void qs_pl_default(QsSpec &S) {
+  S.dot_x = S.dot_y = S.nm_x = S.nm_y = -1, S.dot_s = 100, S.nm_s = 0, S.unlock_s = QS_UNLOCK_S, S.fade = false;
+}
 static int shade_unlock_s() { return qs ? qs->unlock_s : QS_UNLOCK_S; }
 static bool qs_line_to(QsSpec &S, const char *a) {
   char w[28];
@@ -454,6 +457,11 @@ static bool qs_line_to(QsSpec &S, const char *a) {
       else if (k == 5) S.nm_s = w[0] == '-' ? 0 : constrain(atoi(w), 10, 40);
       else *at[k] = w[0] == '-' ? -1 : constrain(atoi(w), 0, 1023);
     }
+    return true;
+  }
+  if (!strcmp(w, "mo")) {  // mo f — the motion: as the gallery comes (round); mo s — the disc slides (the default)
+    while (*p == ' ') p++;
+    S.fade = *p == 'f';
     return true;
   }
   if (!strcmp(w, "lk")) {  // lk N
@@ -574,6 +582,7 @@ template <class F> static void qs_write(const QsSpec &S, F put) {
     put(line);
   }
   if (S.unlock_s != QS_UNLOCK_S) snprintf(line, sizeof line, "lk %d", S.unlock_s), put(line);
+  if (S.fade) put("mo f");
   static const char *const ACT[SI_N] = {"wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme"};
   auto act = [&](uint8_t x, char *out) {
     if (x == QA_NONE) strcpy(out, "-");
@@ -1305,8 +1314,13 @@ static HaloView shade_under(int s, const FaceScreen &S, const HaloView &v) {
   if (shade_index(S) < 0) return v;
   const float p = shade_p(s);
   if (p <= 0) return v;
-  const float k = halo_clamp01(p * (1 / 0.12f));
   HaloView u = v;
+  if (qs && qs->fade) {  // as the face under the gallery (lib/Halo halo_nav.cpp), mirrored: over the first half of the way
+    const float k = halo_clamp01(p * 2);  // it goes down 70 px, shrinks to 0.92 and fades out
+    u.y += 70 * k, u.s *= 1 - 0.08f * k, u.a *= 1 - k;
+    return u;
+  }
+  const float k = halo_clamp01(p * (1 / 0.12f));
   u.a *= 1 - 0.35f * k * k * (3 - 2 * k);
   return u;
 #else
@@ -1679,6 +1693,17 @@ static void shade_layout(int s, const FaceScreen &S, int i, const HaloView &v) {
     // such frame redrew it whole, and its fills' edges blurred over two rows; 8 Dec 2026)
     sh_ty = -(float)(int)((1 - p) * SH_TRAVEL + 0.5f);
 #if QS_ROUND
+    if (qs->fade) {  // as the gallery comes over the face, mirrored: over the second half it comes from above (−70 px),
+      const float k = halo_clamp01(p * 2 - 1);  // shrinking from 1.08 to 1, and shows; no disc — what is under is gone
+      sh_ty = 0, sh_v.y -= 70 * (1 - k), sh_v.s *= 1 + 0.08f * (1 - k), sh_v.a *= k;  // (black) by then (shade_under)
+      if (k > 0) {  // (what is under is gone (black) now — not drawn: the screen's black is the panel's own)
+        HaloView sv = sh_v;
+        sh_v = v;
+        sh_circle(CX, CY, CX + 1, 0x000000);
+        sh_v = sv;
+        if (v.a >= 0.999f && fabsf(v.x) < 0.01f) sh_cover_y = HALO_H;
+      }
+    } else {
     sh_circle(CX, CY, CX + 1, 0x000000);  // the disc: its lower edge is an arc while it comes
     // Where it covers the round screen whole: a row is under it while its chord of the disc holds the screen's chord —
     // with both circles on the same middle line that is every row above (screen + disc)/2 + (rd² − r²) / 2a, a — how
@@ -1687,6 +1712,7 @@ static void shade_layout(int s, const FaceScreen &S, int i, const HaloView &v) {
       const float dy = halo_view_y(v, CY + sh_ty), rd = (CX + 1) * v.s, a = CY - dy;
       if (a > 0.5f) sh_cover_y = (CY + dy) * 0.5f + (rd * rd - CX * CX) / (2 * a);
       else if (a > -0.5f && rd >= CX + 0.5f) sh_cover_y = HALO_H;
+    }
     }
 #else
     // The panel's black: only along its lower edge (2R rows, its corners round) — the rows above are the band's own black
@@ -1751,7 +1777,12 @@ static void shade_layout(int s, const FaceScreen &S, int i, const HaloView &v) {
       sh_text(fd, sd, halo_text_mid(fd, DONE), DONE, CX, QS_CHIP_Y, sh_on_accent(acc), 1, 1, d);
       sh_hit(CX - 70, QS_CHIP_Y - 30, CX + 70, QS_CHIP_Y + 30, 255, 7, live);
     }
-    sh_status(qs->st, P);
+    {  // (the Fade's scale is not for the status line's arc masks — a mask isn't scaled: it comes moved and fading only)
+      const float ss = sh_v.s;
+      sh_v.s = v.s;
+      sh_status(qs->st, P);
+      sh_v.s = ss;
+    }
     if (qs->pages > 1) sh_pages(qs->st, P);
   } else if (live && sh_vol_was) {  // closed: the volume screen's items away once (their place repainted)
     HaloView hidden = v;

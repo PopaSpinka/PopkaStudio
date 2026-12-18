@@ -54,7 +54,6 @@ export default {
   'Reads the chip, the memory and the firmware on it — the board restarts for a few seconds; nothing is written':
     'Читает чип, память и прошивку — плата перезапустится на несколько секунд; ничего не записывается',
   'Check the board': 'Проверить плату',
-  'Turn the screen 180°': 'Повернуть экран на 180°',
   'About PopkaStudio': 'О программе PopkaStudio',
   'Load': 'Загрузить',
 
@@ -196,6 +195,8 @@ export default {
   'other firmware — Load PopkaStudio onto it to use Live': 'чужая прошивка — загрузите PopkaStudio, чтобы работал Live',
   '{0} · Wi-Fi · not listening — charge it or turn Studio on, or Load and it waits':
     '{0} · Wi-Fi · не слушает — поставьте на зарядку или включите Studio, или нажмите «Загрузить», и загрузка подождёт',
+  '{0} · Wi-Fi · not listening — charge it, or Load and it waits':
+    '{0} · Wi-Fi · не слушает — поставьте на зарядку или нажмите «Загрузить», и загрузка подождёт',
   'Connect the board by USB': 'Подключите плату по USB',
   'Load over Wi-Fi': 'Загрузить по Wi-Fi',
   'Load the watch onto the board': 'Загрузить часы на плату',
@@ -224,6 +225,8 @@ export default {
   'Could not start': 'Не удалось начать',
   "The watch isn't listening. Put it on charge or turn on Studio in its shade — the Load goes on by itself.":
     'Часы не слушают. Поставьте их на зарядку или включите Studio в шторке — загрузка продолжится сама.',
+  "The watch isn't listening. Put it on charge — the Load goes on by itself.":
+    'Часы не слушают. Поставьте их на зарядку — загрузка продолжится сама.',
   'Cancel': 'Отмена',
   'Saving the firmware on the board': 'Сохраняю прошивку с платы',
   'Could not save its firmware': 'Не удалось сохранить её прошивку',
@@ -266,6 +269,7 @@ export default {
   'Live: on the watch, over Wi-Fi': 'Live: на часах, по Wi-Fi',
   'Live: no board — connect it by USB': 'Live: нет платы — подключите её по USB',
   "Live: the watch isn't listening — charge it or turn on Studio in its shade": 'Live: часы не слушают — поставьте на зарядку или включите Studio в шторке',
+  "Live: the watch isn't listening — charge it": 'Live: часы не слушают — поставьте на зарядку',
   "Live: the watch has another studio's key — Load it once by USB": 'Live: у часов ключ другой студии — загрузите один раз по USB',
   "Live: Load once — the board's firmware has no Live yet": 'Live: загрузите один раз — в прошивке платы ещё нет Live',
   'Live: the board runs other firmware — Load PopkaStudio first': 'Live: на плате чужая прошивка — сначала загрузите PopkaStudio',

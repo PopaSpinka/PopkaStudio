@@ -1,4 +1,4 @@
-// The clock chip of the ESP32-S3-Touch-AMOLED-1.75 / -G, the 2.06 and the 1.8: PCF85063 (I2C 0x51, powered with the
+// The clock chip of the ESP32-S3-Touch-AMOLED-1.75 / -G, the 2.06, the 1.8 and the LCD 1.83: PCF85063 (I2C 0x51, powered with the
 // RTC rail of the AXP2101, so it keeps time on the battery while the board is off). The round 1.75C has no such chip:
 // its time is lost with the power (boards/amoled175/hardware.md). Only these boards build this file.
 //
@@ -7,8 +7,8 @@
 // the chip is written in the middle of the next second (STOP, the seven registers, STOP off: its divider starts the
 // second from there). The command rtc prints both.
 #include <sdkconfig.h>
-#if CONFIG_IDF_TARGET_ESP32S3 && \
-    (defined(HALO_BOARD_AMOLED175G) || defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18))
+#if CONFIG_IDF_TARGET_ESP32S3 && (defined(HALO_BOARD_AMOLED175G) || defined(HALO_BOARD_AMOLED206) || \
+                                  defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_LCD183))
 #include "halo_s3.h"
 
 #include <sys/time.h>
@@ -120,4 +120,4 @@ void hr_tick() {
   }
 }
 
-#endif  // CONFIG_IDF_TARGET_ESP32S3 && (HALO_BOARD_AMOLED175G || HALO_BOARD_AMOLED206 || HALO_BOARD_AMOLED18)
+#endif  // CONFIG_IDF_TARGET_ESP32S3 && (HALO_BOARD_AMOLED175G || HALO_BOARD_AMOLED206 || HALO_BOARD_AMOLED18 || HALO_BOARD_LCD183)

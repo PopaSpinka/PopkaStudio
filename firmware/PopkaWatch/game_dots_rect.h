@@ -51,6 +51,8 @@ static void dots_build() {
   dot_make(dt_full, HALO_W / 24, HALO_H / 24, 24, HALO_W, HALO_H, 0.12f, 40, 11, 18, 21);
 #ifdef HALO_WATCH_WIDE  // (an 80 px window: ten dots 8 px apart — the snake starts in more than 8 columns, sn_spawn)
   dot_make(dt_mini, 10, 10, 8, RG_WIN, RG_WIN, 0.1f, 18, 7, 6, 8);
+#elif defined(HALO_WATCH_SMALL)  // (a small watch's 53 px window: ten dots ~5 px apart, as held wide — 9 px left it 5)
+  dot_make(dt_mini, 10, 10, RG_WIN / 10, RG_WIN, RG_WIN, 0.1f, 18, 7, 4, 5);
 #else
   dot_make(dt_mini, (int)(RG_WIN / 9), (int)(RG_WIN / 9), 9, RG_WIN, RG_WIN, 0.1f, 18, 7, 7, 9);
 #endif

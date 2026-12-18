@@ -73,29 +73,29 @@ extern const HaloFont gl_r_pm_n190, gl_r_pm_ic44, gl_r_pm_ic30, gl_r_pm_n40, gl_
 #elif defined(HALO_WATCH)  // the 2.06 watch, 410 x 502: the square's sizes; the frame along the glass — its corners as
                           // round as the glass's (HALO_GLASS_R: the line's middle 9.5 px in), the gear on the corner's
                           // diagonal (below: PMR_GEAR_D)
-#define PMR_FW 9.0f
-#define PMR_INS 9.5f
+#define PMR_FW WATCH_SX(9.0f)
+#define PMR_INS WATCH_SX(9.5f)
 #define PMR_RAD (HALO_GLASS_R - PMR_INS)
 #define PMR_ICON_Y WATCH_Y(120.0f)  // (the heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
 #define PMR_TIME_Y WATCH_Y(226.0f)
 #define PMR_TICK_Y WATCH_Y(308.0f)
-#define PMR_TICK_H 14.0f
-#define PMR_TICK_GAP 11.0f
+#define PMR_TICK_H WATCH_SY(14.0f)
+#define PMR_TICK_GAP WATCH_SX(11.0f)
 #define PMR_NAME_Y WATCH_Y(338.0f)
 #define PMR_BTN_Y WATCH_Y(416.0f)
-#define PMR_PILL_W 156.0f
-#define PMR_PILL_H 70.0f
-#define PMR_BR 34.0f
-#define PMR_GR 26.0f
+#define PMR_PILL_W WATCH_SX(156.0f)
+#define PMR_PILL_H WATCH_SY(70.0f)
+#define PMR_BR WATCH_SY(34.0f)
+#define PMR_GR WATCH_SY(26.0f)
 #define PMR_GEAR_X (HALO_W - PMR_INS - PMR_RAD + PMR_GEAR_D)
 #define PMR_GEAR_Y (PMR_INS + PMR_RAD - PMR_GEAR_D)
-#define PMS_PAD 24.0f
+#define PMS_PAD WATCH_SX(24.0f)
 #define PMS_HY WATCH_Y(50.0f)
 #define PMS_TOP WATCH_Y(82.0f)
 #define PMS_RH WATCH_Y(63.0f)
 #define PMS_TWO 0
 #define PMS_BS WATCH_Y(54.0f)  // (as tall as its row on a shorter watch)
-#define PMS_SP 62.0f
+#define PMS_SP WATCH_SX(62.0f)
 #elif defined(HALO_COMPACT) && HALO_W > HALO_H  // the WT32 held wide, 480 x 320
 #define PMR_FW 9.0f
 #define PMR_INS 9.5f
@@ -186,17 +186,17 @@ extern const HaloFont gl_r_pm_n190, gl_r_pm_ic44, gl_r_pm_ic30, gl_r_pm_n40, gl_
 #else
 #define PMR_IN 8.0f
 #define PMS_GAP 12.0f
-#define PMS_ROW_R 12.0f
-#define PMS_TX 10.0f
-#define PMS_STEP_R 6.0f
-#define PMS_VAL_DY -7.0f
-#define PMS_UNIT_DY 15.0f
-#define PMS_SW_W 50.0f
-#define PMS_SW_H 28.0f
+#define PMS_ROW_R WATCH_SY(12.0f)
+#define PMS_TX WATCH_SX(10.0f)
+#define PMS_STEP_R WATCH_SY(6.0f)
+#define PMS_VAL_DY WATCH_SY(-7.0f)
+#define PMS_UNIT_DY WATCH_SY(15.0f)
+#define PMS_SW_W WATCH_SX(50.0f)
+#define PMS_SW_H WATCH_SY(28.0f)
 #define PMR_SPACING 2
 #endif
 #define PMR_CX (HALO_W / 2.0f)
-#define PMR_GAP (PMR_PILL_W / 2 + PMR_BR + (PMR_IN > 10 ? 26.0f : 14.0f))  // the pill's middle → a side button's
+#define PMR_GAP (PMR_PILL_W / 2 + PMR_BR + (PMR_IN > 10 ? 26.0f : WATCH_SX(14.0f)))  // the pill's middle → a side button's
 #ifndef PMR_GEAR_X  // (in the frame's corner, clear of it)
 #define PMR_GEAR_X (HALO_W - PMR_INS - PMR_FW / 2 - PMR_GR - PMR_IN)
 #define PMR_GEAR_Y (PMR_INS + PMR_FW / 2 + PMR_GR + PMR_IN)

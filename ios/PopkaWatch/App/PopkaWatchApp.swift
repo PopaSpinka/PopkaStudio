@@ -8,7 +8,9 @@ extension EnvironmentValues {
 
 // The screens the main one leads to. Every link is a value (NavigationLink(value:)): a stack with a path takes no
 // view-destination links — they mixed with it, the gear did nothing (1 Dec 2026, "it freezes when I press the gear")
-enum Route: String, Hashable { case settings, watch, cities, developer }
+enum Route: String, Hashable {
+  case settings, watch, cities, developer
+}
 
 @main
 struct PopkaWatchApp: App {
@@ -31,7 +33,8 @@ struct PopkaWatchApp: App {
     }
     Alerts.shared.start()
     _model = State(initialValue: m)
-    _link = State(initialValue: WatchLink(model: m))  // (at launch: iOS may have started the app for the watch)
+    let l = WatchLink(model: m)  // (at launch: iOS may have started the app for the watch)
+    _link = State(initialValue: l)
   }
 
   @State private var path: [Route] = []

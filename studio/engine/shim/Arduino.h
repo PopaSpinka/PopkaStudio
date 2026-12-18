@@ -133,6 +133,11 @@ static inline void *heap_caps_malloc(size_t n, uint32_t) { return malloc(n); }
 static inline void *heap_caps_calloc(size_t n, size_t size, uint32_t) { return calloc(n, size); }
 static inline void *heap_caps_realloc(void *p, size_t n, uint32_t) { return realloc(p, n); }
 static inline void heap_caps_free(void *p) { free(p); }
+static inline void *heap_caps_aligned_calloc(size_t a, size_t n, size_t size, uint32_t) {
+  void *p = aligned_alloc(a, (n * size + a - 1) / a * a);
+  if (p) memset(p, 0, n * size);
+  return p;
+}
 // What the board would have free with Halo running (docs/halo.md): the screens that print it need some number
 static inline size_t heap_caps_get_free_size(uint32_t caps) {
   return caps & MALLOC_CAP_SPIRAM ? 7600u * 1024 : 180u * 1024;

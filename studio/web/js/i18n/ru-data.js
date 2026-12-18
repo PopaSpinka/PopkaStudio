@@ -29,6 +29,8 @@ const dict = {
   'A round AMOLED watch. Runs on its battery and counts steps.': 'Круглые часы с AMOLED-экраном. Работают от батареи и считают шаги.',
   'The round AMOLED watch, plus a clock chip that keeps the time, a microSD slot the Music player plays from and, on the G version, GPS.':
     'Те же круглые AMOLED-часы, плюс часы реального времени, слот microSD для плеера музыки, а в версии G — ещё и GPS.',
+  'A rectangular 1.83″ IPS LCD board (ST7789P panel, CST816 touch) with a clock chip, a microSD slot, a speaker and two microphones.':
+    'Прямоугольная плата с IPS-LCD 1,83″ (панель ST7789P, тач CST816): часы реального времени, слот microSD, динамик и два микрофона.',
   'A rectangular 1.8″ AMOLED board (the V2: CO5300 panel, CST820 touch) with a clock chip, a microSD slot, a speaker and a microphone.':
     'Прямоугольная плата с AMOLED 1.8″ (версия V2: панель CO5300, сенсор CST820): часы реального времени, слот microSD, динамик и микрофон.',
   'A rectangular AMOLED watch with a strap, a clock chip, a microSD slot and a vibration motor.':

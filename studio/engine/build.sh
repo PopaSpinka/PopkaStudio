@@ -52,12 +52,15 @@ WRAP="$TMP/PopkaWatch.sketch.cpp"
 # always the computer's zone, so the page shows the board's wall clock
 printf '#include <Arduino.h>\n#include <sys/time.h>\nstatic int st_time_shift;\nstatic time_t st_demo_t;\nstatic inline time_t web_time(time_t *p) { time_t t = st_demo_t ? st_demo_t : (time)(nullptr) + st_time_shift; if (p) *p = t; return t; }\n#define time(p) web_time(p)\n#include "%s"\n#include "%s"\n' "$SKETCH/PopkaWatch.ino" "$ENGINE/studio_api.h" > "$WRAP"
 SRCS=("$ENGINE/halo_web.cpp" "$HALO/halo_draw.cpp" "$HALO/halo_ui.cpp" "$HALO/halo_list.cpp" "$HALO/halo_nav.cpp"
-      "$HALO/halo_roll.cpp" "$SKETCH/src/halo_assets.cpp" "$WRAP")
+      "$HALO/halo_roll.cpp")
+# A small watch (studio.py: its passport's "fonts_k", the LCD 1.83's): its page's fonts at that share of their sizes, as
+# its firmware's — the template's too
+K="${HALO_FONTS_K:-}"
 # The board's own fonts, baked by halo_assets.py (~4 s) only when their list, the baker or a font file changed since the
 # last build of this engine (12 Dec 2026: baked anew every time)
 bake() {  # bake DIR CONF-FLAG
   mkdir -p "$1/assets"
-  "$PY" "$ROOT/studio/studio.py" "$2" "$1/assets/halo.conf.new"
+  "$PY" "$ROOT/studio/studio.py" "$2" "$1/assets/halo.conf.new" ${K:+"$K"}
   if [ -f "$1/src/halo_assets.cpp" ] && cmp -s "$1/assets/halo.conf.new" "$1/assets/halo.conf" \
      && [ -z "$(find "$ROOT/tools/halo_assets.py" "$ROOT/tools/fonts" -newer "$1/src/halo_assets.cpp" -print -quit)" ]; then
     rm -f "$1/assets/halo.conf.new"
@@ -67,6 +70,12 @@ bake() {  # bake DIR CONF-FLAG
   fi
   SRCS+=("$1/src/halo_assets.cpp")
 }
+if [ -n "$K" ]; then  # (the template's fonts — the gallery's — at that share, in place of firmware/PopkaWatch's own)
+  bake "$TMP/template" --template-conf
+else
+  SRCS+=("$SKETCH/src/halo_assets.cpp")
+fi
+SRCS+=("$WRAP")
 if [ "$FONTS" != round ]; then  # a rectangle's own fonts (gallery_rect.h), beside the template's; a small one's — at its sizes
   bake "$TMP/rect" "--$FONTS-conf"
 else  # the round board's own fonts (ROUND_APP_FONTS): only its firmwares with the layer have them, its page — always

@@ -9,23 +9,23 @@
 // (a tap on "−"/"+" — a step, held — a step every 60 ms after half a second; a drag along the bar — from where it
 // stood, smooth: dp_rel; a tap on it — nothing); under it a pill to About when the project links one, and the hint what
 // BOOT does
-#define DW_X 26.0f            // the words' left (and right) margin
-#define DW_TITLE_Y 84.0f
-#define DW_LABEL_Y 140.0f
-#define DW_PILL_X 14.0f
-#define DW_PILL_W (HALO_W - 28.0f)
-#define DW_PILL_Y 220.0f      // its middle
-#define DW_PILL_H 104.0f
-#define DW_BTN 96.0f          // "−" and "+": a zone at each end
-#define DW_BTN_R 36.0f
-#define DW_BAR_X0 (DW_PILL_X + 98.0f)
-#define DW_BAR_W (DW_PILL_W - 196.0f)
-#define DW_BAR_H 16.0f
-#define DW_KNOB_R 14.0f
-#define DW_ROW_Y 296.0f       // About's pill: its top
-#define DW_ROW_H 94.0f
-#define DW_HINT_Y 420.0f
-#define DW_HINT_Y0 318.0f     // (no About: right under the slider)
+#define DW_X WATCH_SX(26.0f)            // the words' left (and right) margin
+#define DW_TITLE_Y WATCH_SY(84.0f)
+#define DW_LABEL_Y WATCH_SY(140.0f)
+#define DW_PILL_X WATCH_SX(14.0f)
+#define DW_PILL_W (HALO_W - WATCH_SX(28.0f))
+#define DW_PILL_Y WATCH_SY(220.0f)      // its middle
+#define DW_PILL_H WATCH_SY(104.0f)
+#define DW_BTN WATCH_SX(96.0f)          // "−" and "+": a zone at each end
+#define DW_BTN_R WATCH_SY(36.0f)
+#define DW_BAR_X0 (DW_PILL_X + WATCH_SX(98.0f))
+#define DW_BAR_W (DW_PILL_W - WATCH_SX(196.0f))
+#define DW_BAR_H WATCH_SY(16.0f)
+#define DW_KNOB_R WATCH_SY(14.0f)
+#define DW_ROW_Y WATCH_SY(296.0f)       // About's pill: its top
+#define DW_ROW_H WATCH_SY(94.0f)
+#define DW_HINT_Y WATCH_SY(420.0f)
+#define DW_HINT_Y0 WATCH_SY(318.0f)     // (no About: right under the slider)
 #define DW_BTN_BG 0x3A3E44
 #define DW_TRACK 0x4A4F57
 #define DW_FILL 0xA8C7FA

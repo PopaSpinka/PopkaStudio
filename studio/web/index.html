@@ -98,14 +98,14 @@
           <div class="hdr-pop board-pop" id="board-pop" hidden>
             <label class="color"><span>Board</span><select class="select" id="board-model"></select></label>
             <label class="color"><span>Port</span><select class="select" id="board-port"></select></label>
+            <!-- A PopkaWatch project: its screen turned 180° — Normal is the way up it was made in (board.js: turn;
+                 web/mockups/popkawatch-project.html, the board's popover variant: the head has no room for a button) -->
+            <div class="color turn-row" id="turn-row" hidden><span>Screen</span><div class="seg" id="turn-seg"><button data-turned="0">Normal</button><button data-turned="1">180°</button></div></div>
             <!-- The board's check (board.js): esptool reads it — it restarts for a few seconds, nothing is written -->
             <div class="board-check"><button class="ghost small" id="check-btn" title="Reads the chip, the memory and the firmware on it — the board restarts for a few seconds; nothing is written">Check the board</button>
               <div class="check-rows" id="check-rows"></div></div>
           </div>
         </div>
-        <!-- A PopkaWatch project: its screen turned 180° — a click turns it, another turns it back (board.js: turn;
-             web/mockups/popkawatch-project.html, variant R1) -->
-        <button class="sq-btn turn-btn" id="turn-btn" hidden title="Turn the screen 180°" aria-label="Turn the screen 180°" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M12 1.8v3h-3"/></svg><span>180°</span></button>
         <button class="sq-btn heart-btn" id="about-btn" title="About PopkaStudio" aria-label="About PopkaStudio"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.6S2.4 10.3 2.4 6.3A2.9 2.9 0 0 1 8 4.9a2.9 2.9 0 0 1 5.6 1.4c0 4-5.6 7.3-5.6 7.3z"/></svg></button>
         <button id="flash" class="sq-btn idle" disabled>
           <span class="load-fill" id="load-fill"></span>

@@ -113,7 +113,7 @@ button.danger { color: var(--bad); }
    and Load at its right; the board's popover under the whole head, as wide as the card */
 .head-r .hdr-pick { position: static; margin-right: auto; min-width: 0; }
 .head-r .board-pop { top: calc(100% + 6px); left: 2px; right: 2px; }
-.grp .board-btn { max-width: 100%; gap: 7px; padding: 0 9px 0 8px; }
+.grp .board-btn { max-width: 100%; gap: 6px; padding: 0 6px; }
 .board-name { overflow: hidden; text-overflow: ellipsis; }
 .board-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--line-2); transition: background 0.2s, box-shadow 0.2s; }
 /* What is on the board (board.js: its hello): green — ours, this project; blue — ours, another project; amber — other
@@ -500,11 +500,11 @@ input.props-title:focus { border-color: var(--accent); background: var(--panel-2
 
 /* ---------- Load: its progress in the button itself ---------- */
 /* Idle — the bolt and "Load"; running — it fills with blue from the left, a spinner and the percent; done — green,
-   "Done" (4 s); failed — red, "Failed" (the reason in its tip; a click — again). One width, ever: "⚡ Load" and 12 px at
+   "Done" (4 s); failed — red, "Failed" (the reason in its tip; a click — again). One width, ever: "⚡ Load" and 8 px at
    each side (board.js fixWidth; the bolt's box is cut to the bolt itself — its own margin made the left look wider);
    the other states sit in the middle of it */
 .grp #flash {
-  gap: 0; padding: 0; justify-content: center; background: var(--accent-soft); color: #8fb6ff; font-weight: 600;
+  flex: none; gap: 0; padding: 0; justify-content: center; background: var(--accent-soft); color: #8fb6ff; font-weight: 600;
   transition: background 0.2s, color 0.2s;
 }
 .grp #flash.idle:hover:not(:disabled) { background: rgba(76, 141, 255, 0.26); color: #bcd3ff; }
@@ -799,9 +799,9 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
    as the start window's — no × and no Close (Esc or a click beside closes it), tabs About · Credits at the top right, a
    small watch and the name, the rows (the version's row tells the update's state, its button acts), support: subscribe
    on YouTube (the red toned down — the user's word) and, since 23 Nov 2026, "Runs on tokens" — the donations ---------- */
-/* A PopkaWatch project's 180° (board.js: turn): on — the screen is turned */
-.turn-btn span { font-size: 12px; font-weight: 600; }
-.turn-btn.on { color: var(--accent-ink, #8fb6ff); box-shadow: inset 0 0 0 1px var(--accent); }
+/* A PopkaWatch project's 180° (board.js: turn): a row of the board's popover, Normal or 180° */
+.turn-row[hidden] { display: none; }
+.grp .heart-btn { min-width: 28px; padding: 0 6px; }  /* (2 px given to the board's name: "AMOLED 2.06" whole beside the Russian Load) */
 .heart-btn:hover:not(:disabled) { color: #ff5f86; }
 .heart-btn:hover:not(:disabled) svg { fill: #ff5f86; stroke: #ff5f86; }
 .about { z-index: 110; }
@@ -1264,3 +1264,4 @@ span.ytp-btn { cursor: default; color: var(--dim); }
 /* A copy of a ready project from the YouTube tab (main.js: ytCopy): what is there can be moved and removed, nothing new
    added — no + New screen, no Reset; the palette and System offer only what the ready project has (panels.js: fits) */
 body.yt-copy :is(#add-screen, #reset) { display: none; }
+

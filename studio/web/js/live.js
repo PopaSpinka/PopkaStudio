@@ -8,6 +8,7 @@
 // Locked (6 Nov 2026, docs/board-detect.md step 1): the board runs other firmware, or ours made from another project
 // (its hello: board.js) — the switch looks off and dim; a click asks under it: Load this project? Yes — Load, and Live
 // turns on by itself once it is on the board.
+import { BOARD } from './screen.js';
 import { state, on, sync as saved } from './state.js';
 import { boardState, ask, loadNow, loadOrSave } from './board.js';
 import { T } from './i18n.js';
@@ -22,7 +23,8 @@ const TIPS = {
   live: 'Live: on the board',
   air: 'Live: on the watch, over Wi-Fi',
   noboard: 'Live: no board — connect it by USB',
-  asleep: 'Live: the watch isn\'t listening — charge it or turn on Studio in its shade',
+  asleep: BOARD.shape === 'round' ? 'Live: the watch isn\'t listening — charge it'  // (the 1.75C's shade has no Studio)
+    : 'Live: the watch isn\'t listening — charge it or turn on Studio in its shade',
   key: 'Live: the watch has another studio\'s key — Load it once by USB',
   old: 'Live: Load once — the board\'s firmware has no Live yet',
   other: 'Live: the board runs other firmware — Load PopkaStudio first',

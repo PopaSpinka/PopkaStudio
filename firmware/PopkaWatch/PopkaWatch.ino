@@ -47,6 +47,15 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #define WATCH_X(x) ((x) * (HALO_W / 410.0f))
 #define WATCH_Y(y) ((y) * (HALO_H / 502.0f))
 #endif
+// A small watch (the LCD 1.83, 240 × 284 — HALO_WATCH_SMALL) takes in proportion even what the 1.8 keeps at the 2.06's
+// numbers (the face's status line and clock): WATCH_SX, WATCH_SY — on the 2.06 and the 1.8 the number itself
+#ifdef HALO_WATCH_SMALL
+#define WATCH_SX(x) WATCH_X(x)
+#define WATCH_SY(y) WATCH_Y(y)
+#else
+#define WATCH_SX(x) (x)
+#define WATCH_SY(y) (y)
+#endif
 
 #include "lang.h"     // the words in English or Russian: the project's language, a layer's own (TR)
 #include "weather.h"  // the weather: the editor's cities (wxdata.h) and their weather
@@ -88,6 +97,9 @@ static void update(float dt) {
   wx_poll();             // new weather from the Wi-Fi task — to the pills and pages (it rolls)
   face_tick(dt);         // the time, the date and the layers' animations, on every screen
   power_view();          // the whole interface's view on the way to Always On (after face_tick: its minute is fresh)
+#if HAS_TIMER
+  timer_wake_view(pw_amb.x, pw_aod_way, pw_view);  // out of the timer's Always On screen: "depth" (the face's view)
+#endif
   gallery_tick();        // a card tapped in the last frame: open its screen (face.h)
 #if HAS_SHADE
   shade_tick(dt, pw_mode == PW_ACTIVE && pw_amb.x == 0 && !pw_locked);  // the quick settings panel: its finger first

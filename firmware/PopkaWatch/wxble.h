@@ -158,6 +158,23 @@ static bool wxb_task_caps;  // the visit's task has its stack in the RTC memory 
 #else
 #define HAS_VOICE 0
 #endif
+#ifndef HAS_NAV
+#define HAS_NAV 0
+#endif
+// A visit's link that stands (WXB_VOICE): the Agent's question on the air, or a screen that keeps the phone near
+static inline bool wxb_talking() {
+#if HAS_VOICE
+  return wxv_want;
+#else
+  return false;
+#endif
+}
+static inline bool wxb_stands() {
+#if HAS_VOICE
+  if (wxv_standby()) return true;
+#endif
+  return false;
+}
 
 // The cities: the studio's (8 Dec 2026, the user: "the studio owns the cities for now, a phone option later") — a city
 // added in the studio didn't show: the phone's old list, kept here since 1 Dec, won over every Load. Now a kept list is
@@ -509,17 +526,17 @@ static bool wxb_visit() {
       return st;
     };
     status = exchange(cities);
-#if HAS_VOICE
+#if HAS_VOICE || HAS_NAV
     // The link stays: the Agent's question going on (till its answer — voice.h ends it, or its own time limit), or the
     // Agent on the screen (voice.h wxv_standby — the next hold finds the phone here: 7 Dec 2026, the user's B). Meanwhile
     // what a visit of its own would have told goes on this link: the vacuum's change, the weather by time; Unpair says
     // its goodbye here; Pair tapped — the link goes, the pairing after it
     uint32_t told = millis();
     while (wxb_linked && !wxb_cancel &&
-           (wxv_want || (wxb_mode == WXB_VOICE && wxv_standby() && !wxb_pair_want))) {
+           (wxb_talking() || (wxb_mode == WXB_VOICE && wxb_stands() && !wxb_pair_want))) {
       wxb_busy_us = esp_timer_get_time();  // (held on purpose: wxb_tick's stuck-visit guard counts from now)
       vTaskDelay(pdMS_TO_TICKS(20));
-      if (wxv_want) continue;  // (no report while the voice is on the air: they crowd the stack's buffers)
+      if (wxb_talking()) continue;  // (no report while the voice is on the air: they crowd the stack's buffers)
       if (wxb_pst == WXB_UNPAIRED) {  // (Unpair while the link stood: the goodbye on it)
         wxb_mode = WXB_BYE;
         int c = 0;
@@ -693,9 +710,7 @@ static void wxb_start(const char *why, int window_s = WXB_WINDOW_S, bool force =
   if (!force && wxb_next_us && now < wxb_next_us) return;
   uint8_t mode = !strcmp(why, "pair") ? WXB_PAIRING : !strcmp(why, "bye") ? WXB_BYE
                : !strcmp(why, "voice") || !strcmp(why, "standby") ? WXB_VOICE : WXB_USUAL;
-#if HAS_VOICE
-  if (mode == WXB_USUAL && wxv_standby()) mode = WXB_VOICE;  // (the Agent on the screen: this visit's link stands)
-#endif
+  if (mode == WXB_USUAL && wxb_stands()) mode = WXB_VOICE;  // (the Agent or the map on the screen: this visit's link stands)
   if (wxb_pst == WXB_UNPAIRED && (mode == WXB_USUAL || mode == WXB_VOICE)) return;  // (unpaired: nobody to visit)
 #ifdef HALO_BOARD_AMOLED206
   hp_cpu_pd_release();  // (the CPU's sleep copy — not needed while awake; counted free by the check below)

@@ -1033,6 +1033,47 @@ static int tm_ov_hit(float fx, float fy) {  // which button of the pair (-1 — 
     if (tm_in(tm_ovb[b], fx, fy)) return b;
   return -1;
 }
+// Out of Always On's own screen by a touch — "depth" (web/mockups/watch206-aod-wake.html variant 4, the user's pick
+// 14 Dec 2026; before it the face "shot out": one spring faded the timer and the black, grew the face 95 → 100 % and
+// raised the panel all in ~0.3 s). Now the timer goes back into the glass (95 → 84 %, gone in 0.38 s) and the face comes
+// towards it from 107 %, fading in as it settles (0.14 → 0.70 s). On our own clock from the way out's
+// first frame: power.h's spring (the brightness, Always On's way, the sleep) is not touched — only what is seen
+static uint32_t tm_wk_ms;                  // the way out's start (0 — none)
+static float tm_wk_amb, tm_wk_t = -1;      // last frame's amb; seconds into the way out (-1 — none)
+#define TM_WK_END 0.82f
+static inline float tm_eo(float x) {  // ease-out (cubic)
+  x = halo_clamp01(x);
+  const float u = 1 - x;
+  return 1 - u * u * u;
+}
+static inline float tm_wk_out() { return tm_eo(tm_wk_t * (1 / 0.38f)); }           // the timer: 0 → 1 gone
+static inline float tm_wk_in() { return tm_eo((tm_wk_t - 0.14f) * (1 / 0.56f)); }  // the face: 0 → 1 there
+// From PopkaWatch.ino's update, right after power_view (before halo_nav_update): the face's view along the way out
+static void timer_wake_view(float amb, bool aod, const HaloView &view) {
+  if (tm_wk_ms) {
+    if (amb > tm_wk_amb + 0.001f || tm_ring || !tm_on) tm_wk_ms = 0;  // back to Always On, or Time's up: as before
+  } else if (aod && tm_on && !tm_ring && tm_wk_amb > 0.999f && amb < tm_wk_amb) {
+    tm_wk_ms = halo_ms() | 1;  // (left Always On's screen itself — not a way out caught halfway in)
+  }
+  tm_wk_amb = amb, tm_wk_t = -1;
+  if (!tm_wk_ms) return;
+  const int32_t d = (int32_t)(halo_ms() - tm_wk_ms);  // (signed: the start is marked "| 1" — up to 1 ms ahead)
+  const float t = d > 0 ? d * 0.001f : 0;
+  if (t >= TM_WK_END) {
+    tm_wk_ms = 0;
+    return;
+  }
+  tm_wk_t = t;
+  HaloView v = view;
+  const float in = tm_wk_in();
+  v.s = 1.07f - 0.07f * in;
+  // (the face fades in by its own view, not under a fading black: the black is drawn "on black" — its alpha is a dimmer
+  // black, i.e. black to the last frame — that was the old way's "shot": the face came at once when it stopped)
+  v.a = in;
+  // (amb kept above zero till the end: the engine goes on putting the screens through this view — at zero it drops it)
+  halo_nav_ambient(fmaxf(amb, 0.0001f), v, aod);
+}
+
 // From PopkaWatch.ino's update, after power_lock_layout: amb — power.h's spring (0 awake, 1 Always On), aod — it goes to
 // Always On (not dark), view — the whole interface's view (5 % smaller, the burn-in shift)
 static void timer_over_layout(float amb, bool aod, const HaloView &view) {
@@ -1062,7 +1103,14 @@ static void timer_over_layout(float amb, bool aod, const HaloView &view) {
     tm_ring = 0, tm_missed = true;  // (unanswered, into Always On: a mark there)
   }
   const float k = aod ? halo_clamp01(amb) : 0;
-  if (k > 0.01f && !tm_ring && tm_on) {
+  int deep = TM_OV_IT;  // the way out: from here the timer's parts, in their own view (back into the glass)
+  HaloView dv = view;
+  if (tm_wk_t >= 0 && !tm_ring && tm_on) {
+    const float o = tm_wk_out();
+    deep = tm_OV.n;
+    dv.s = 0.95f - 0.11f * o, dv.a = 1;
+    if (o < 0.995f) tm_layout_aod(1 - o, tm_paused);
+  } else if (k > 0.01f && !tm_ring && tm_on) {
     full = tm_OV.n;
     tm_black(k);
     tm_layout_aod(k, tm_paused);
@@ -1080,7 +1128,10 @@ static void timer_over_layout(float amb, bool aod, const HaloView &view) {
     it.kind = HI_CIRCLE, it.x = TM_CX, it.y = TM_H / 2, it.r = 0, it.scale = 1, it.alpha = 0, it.on_black = true, it.on = nullptr;
   }
   const HaloView none;
-  for (int i = 0; i < TM_OV_IT; i++) halo_view_commit(tm_OV.it[i], tm_ring || i == full ? none : view);
+  for (int i = deep; i < used; i++)  // (the way out: the face shows through — blended, not "on black": a dim digit there
+    tm_OV.it[i].on_black = false, tm_OV.it[i].on = nullptr;  // is a dark one, its shape cut out of the face)
+  for (int i = 0; i < TM_OV_IT; i++)
+    halo_view_commit(tm_OV.it[i], tm_ring || i == full ? none : i >= deep && i < used ? dv : view);
   tm_OV.n = used;
   tm_pool = &tm_P;
 }

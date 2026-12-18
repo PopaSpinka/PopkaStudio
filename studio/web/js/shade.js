@@ -147,6 +147,7 @@ export function shadeLines(l, screens, projRu = false) {
     out.push(`pl ${v(d, 'x')} ${v(d, 'y')} ${v(d, 's')} ${v(n, 'x')} ${v(n, 'y')} ${v(n, 's')}`);  // (studio.py qs_lines — the same)
   }
   if (typeof l.unlock === 'number' && Math.round(l.unlock) !== 6) out.push(`lk ${Math.max(0, Math.min(30, Math.round(l.unlock)))}`);  // (studio.py qs_lines — the same)
+  if (l.motion === 'fade') out.push('mo f');  // (round: it comes as the gallery does; studio.py qs_lines the same)
   const page = (it) => pi.get(it.pg || 'main') ?? main;
   const own = (l.own || []).slice(0, 12), oi = new Map(own.map((o, k) => [o.id, k]));
   own.forEach((o, k) => {  // (the masks first: three rows a line)

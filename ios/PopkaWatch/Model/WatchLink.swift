@@ -122,7 +122,8 @@ final class WatchLink: NSObject {
   // visit's link stands while the Agent is on the watch's screen — voice.h: half an hour from its last sign — its reports by time come every 15 min)
   private func keepAlive(_ p: CBPeripheral) {
     safety?.cancel()
-    let wait: Duration = voiceChar != nil ? .seconds(1800) : .seconds(25)
+    var standing = voiceChar != nil
+    let wait: Duration = standing ? .seconds(1800) : .seconds(25)
     safety = Task { [weak self] in
       try? await Task.sleep(for: wait)
       guard !Task.isCancelled, let self, let c = self.central, p.state != .disconnected else { return }
@@ -159,6 +160,7 @@ final class WatchLink: NSObject {
       }
     }
   }
+
 
   private func endBackground() {
     if bgTask != .invalid { UIApplication.shared.endBackgroundTask(bgTask) }
@@ -287,7 +289,8 @@ extension WatchLink: CBPeripheralDelegate {
     MainActor.assumeIsolated {
       step("services")
       guard let s = p.services?.first(where: { $0.uuid == Link.service }) else { return }
-      p.discoverCharacteristics([Link.report, Link.answer, Link.voice, Link.text], for: s)
+      var chars = [Link.report, Link.answer, Link.voice, Link.text]
+      p.discoverCharacteristics(chars, for: s)
     }
   }
 
@@ -347,7 +350,9 @@ extension WatchLink: CBPeripheralDelegate {
   }
 
   nonisolated func peripheralIsReady(toSendWriteWithoutResponse p: CBPeripheral) {
-    MainActor.assumeIsolated { nextText(p) }
+    MainActor.assumeIsolated {
+      nextText(p)
+    }
   }
 
   nonisolated func peripheral(_ p: CBPeripheral, didReadRSSI rssi: NSNumber, error: Error?) {

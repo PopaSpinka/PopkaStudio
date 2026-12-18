@@ -2,7 +2,7 @@
 // it (tools/flash.sh). The right card's head: the board — its icon, its short name and a dot (a click — which board
 // and port), and Load, which shows its own progress: it fills with blue from the left, a spinner and the percent; then
 // green "Done" (back to "Load" in 4 s) or red "Failed" (the reason — its tip; a click — again). Its width never changes:
-// "⚡ Load" and 12 px at each side (fixWidth); the other states sit in its middle.
+// "⚡ Load" and 8 px at each side (fixWidth); the other states sit in its middle.
 //
 // Who is on the port (6 Nov 2026, docs/board-detect.md step 1): studio.py asks each board that appears "hello" (hello.h)
 // and remembers boards by their MAC. The dot: green — our firmware, made from this project; blue — ours, but another
@@ -185,7 +185,8 @@ function mark() {
   const air = !!p?.wifi, icon = btn.querySelector('svg');
   if (icon.dataset.air !== String(air)) icon.outerHTML = air ? WAVES : CHIP;
   btn.querySelector('svg').dataset.air = String(air);
-  if (air && !p.awake) btn.title = T`${b ? b.name : 'Board'} · Wi-Fi · not listening — charge it or turn Studio on, or Load and it waits`;
+  if (air && !p.awake) btn.title = BOARD.shape === 'round' ? T`${b ? b.name : 'Board'} · Wi-Fi · not listening — charge it, or Load and it waits`
+    : T`${b ? b.name : 'Board'} · Wi-Fi · not listening — charge it or turn Studio on, or Load and it waits`;
   const nap = air && !p.awake;  // (a watch asleep: the gray dot)
   btn.classList.toggle('on', st.state !== 'none' && !nap);
   for (const k of ['ours', 'project', 'other', 'wait']) btn.classList.toggle('st-' + k, st.state === k && !nap);
@@ -244,9 +245,9 @@ function bootHelp() {
     'let go of BOOT — then Load again.', 'Load again', () => loadNow(), { pic: BOOT_PIC });
 }
 
-// One width for good: idle's "⚡ Load" and 12 px at each side (measured once the font is in)
+// One width for good: idle's "⚡ Load" and 8 px at each side (measured once the font is in)
 function fixWidth() {
-  if (phase === 'idle') $('flash').style.width = Math.round($('load-in').getBoundingClientRect().width) + 24 + 'px';
+  if (phase === 'idle') $('flash').style.width = Math.round($('load-in').getBoundingClientRect().width) + 16 + 'px';
 }
 
 // idle — the bolt, "Load"; running — the fill, the spinner, the percent; done — "Done"; error — "Failed"
@@ -308,11 +309,12 @@ function follow(done) {
 }
 
 // A Load over Wi-Fi to a watch not listening (web/mockups/ota206.html 3A; on battery it listens only in Studio — ota.h):
-// it is built, and waits — ask to charge it or turn Studio on
+// it is built, and waits — ask to charge it or turn Studio on (the round 1.75C's shade has no Studio: to charge it)
 let asking = null;
 function asleep(on) {
   if (on && !asking) {
-    asking = ask($('board-btn').closest('.card-head'), 'The watch isn\'t listening. Put it on charge or turn on Studio in its shade — the Load goes on by itself.', '', null,
+    asking = ask($('board-btn').closest('.card-head'), BOARD.shape === 'round' ? 'The watch isn\'t listening. Put it on charge — the Load goes on by itself.'
+      : 'The watch isn\'t listening. Put it on charge or turn on Studio in its shade — the Load goes on by itself.', '', null,
       { no: 'Cancel', onNo: () => fetch('/api/flash/cancel', { method: 'POST', body: '{}' }) });
   } else if (!on && asking) {
     asking.remove(), asking = null;
@@ -423,10 +425,10 @@ function turnedWay() {
   return null;
 }
 function showTurn() {
-  const to = turnedWay(), btn = $('turn-btn');
-  btn.hidden = !to;
-  const turned = !!to && !BOARD.popkawatch.ways[WAY];  // (now the turned one: the button is on)
-  btn.classList.toggle('on', turned), btn.setAttribute('aria-pressed', String(turned));
+  const to = turnedWay();
+  $('turn-row').hidden = !to;
+  const turned = !!to && !BOARD.popkawatch.ways[WAY];  // (now the turned one)
+  for (const b of $('turn-seg').children) b.classList.toggle('on', (b.dataset.turned === '1') === turned);
 }
 async function turn() {
   const to = turnedWay();
@@ -438,7 +440,7 @@ async function turn() {
 }
 
 export function initBoard() {
-  $('turn-btn').onclick = turn;
+  for (const b of $('turn-seg').children) b.onclick = () => (b.classList.contains('on') ? null : turn());
   on((what) => {
     if (what === 'project') {
       showTurn();

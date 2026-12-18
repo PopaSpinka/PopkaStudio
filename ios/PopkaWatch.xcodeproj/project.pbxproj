@@ -17,11 +17,13 @@
 		45B55E1EE29CDF016FD96EAD /* WatchDrawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75FE52792786F21AB17F22B2 /* WatchDrawing.swift */; };
 		4ABB50BAA02EC10567BCEA7C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E86BB8D0327C3861E26D7545 /* SettingsView.swift */; };
 		5ECD3A4E0683028CF8942ACF /* DevLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99C1BF740796B28CAB41C9BF /* DevLog.swift */; };
+		63BE7E1C2E3FF7551DBAECBF /* MapNavView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCD4729BFB4EBBEF5AC4BAE1 /* MapNavView.swift */; };
 		8347929D19D216394B0FA0DA /* DeveloperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BCFFD168BE6EDD44A0B8A70 /* DeveloperView.swift */; };
 		9E864FEF7815B2CE75126DF2 /* PopkaWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBD60307D95903A52B1F9113 /* PopkaWatchApp.swift */; };
 		AE2CC7234ABF09C395318899 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0333F2D7FD4A2E7C13D323 /* Theme.swift */; };
 		B6A6A16D6FDA1EDB423227A9 /* FirstRunView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D3AC66E42CD03BC4F51CFD4 /* FirstRunView.swift */; };
 		B8FC324994EA0087FC1E2CDD /* GoogleSansFlex.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AD84954FC7DAB2C5D25C03C9 /* GoogleSansFlex.ttf */; };
+		CCD6A353EB790CF5FFC47F12 /* Nav.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1E2B849DF9A8F93C03C294 /* Nav.swift */; };
 		DAFD6D6ECFC722D4C1BBF59E /* OpenMeteo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13A0C67A407FBF26E3AE702A /* OpenMeteo.swift */; };
 		E40C246DB844087A1A9F9497 /* Locator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 636B57C42D14E1475FE7D525 /* Locator.swift */; };
 		FFDDDC725CB82CE880A01572 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38A441635CEA21CC038D4D5D /* AppModel.swift */; };
@@ -41,9 +43,11 @@
 		8035EE3255A43096EFF00110 /* Alerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Alerts.swift; sourceTree = "<group>"; };
 		99C1BF740796B28CAB41C9BF /* DevLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevLog.swift; sourceTree = "<group>"; };
 		9D3AC66E42CD03BC4F51CFD4 /* FirstRunView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunView.swift; sourceTree = "<group>"; };
+		AB1E2B849DF9A8F93C03C294 /* Nav.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Nav.swift; sourceTree = "<group>"; };
 		AD84954FC7DAB2C5D25C03C9 /* GoogleSansFlex.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = GoogleSansFlex.ttf; sourceTree = "<group>"; };
 		DA0333F2D7FD4A2E7C13D323 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		DCB9DA12AFE01A44A59E15EB /* PopkaWatch.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PopkaWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DCD4729BFB4EBBEF5AC4BAE1 /* MapNavView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapNavView.swift; sourceTree = "<group>"; };
 		E86BB8D0327C3861E26D7545 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		EBD60307D95903A52B1F9113 /* PopkaWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopkaWatchApp.swift; sourceTree = "<group>"; };
 		FD3C18BA683F9B1CC27E1893 /* Voice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Voice.swift; sourceTree = "<group>"; };
@@ -57,6 +61,7 @@
 				1BCFFD168BE6EDD44A0B8A70 /* DeveloperView.swift */,
 				9D3AC66E42CD03BC4F51CFD4 /* FirstRunView.swift */,
 				1900B190394C177D47C840A8 /* HomeView.swift */,
+				DCD4729BFB4EBBEF5AC4BAE1 /* MapNavView.swift */,
 				E86BB8D0327C3861E26D7545 /* SettingsView.swift */,
 				DA0333F2D7FD4A2E7C13D323 /* Theme.swift */,
 				75FE52792786F21AB17F22B2 /* WatchDrawing.swift */,
@@ -80,6 +85,7 @@
 				38A441635CEA21CC038D4D5D /* AppModel.swift */,
 				99C1BF740796B28CAB41C9BF /* DevLog.swift */,
 				636B57C42D14E1475FE7D525 /* Locator.swift */,
+				AB1E2B849DF9A8F93C03C294 /* Nav.swift */,
 				13A0C67A407FBF26E3AE702A /* OpenMeteo.swift */,
 				4A155397E2FE07987AC4F0C0 /* Proto.swift */,
 				FD3C18BA683F9B1CC27E1893 /* Voice.swift */,
@@ -219,6 +225,8 @@
 				B6A6A16D6FDA1EDB423227A9 /* FirstRunView.swift in Sources */,
 				2EBFCAD813D85B2EDCC96846 /* HomeView.swift in Sources */,
 				E40C246DB844087A1A9F9497 /* Locator.swift in Sources */,
+				63BE7E1C2E3FF7551DBAECBF /* MapNavView.swift in Sources */,
+				CCD6A353EB790CF5FFC47F12 /* Nav.swift in Sources */,
 				DAFD6D6ECFC722D4C1BBF59E /* OpenMeteo.swift in Sources */,
 				9E864FEF7815B2CE75126DF2 /* PopkaWatchApp.swift in Sources */,
 				03FC5B1279D8DD833D61D16C /* Proto.swift in Sources */,

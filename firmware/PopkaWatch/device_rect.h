@@ -39,27 +39,33 @@ extern const HaloFont gl_r_n110, gl_w_n30, gl_w_ic30;
 #define DZ_CH_Y 254.0f
 #else  // (27 Nov 2026: 22 px from the sides, the tiles 116 high, the card to 476 — the bottom corners inside the glass's
        // R114 arc; at 14 px and 118 they were 8 px past it, the large card 11)
-#define DZ_X 26.0f
-#define DZ_PAD 22.0f
+#define DZ_X WATCH_SX(26.0f)
+#define DZ_PAD WATCH_SX(22.0f)
 #define DZ_COLS 2
-#define DZ_TILE_W ((HALO_W - 2 * DZ_PAD - 10) / 2)
+#define DZ_TILE_W ((HALO_W - 2 * DZ_PAD - WATCH_SX(10)) / 2)
 #define DZ_TILE_H WATCH_Y(116.0f)  // (its heights: WATCH_Y — the 2.06's, in proportion on a shorter watch)
-#define DZ_STEP_X (DZ_TILE_W + 10)
-#define DZ_Y0 108.0f
-#define DZ_STEP_Y (DZ_TILE_H + 6)
-#define DZ_TILE_R 30.0f
+#define DZ_STEP_X (DZ_TILE_W + WATCH_SX(10))
+#define DZ_Y0 WATCH_SY(108.0f)
+#define DZ_STEP_Y (DZ_TILE_H + WATCH_SY(6))
+#define DZ_TILE_R WATCH_SY(30.0f)
 #define DZ_IC 38.0f
+#ifdef HALO_WATCH_SMALL  // (its names' font can't go under 10 px: the number and the name a little higher, the icon less)
+#define DZ_IC_R 22.0f
+#define DZ_VAL_Y 72.0f
+#define DZ_NAME_Y 95.0f
+#else
 #define DZ_IC_R 24.0f
 #define DZ_VAL_Y 76.0f
 #define DZ_NAME_Y 101.0f
-#define DZ_CARD_Y ((112 + WATCH_Y(476.0f)) / 2)  // (the card: its top as on the 2.06, its bottom in proportion)
+#endif
+#define DZ_CARD_Y ((WATCH_SY(112) + WATCH_Y(476.0f)) / 2)  // (the card: its top as on the 2.06, its bottom in proportion)
 #define DZ_CARD_W (HALO_W - 2 * DZ_PAD)
-#define DZ_CARD_H (WATCH_Y(476.0f) - 112)
-#define DZ_BIG_Y 172.0f
-#define DZ_LAB_Y 230.0f
-#define DZ_CH_W 324
-#define DZ_CH_H ((int)WATCH_Y(450) - 300)  // (the large one's chart: from 300 down to its card's bottom less 26)
-#define DZ_CH_Y 300.0f
+#define DZ_CARD_H (WATCH_Y(476.0f) - WATCH_SY(112))
+#define DZ_BIG_Y WATCH_SY(172.0f)
+#define DZ_LAB_Y WATCH_SY(230.0f)
+#define DZ_CH_W ((int)WATCH_SX(324))
+#define DZ_CH_H ((int)WATCH_Y(450) - (int)WATCH_SY(300))  // (the large one's chart: from 300 down to its card's bottom less 26)
+#define DZ_CH_Y WATCH_SY(300.0f)
 #endif
 static const uint8_t DZ_WHAT[6] = {DV_CPU, DV_MEM, DV_TEMP, DV_BAT, DV_SND, DV_MOT};
 static const uint32_t DZ_COL[6] = {0x8AD6F0, 0xC9A7E8, 0xFFAB91, 0x6DD58C, 0xF6B5EA, 0xFFC979};
@@ -193,10 +199,10 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
       dz_tile(i, x, y);
       const float p = halo_clamp01(dz_press[i].s.x);
       HaloItem &b = shape(HI_RRECT, x + DZ_TILE_W / 2, y + DZ_TILE_H / 2, DZ_TILE_W, DZ_TILE_H, DZ_TILE_R - 12 * p, DZ_CARD, true);
-      HaloItem &c = shape(HI_CIRCLE, x + DZ_IC, y + WATCH_Y(DZ_IC), 0, 0, WATCH_Y(DZ_IC_R), DZ_COL[i], false);
-      text(gl_w_ic30, DZ_ICON[i], dz_mid_ic, 1, x + DZ_IC, y + WATCH_Y(DZ_IC), 0x1B1B1F, &c);
-      text(gl_w_n30, d.row[i], dz_mid_val, 0, x + 18, y + WATCH_Y(DZ_VAL_Y), DV_TEXT, &b);
-      text(gl_t20, DZ_NAME_OF(i), dz_mid_name, 0, x + 18, y + WATCH_Y(DZ_NAME_Y), DV_DIM, &b);
+      HaloItem &c = shape(HI_CIRCLE, x + WATCH_SX(DZ_IC), y + WATCH_Y(DZ_IC), 0, 0, WATCH_Y(DZ_IC_R), DZ_COL[i], false);
+      text(gl_w_ic30, DZ_ICON[i], dz_mid_ic, 1, x + WATCH_SX(DZ_IC), y + WATCH_Y(DZ_IC), 0x1B1B1F, &c);
+      text(gl_w_n30, d.row[i], dz_mid_val, 0, x + WATCH_SX(18), y + WATCH_Y(DZ_VAL_Y), DV_TEXT, &b);
+      text(gl_t20, DZ_NAME_OF(i), dz_mid_name, 0, x + WATCH_SX(18), y + WATCH_Y(DZ_NAME_Y), DV_DIM, &b);
     }
     return dv_commit(d, n, v, nullptr);
   }
@@ -208,28 +214,28 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
 #else
   text(gl_title, DZ_NAME_OF(dz_sel), dz_mid_title, 0, DZ_X, RG_TITLE_Y, acc, &halo_black);
 #endif
-  HaloItem &card = shape(HI_RRECT, HALO_W / 2.0f, DZ_CARD_Y, DZ_CARD_W, DZ_CARD_H, 40, DZ_CARD, true);
-  text(gl_r_n110, d.big, dz_mid_big, 0, DZ_X + 8, DZ_BIG_Y, DV_TEXT, &card);
-  text(gl_t20, d.lab_s[0], dz_mid_name, 0, DZ_X + 10, DZ_LAB_Y, DV_DIM, &card);
-  text(gl_t20, d.lab_s[1], dz_mid_name, 0, DZ_X + 10, DZ_LAB_Y + 28, DV_DIM, &card);
+  HaloItem &card = shape(HI_RRECT, HALO_W / 2.0f, DZ_CARD_Y, DZ_CARD_W, DZ_CARD_H, WATCH_SY(40), DZ_CARD, true);
+  text(gl_r_n110, d.big, dz_mid_big, 0, DZ_X + WATCH_SX(8), DZ_BIG_Y, DV_TEXT, &card);
+  text(gl_t20, d.lab_s[0], dz_mid_name, 0, DZ_X + WATCH_SX(10), DZ_LAB_Y, DV_DIM, &card);
+  text(gl_t20, d.lab_s[1], dz_mid_name, 0, DZ_X + WATCH_SX(10), DZ_LAB_Y + WATCH_SY(28), DV_DIM, &card);
   const float cx0 = (HALO_W - DZ_CH_W) / 2.0f, cy0 = DZ_CH_Y, cw = DZ_CH_W, ch = DZ_CH_H;
   if (what == DV_SND) {  // the spectrum: a bar a band
     const float pitch = cw / DV_NB;
     for (int j = 0; j < DV_NB; j++) {
       const float bh = 8 + (ch - 16) * dv_band[j];
-      shape(HI_RRECT, cx0 + pitch * (j + 0.5f), cy0 + ch - bh / 2, 12, bh, 6, dv_mix(0x4A3A48, acc, dv_band[j]), false);
+      shape(HI_RRECT, cx0 + pitch * (j + 0.5f), cy0 + ch - bh / 2, WATCH_SX(12), bh, WATCH_SX(6), dv_mix(0x4A3A48, acc, dv_band[j]), false);
     }
   } else if (what == DV_BAT) {  // the charge: a bar
-    const float f = hb.ok && hb.present && hb.percent >= 0 ? hb.percent / 100.0f : 0, w = fmaxf(28, cw * f);
-    shape(HI_RRECT, cx0 + cw / 2, cy0 + ch / 2, cw, 28, 14, 0x3A3F44, false);
-    shape(HI_RRECT, cx0 + w / 2, cy0 + ch / 2, w, 28, 14, acc, false).alpha = f > 0 ? 1 : 0;
+    const float f = hb.ok && hb.present && hb.percent >= 0 ? hb.percent / 100.0f : 0, w = fmaxf(WATCH_SY(28), cw * f);
+    shape(HI_RRECT, cx0 + cw / 2, cy0 + ch / 2, cw, WATCH_SY(28), WATCH_SY(14), 0x3A3F44, false);
+    shape(HI_RRECT, cx0 + w / 2, cy0 + ch / 2, w, WATCH_SY(28), WATCH_SY(14), acc, false).alpha = f > 0 ? 1 : 0;
   } else if (what == DV_MOT) {  // a bubble level: the bubble goes where the watch tilts
-    const float R0 = 64, mx = HALO_W / 2.0f, my = cy0 + ch / 2;
+    const float R0 = WATCH_SY(64), mx = HALO_W / 2.0f, my = cy0 + ch / 2;
     shape(HI_CIRCLE, mx, my, 0, 0, R0, 0x1E2024, false);
-    float bx = -dv_ay * 160, by = -dv_ax * 160;
+    float bx = -dv_ay * WATCH_SY(160), by = -dv_ax * WATCH_SY(160);
     const float m = sqrtf(bx * bx + by * by);
-    if (m > R0 - 14) bx *= (R0 - 14) / m, by *= (R0 - 14) / m;
-    shape(HI_CIRCLE, mx + bx, my + by, 0, 0, 12, acc, false);
+    if (m > R0 - WATCH_SY(14)) bx *= (R0 - WATCH_SY(14)) / m, by *= (R0 - WATCH_SY(14)) / m;
+    shape(HI_CIRCLE, mx + bx, my + by, 0, 0, WATCH_SY(12), acc, false);
   } else {  // a chart and the dot at its newest end
     if (!fc_calm || d.chart.cur < 0) dv_chart(d, what, DZ_CH_W, DZ_CH_H, true);
     HaloItem &m = it[n++];

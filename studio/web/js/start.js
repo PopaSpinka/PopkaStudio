@@ -336,8 +336,8 @@ function tile(p) {
   if (b?.corner) el.style.setProperty('--th-r', cornerCss(pw?.w || b.w, pw?.h || b.h, b.corner));  // (its glass's corners)
   el.tabIndex = 0;
   el.innerHTML = `<span class="ring">${p.thumb ? `<img class="th" alt="" draggable="false" src="${thumbUrl(p)}">` : '<span class="th ini"></span>'}
-    <button class="pen" title="Rename" aria-label="Rename">${ICON.pen}</button>
-    <button class="trash" title="Delete" aria-label="Delete">${ICON.trash}</button></span>
+    ${p.fixed ? '' : `<button class="pen" title="Rename" aria-label="Rename">${ICON.pen}</button>
+    <button class="trash" title="Delete" aria-label="Delete">${ICON.trash}</button>`}</span>
     <span class="nm"></span><span class="when">${p.id === opening ? T(openingSlow ? 'Preparing the preview…' : 'Opening…') : when(p.edited)}</span>`;
   const nm = el.querySelector('.nm');
   nm.textContent = p.name;
@@ -345,6 +345,8 @@ function tile(p) {
   if (ini) ini.textContent = p.name.slice(0, 1).toUpperCase();
   el.onclick = (e) => { if (!e.target.closest('.trash, .pen, input')) pick(p.id); };
   el.onkeydown = (e) => { if (e.key === 'Enter' && e.target === el) pick(p.id); };
+  // A project kept for good (PopkaMaps: studio.py "fixed") — no new name, no bin
+  if (p.fixed) return el;
   // A new name: the pen, or a double click on the name (Enter or leaving it keeps it, Esc — the old one)
   nm.onclick = (e) => e.stopPropagation();
   nm.ondblclick = el.querySelector('.pen').onclick = (e) => {

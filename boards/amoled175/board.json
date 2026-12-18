@@ -18,6 +18,7 @@
   "h": 466,
   "shape": "round",
   "engine": "build",
+  "ota": true,
   "hide": ["wface", "presence", "morph", "flow", "fpart", "shift", "aodset", "timer", "talk"],
   "without": ["video"],
   "wxble": "client",
