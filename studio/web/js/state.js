@@ -519,6 +519,10 @@ export const wxLooksOf = (type) => {
   return (WXLOOKS[type] || []).filter(([v, , own]) => (by ? v in by : !own)).map(([v, t]) => [v, by?.[v]?.name || t]);
 };
 const lookSizes = (type, look) => { const { name, ...sizes } = BOARD.wxlooks?.[type]?.[look] || {}; return sizes; };
+// The GPS map (gpsmap.h; Layers → Maps, the round AMOLED boards — PopkaMaps, 14 Dec 2026): the district, a car on its routes,
+// the HUD; its zoom (studio.py GPSMAP_ZOOMS — the same order: 0.6, 1, 1.6 px a metre) and the car's pace (× 1, × 3)
+KIND_INDEX.gpsmap = 80;
+KINDS.gpsmap = { group: 'gpsmap', name: 'GPS map', sub: 'The district\'s map: a car drives its routes, turns, speed, home on the rim', zoom: 'normal', pace: 'normal', look: 'classic' };
 // The pixel art layers (pixelart.h): what is around the picture, its trail
 export const PIXEL_ART = ['parrot'];
 export const CURVES = [['weekday', 'Weekday'], ['shortdate', 'Day and date'], ['daymonth', 'Date'], ['weather', 'Weather'], ['steps', 'Steps'], ['datesteps', 'Date and steps'], ['battery', 'Battery']];

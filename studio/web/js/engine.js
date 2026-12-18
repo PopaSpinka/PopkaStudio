@@ -35,6 +35,7 @@ function fetchBlob(kind, key, body) {
 // (the face's pill, the big icon, the hourly pill's)
 const PILLS = new Set(['weather', 'hourly', 'steps']), WX_ICONS = new Set(['weather', 'wxicon', 'hourly']);
 const NO_FONT = new Set(['wxicon', 'dots', 'parrot', 'stchart', 'stepring', 'batring', 'dotclock', 'rline', 'fpart', 'presence', 'agent', 'wface']);  // (Dot flow's parts: its fonts; the Agent has no font)
+NO_FONT.add('gpsmap');  // (the GPS map: its own fonts)
 // A clock of sclock.h: font n of its look (studio.py SC_LOOKS), at its size
 const scKey = (l, n) => (clockLook(l)[4] > n ? `font${n + 1}|sclock|${l.look}|${l.scale}` : null);
 // Timer's part: its fonts at its size (none at 100 %: the engine's own, scaled)
@@ -66,8 +67,12 @@ const P2 = { curve: (l) => CURVE_I.indexOf(l.what), stepring: (l) => l.radius, i
   agent: (l) => (l.look === 'orb' ? 1 : 0),  // (agent.h: its look)
   vacuum: (l) => (l.look === 'popka' ? 0 : 1),  // (vacuum.h: its look)
   vpart: (l) => Math.max(0, VACUUM_PARTS.findIndex(([k]) => k === l.part)) };  // (Vacuum's part: which — vacuum.h VP_*)
+P2.gpsmap = (l) => Math.max(0, ['far', 'normal', 'near'].indexOf(l.zoom));  // (gpsmap.h: the zoom)
 const P3 = { vacuum: (l) => Math.max(0, VACUUM_ORDERS.indexOf(l.order)), presence: (l) => (l.demo === false ? 0 : 1), curve: (l) => l.angle, weekarc: (l) => l.angle ?? 0, forecast: (l) => l.angle ?? 0,
   agent: (l) => (l.mood === 'all' ? 12 : Math.max(0, (AGENT_MOODS[l.look] || []).findIndex(([m]) => m === l.mood))) };  // (agent.h: its mood, 12 — all in turn)
+const GPSMAP_LOOKS = ['classic', 'chip', 'panel', 'top', 'cells', 'side', 'wide'];  // (gpsmap.h LK_*)
+P3.gpsmap = (l) => (l.pace === 'fast' ? 3 : 1) + 10 * Math.max(0, GPSMAP_LOOKS.indexOf(l.look));  // (gpsmap.h: the car's pace, the look)
+{ const live = P2.card; P2.card = (l) => (GPSMAP_LOOKS.includes(l.maplook) ? 10 + GPSMAP_LOOKS.indexOf(l.maplook) : live(l)); }  // (a card that picks the map's look)
 for (const k of Object.keys(WXLOOKS)) P3[k] = (l) => Math.max(0, WXLOOKS[k].findIndex(([v]) => v === l.look));  // (wxwidgets.h: the layout)
 
 // The network the board's Wi-Fi joins (studio.py: the one picked in the Wi-Fi window) — for the quick settings panel's

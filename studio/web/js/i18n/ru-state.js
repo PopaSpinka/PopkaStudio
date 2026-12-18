@@ -156,6 +156,8 @@ const D = {
   'A watch face and notifications whose elements flow into one another': 'Циферблат и уведомления, элементы которых перетекают друг в друга',
   'Presence': 'Кто дома',
   'Who is home and in which room: two people, animated moves': 'Кто дома и в какой комнате: два человека, переходы с анимацией',
+  'GPS map': 'Карта GPS',
+  'The district\'s map: a car drives its routes, turns, speed, home on the rim': 'Карта района: машина едет по маршрутам, повороты, скорость, дом на краю',
   'Watch face part': 'Часть циферблата',
   'A piece of a watch face: weather, date, battery or a clock': 'Кусочек циферблата: погода, дата, батарея или часы',
 

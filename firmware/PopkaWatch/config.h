@@ -32,6 +32,7 @@
 #define FN_SHIFT 0
 // Who is home (presence.h): the project has it
 #define FN_PRESENCE 0
+#define FN_GPSMAP 0
 // Watch face parts (wface.h): the project has one
 #define FN_WFACE 0
 #define FN_THEME 0  // Theme: the whole interface in one colour (theme.h)

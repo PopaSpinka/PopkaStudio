@@ -81,6 +81,7 @@ const ICON = {
   dateframe: '<svg viewBox="0 0 16 16"><path d="M4 4.5h8M4 11.5h8M6 2.5h4M6 13.5h4"/></svg>',
   dotclock: '<svg viewBox="0 0 16 16"><path d="M3 5h.01M3 8h.01M3 11h.01M6 5h.01M6 11h.01M8 6.5h.01M8 9.5h.01M10 5h.01M10 8h.01M10 11h.01M13 5h.01M13 8h.01M13 11h.01"/></svg>',
   wface: '<svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="3.5"/><path d="M5 8h2.2M9 8h2M5 10.5h6"/></svg>',  // (Watch faces: the watch held wide, its lines)
+  gpsmap: '<svg viewBox="0 0 16 16"><path d="M2.5 4 6 2.5l4 1.5 3.5-1.5v9.5L10 13.5 6 12l-3.5 1.5z"/><path d="M6 2.5V12M10 4v9.5"/></svg>',  // (Maps: a folded map)
   presence: '<svg viewBox="0 0 16 16"><path d="M2.5 7.5 8 3l5.5 4.5V13h-11z"/><circle cx="6.2" cy="9.6" r="1.1"/><circle cx="9.8" cy="9.6" r="1.1"/></svg>',  // (Presence: a house, two people)
   agent: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.8 7h.01M10.2 7h.01M5.9 10c1.2 1 3 1 4.2 0"/></svg>',
   talk: '<svg viewBox="0 0 16 16"><path d="M3 4.5h10a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H8l-3 2.5v-2.5H3A1.5 1.5 0 0 1 1.5 10V6A1.5 1.5 0 0 1 3 4.5z"/><path d="M5 8h.01M8 8h.01M11 8h.01"/></svg>',
@@ -257,6 +258,9 @@ const SHELVES = {
     { name: 'Agent', icon: 'talk', items: ['talk'] },  // (talk.h: onto the home, one — a finger held on the face asks it)  // (Pomodoro: every board's — a rectangle's in its shorter side's square)
   ],
 };
+// The GPS map (gpsmap.h): the round AMOLED 1.75 G (made on it) and 1.75C. The 1.43C builds too (18 Dec 2026), held
+// back till someone tries it on the board (the user's word)
+if (['amoled175g', 'amoled175'].includes(BOARD.id)) SHELVES.face.push({ name: 'Maps', icon: 'gpsmap', items: ['gpsmap'] });
 // A face part or piece not put in a category yet (a new one) — in "More" at the end of Face, never lost
 {
   const placed = new Set(SHELVES.face.flatMap((c) => c.items));
@@ -1663,6 +1667,11 @@ function layerProps(stage, l) {
       cols.includes('i') ? color('Color', () => l.color, upd('color'), 'color') : null,
       cols.includes('d') ? color(l.part === 'frame' ? 'Track' : 'Dim', () => l.color2, upd('color2'), 'color2') : null,
       cols.includes('a') ? color('Accent', () => l.color3, upd('color3'), 'color3') : null));
+  } else if (l.type === 'gpsmap') {  // the GPS map (gpsmap.h): its zoom, the car's pace; a tap on the board — the next zoom
+    groups.push(h('div', { class: 'group' }, h('h3', {}, 'GPS map'),
+      segmented('Zoom', () => l.zoom, [['far', 'Far'], ['normal', 'Normal'], ['near', 'Near']], (v) => change(() => { l.zoom = v; })),
+      segmented('Pace', () => l.pace, [['normal', '× 1'], ['fast', '× 3']], (v) => change(() => { l.pace = v; })),
+      choice('Look', l.look || 'classic', [['cells', 'Cells'], ['top', 'Top'], ['side', 'Side'], ['wide', 'Wide']], (v) => change(() => { l.look = v; }, { structure: true }))));
   } else if (l.type === 'presence') {  // who is home (presence.h): its look, the two people, the demo
     const name = (key) => textField(key === 'text' ? 'First' : 'Second', () => l[key], (v, k) => upd(key)(v.slice(0, 12), k), key);
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Presence'),

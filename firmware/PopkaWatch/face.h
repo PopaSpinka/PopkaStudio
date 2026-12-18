@@ -123,6 +123,7 @@ enum : uint8_t {
   FL_TPART,     // a part of Timer's screens (a tile, the dial's ring, a button, a line…): where it stands, its size, its
                 // corners and colors — the screen's Timer draws it (timer.h TP_*); itself it draws nothing
   FL_UPDSET,    // Settings › Update: the slider into Update mode, a screen of its own (settings.h, updset.h; the 2.06)
+  FL_GPSMAP     // GPS map: the district, a car on its routes, the HUD (gpsmap.h; the round 1.75 G)
 };
 static inline bool fl_wxw(uint8_t k) {  // a weather widget (wxwidgets.h)
   return k >= FL_WXDIGITS && k <= FL_WXWEEK;
@@ -153,6 +154,11 @@ static inline bool fl_rpart(uint8_t k) {  // a part of the Radio's main screen
 #define HAS_PRESENCE 1
 #else
 #define HAS_PRESENCE 0
+#endif
+// GPS map (gpsmap.h): in a firmware whose project has it (FN_GPSMAP, config.h), always in the round page; its data —
+// gpsmap_data.h (the centre of Manhattan from OpenStreetMap)
+#if defined(HALO_ROUND) && __has_include("gpsmap_data.h") && (defined(__EMSCRIPTEN__) || (defined(FN_GPSMAP) && FN_GPSMAP))
+#define HAS_GPSMAP 1
 #endif
 #ifndef HAS_GPSMAP
 #define HAS_GPSMAP 0
@@ -289,6 +295,7 @@ struct FaceRun {
   struct PrRun *pr;        // who is home: its items, the rooms' words (presence.h; in PSRAM)
 #endif
 #if HAS_GPSMAP
+  bool gm;                 // GPS map: this layer shows the board's one map (gpsmap.h)
 #endif
 #if HAS_WFACE
   struct WfRun *wf;        // a watch face's part: its items (wface.h; in PSRAM)
@@ -524,6 +531,7 @@ static bool face_over_others(const FaceScreen &S, int i);  // (below: does a lay
 #include "presence.h"    // who is home
 #endif
 #if HAS_GPSMAP
+#include "gpsmap.h"      // GPS map
 #endif
 #if HAS_WFACE
 #include "wface.h"       // watch face parts
@@ -670,6 +678,7 @@ static void face_layer_clear(FaceRun &R) {
   pr_layer_free(R);
 #endif
 #if HAS_GPSMAP
+  gm_layer_free(R);
 #endif
 #if HAS_WFACE
   wf_layer_free(R);
@@ -723,6 +732,7 @@ static void face_layer_build(const FaceScreen &S, int i) {
   if (L.kind == FL_PRESENCE) return pr_layer_build(S, i);
 #endif
 #if HAS_GPSMAP
+  if (L.kind == FL_GPSMAP) return gm_layer_build(S, i);
 #endif
 #if HAS_WFACE
   if (L.kind == FL_WFACE) return wf_layer_build(S, i);
@@ -843,6 +853,7 @@ static void face_build() {
   stars_commands();
 #endif
 #if HAS_GPSMAP
+  halo_command("gmap", gm::command);  // gmap zoom <z> | speed <v> | pause | go | home | raw | smooth | stat (gpsmap.h)
 #endif
 #if HAS_PRESENCE
   halo_command("who", pr_command);  // who <1|2> <bed|kitchen|living|away> · who demo on|off · who stat (presence.h)
@@ -1055,6 +1066,10 @@ static void screen_layout(int s, const HaloView &v) {
     }
 #endif
 #if HAS_GPSMAP
+    if (L.kind == FL_GPSMAP) {
+      gm_layout(S, i, L.hidden ? 0 : 1, v);
+      continue;
+    }
 #endif
 #if HAS_WFACE
     if (L.kind == FL_WFACE) {
@@ -1274,6 +1289,8 @@ static void screen_draw(int s) {
       pr_draw(S, i);
 #endif
 #if HAS_GPSMAP
+    } else if (L.kind == FL_GPSMAP) {
+      gm_draw(S, i);
 #endif
 #if HAS_WFACE
     } else if (L.kind == FL_WFACE) {
@@ -1507,6 +1524,13 @@ static void gallery_tick() {
   if (!L) return;
   const int d = halo_nav_depth();
   if (gl_req_depth == 0 ? !halo_nav_at_home() : d != gl_req_depth) return;
+#if HAS_GPSMAP
+  if (L->kind == FL_CARD && L->p2 >= 10) {  // (a card that picks the map's look — gpsmap.h: back to the map)
+    gm_pick_look((int)L->p2 - 10);
+    halo_nav_to_face(true);
+    return;
+  }
+#endif
   if (d + 1 >= NAV_LEVELS) return;
   const int to = L->tap > 0 && L->tap < face_scr_n ? L->tap : -1;
   for (int k = 0; k <= d; k++)

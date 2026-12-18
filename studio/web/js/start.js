@@ -123,7 +123,12 @@ function ytDate(iso) {
   return d.toLocaleDateString(RU ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
 }
 
-function ytCard(p) {
+// One project built for several boards (info.json "group", 18 Dec 2026 — the user: "one card; inside it, the choice of
+// the boards it is for"): its builds in the boards' order
+const ytKin = (p) => (p.group ? yt.filter((q) => q.group === p.group) : [p])
+  .sort((x, y) => boards.findIndex((b) => b.id === x.board) - boards.findIndex((b) => b.id === y.board));
+
+function ytCard(p, kin = [p]) {
   const b = boards.find((x) => x.id === p.board), o = b.orientations?.[p.orientation], w = o?.w || b.w, h = o?.h || b.h;
   const el = make('div', 'yt-card');
   el.tabIndex = 0;
@@ -153,7 +158,8 @@ function ytCard(p) {
   if (p.demo) cover.append(make('span', 'yt-demo', 'DEMO'));
   const t = make('div', 't');
   t.append(make('b', '', p.title), make('span', '', ytDate(p.date)));
-  el.append(cover, t, make('div', 's', b.title || b.name));
+  const of = (q) => boards.find((x) => x.id === q.board);
+  el.append(cover, t, make('div', 's', kin.length > 1 ? kin.map((q) => of(q).short || of(q).name).join(' · ') : b.title || b.name));
   if (p.tagline) el.title = p.tagline;
   el.onclick = () => ytPage(p);
   el.onkeydown = (e) => { if (e.key === 'Enter' && e.target === el) ytPage(p); };
@@ -185,6 +191,14 @@ function ytPage(p) {
   const b = boards.find((x) => x.id === p.board), o = b.orientations?.[p.orientation], w = o?.w || b.w, h = o?.h || b.h;
   $('ytp-title').textContent = p.title;
   $('ytp-tag').textContent = p.tagline;
+  const kin = ytKin(p);  // (built for several boards: which one — each has its own shop link and its own project)
+  $('ytp-boards').hidden = kin.length < 2;
+  $('ytp-boards').replaceChildren(...(kin.length < 2 ? [] : kin.map((q) => {
+    const kb = boards.find((x) => x.id === q.board), el = make('button', q === p ? 'on' : '', kb.short || kb.name);
+    el.setAttribute('role', 'radio'), el.setAttribute('aria-checked', String(q === p));
+    el.onclick = () => ytPage(q);
+    return el;
+  })));
   const v = $('ytp-video');
   v.hidden = !p.video;
   if (p.video) v.href = /^https?:/.test(p.video) ? p.video : `https://youtu.be/${encodeURIComponent(p.video)}`;
@@ -251,12 +265,13 @@ function renderYt() {
   const all = make('span', 'pic all'), allName = make('span', 'names');
   all.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg>';
   allName.append(make('span', 'bname', 'All projects'));
-  $('yt-rail').replaceChildren(row(null, all, allName, yt.length), ...boards.filter((b) => yt.some((p) => p.board === b.id)).map((b) => {
+  const heads = yt.filter((p) => ytKin(p)[0] === p);  // (All: a card a project, whatever boards it is built for)
+  $('yt-rail').replaceChildren(row(null, all, allName, heads.length), ...boards.filter((b) => yt.some((p) => p.board === b.id)).map((b) => {
     const pic = make('span', 'pic');
     pic.append(picture(b, 'mini'));
     return row(b.id, pic, names(b), yt.filter((p) => p.board === b.id).length);
   }));
-  $('yt-grid').replaceChildren(...yt.filter((p) => !ytBoard || p.board === ytBoard).map(ytCard));
+  $('yt-grid').replaceChildren(...(ytBoard ? yt.filter((p) => p.board === ytBoard).map((p) => ytCard(p)) : heads.map((p) => ytCard(p, ytKin(p)))));
 }
 
 async function ytUse(p, el) {

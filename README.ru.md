@@ -375,6 +375,9 @@ ESP32-S3-Touch-LCD-1.83: её место в порте Halo часов со св
 PopkaStudio на Windows — установщик, запуск, COM-порты и обновление — от
 **[wufwufmakc](https://github.com/wufwufmakc)**. Спасибо!
 
+Улицы, дома и парки карты GPS (центр Манхэттена, `firmware/PopkaWatch/gpsmap_data.h`) — данные
+© участников [OpenStreetMap](https://www.openstreetmap.org/copyright), лицензия Open Database License (ODbL).
+
 Код написан с нуля. Движение — по открытым опубликованным числам, ничьи прошивки и приложения не разбирались, кода из
 проектов под GPL нет. Откуда что взято и под какими лицензиями чужие части — в таблицах раздела
 [Credits](README.md#credits) английского README.

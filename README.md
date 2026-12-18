@@ -387,6 +387,9 @@ whose pull request also tried the screen, touch, sound, Recorder and Bluetooth o
 PopkaStudio on Windows — the installer, the launcher, COM ports and the update — is by
 **[wufwufmakc](https://github.com/wufwufmakc)**. Thank you!
 
+The GPS map's streets, buildings and parks (the centre of Manhattan, `firmware/PopkaWatch/gpsmap_data.h`) are map data
+© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, under the Open Database License (ODbL).
+
 The code is written from scratch. The motion follows published open-source numbers, no firmware or app was
 decompiled, and no code was taken from GPL projects:
 

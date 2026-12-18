@@ -1,0 +1,157 @@
+{
+ "format": "popkastudio/2",
+ "board": "amoled175",
+ "screens": [
+  {
+   "id": "face",
+   "name": "Map",
+   "x": 0,
+   "y": 0,
+   "layers": [
+    {
+     "id": "gpsmap1",
+     "type": "gpsmap",
+     "hidden": false,
+     "dx": -38,
+     "dy": 12,
+     "name": "GPS map",
+     "zoom": "near",
+     "pace": "fast",
+     "tap": null,
+     "look": "cells"
+    },
+    {
+     "id": "shade1",
+     "type": "shade",
+     "name": "Quick settings",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "look": "wear",
+     "color": "#CE97FD",
+     "side": "round",
+     "items": [
+      {
+       "k": "s",
+       "x": 52,
+       "y": 78,
+       "w": 362,
+       "h": 82,
+       "look": "seg",
+       "what": "b",
+       "color": "#2B2B2B",
+       "on": "#D6D6D6",
+       "ink": "#BABABA"
+      }
+     ],
+     "status": {
+      "where": "t",
+      "bat": "i",
+      "size": 18,
+      "left": [
+       "time"
+      ],
+      "right": [
+       "bt",
+       "pct"
+      ]
+     },
+     "motion": "fade"
+    }
+   ],
+   "face": "blankface"
+  },
+  {
+   "id": "looks",
+   "name": "Map look",
+   "x": 560,
+   "y": 0,
+   "layers": [
+    {
+     "id": "title1",
+     "type": "title",
+     "name": "Title",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#FFF8EE",
+     "text": "Map look"
+    },
+    {
+     "id": "card1",
+     "type": "card",
+     "name": "Cells",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#62C2FF",
+     "color2": "#26292D",
+     "text": "Cells",
+     "subtitle": "three in a row",
+     "icon": "menu",
+     "live": false,
+     "maplook": "cells"
+    },
+    {
+     "id": "card3",
+     "type": "card",
+     "name": "Top",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#62C2FF",
+     "color2": "#26292D",
+     "text": "Top",
+     "subtitle": "numbers above",
+     "icon": "chart",
+     "live": false,
+     "maplook": "top"
+    },
+    {
+     "id": "card5",
+     "type": "card",
+     "name": "Side",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#62C2FF",
+     "color2": "#26292D",
+     "text": "Side",
+     "subtitle": "strip on the left",
+     "icon": "contrast",
+     "live": false,
+     "maplook": "side"
+    },
+    {
+     "id": "card6",
+     "type": "card",
+     "name": "Wide",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#62C2FF",
+     "color2": "#26292D",
+     "text": "Wide",
+     "subtitle": "huge speed",
+     "icon": "bolt",
+     "live": false,
+     "maplook": "wide"
+    }
+   ]
+  }
+ ],
+ "functions": {
+  "wx": {
+   "on": false,
+   "every": 15,
+   "beacon": 0
+  }
+ },
+ "main": "looks"
+}

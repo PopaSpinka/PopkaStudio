@@ -83,7 +83,7 @@ def bring_old_data():
             os.rmdir(src)
 
 
-VERSION = "3.8"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.9"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -130,6 +130,7 @@ KINDS = {"date": 0, "clock": 1, "weather": 2,                                   
          "pomodoro": 62, "agent": 63, "morph": 64, "flow": 65, "shift": 66, "fpart": 67, "vacuum": 68,
          "vpart": 69, "phone": 70, "presence": 71, "wface": 72, "aodset": 73,
          "talk": 74, "wlink": 75, "themeset": 76, "timer": 77, "tpart": 78, "updset": 79}
+KINDS["gpsmap"] = 80  # (gpsmap.h FL_GPSMAP: the GPS map — the round 1.75 G's, PopkaMaps)
 # The weather widgets (wxwidgets.h; web/mockups/weather-widgets.html, the variants the user kept on 14 Nov 2026): the
 # round board's; only those a project has go into its firmware (FN_WXW: a bit a widget, from wxdigits)
 WXW = ("wxdigits", "wxcurve", "wxbaro", "wxwear", "wxbuddy", "wxpixel", "wxweek")
@@ -224,7 +225,17 @@ LOOKS["agent"] = AGENT_LOOKS
 # user's picks of 3 Dec 2026): its look — p2
 PRESENCE_LOOKS = ("list", "rails", "table")
 LOOKS["presence"] = PRESENCE_LOOKS
-GPSMAP_FILES = ()  # (the GPS map's files: none in a public copy)
+# The GPS map (gpsmap.h; Layers → Maps, the round AMOLED boards — the project PopkaMaps, 14 Dec 2026): its zoom (p2:
+# 0.6, 1, 1.6 px a metre) and the car's pace (p3: × 1, × 3). Its data — gpsmap_data.h: the centre of Manhattan
+# (OpenStreetMap, ODbL — docs/credits.md), the same for everyone since 18 Dec 2026 (the YouTube project)
+GPSMAP_ZOOMS = ("far", "normal", "near")
+GPSMAP_PACES = ("normal", "fast")
+# Its looks (gpsmap.h LK_*: the bicycle, 18 Dec 2026 — web/mockups/bikemap2.html): the layer's "look" (p3's tens); a
+# gallery card with "maplook" picks one on the board (its p2: 10 + the look — face.h gallery_tick)
+GPSMAP_LOOKS = ("classic", "chip", "panel", "top", "cells", "side", "wide")
+LOOKS["gpsmap"] = GPSMAP_LOOKS  # (clean_layer keeps a look only its kind has)
+GPSMAP_FILES = ("gpsmap.h", "gpsmap_data.h")
+# Our own project PopkaMaps ("fixed") goes to the board with our own district instead (make_map.py's file, not in git)
 # Watch face parts (wface.h WF_* — the same order; web/mockups/watch206-faces-wide10.html, the user's picks of 4 Dec
 # 2026 from faces 1, 2, 3, 4 and 8): which part — p2
 WFACE_PARTS = ("wxrow", "batpill", "wxstack", "datestack", "pxclock", "pxdate", "pxbat", "pxwx", "dateline", "frame",
@@ -539,6 +550,7 @@ DEFAULTS = {
     # fonts), the top question's size, the margins — px; -1 — talk.h's own (the 2.06 wide's mockup, in proportion)
     "talk": {"name": "Agent", "tk_qsize": 31, "tk_asize": 26, "tk_tsize": -1, "tk_qside": -1, "tk_left": -1, "tk_right": -1,
              "tk_top": -1, "tk_bottom": -1},
+    "gpsmap": {"name": "GPS map", "zoom": "normal", "pace": "normal", "look": "classic"},  # (gpsmap.h: Layers → Maps)
     # Who is home (presence.h; Layers → Presence, the square's): its look, the two people's names and colors, the demo
     "presence": {"name": "Presence", "look": "list", "text": "Slava", "subtitle": "Nastya", "color": "#7CC4FF",
                  "color2": "#FF9EC4", "demo": True, "scale": 1},
@@ -1220,6 +1232,28 @@ ROUND_APP_FONTS["pomodoro"] = [
     "   # Pomodoro: the modes' icons, the buttons'"]
 # Vacuum (vacuum.h, the round boards' since 2 Dec 2026 — VC_ROUND): the watch's own fonts, the same
 ROUND_APP_FONTS["vacuum"] = WATCH_APP_FONTS["vacuum"]
+# The GPS map (gpsmap.h): the HUD — the speed, the turn's distance, the street, the N; the turns' icons and home
+# (Material Symbols Rounded: turn left / right, slight, sharp, straight, flag, home)
+ROUND_APP_FONTS["gpsmap"] = [
+    "font  gm_n58   GoogleSansFlex.ttf  58  digits  @wght=660,ROND=100 +skew=7   # GPS map: the speed",
+    "font  gm_n26   GoogleSansFlex.ttf  26  digits latin punct  @wght=660,ROND=100   # GPS map: the turn's distance",
+    "font  gm_t15   GoogleSansFlex.ttf  15  latin digits punct \"…·\"  @wght=620,wdth=104,ROND=100   # GPS map: the street, km/h",
+    "font  gm_n17   GoogleSansFlex.ttf  17  \"NESW\"  @wght=700,wdth=104,ROND=100   # GPS map: the N on the rim",
+    "font  gm_n88   GoogleSansFlex.ttf  88  digits  @wght=660,ROND=100   # GPS map, the looks: the speed",
+    "font  gm_n40   GoogleSansFlex.ttf  40  digits punct  @wght=660,ROND=100   # GPS map, the looks: a cell's number",
+    "font  gm_t22   GoogleSansFlex.ttf  22  latin digits punct \"…·\"  @wght=660,wdth=104,ROND=100   # GPS map, the looks: the street's sign",
+    "font  gm_c88   GoogleSansFlex.ttf  88  digits  @wght=660,wdth=62,ROND=100   # GPS map, the looks: the speed in the strip",
+    "font  gm_c132  GoogleSansFlex.ttf  132  digits  @wght=660,wdth=62,ROND=100   # GPS map, the looks: the speed in the wide strip",
+    "icon  gm_ic_left      MaterialSymbolsRounded.ttf  84  0xeba6",
+    "icon  gm_ic_right     MaterialSymbolsRounded.ttf  84  0xebab",
+    "icon  gm_ic_sleft     MaterialSymbolsRounded.ttf  84  0xeba4",
+    "icon  gm_ic_sright    MaterialSymbolsRounded.ttf  84  0xeb9a",
+    "icon  gm_ic_hleft     MaterialSymbolsRounded.ttf  84  0xeba7",
+    "icon  gm_ic_hright    MaterialSymbolsRounded.ttf  84  0xebaa",
+    "icon  gm_ic_straight  MaterialSymbolsRounded.ttf  84  0xeb95",
+    "icon  gm_ic_finish    MaterialSymbolsRounded.ttf  75  0xf06e",
+    "icon  gm_ic_home      MaterialSymbolsRounded.ttf  30  0xe88a",
+    "icon  gm_ic_homeb     MaterialSymbolsRounded.ttf  84  0xe88a"]
 SQUARE_APP_FONTS["vacuum"] = WATCH_APP_FONTS["vacuum"]  # (the square 4B's since 3 Dec 2026 — VC_SQ: the same fonts)
 # Phone (phone.h): the button's and the paired line's words, Font Awesome's check for the steps and the big one — the
 # 2.06's and the round boards', the same
@@ -1434,6 +1468,11 @@ def clean_layer(raw):
             name = "".join(c for c in str(layer[key]) if " " <= c <= "~" or "\u0400" <= c <= "\u04ff").strip()[:12]
             layer[key] = name or DEFAULTS["presence"][key]
         layer["demo"] = bool(layer["demo"])
+    if kind == "card" and raw.get("maplook") in GPSMAP_LOOKS:  # (it picks the map's look)
+        layer["maplook"] = raw["maplook"]
+    if kind == "gpsmap":
+        for key, names in (("zoom", GPSMAP_ZOOMS), ("pace", GPSMAP_PACES), ("look", GPSMAP_LOOKS)):
+            layer[key] = layer[key] if layer[key] in names else DEFAULTS["gpsmap"][key]
     if kind == "wface" and layer["part"] not in WFACE_PARTS:
         layer["part"] = DEFAULTS["wface"]["part"]
     if kind == "morph":  # (its own fonts have Cyrillic: up to 60 letters, one line of them)
@@ -2651,6 +2690,8 @@ def layer_numbers(layer):
     elif kind == "card":  # (a rectangle's live weather card: gallery_rect.h; the watch held wide's look — gallery_wide.h)
         p2 = 1 if layer.get("live") else 0
         p3 = GAL_LOOKS.index(layer["glook"]) if layer.get("glook") in GAL_LOOKS else GAL_OWN
+        if layer.get("maplook"):
+            p2 = 10 + GPSMAP_LOOKS.index(layer["maplook"])
     elif kind in WX_PAGED:  # the Weather screen's look (0 — the pill)
         p3 = WX_SCREEN_LOOKS.index(layer["wlook"]) if layer.get("wlook") in WX_SCREEN_LOOKS else 0
     elif kind == "curve":  # what it says, where (degrees from 12 o'clock); the radius goes in p
@@ -2673,6 +2714,9 @@ def layer_numbers(layer):
         p2 = SC_NAMES.index(layer["look"])
     elif kind == "wface":  # a watch face's part (wface.h WF_*): which
         p2 = WFACE_PARTS.index(layer["part"])
+    elif kind == "gpsmap":  # the GPS map (gpsmap.h): the zoom, the car's pace (× 1, × 3)
+        p2, p3 = GPSMAP_ZOOMS.index(layer["zoom"]), (1, 3)[GPSMAP_PACES.index(layer["pace"])]
+        p3 += 10 * GPSMAP_LOOKS.index(layer["look"])
     elif kind == "presence":  # who is home (presence.h): its look; p3 1 — the demo
         p2, p3 = PRESENCE_LOOKS.index(layer["look"]), 1 if layer.get("demo") else 0
     elif kind == "agent":  # the agent (agent.h): its look, its mood (12 — all in turn)
@@ -3013,6 +3057,7 @@ def write_sketch(project, folder, meta=None):
            f"#define FN_SHIFT {int(any(layer['type'] == 'shift' for layer in all_layers))}",
            "// Who is home (presence.h): the project has it",
            f"#define FN_PRESENCE {int(any(layer['type'] == 'presence' for layer in all_layers))}",
+           f"#define FN_GPSMAP {int(any(layer['type'] == 'gpsmap' for layer in all_layers))}",
            "// Watch face parts (wface.h): the project has one",
            f"#define FN_WFACE {int(any(layer['type'] == 'wface' for layer in all_layers))}",
            f"#define FN_THEME {1 if fn['theme']['on'] else 0}  // Theme: the whole interface in one colour (theme.h)",
@@ -4736,6 +4781,8 @@ def youtube_list():
         screen, cover = youtube_file(yid, "screen.png"), youtube_cover(yid)
         out.append({"id": yid, "title": str(info.get("title") or yid), "tagline": str(info.get("tagline") or ""),
                     "board": board, "orientation": orientation_of(project),
+                    # (one project built for several boards: the same "group" — one card, the board picked on its page)
+                    "group": str(info.get("group") or ""),
                     "video": str(info.get("video") or ""), "length": str(info.get("length") or ""),
                     "date": str(info.get("date") or ""), "color": str(info.get("color") or ""),
                     "has": [str(h) for h in info.get("has") or []], "demo": bool(info.get("demo")),

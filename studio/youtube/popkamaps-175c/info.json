@@ -1,0 +1,18 @@
+{
+ "title": "PopkaMaps",
+ "tagline": "A neon street map on a round AMOLED: the car drives real Manhattan streets by itself",
+ "date": "2026-12-18",
+ "color": "#62c2ff",
+ "has": [
+  "Self-driving demo",
+  "Turn arrows",
+  "Street names",
+  "Home on the rim",
+  "4 map looks",
+  "Manhattan map"
+ ],
+ "video": "https://youtube.com/shorts/8k8irdwMmoA",
+ "length": "0:52",
+ "buy": "https://www.waveshare.com/esp32-s3-touch-amoled-1.75c.htm?&aff_id=115935",
+ "group": "popkamaps"
+}

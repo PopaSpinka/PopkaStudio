@@ -477,6 +477,11 @@ export default {
   'To the release: a built-in preset in the repository': 'В выпуск: встроенная заготовка в репозитории',
   'Delete this preset': 'Удалить эту заготовку',
   'Save the quick settings panel as a preset': 'Сохранить шторку как заготовку',
+  'Maps': 'Карты',
+  'GPS map': 'Карта GPS',
+  'Far': 'Далеко',
+  'Near': 'Близко',
+  'Pace': 'Скорость',
 };
 
 export const patterns = [];
