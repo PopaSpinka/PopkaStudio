@@ -67,6 +67,9 @@ what the watch shows, pixel for pixel — the same fonts, the same animations, t
 - **System** — Always On display, what the side buttons do (screen off, lock), waking up by touch, raising your
   wrist or a button, Wi-Fi (exact time and fresh weather), Bluetooth: one tile, a menu with how each is set, the
   switches and settings in the right card.
+- **Make your own** — a layer, a whole screen with a firmware of its own, a ready project: each in a folder of yours, with
+  a guide an AI assistant can work by. It shows in the editor as you write it, updates never touch it, and you can send it to
+  everybody from the browser: [DEVELOPMENT.md](DEVELOPMENT.md).
 - **Only what you add gets in.** A layer you don't use isn't in the firmware at all — no code, no fonts, sensors off.
 - **macOS, Linux and Windows** (Windows new in 2.8, by [wufwufmakc](https://github.com/wufwufmakc)) — the editor
   is a page in your browser; a small helper on your computer builds the firmware and writes it over USB.
@@ -229,7 +232,9 @@ It opens **http://localhost:8466**.
 **Updates:** when a new version is out, a blue number appears on the heart at the top right — how many updates
 since yours. Click it to see what's new in each one, then **Update**: PopkaStudio updates itself and restarts, and you
 **Load** your project again. The heart's window shows your version too, and its **Check** button checks right away.
-(Running `install.sh` again updates too.)
+(Running `install.sh` again updates too.) Your projects and everything you made stay as they are; if you changed
+PopkaStudio's own files, your changes come along. A version that doesn't suit you — **Back to …** in the same window, or
+`popkastudio back` in the terminal.
 
 ## Install — Windows 10 and 11
 
@@ -271,7 +276,8 @@ with the log from the PopkaStudio window.
 Wi-Fi is off in a new project — the clock takes its time from your computer at each Load. Choose **From: Wi-Fi** for
 a clock's time or pick a weather city, and the Wi-Fi window lists the networks your board sees.
 
-Your projects are saved on your computer (`projects/`). The Wi-Fi password stays on your computer too
+Your projects are saved on your computer, in a folder of yours beside PopkaStudio (`PopkaStudio-mine/projects/`):
+updating, deleting or reinstalling PopkaStudio doesn't touch them. The Wi-Fi password stays on your computer too
 (`studio/secrets/`) and goes only into the firmware it builds.
 
 To go back to the firmware that was on the board, use the copy from **Save its firmware** (`studio/backups/`,
@@ -332,7 +338,8 @@ free and helps a lot — there's a button for it in the heart's window too.
 **Board makers:** want your board in PopkaStudio and the Halo library, tuned for smooth 60+ fps? Write to
 **lastmail.sk@gmail.com**.
 
-**Want to help?** Pull requests are welcome, a new board too — see [CONTRIBUTING.md](CONTRIBUTING.md).
+**Want to help?** Send a layer or a screen of your own ([DEVELOPMENT.md](DEVELOPMENT.md)); pull requests are welcome, a new
+board too — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Support the project
 

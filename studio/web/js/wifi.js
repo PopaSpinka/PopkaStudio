@@ -103,8 +103,9 @@ export function openWifi() {
   const scan = async () => {
     w.busy = true, w.note = '';
     render();
+    const port = document.getElementById('board-port')?.value || '';  // (the board picked, not just the first one)
     try {
-      const r = await fetch('/api/wifi', { method: 'POST', body: JSON.stringify({ scan: true }) });
+      const r = await fetch('/api/wifi', { method: 'POST', body: JSON.stringify({ scan: true, port: /^wifi:/.test(port) ? '' : port }) });
       const j = await r.json();
       w.saved = j.saved || [], w.current = j.current || '';
       if (r.ok) w.nets = j.networks || [];

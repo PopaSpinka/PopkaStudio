@@ -57,7 +57,10 @@ static void pmu_set_bits(uint8_t r, uint8_t bits) {
 static void battery_poll() {
   if (!pmu || (batt.ok && millis() - batt_at < 2000)) return;
   batt_at = millis();
-  const uint8_t s1 = pmu_reg(0x00), s2 = pmu_reg(0x01);
+  uint8_t st[2] = {};  // (a read that failed is no news: it was "no battery" for 2 s)
+  const uint8_t r0 = 0x00;
+  if (i2c_master_transmit_receive(pmu, &r0, 1, st, 2, 20) != ESP_OK) return;
+  const uint8_t s1 = st[0], s2 = st[1];
   HaloBattery b;
   b.ok = true, b.present = s1 & 0x08, b.usb = (s1 & 0x20) && !(s2 & 0x08), b.charging = (s2 >> 5) == 1;
   b.percent = b.present ? (int8_t)min(100, (int)pmu_reg(0xA4)) : -1;

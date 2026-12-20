@@ -5,8 +5,8 @@ tools/fonts/
 # Builds (the page's engine, studio/web/build, is in git: no Emscripten needed)
 /build/
 __pycache__/
-# Your projects and your Wi-Fi password — they stay on your computer, never in git
-/projects/
+# Your projects and your Wi-Fi password — they stay on your computer, never in git (projects: a link to your own folder)
+/projects
 studio/secrets/
 wifi_net.h
 # Copies of the firmware that was on your boards (Save its firmware) — yours only
@@ -23,6 +23,9 @@ PopkaStudio/backups/
 PopkaStudio/videos/
 PopkaStudio/app/
 .DS_Store
+# What an AI assistant reads here first: PopkaStudio writes them at its start, unless you have your own
+/AGENTS.md
+/CLAUDE.md
 # The Windows installer: its build, and install.ps1 -Setup's log
 installer/Output/
 install.log

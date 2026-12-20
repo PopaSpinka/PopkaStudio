@@ -52,7 +52,7 @@ function send(name) {
   post('/api/video/send', { name, port: port() }).then(async (r) => {
     if (!r.ok) return fail(name, await r.json().catch(() => ({})));
     follow(name, 'Writing', (j) => {
-      if (j.state === 'done' && !macCard) cardNames = [...(cardNames || []), name];
+      if (j.state === 'done') macCard || (cardNames = [...(cardNames || []), name]);
       else fail(name, { error: j.step });
       refresh();
     });
@@ -72,7 +72,7 @@ function add(file) {
       if (j.state !== 'done') return fail(file.name, { error: j.step }), refresh();
       refresh().then(() => send(a.name));
     });
-  });
+  }).catch(() => { busy = null, fail(file.name, {}); });
 }
 
 function draw() {
@@ -150,7 +150,7 @@ function sAdd(file) {
       sRefresh().then(sDraw);
     };
     setTimeout(poll, 400);
-  });
+  }).catch(() => { sBusy = null, sProblem = 'Failed', sDraw(); });
 }
 
 function sDraw() {

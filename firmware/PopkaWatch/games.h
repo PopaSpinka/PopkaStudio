@@ -67,11 +67,12 @@ struct GmBox {
 };
 static void gm_mark(GmBox &b, float x0, float y0, float x1, float y1, uint32_t h) {
   h = gm_mix(gm_mix(gm_mix(h, (int32_t)(gm_v.x * 64)), (int32_t)(gm_v.y * 64)), (int32_t)(gm_v.s * 1024 + gm_v.a * 64));
-  if (h == b.h && x0 == b.r[0] && y0 == b.r[1] && x1 == b.r[2] && y1 == b.r[3]) return;
-  if (b.h) halo_damage_f(b.r[0], b.r[1], b.r[2], b.r[3]);
+  h |= 1;  // (0 — nothing was there)
   const float nr[4] = {gm_x(x0), gm_y(y0), gm_x(x1), gm_y(y1)};
+  if (h == b.h && !memcmp(nr, b.r, sizeof nr)) return;
+  if (b.h) halo_damage_f(b.r[0], b.r[1], b.r[2], b.r[3]);
   if (x1 >= x0) halo_damage_f(nr[0], nr[1], nr[2], nr[3]);
-  b.h = h | 1, memcpy(b.r, nr, sizeof nr);
+  b.h = h, memcpy(b.r, nr, sizeof nr);
   if (x1 < x0) b.h = 0;  // (nothing there now)
 }
 

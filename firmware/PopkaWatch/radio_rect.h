@@ -1108,7 +1108,6 @@ static void rt_draw_knobs(RtUi &u, const HaloView &v) {  // the knobs; previous,
     halo_item_draw(u.body[k]), halo_item_draw(u.inner[k]);
     for (const auto &d : u.dot[k]) halo_item_draw(d);
     halo_item_draw(u.klab[k]);
-    halo_item_draw(u.klab[k]);
     if (v.a > 0.004f) {  // the notch: from 0.42 to 0.8 of the radius, white on the volume, orange on the tuning
       const float a = rt_notch[k] * (HALO_PI / 180), s = sinf(a), c = -cosf(a);
       rt_capsule(halo_view_x(v, cx + RT_KNOB_R * 0.42f * s), halo_view_y(v, RT_KNOB_Y + RT_KNOB_R * 0.42f * c),

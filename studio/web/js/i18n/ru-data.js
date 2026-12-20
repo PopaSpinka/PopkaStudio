@@ -7,6 +7,7 @@
 // The YouTube projects' "what's inside" (info.json "has"): each item, and the line the page makes of them (' · ')
 const YT_HAS = {
   'Dot watch face': 'Циферблат из точек',
+  'The iPhone app: choose your Team in Xcode again': 'Приложение iPhone: выберите Team в Xcode ещё раз',
   'Quick settings': 'Быстрые настройки',
   'Weather from iPhone': 'Погода с iPhone',
   'Always On': 'Всегда включён',
@@ -15,6 +16,15 @@ const YT_HAS = {
   'Theme colour': 'Цвет темы',
   'Brightness': 'Яркость',
   'Phone pairing': 'Связь с телефоном',
+  'Wireless updates': 'Обновление по Wi-Fi',
+  'Self-driving demo': 'Машина едет сама',
+  'Turn arrows': 'Стрелки поворотов',
+  '4 map looks': '4 вида карты',
+  'NFS mode': 'Режим NFS',
+  'Racers': 'Гонщики',
+  'Free ride': 'Свободная езда',
+  'Roadster theme': 'Тема Roadster',
+  'Manhattan map': 'Карта Манхэттена',
 };
 // (studio/youtube/popkawatch/info.json — its list as the page joins it; a new project's list: add its line here)
 const YT_LISTS = [
@@ -26,6 +36,7 @@ const dict = {
   // ---------- Boards: the start window (spec, about, has) ----------
   '466 × 466, round': '466 × 466, круглый',
   '1.75″ round · 466 × 466': '1.75″ круглый · 466 × 466',
+  '1.43″ round · 466 × 466': '1.43″ круглый · 466 × 466',
   'A round AMOLED watch. Runs on its battery and counts steps.': 'Круглые часы с AMOLED-экраном. Работают от батареи и считают шаги.',
   'The round AMOLED watch, plus a clock chip that keeps the time, a microSD slot the Music player plays from and, on the G version, GPS.':
     'Те же круглые AMOLED-часы, плюс часы реального времени, слот microSD для плеера музыки, а в версии G — ещё и GPS.',
@@ -79,6 +90,14 @@ const dict = {
   'A smartwatch on the AMOLED 2.06 — the one I wear every day': 'Умные часы на AMOLED 2.06 — те, что я ношу каждый день',
   '3D model': '3D-модель',
   ...YT_HAS,
+  'A neon street map on a round AMOLED: the car drives real Manhattan streets by itself':
+    'Неоновая карта на круглом AMOLED: машина сама едет по настоящим улицам Манхэттена',
+  'Case': 'Корпус',
+  'Wall stand': 'Настенный держатель',
+  'Charger': 'Зарядка',
+  'magnetic, 2Pin/2.5mm/N': 'магнитная, 2Pin/2.5mm/N',
+  'A small round AMOLED board with a speaker and two microphones. It has no motion sensor, no clock chip and no card slot; its PWR button only switches the power.':
+    'Маленькая круглая плата с AMOLED, динамиком и двумя микрофонами. Датчика движения, часов реального времени и слота для карты нет; кнопка PWR только включает и выключает питание.',
 
   // ---------- studio.py: a Load's / a copy's / a video's steps (/api/job "step": the Load button's tip) ----------
   'Starting': 'Запуск',
@@ -119,6 +138,21 @@ const dict = {
   'Busy': 'Занято',
   'Flashing': 'Идёт прошивка',
   'Already flashing': 'Прошивка уже идёт',
+  'Update mode': 'Режим обновления',
+  'Not enough room on the disk for the update: free up 500 MB': 'На диске мало места для обновления: освободите 500 МБ',
+  'Reload the page: it is older than the studio': 'Обновите страницу: она старее студии',
+  'The watch came back to Update mode (the new firmware restarted it)': 'Часы вернулись в режим обновления (новая прошивка их перезапустила)',
+  'The new firmware didn\'t start: the watch went back to Update mode — nothing is lost, fix it and Load again':
+    'Новая прошивка не запустилась: часы вернулись в режим обновления. Ничего не потеряно — исправьте проект и загрузите ещё раз',
+  'Over Wi-Fi in Update mode only a PopkaWatch project goes: Load this one by USB': 'По Wi-Fi в режиме обновления ставится только проект PopkaWatch: этот загрузите по USB',
+  'Put the watch in Update mode first (the panel\'s Studio, or hold BOOT 8 s)': 'Сначала включите на часах режим обновления (Studio в шторке или держите BOOT 8 с)',
+  'Another board is on this port now: nothing was written — Load again': 'К этому порту подключена уже другая плата: ничего не записано — загрузите ещё раз',
+  'The updater didn\'t compile (the log above)': 'Обновлятор не собрался (журнал выше)',
+  'This board\'s partitions have no second app slot': 'В разметке этой платы нет второго места для программы',
+  'The video didn\'t arrive whole': 'Видео пришло не целиком',
+  'not a project': 'это не проект',
+  'This project can\'t be renamed': 'Этот проект нельзя переименовать',
+  'This project can\'t be deleted': 'Этот проект нельзя удалить',
   'No internet': 'Нет интернета',
   'Flash with Wi-Fi on': 'Загрузите прошивку с включённым Wi-Fi',
   'The check needs the board on USB': 'Для проверки плата должна быть подключена по USB',
@@ -178,6 +212,10 @@ export const patterns = [
   // a Load's / a copy's steps with a number or a name in them
   [/^On the board in (\d+) s$/, 'На плате за $1 с'],
   [/^On the watch in (\d+) s \(over Wi-Fi\)$/, 'На часах за $1 с (по Wi-Fi)'],
+  [/^On the watch in (\d+) s \(Update mode\)$/, 'На часах за $1 с (режим обновления)'],
+  [/^The project can't be read: (.+)$/, 'Проект не читается: $1'],
+  [/^A git command was cut off here: delete \.git\/index\.lock in PopkaStudio's folder, then try again — or in (\S+)$/, 'Прошлая команда git здесь оборвалась: удалите .git/index.lock в папке PopkaStudio и попробуйте ещё раз — или в $1'],
+  [/^Not saved: (.+)$/, 'Не сохранено: $1'],
   [/^Saving ([\w.-]+)$/, 'Сохраняю $1'],
   [/^Saved in (\S+)$/, 'Сохранено в $1'],
   // errors with a name, a number or the board's own words in them
@@ -191,8 +229,7 @@ export const patterns = [
   [/^Needs ffmpeg: (.+)$/, 'Нужен ffmpeg: $1'],
   [/^Port (\d+) is taken: (.+)$/, 'Порт $1 занят: $2'],
   // the update
-  [/^PopkaStudio's files were changed by hand — update in (\S+)$/, 'Файлы PopkaStudio изменены вручную — обновите через $1'],
-  [/^The update can't go over this copy — update in (\S+)$/, 'Обновление не встаёт поверх этой копии — обновите через $1'],
+  [/^(.+)\. PopkaStudio stays as it was$/, (m, what) => `${what}. PopkaStudio осталась какой была`],
   [/^Updating PopkaStudio in (.+)$/, 'Обновляю PopkaStudio в $1'],
   [/^Downloading PopkaStudio into (.+)$/, 'Скачиваю PopkaStudio в $1'],
   [/^USB access: adding you to the '(.+)' group \(asks for your password once\)$/, 'Доступ к USB: добавляю вас в группу «$1» (один раз спросит пароль)'],

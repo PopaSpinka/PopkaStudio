@@ -1670,7 +1670,7 @@ static int sf_step1(const SfRun &M, int delta) {
   return M.unread[((k < 0 ? 0 : k) + delta + n) % n];
 }
 static void sf_side(SfRun &M, const FaceLayer &L, int delta) {  // −1 left to right, +1 right to left
-  M.after = 0;
+  if (M.scr != SFS_DONE) M.after = 0;  // (the tick goes by itself: without this it stayed)
   if (M.scr == SFS_FACE) sf_open_notes(M, L, delta);
   else if (M.scr == SFS_NOTE) {
     if (delta > 0) sf_delete(M, L, delta);
@@ -1832,15 +1832,17 @@ static void sf_draws(SfRun &M, SfPiece &c) {
     if (c.ghost) a *= 0.9f * sf_smooth(0, 0.1f, c.tau);  // (the light comes up as it leaves)
     if (a < 0.02f || !m) continue;
     const float ks = sf_share(M, c, l);
-    if (ks > 0 && ss == 1.0f) {
+    if (ks > 0 && (ss == 1.0f || (M.sc != 1.0f && ss >= 0.5f))) {
+      // (another size of the layer — a round board's is always 0.83 of the watch's: the sharp self read smoothly at that
+      // size. Without it Focus stayed soft there for good, 20 Dec 2026. At 100 % — as it was: sharp once Halo's zoom ends)
       const float ox = roundf(sf_vx(M, l.el.cx) - (m->iw * 0.5f + 2)), oy = roundf(sf_vy(M, l.el.cy) - (m->ih * 0.5f + 2));
-      if (a * ks >= 0.02f && (bth != 0 || bdx != 0 || bdy != 0)) {  // (ringing: turned, off by less than a pixel)
+      if (a * ks >= 0.02f && (ss != 1.0f || bth != 0 || bdx != 0 || bdy != 0)) {  // (ringing: turned, off by less than a pixel)
         SfDraw &E = M.dr[M.ndr++];
         E = {};
-        E.m = m, E.X = sf_vx(M, l.el.cx) + bdx, E.Y = sf_vy(M, l.el.cy) + bdy, E.isx = E.isy = 1, E.a = a * ks, E.mode = 3;
-        E.cs = cosf(bth), E.sn = sinf(bth);
+        E.m = m, E.X = sf_vx(M, l.el.cx) + bdx * ss, E.Y = sf_vy(M, l.el.cy) + bdy * ss, E.isx = E.isy = 1, E.a = a * ks, E.mode = 3;
+        E.cs = cosf(bth) / ss, E.sn = sinf(bth) / ss;  // (the way back: from the screen to its mask)
         E.r5 = l.el.col.r * (31 / 255.0f), E.g6 = l.el.col.g * (63 / 255.0f), E.b5 = l.el.col.b * (31 / 255.0f);
-        const float hx = m->iw * 0.5f + 2, hy = m->ih * 0.5f + 2;
+        const float hx = (m->iw * 0.5f + 2) * ss * ss, hy = (m->ih * 0.5f + 2) * ss * ss;  // (cs, sn hold 1 / ss)
         const float ex = fabsf(hx * E.cs) + fabsf(hy * E.sn) + 1, ey = fabsf(hx * E.sn) + fabsf(hy * E.cs) + 1;
         E.x0 = E.X - ex, E.y0 = E.Y - ey, E.x1 = E.X + ex, E.y1 = E.Y + ey;
         b0 = fminf(b0, E.x0), b1 = fminf(b1, E.y0), b2 = fmaxf(b2, E.x1), b3 = fmaxf(b3, E.y1);
@@ -1889,16 +1891,16 @@ static void sf_draws(SfRun &M, SfPiece &c) {
     D.y0 = Y - (m->ih * 0.5f + reach) * sy, D.y1 = Y + (m->ih * 0.5f + reach) * sy;
     b0 = fminf(b0, D.x0), b1 = fminf(b1, D.y0), b2 = fmaxf(b2, D.x1), b3 = fmaxf(b3, D.y1);
   }
-  if (bglow > 0.02f && ss == 1.0f && c.main.m && M.ndr < SF_DRAWS) {  // the glow: its own picture, much blurred
+  if (bglow > 0.02f && (ss == 1.0f || (M.sc != 1.0f && ss >= 0.5f)) && c.main.m && M.ndr < SF_DRAWS) {  // the glow: its own picture, much blurred
     const SfMask *m = c.main.m;
     SfDraw &D = M.dr[M.ndr++];
     D = {};
-    D.m = m, D.X = X + bdx, D.Y = Y + bdy, D.isx = D.isy = 1, D.a = bglow * M.v.a, D.mode = 2;
+    D.m = m, D.X = X + bdx * ss, D.Y = Y + bdy * ss, D.isx = D.isy = 1 / ss, D.a = bglow * M.v.a, D.mode = 2;
     D.k0 = (uint8_t)(m->nl > 3 ? 3 : m->nl - 1), D.fr = 0;
     D.r5 = M.bell_gcol.r * (31 / 255.0f), D.g6 = M.bell_gcol.g * (63 / 255.0f), D.b5 = M.bell_gcol.b * (31 / 255.0f);
     const float reach = 1.5f * (1 << D.k0);
-    D.x0 = D.X - (m->iw * 0.5f + reach), D.x1 = D.X + (m->iw * 0.5f + reach);
-    D.y0 = D.Y - (m->ih * 0.5f + reach), D.y1 = D.Y + (m->ih * 0.5f + reach);
+    D.x0 = D.X - (m->iw * 0.5f + reach) * ss, D.x1 = D.X + (m->iw * 0.5f + reach) * ss;
+    D.y0 = D.Y - (m->ih * 0.5f + reach) * ss, D.y1 = D.Y + (m->ih * 0.5f + reach) * ss;
     b0 = fminf(b0, D.x0), b1 = fminf(b1, D.y0), b2 = fmaxf(b2, D.x1), b3 = fmaxf(b3, D.y1);
   }
   c.bb[0] = b0, c.bb[1] = b1, c.bb[2] = b2, c.bb[3] = b3;
@@ -1913,11 +1915,11 @@ static void sk_sharp(SfRun &M, const SfEl &e, float a, float bdx, float bdy, flo
     E = {};
     E.m = m, E.a = a, E.isx = E.isy = 1;
     E.r5 = e.col.r * (31 / 255.0f), E.g6 = e.col.g * (63 / 255.0f), E.b5 = e.col.b * (31 / 255.0f);
-    if (ss == 1.0f) {
+    if (ss == 1.0f || (M.sc != 1.0f && ss >= 0.5f)) {  // (another size of the layer: as sf_draws)
       const float ox = roundf(sf_vx(M, e.cx) - (m->iw * 0.5f + 2)), oy = roundf(sf_vy(M, e.cy) - (m->ih * 0.5f + 2));
-      if (bth != 0 || bdx != 0 || bdy != 0) {  // (ringing: turned, off by less than a pixel)
-        E.X = sf_vx(M, e.cx) + bdx, E.Y = sf_vy(M, e.cy) + bdy, E.mode = 3, E.cs = cosf(bth), E.sn = sinf(bth);
-        const float hx = m->iw * 0.5f + 2, hy = m->ih * 0.5f + 2;
+      if (ss != 1.0f || bth != 0 || bdx != 0 || bdy != 0) {  // (ringing: turned, off by less than a pixel)
+        E.X = sf_vx(M, e.cx) + bdx * ss, E.Y = sf_vy(M, e.cy) + bdy * ss, E.mode = 3, E.cs = cosf(bth) / ss, E.sn = sinf(bth) / ss;
+        const float hx = (m->iw * 0.5f + 2) * ss * ss, hy = (m->ih * 0.5f + 2) * ss * ss;
         const float ex = fabsf(hx * E.cs) + fabsf(hy * E.sn) + 1, ey = fabsf(hx * E.sn) + fabsf(hy * E.cs) + 1;
         E.x0 = E.X - ex, E.y0 = E.Y - ey, E.x1 = E.X + ex, E.y1 = E.Y + ey;
       } else {
@@ -1937,15 +1939,15 @@ static void sk_sharp(SfRun &M, const SfEl &e, float a, float bdx, float bdy, flo
     }
     sk_grow(bb, E.x0, E.y0, E.x1, E.y1);
   }
-  if (bglow > 0.02f && ss == 1.0f && M.ndr < SF_DRAWS) {  // the glow: its own picture, much blurred
+  if (bglow > 0.02f && (ss == 1.0f || (M.sc != 1.0f && ss >= 0.5f)) && M.ndr < SF_DRAWS) {  // the glow: its own picture, much blurred
     SfDraw &D = M.dr[M.ndr++];
     D = {};
-    D.m = m, D.X = sf_vx(M, e.cx) + bdx, D.Y = sf_vy(M, e.cy) + bdy, D.isx = D.isy = 1, D.a = bglow, D.mode = 2;
+    D.m = m, D.X = sf_vx(M, e.cx) + bdx * ss, D.Y = sf_vy(M, e.cy) + bdy * ss, D.isx = D.isy = 1 / ss, D.a = bglow, D.mode = 2;
     D.k0 = (uint8_t)(m->nl > 3 ? 3 : m->nl - 1), D.fr = 0;
     D.r5 = M.bell_gcol.r * (31 / 255.0f), D.g6 = M.bell_gcol.g * (63 / 255.0f), D.b5 = M.bell_gcol.b * (31 / 255.0f);
     const float reach = 1.5f * (1 << D.k0);
-    D.x0 = D.X - (m->iw * 0.5f + reach), D.x1 = D.X + (m->iw * 0.5f + reach);
-    D.y0 = D.Y - (m->ih * 0.5f + reach), D.y1 = D.Y + (m->ih * 0.5f + reach);
+    D.x0 = D.X - (m->iw * 0.5f + reach) * ss, D.x1 = D.X + (m->iw * 0.5f + reach) * ss;
+    D.y0 = D.Y - (m->ih * 0.5f + reach) * ss, D.y1 = D.Y + (m->ih * 0.5f + reach) * ss;
     sk_grow(bb, D.x0, D.y0, D.x1, D.y1);
   }
 }
@@ -2185,6 +2187,9 @@ static void sf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
     }
   }
   M.t += dt;
+  // (a float's seconds lose their fractions over days awake, and after 4.8 of them the clock stood: taken back while
+  // nothing waits for it; a power of two — the ages stay exact)
+  if (M.t >= 4096 && !moving && !M.after && M.home_at <= 0 && !(M.sk && M.sk->ring_at > 0)) M.t -= 4096, M.bell_t0 -= 4096;
   M.calm = moving ? 0 : M.calm + 1;
   if (M.calm > 20 && !M.after) sf_prewarm(M, L);  // (one screen a still frame)
   // what each piece draws; what changed is damaged (where it was and where it is)
@@ -2337,15 +2342,15 @@ static HALO_HOT void sf_turn(const SfDraw &D, int x0, int y0, int x1, int y1) {
   const int kr = (int)(D.r5 * D.a * (65536.0f / 255) + 0.5f), kg = (int)(D.g6 * D.a * (65536.0f / 255) + 0.5f),
             kb = (int)(D.b5 * D.a * (65536.0f / 255) + 0.5f);
   const float hx = D.m->iw * 0.5f + 2 - 0.5f, hy = D.m->ih * 0.5f + 2 - 0.5f;  // (its middle, pixel centres at whole ones)
-  const int du = (int)(D.cs * 256 + (D.cs >= 0 ? 0.5f : -0.5f)), dv = (int)(-D.sn * 256 + (D.sn <= 0 ? 0.5f : -0.5f));
+  const int du = (int)(D.cs * 65536 + (D.cs >= 0 ? 0.5f : -0.5f)), dv = (int)(-D.sn * 65536 + (D.sn <= 0 ? 0.5f : -0.5f));
   const int bw = hb.w;
   uint16_t *const b0 = hb.buf - hb.y * bw - hb.bx;
   for (int y = ay; y <= by; y++) {
     uint16_t *row = b0 + y * bw;
     const float dx = ax + 0.5f - D.X, dy = y + 0.5f - D.Y;
-    int fu = (int)((dx * D.cs + dy * D.sn + hx) * 256), fv = (int)((-dx * D.sn + dy * D.cs + hy) * 256);
+    int fu = (int)((dx * D.cs + dy * D.sn + hx) * 65536), fv = (int)((-dx * D.sn + dy * D.cs + hy) * 65536);
     for (int x = ax; x <= bx; x++, fu += du, fv += dv) {
-      const int v = sf_b8(Z, fu, fv);
+      const int v = sf_b8(Z, fu >> 8, fv >> 8);
       if (!v) continue;
       const int R = (kr * v + 32768) >> 16, G = (kg * v + 32768) >> 16, B = (kb * v + 32768) >> 16;
       sf_px(row + x, (uint16_t)HALO_PX((uint16_t)(R << 11 | G << 5 | B)), R, G, B);

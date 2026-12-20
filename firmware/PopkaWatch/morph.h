@@ -608,18 +608,18 @@ static MoFit mo_fit(const HaloFont *f, const char *str, float maxW, float maxH, 
     F.nw++, s = e;
   }
   const float sp1 = mo_adv(f, ' ', 1);
-  auto wrap = [&](float e) {  // (the lines a size needs; -1 — it doesn't fit)
+  auto wrap = [&](float e, bool all = false) {  // (the lines a size needs; -1 — it doesn't fit)
     int nl = 0;
     float lw = 0;
     for (int i = 0; i < F.nw; i++) {
       const float ww = mo_w1[i] * e;
-      if (ww > maxW) return -1;
+      if (ww > maxW && !all) return -1;
       if (i && lw + sp1 * e + ww <= maxW) {
         lw += sp1 * e + ww, mo_brk[i] = 0;
         continue;
       }
       mo_brk[i] = 1, lw = ww;
-      if (++nl > maxL) return -1;
+      if (++nl > maxL && !all) return -1;
     }
     return nl * e * 1.1f <= maxH ? nl : -1;
   };
@@ -633,7 +633,7 @@ static MoFit mo_fit(const HaloFont *f, const char *str, float maxW, float maxH, 
       F.em = best[n];
       break;
     }
-  if (wrap(F.em) < 0)  // (nothing fits: the smallest, cut at its lines)
+  if (wrap(F.em) < 0 && (wrap(F.em, true), true))  // (nothing fits — a word wider than a line too: the smallest, cut at its lines)
     for (int i = 0, n = 0; i < F.nw; i++) n += mo_brk[i], mo_brk[i] = mo_brk[i] && n <= maxL;
   for (int i = 0; i < F.nw; i++) F.nl += mo_brk[i];
   if (F.nl > maxL) F.nl = maxL;
@@ -1204,9 +1204,9 @@ static void mo_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       else p.src = p.to >= 0 ? p.to : -2;
     }
   if (M.t > 3600) {  // (rebased now and then: a float's seconds lose their fractions over hours)
-    bool busy = M.say || M.want == MO_TOUR;
+    bool busy = M.say;
     for (int k = 0; k < MO_MAX && !busy; k++) busy = M.p[k].fl;
-    if (!busy) M.tb = mo_mod(M.tb + M.t, 1200), M.t = 0;
+    if (!busy) M.tb = mo_mod(M.tb + M.t, 1200), M.tour_at -= M.t, M.text_at -= M.t, M.fmsg_at -= M.t, M.t = 0;
   }
   const float ta = mo_mod(M.t + M.tb, 1200);
   M.lis += ((M.fhold ? 1 : 0) - M.lis) * (1 - expf(-dt * (M.fhold ? 7 : 3)));
@@ -1241,11 +1241,23 @@ static void mo_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
   if (M.say == 1) mo_show(M, L, MO_ORB), M.say = 2, M.say_at = M.t + 1.05f / M.speed + 0.45f;
   else if (M.say == 2 && M.t >= M.say_at) M.e = 1, M.say = 3, M.say_at = M.t + 0.52f;
   else if ((M.say == 3 || M.say == 4) && M.t >= M.say_at) mo_show(M, L, MO_TEXT);
-  if (clock && M.shown == MO_CLOCK && tm.tm_sec != M.sec) mo_show(M, L, MO_CLOCK, true);
-  if (clock && M.shown == MO_DATE && tm.tm_yday != M.yday && M.yday >= 0) mo_show(M, L, MO_DATE);
-  if (clock) M.sec = tm.tm_sec, M.yday = tm.tm_yday;
+  // (not while a picture waits for its dots: the second's turn put it off for good — one swipe in thirty did nothing)
+  const int sec = tm.tm_min * 60 + tm.tm_sec;  // (asleep in Always On it wakes at second 0 each time)
+  if (clock && !M.pend && M.shown == MO_CLOCK && sec != M.sec) mo_show(M, L, MO_CLOCK, true);
+  if (clock && !M.pend && M.shown == MO_DATE && tm.tm_yday != M.yday && M.yday >= 0) mo_show(M, L, MO_DATE);
+  if (clock) M.sec = sec, M.yday = tm.tm_yday;
   if (M.want == MO_FACE && M.fmsg >= 0 && M.t >= M.fmsg_at) M.fmsg = -1, mo_face_show(M, L, 0);  // (the line: back)
-  if (M.pend == 2 && !M.pend_new) mo_apply_match(M);
+  if (M.pend == 2 && (fc_calm || !M.pend_new)) {
+    mo_apply_match(M);
+    if (fc_calm)  // (Always On: one frame a minute — every dot on its new place in this one; it took three: an old time)
+      for (int k = 0; k < M.hi; k++) {
+        MoP &p = M.p[k];
+        if (!p.fl) continue;
+        p.fl = 0;
+        if (p.leave) p.src = -1, p.a = 0, p.host = p.to >= 0 && mo_t(M, p.to).pid >= 0 ? mo_t(M, p.to).pid : p.host;
+        else p.src = p.to >= 0 ? p.to : -2;
+      }
+  }
   M.pend_new = false;
 
   // The dots this frame (a hidden one at rest is left as it is: unseen, and nothing reads where it is)

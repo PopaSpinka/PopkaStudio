@@ -55,6 +55,14 @@ static void press_update(Press &p, bool held, float dt, const HaloSpringK *k_dow
   halo_spring_run(p.s, p.going_down ? (k_down ? *k_down : K_PRESS) : K_RELEASE, dt);
 }
 
+// A finger down on a list that still flies (or springs back from its end) only stops it: nothing under it is pressed or
+// opened (20 Dec 2026). Slower than this, px/s, the eye sees it standing: a tap is a tap. Asked before halo_list_update —
+// it stops the list on the touch
+#define GL_FLYING 60.0f
+static bool gal_flying(const HaloList &l) {
+  return (l.flinging && fabsf(l.fling_v) > GL_FLYING) || (l.back_on && fabsf(l.back.v) > GL_FLYING);
+}
+
 // A screen's list and what goes with it (HaloWatch's menu, tt_k, sc_*, eb_*)
 #ifndef HALO_ROUND
 struct RgCell {  // gallery_rect.h: a card's place on the page
@@ -236,7 +244,7 @@ static void gal_update(FaceScreen &S, float dt, int depth) {
   if (!g) return;
   HaloFinger &f = halo_finger;
   HaloList &menu = g->list;
-  const bool list = menu.n > 0;
+  const bool list = menu.n > 0, caught = list && f.pressed && gal_flying(menu);
   if (list) {
     halo_list_update(menu, dt);
     // The button: full height at the end of the list, lower — by how far it is from the end (in the rubber past the
@@ -253,6 +261,7 @@ static void gal_update(FaceScreen &S, float dt, int depth) {
     if (g->armed >= 0 && fabsf(f.x0 - CX) > GL_ITEM_W / 2 * menu.fx[i].s) g->armed = -1;
     g->eb_armed = g->edge >= 0 && g->eb_h.x > 60 && f.y0 > CX + EB_R - g->eb_h.x && fabsf(f.x0 - CX) < EB_W / 2;
     if (g->eb_armed) g->armed = -1;
+    if (caught) g->armed = -1, g->eb_armed = false;
   }
   if (f.dragging) g->armed = -1, g->eb_armed = false;
   if (f.tap && g->armed >= 0 && depth >= 0) gl_req = &S.layers[g->item[g->armed]], gl_req_depth = depth;

@@ -226,7 +226,8 @@ static void player_update(float dt) {
     else if (row && fabsf(f.x0 - PR_NEXT_X) < WATCH_SX(50)) pl_armed = 2;
     else if (small && fabsf(f.x0 - PR_VOL_X) < WATCH_SX(44)) pl_small_armed = 0;
     else if (small && fabsf(f.x0 - PR_LIKE_X) < WATCH_SX(44)) pl_small_armed = 1;
-    pr_line = mu_n && fabsf(f.y0 - PR_LINE_Y) < WATCH_SY(26) && f.x0 > PR_LINE_X - WATCH_SX(14) &&
+    // (not under a button: on the 2.06 held wide the big one's reach comes down over the line's — a pause also sought)
+    pr_line = pl_armed < 0 && pl_small_armed < 0 && mu_n && fabsf(f.y0 - PR_LINE_Y) < WATCH_SY(26) && f.x0 > PR_LINE_X - WATCH_SX(14) &&
               f.x0 < PR_LINE_X + PR_LINE_W + WATCH_SX(14);
   }
   if (pr_line && f.down && (!f.dragging || f.horiz) && halo_finger_claim(&pr_line)) pr_seek = halo_clamp01((f.x - PR_LINE_X) / PR_LINE_W);
@@ -371,7 +372,7 @@ static void player_layout(const HaloView &v) {
 // The cover, row by row: the rounded square filled with the gradient straight from the palette; only the rounded edge blends
 static void HALO_HOT pr_cover_draw() {
   const float x0 = PRC.x0, y0 = PRC.y0, x1 = PRC.x1, y1 = PRC.y1, r = PRC.r;
-  if (!halo_hits(x0, y0, x1, y1)) return;
+  if (x1 <= x0 || !halo_hits(x0, y0, x1, y1)) return;  // (not laid out yet: no size)
   const float S = x1 - x0, inv = 256 / (S * 1.393f);
   const int32_t dv = (int32_t)(0.574f * inv * 65536);
   const int ya = max(hb.y, halo_floor(y0)), yb = min(hb.y + hb.rows - 1, halo_floor(y1 - 0.001f));

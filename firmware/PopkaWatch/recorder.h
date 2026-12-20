@@ -403,7 +403,7 @@ static void recorder_tick(float dt) {  // every frame, whatever is on screen
   for (int i = 0; i < 3; i++) press_update(rc_press[i], f.down && rc_active && rc_armed == i, dt);
   rc_active = false;  // recorder_update sets it again while the screen is up
   rc_columns(dt);
-  rc_clock += dt;
+  rc_clock = fmodf(rc_clock + dt, 10);  // (eight pulses)
   const float sec = rc_state == RC_REC ? rc_t : rc_state == RC_PLAY ? (float)rc_pos / rc_rate
                     : rc_state == RC_DONE ? (float)(rc_pos > 0 ? rc_pos : rc_len) / rc_rate : 0;
   const int s = (int)sec;

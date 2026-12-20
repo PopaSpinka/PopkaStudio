@@ -81,7 +81,7 @@ static void dot_tick(DotGame &g, float dt) {
 
 static void dots_tick(float dt) {
   dot_tick(dt_full, dt), dot_tick(dt_mini, dt);
-  dt_t += dt;
+  dt_t = fmodf(dt_t + dt, 2 * HALO_PI);  // (its waves turn 9 and 2 times in it)
 }
 
 // What each dot looks like now; rest — only the ones that changed are redrawn. (x0, y0) — its area on the page

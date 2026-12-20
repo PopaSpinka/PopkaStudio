@@ -101,7 +101,7 @@
 #define QS_CHIP_MIN 96.0f
 #endif
 // What a button does (a tap, a hold); power.h's shade_power takes SI_*
-enum : uint8_t { SI_WIFI, SI_MUTE, SI_AOD, SI_OFF, SI_LOCK, SI_VOL, SI_STUDIO, SI_THEME, SI_NFS, SI_MAPC, SI_ROAM, SI_RACERS, SI_MAPTH, SI_N };  // (SI_THEME: theme.h — one colour on / off)
+enum : uint8_t { SI_WIFI, SI_MUTE, SI_AOD, SI_OFF, SI_LOCK, SI_VOL, SI_STUDIO, SI_THEME, SI_NFS, SI_MAPC, SI_ROAM, SI_RACERS, SI_MAPTH, SI_MAPHOME, SI_N };  // (SI_THEME: theme.h — one colour on / off)
 enum : uint8_t { QA_NONE = 0xFF, QA_SCREEN = 100 };  // (QA_SCREEN + N — open screen N)
 enum : uint8_t { QP_TIME, QP_DATE, QP_BAT, QP_PCT, QP_WIFI, QP_BT, QP_STEPS, QP_WX, QP_MUTE, QP_CHG, QP_AOD, QP_N };
 static const char *const QP_NAME[QP_N] = {"time", "date", "bat", "pct", "wifi", "bt", "steps", "wx", "mute", "chg", "aod"};
@@ -232,7 +232,7 @@ struct ShHit {
   float x0, y0, x1, y1;
   uint8_t item, part;  // part: 0 — the item, 1 — a slider's "−", 2 — its "+"
 };
-static ShHit sh_hits[QS_MAX + 8];
+static ShHit sh_hits[QS_MAX * 3 + 8];  // (edited on the watch an item takes three; Done comes last: with 11 on a page it had no room)
 static int sh_hit_n;
 
 // Brightness: Display's steps when the firmware has Display, else the panel's own (the same table and flash key)
@@ -366,7 +366,7 @@ static const char *qs_word(const char *p, char *w, int n) {  // the next word (u
 }
 static int32_t qs_color(const char *w) { return w[0] == '-' || !w[0] ? -1 : (int32_t)(strtoul(w, nullptr, 16) & 0xFFFFFF); }
 static uint8_t qs_action(const char *w) {
-  static const char *const A[SI_N] = {"wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme", "nfs", "mapc", "roam", "racers", "mapth"};
+  static const char *const A[SI_N] = {"wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme", "nfs", "mapc", "roam", "racers", "mapth", "maphome"};
   if (w[0] == 's' && w[1] >= '0' && w[1] <= '9') return QA_SCREEN + constrain(atoi(w + 1), 0, 100);
   for (int i = 0; i < SI_N; i++)
     if (!strcmp(w, A[i])) return i;
@@ -421,7 +421,7 @@ static bool qs_line_to(QsSpec &S, const char *a) {
       return true;
     }
     p = qs_word(p, w, sizeof(w));
-    int y = atoi(w);
+    int y = constrain(atoi(w), 0, 47);
     while (*p == ' ') p++;
     for (; y < 48 && p[0] && p[1]; y++) {  // a row: 24 bytes, 48 hex digits; its first and last lit column
       int first = 99, last = -1;
@@ -583,7 +583,7 @@ template <class F> static void qs_write(const QsSpec &S, F put) {
   }
   if (S.unlock_s != QS_UNLOCK_S) snprintf(line, sizeof line, "lk %d", S.unlock_s), put(line);
   if (S.fade) put("mo f");
-  static const char *const ACT[SI_N] = {"wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme", "nfs", "mapc", "roam", "racers", "mapth"};
+  static const char *const ACT[SI_N] = {"wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme", "nfs", "mapc", "roam", "racers", "mapth", "maphome"};
   auto act = [&](uint8_t x, char *out) {
     if (x == QA_NONE) strcpy(out, "-");
     else if (x >= QA_SCREEN) sprintf(out, "s%d", x - QA_SCREEN);
@@ -637,7 +637,8 @@ static void qs_flash_flag(bool forget) {  // taken (kept, not offered again) or 
 static void qs_line(const char *a) {
   while (*a == ' ') a++;
   char buf[200];
-  const char *sum = strstr(a, " #");
+  const size_t al = strlen(a);  // (only at the very end: a button "TV #1" was taken for one, and dropped)
+  const char *sum = al >= 4 && a[al - 4] == ' ' && a[al - 3] == '#' && isxdigit((uint8_t)a[al - 2]) && isxdigit((uint8_t)a[al - 1]) ? a + al - 4 : nullptr;
   if (sum) {  // (Live: the sum of the bytes before " #")
     unsigned s = 0;
     for (const char *c = a; c < sum; c++) s += (uint8_t)*c;
@@ -766,6 +767,7 @@ static bool sh_state(const QsItem &q) {  // a button on: its tap's state
     case SI_MAPC: return !gm_nfs_is_on();
     case SI_ROAM: return gm_roam_is_on();  // (the map's free ride: no route)
     case SI_RACERS: return gm_racers_is_on();
+    case SI_MAPHOME: return gm_homemark_is_on();  // (home's mark on the map)
     case SI_MAPTH: return gm_theme_is_on();  // (the map's red theme)
 #endif
   }
@@ -1746,7 +1748,7 @@ static void shade_layout(int s, const FaceScreen &S, int i, const HaloView &v) {
       if (dp <= -1 || dp >= 1) continue;
       sh_tx = dp * HALO_W;
       if (sh_edit && live) {  // (editing on the watch: it wobbles a little, a ground round it as its own corners; its "−" after it)
-        const float t = halo_ms() * 0.001f, mn = fminf(q.w, q.h);
+        const float t = (halo_ms() % 600000) * 0.001f, mn = fminf(q.w, q.h);
         sh_wbx = k == sh_emove ? 0 : 1.3f * sinf(t * 13 + k * 1.9f), sh_wby = k == sh_emove ? 0 : 1.1f * sinf(t * 11 + k * 2.7f);
         const float r = q.kind == 'm' ? fminf(34, mn * 0.3f) : q.kind == 'v' ? mn * 0.5f
                         : q.kind == 's' || q.shape == 'c' || q.shape == 'p' ? mn * 0.5f
@@ -2000,6 +2002,7 @@ static void sh_act(uint8_t what, const QsItem &q) {
     case SI_NFS: gm_nfs_set(!gm_nfs_is_on()); break;  // (one button: NFS ⇄ the classic mode — its name tells which)
     case SI_ROAM: gm_roam_toggle(); break;
     case SI_RACERS: gm_racers_toggle(); break;
+    case SI_MAPHOME: gm_homemark_toggle(); break;
     case SI_MAPTH: gm_theme_toggle(); break;
     case SI_MAPC: gm_nfs_set(false); break;
 #endif

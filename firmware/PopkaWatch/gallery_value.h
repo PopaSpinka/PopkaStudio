@@ -27,8 +27,10 @@ static void gw_value(const FaceLayer &L, bool live, char *out, int n, int depth)
       case FL_CHARGE: {  // the battery's voltage; on USB alone — USB's
         const HaloBattery b = halo_battery();
         const int mv = !b.ok ? 0 : b.present ? b.mv : b.vbus_mv;
-        if (mv > 0) snprintf(out, n, "%d.%02d V", mv / 1000, (mv % 1000) / 10);
-        else snprintf(out, n, "—");
+        if (mv > 0) {
+          snprintf(out, n, TR(FL_CHARGE, "%d.%02d V", "%d.%02d В"), mv / 1000, (mv % 1000) / 10);
+          if (lang_ru(FL_CHARGE)) lang_comma(out);
+        } else snprintf(out, n, "—");
         return;
       }
 #if HAS_DISPLAY

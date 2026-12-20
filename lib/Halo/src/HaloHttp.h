@@ -55,14 +55,27 @@ static bool halo_http_get_json(const char *host, const char *path, JsonDocument 
   // The answer's first bytes — waited for with pauses: Stream's own wait (readStringUntil) spins without one, and a slow
   // server held core 0 past the task watchdog's 5 s — IDLE0 starved, the board restarted (the weather, 26 Nov 2026,
   // with Wi-Fi kept on for the Load over Wi-Fi: the backtrace ended in wx_fetch → readStringUntil)
-  for (const uint32_t t0 = millis(); !client.available() && client.connected() && millis() - t0 < 10000;) delay(10);
-  String status = client.readStringUntil('\n');  // "HTTP/1.1 200 OK"
-  if (status.indexOf(" 200 ") < 0) {
-    LOG("http: %s from %s\n", status.c_str(), host);
+  // (20 Dec 2026: and a server that said nothing, or stopped half-way through its headers, held it the same — so they are
+  // read here, a byte as it comes, with pauses, 10 s in all)
+  char status[64] = "";  // "HTTP/1.1 200 OK"
+  int sn = 0, ends = 0;  // ends — how much of "\r\n\r\n" has just gone by
+  bool first = true;
+  for (const uint32_t t0 = millis(); ends < 4;) {
+    const int c = client.available() ? client.read() : -1;
+    if (c < 0) {
+      if (millis() - t0 > 10000 || (!client.connected() && !client.available())) break;
+      delay(5);
+      continue;
+    }
+    if (c == '\n') first = false;
+    if (first && c != '\r' && sn < (int)sizeof status - 1) status[sn++] = (char)c, status[sn] = 0;
+    ends = c == (ends & 1 ? '\n' : '\r') ? ends + 1 : c == '\r' ? 1 : 0;
+  }
+  if (ends < 4 || !strstr(status, " 200 ")) {
+    LOG("http: %s from %s\n", ends < 4 ? "no whole answer" : status, host);
     client.stop();
     return false;
   }
-  client.find("\r\n\r\n");  // the headers
   // The body into PSRAM first, in big reads: ArduinoJson reading the socket a letter at a time took seconds for a
   // few dozen KB (the Radio's catalog: 38 KB). HTTP/1.0 — the body ends where the connection closes
   size_t cap = 16384, n = 0;

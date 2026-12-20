@@ -24,6 +24,9 @@ function engine() {
   return ready;
 }
 
+// The engine's code is another one now (engine.js renewCode): the next picture — by it
+export const newCode = () => { ready = null; };
+
 // key — the tile's; make() — its layers (made when it is drawn); whole — a whole screen (round, not cut); px — that
 // screen's size (device pixels; none — the tile's)
 export function preview(key, make, whole = false, px = 0) {

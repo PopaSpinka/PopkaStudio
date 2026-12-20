@@ -28,7 +28,7 @@ static void dots_tick(float dt) {
   if (!dt_s) return;
   Snake &S = *dt_s;
   sn_update(S, dt), S.ev_n = 0;  // (no sparks here: the trail is the effect)
-  dt_t += dt;
+  dt_t = fmodf(dt_t + dt, 2 * HALO_PI);  // (its waves turn 9 and 2 times in it)
   const float k = expf(-dt * 4);
   for (int i = 0; i < DT_G * DT_G; i++) dt_heat[i] *= k;
   for (int i = 0; i < S.n; i++) dt_heat[S.body[i]] = fmaxf(dt_heat[S.body[i]], 1 - 0.5f * i / S.n);

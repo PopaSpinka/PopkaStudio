@@ -16,8 +16,13 @@
 #include <algorithm>
 #include <cmath>
 #include <new>
+#include "WString.h"
+using std::abs;
+using std::isinf;
+using std::isnan;
 using std::max;
 using std::min;
+using std::round;
 #endif
 
 // ---------- Attributes the board needs and the browser does not ----------
@@ -34,9 +39,30 @@ using std::min;
 #define PI 3.1415926535897932384626433832795
 #endif
 #define constrain(amt, low, high) ((amt) < (low) ? (low) : ((amt) > (high) ? (high) : (amt)))
-#define radians(deg) ((deg) * 0.017453292519943295)
-#define degrees(rad) ((rad) * 57.29577951308232)
+#define TWO_PI 6.283185307179586476925286766559
+#define HALF_PI 1.5707963267948966192313216916398
+#define DEG_TO_RAD 0.017453292519943295769236907684886
+#define RAD_TO_DEG 57.295779513082320876798154814105
+#define radians(deg) ((deg) * DEG_TO_RAD)
+#define degrees(rad) ((rad) * RAD_TO_DEG)
 #define sq(x) ((x) * (x))
+#define lowByte(w) ((uint8_t)((w) & 0xff))
+#define highByte(w) ((uint8_t)((w) >> 8))
+#define bit(b) (1UL << (b))
+#define bitRead(value, bit) (((value) >> (bit)) & 0x01)
+#define bitSet(value, bit) ((value) |= (1UL << (bit)))
+#define bitClear(value, bit) ((value) &= ~(1UL << (bit)))
+#define bitWrite(value, bit, bitvalue) ((bitvalue) ? bitSet(value, bit) : bitClear(value, bit))
+// The board's own words (cores/esp32/Arduino.h): a whole screen (development/) must not get a name here that the board
+// refuses — "HaloItem word" built for the page and not for the board — nor be refused one that the board takes
+typedef bool boolean;
+typedef uint8_t byte;
+typedef unsigned int word;
+#ifdef __cplusplus
+static inline uint16_t makeWord(uint16_t w) { return w; }
+static inline uint16_t makeWord(uint8_t h, uint8_t l) { return h << 8 | l; }
+#define word(...) makeWord(__VA_ARGS__)
+#endif
 
 // ---------- Time: the page's clock (halo_web.cpp) ----------
 uint32_t millis();
@@ -66,6 +92,10 @@ struct WebSerial {
   size_t write(const uint8_t *p, size_t n) { return fwrite(p, 1, n, stdout); }
   size_t write(uint8_t c) { return fputc(c, stdout) == EOF ? 0 : 1; }
   size_t print(const char *s) { return fputs(s, stdout) >= 0 ? strlen(s) : 0; }
+  size_t print(const String &s) { return print(s.c_str()); }
+  size_t print(char c) { return write((uint8_t)c); }
+  String readString() { return String(); }
+  String readStringUntil(char) { return String(); }
   size_t print(int v) { return printf("%d", v); }
   size_t print(unsigned v) { return printf("%u", v); }
   size_t print(long v) { return printf("%ld", v); }
@@ -145,4 +175,14 @@ static inline size_t heap_caps_get_free_size(uint32_t caps) {
 static inline size_t heap_caps_get_largest_free_block(uint32_t caps) { return heap_caps_get_free_size(caps); }
 static inline uint32_t esp_cpu_get_cycle_count() { return micros() * 240; }
 uint32_t esp_random();  // halo_web.cpp: the same sequence on every start
+#ifdef __cplusplus
+static inline long random(long top) { return top > 0 ? (long)(esp_random() % (uint32_t)top) : 0; }
+static inline long random(long low, long high) { return low < high ? low + random(high - low) : low; }
+static inline void randomSeed(unsigned long) {}
+static inline long map(long x, long in0, long in1, long out0, long out1) {
+  return in1 == in0 ? -1 : (x - in0) * (out1 - out0) / (in1 - in0) + out0;
+}
+#endif
+static inline int analogRead(int) { return 0; }
+static inline void analogWrite(int, int) {}
 #include "esp_timer.h"

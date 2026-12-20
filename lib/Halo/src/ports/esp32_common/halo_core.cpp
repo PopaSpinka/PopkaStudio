@@ -196,16 +196,24 @@ static void print_log(const char *) {
 }
 
 // ---------- Картинка в порт (для shot): формат tools/screenshot.py ----------
+// (the computer stopped reading half-way through a shot, the cable still in: the loop waited here for good — no commands,
+// no settings saved)
+bool hc_serial_all(const uint8_t *p, size_t n) {
+  for (uint32_t last = millis(); n;) {
+    const size_t k = Serial.write(p, min<size_t>(n, 4096));
+    p += k, n -= k;
+    if (k) last = millis();
+    else if (millis() - last > 3000) return false;
+    else delay(1);
+  }
+  return true;
+}
 void hc_send_image(const uint16_t *px, int w, int h) {
   uint32_t sum = 0;
   for (size_t i = 0; i < (size_t)w * h; i++) sum += px[i];
   halo_serial_binary(true);
   Serial.printf("SHOT %d %d\n", w, h);
-  const uint8_t *p = (const uint8_t *)px;
-  for (size_t left = (size_t)w * h * 2; left;) {
-    const size_t n = Serial.write(p, min<size_t>(left, 4096));
-    p += n, left -= n;
-  }
+  hc_serial_all((const uint8_t *)px, (size_t)w * h * 2);
   Serial.printf("\nSHOT END %lu\n", (unsigned long)sum);
   halo_serial_binary(false);
 }
@@ -462,7 +470,7 @@ static void trace_dump() {
   const uint8_t *parts[2] = {(const uint8_t *)(arch + s0), (const uint8_t *)arch};
   const size_t lens[2] = {n0 * sizeof(TraceRec), (n - n0) * sizeof(TraceRec)};
   for (int k = 0; k < 2; k++)
-    for (size_t off = 0; off < lens[k];) off += Serial.write(parts[k] + off, min<size_t>(lens[k] - off, 4096));
+    if (!hc_serial_all(parts[k], lens[k])) break;
   Serial.printf("\nTRACE END %lu\n", (unsigned long)sum);
   halo_serial_binary(false);
   pump_give();

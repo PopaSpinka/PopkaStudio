@@ -1,6 +1,8 @@
 // ru-state.js — Russian for the studio (i18n.js): the catalogs of state.js (KINDS, looks, moods, sections, functions,
 // zones, presets), shade.js (the quick settings panel's actions, pieces, shapes) and stage.js (screen names, the pager)
 const D = {
+  'Tilt': 'Наклон',
+  'Cells': 'Клетки',
   // ---------- KINDS: the layers, their names and descriptions ----------
   'Date line': 'Строка даты',
   'Weekday, day, month': 'День недели, число, месяц',
@@ -592,6 +594,7 @@ const D = {
   'Map: NFS ⇄ Classic': 'Карта: NFS ⇄ обычный',
   'Map: free ride, no route': 'Карта: свободная езда без маршрута',
   'Map: racers': 'Карта: гонщики',
+  'Map: home mark': 'Карта: значок дома',
   'Map: Roadster theme': 'Карта: тема Roadster',
   'Map: classic mode': 'Карта: обычный режим',
   'Battery %': 'Батарея %',

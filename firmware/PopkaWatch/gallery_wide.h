@@ -278,10 +278,12 @@ static void gw_update(FaceScreen &S, float dt, int depth) {
   HaloFinger &f = halo_finger;
   HaloList &page = g.list;
   const bool drum = gw_drum(g.look);
+  // (a touch on a page or a drum still flying only stops it: gal_flying; the drum — by its rows, 1 a second)
+  const bool caught = f.pressed && (drum ? gw_abs(g.snap.v) > 1 : gal_flying(page));
   if (drum) gw_snap(g, dt);
   else halo_list_update(page, dt);
   gw_refresh(S, g);
-  if (f.pressed) g.armed = gw_hit(g, f.x0, f.y0), g.press_ms = halo_ms();
+  if (f.pressed) g.armed = caught ? -1 : gw_hit(g, f.x0, f.y0), g.press_ms = halo_ms();
   if (f.dragging) g.armed = -1;
   if (f.tap && g.armed >= 0 && depth >= 0) {  // (the Drum: a row not in the window comes into it first)
     if (!drum || g.armed == gw_focus(g)) gw_request(S, g, g.armed, depth);

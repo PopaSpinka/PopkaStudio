@@ -123,7 +123,8 @@ enum : uint8_t {
   FL_TPART,     // a part of Timer's screens (a tile, the dial's ring, a button, a line…): where it stands, its size, its
                 // corners and colors — the screen's Timer draws it (timer.h TP_*); itself it draws nothing
   FL_UPDSET,    // Settings › Update: the slider into Update mode, a screen of its own (settings.h, updset.h; the 2.06)
-  FL_GPSMAP     // GPS map: the district, a car on its routes, the HUD (gpsmap.h; the round 1.75 G)
+  FL_GPSMAP,    // GPS map: the district, a car on its routes, the HUD (gpsmap.h; the round 1.75 G)
+  FL_PIECE      // a piece: what lives in a folder of its own, development/<name>/ (piece.h); which — icon (its id)
 };
 static inline bool fl_wxw(uint8_t k) {  // a weather widget (wxwidgets.h)
   return k >= FL_WXDIGITS && k <= FL_WXWEEK;
@@ -162,6 +163,13 @@ static inline bool fl_rpart(uint8_t k) {  // a part of the Radio's main screen
 #endif
 #ifndef HAS_GPSMAP
 #define HAS_GPSMAP 0
+#endif
+// Pieces (piece.h): what lives in folders of their own, development/<name>/ — in a firmware whose project has one
+// (FN_PIECES, config.h), always in the editor's page
+#if defined(__EMSCRIPTEN__) || (defined(FN_PIECES) && FN_PIECES)
+#define HAS_PIECES 1
+#else
+#define HAS_PIECES 0
 #endif
 // Watch face parts (wface.h): in a firmware whose project has one (FN_WFACE, config.h), always in a rectangular watch's
 // page (its fonts are the watch's: WATCH_APP_FONTS)
@@ -299,6 +307,9 @@ struct FaceRun {
 #endif
 #if HAS_WFACE
   struct WfRun *wf;        // a watch face's part: its items (wface.h; in PSRAM)
+#endif
+#if HAS_PIECES
+  struct Piece *pc;        // a piece of development/: the piece itself (piece.h; in PSRAM)
 #endif
 #if HAS_MORPH
   struct MoRun *mo;        // Dot morph: its dots, its two pictures, its masks (morph.h; in PSRAM)
@@ -548,6 +559,9 @@ static bool face_over_others(const FaceScreen &S, int i);  // (below: does a lay
 #if HAS_SHIFT
 #include "shift.h"       // Liquid / Focus
 #endif
+#if HAS_PIECES
+#include "piece.h"     // the pieces of development/<name>/
+#endif
 #include "stars.h"     // the starry background
 #include "pixelart.h"  // pixel art
 #if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
@@ -658,12 +672,13 @@ static inline bool fl_section(uint8_t k) {
       ;
 }
 static void face_layer_clear(FaceRun &R) {
+  dv_run_free(R);  // (the first: its R.g lies inside its own block — wx_layer_free gave the block away by it, and here it was
+                   // read and freed again: a broken heap, found by the memory check of 20 Dec 2026)
   wx_layer_free(R);
 #if HAS_STARS
   stars_layer_free(R);
 #endif
   free(R.txt);
-  dv_run_free(R);
   rd_part_free(R);
 #if HAS_SCLOCK
   sc_layer_free(R);
@@ -691,6 +706,9 @@ static void face_layer_clear(FaceRun &R) {
 #endif
 #if HAS_SHIFT
   sf_layer_free(R);
+#endif
+#if HAS_PIECES
+  pc_layer_free(R);
 #endif
   // Afresh in its own place: no copy on the stack (it is ~4.8 KB; Live rebuilds a layer in the frame task — 6 KB)
   R.~FaceRun();
@@ -748,6 +766,9 @@ static void face_layer_build(const FaceScreen &S, int i) {
 #endif
 #if HAS_SHIFT
   if (L.kind == FL_SHIFT) return sf_layer_build(S, i);
+#endif
+#if HAS_PIECES
+  if (L.kind == FL_PIECE) return pc_layer_build(S, i);
 #endif
 #if HAS_FLOW
   if (L.kind == FL_FPART) return;  // (Dot flow's part: the flow layer builds it, flow.h)
@@ -832,6 +853,9 @@ static bool face_layer_rebuild(const FaceLayer &was, const FaceLayer &L) {
 #if HAS_TIMER
   if (L.kind == FL_TPART) return was.kind != L.kind;  // (Timer reads it every frame, timer.h)
 #endif
+#if HAS_PIECES
+  if (L.kind == FL_PIECE) return was.kind != L.kind;  // (a piece reads its numbers every frame; another one — studio_set)
+#endif
   return was.kind != L.kind || was.font != L.font || was.font2 != L.font2 || was.spacing != L.spacing ||
          was.k != L.k || was.p != L.p || (L.kind == FL_CURVE && was.p3 != L.p3);
 }
@@ -873,6 +897,9 @@ static void face_build() {
 #if HAS_SHIFT
   halo_command("shift", sf_command);  // shift liquid|focus|down|up|left|right|tap|hold|refill|stat (shift.h)
 #endif
+#if HAS_PIECES
+  halo_command("piece", pc_command);  // piece <its name> <words> — to that piece (piece.h: command())
+#endif
   halo_command("wx", [](const char *a) { fc_cmd_wx = *a ? atoi(a) : -2; });  // wx N — a demo day; wx — the real weather
   halo_command("demo", [](const char *) { fc_cmd_demo = true; });
   halo_command("tick", [](const char *a) { fc_cmd_shift = 60 * (*a ? atoi(a) : 1); });
@@ -893,6 +920,9 @@ static void face_tick(float dt) {
 #endif
 #if HAS_TALK
   tk_tick(dt);  // (Agent: a finger held on the face — before Halo's navigation takes it)
+#endif
+#if HAS_PIECES
+  pc_tick();  // (a drag on a piece that takes one — the same)
 #endif
   if (fc_cmd_wx != -1) face_weather(fc_cmd_wx < 0 ? -1 : fc_cmd_wx), fc_cmd_wx = -1;
   if (fc_cmd_demo) face_demo(), fc_cmd_demo = false;
@@ -1098,6 +1128,12 @@ static void screen_layout(int s, const HaloView &v) {
 #if HAS_SHIFT
     if (L.kind == FL_SHIFT) {
       sf_layout(S, i, L.hidden ? 0 : 1, v);
+      continue;
+    }
+#endif
+#if HAS_PIECES
+    if (L.kind == FL_PIECE) {
+      pc_layout(S, i, L.hidden ? 0 : 1, v);
       continue;
     }
 #endif
@@ -1311,6 +1347,10 @@ static void screen_draw(int s) {
     } else if (L.kind == FL_SHIFT) {
       sf_draw(S, i);
 #endif
+#if HAS_PIECES
+    } else if (L.kind == FL_PIECE) {
+      pc_draw(S, i);
+#endif
     } else if (fl_paged(L.kind)) {
       if (paged) continue;
       paged = true;
@@ -1400,6 +1440,9 @@ static void screen_update(int s, float dt, int depth) {
 #if HAS_MORPH
   mo_tap(S);  // (a Dot morph without a link: its next picture)
 #endif
+#if HAS_PIECES
+  pc_finger(S);  // (a piece without a link: what it does itself)
+#endif
 }
 
 // The screen open right over the face (a layer of the face with a link)
@@ -1468,7 +1511,18 @@ static void face_update(float) {
 #if HAS_MORPH
   mo_tap(S);  // (a Dot morph without a link: its next picture)
 #endif
+#if HAS_PIECES
+  pc_finger(S);  // (a piece without a link: what it does itself)
+#endif
 }
+#if HAS_PIECES
+static const FaceScreen *pc_top() {  // (the screen a finger is on, at rest; nullptr — one is on its way)
+  if (halo_nav_on_face()) return &face_scr[0];
+  if (halo_nav_over()) return face_over >= 0 && face_over < face_scr_n ? &face_scr[face_over] : nullptr;
+  const int d = halo_nav_depth();
+  return d < NAV_LEVELS && nav_scr[d] >= 0 && nav_scr[d] < face_scr_n ? &face_scr[nav_scr[d]] : nullptr;
+}
+#endif
 
 static const HaloScreen FACE = {nullptr, face_update, face_layout, face_draw};
 

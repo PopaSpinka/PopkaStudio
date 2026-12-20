@@ -347,7 +347,7 @@ struct WJob {
 };
 #define WQ 8
 static WJob wq[WQ];
-static volatile int wq_head, wq_tail;
+static volatile uint32_t wq_head, wq_tail;  // (unsigned: past 2^31 an int's % is negative)
 static portMUX_TYPE wq_mux = portMUX_INITIALIZER_UNLOCKED;
 static uint16_t *bufs[MAX_BUFS];
 static int nbufs, next_buf;

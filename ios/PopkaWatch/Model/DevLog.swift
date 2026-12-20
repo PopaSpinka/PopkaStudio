@@ -22,7 +22,8 @@ enum DevFiles {
   static let reports = "dev-reports.txt"
   static let visits = "visits.csv"
 
-  static func url(_ name: String) -> URL { URL.documentsDirectory.appending(path: name) }
+  static var folder = URL.documentsDirectory  // (an app that embeds this folder keeps the files in its own one)
+  static func url(_ name: String) -> URL { folder.appending(path: name) }
 
   // bytes; nil — no file yet
   static func size(_ name: String) -> Int? {

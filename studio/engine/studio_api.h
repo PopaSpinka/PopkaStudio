@@ -28,7 +28,7 @@ static std::vector<const HaloImage *const *> st_icons;
 static char st_text[ST_SCREENS][ST_LAYERS][3][40];  // the gallery's text: the title, the line under it, the icon
 static char st_long[ST_SCREENS][ST_LAYERS][192];     // the title's room: Dot morph's text — 60 letters of Cyrillic (MO_TXT)
 static char st_name[ST_SCREENS][40];                // the screens' names (an empty one shows its name)
-static float st_boxes[ST_LAYERS * 4], st_places[ST_LAYERS * 2], st_bases[FL_UPDSET * 2 + 4], st_radii[ST_LAYERS * 2];
+static float st_boxes[ST_LAYERS * 4], st_places[ST_LAYERS * 2], st_bases[FL_PIECE * 2 + 2], st_radii[ST_LAYERS * 2];
 static int st_pin = -1, st_page = 0;
 
 void web_loop(HaloUpdate update, HaloDraw draw);  // halo_web.cpp
@@ -167,12 +167,13 @@ EMSCRIPTEN_KEEPALIVE int studio_set(const char *json) {
       L.icons = is >= 0 && is < (int)st_icons.size() ? st_icons[is] : nullptr;
       L.tap = o["tap"] | -1, L.fx = o["fx"] | (int)HALO_FX_FADE, L.p = o["p"] | 0.0f;
       L.hidden = o["hidden"] | false;
-      bool texts = false;
+      bool texts = false, piece = false;
       const char *in[3] = {o["t"] | "", o["u"] | "", o["i"] | ""};
       for (int k = 0; k < 3; k++) {
         char *buf = k ? st_text[s][i][k] : st_long[s][i];
         const size_t room = (k ? sizeof(st_text[0][0][0]) : sizeof(st_long[0][0])) - 1;
-        texts |= strncmp(buf, in[k], room) != 0;
+        const bool other = strncmp(buf, in[k], room) != 0;
+        texts |= other, piece |= other && k == 2;
         strncpy(buf, in[k], room);
       }
       L.text = st_long[s][i], L.sub = st_text[s][i][1], L.icon = st_text[s][i][2];
@@ -187,7 +188,8 @@ EMSCRIPTEN_KEEPALIVE int studio_set(const char *json) {
 #endif
       const FaceLayer &old = S.layers[i];
       // (Dot morph takes a new text itself: its dots fly to it, out of the orb — morph.h)
-      const bool fresh = i >= was || (texts && L.kind != FL_MORPH) || face_layer_rebuild(old, L);
+      // (a piece reads its words every frame: made anew only as another piece — piece.h)
+      const bool fresh = i >= was || (L.kind == FL_PIECE ? piece : texts && L.kind != FL_MORPH) || face_layer_rebuild(old, L);
       S.layers[i] = L;
       if (fresh) face_layer_build(S, i);
     }
@@ -412,6 +414,7 @@ EMSCRIPTEN_KEEPALIVE float *studio_bases() {
   st_bases[FL_THEMESET * 2] = CX, st_bases[FL_THEMESET * 2 + 1] = CY;  // (Theme's, themeset.h: the same)
   st_bases[FL_UPDSET * 2] = CX, st_bases[FL_UPDSET * 2 + 1] = CY;  // (Update's, updset.h: the same)
   st_bases[FL_UPDSET * 2 + 2] = CX, st_bases[FL_UPDSET * 2 + 3] = CY;  // (the next kind's — the GPS map's, private: the whole screen)
+  st_bases[FL_PIECE * 2] = CX, st_bases[FL_PIECE * 2 + 1] = CY;  // (a piece of development/, piece.h: by the screen's middle)
   st_bases[FL_TIMER * 2] = CX, st_bases[FL_TIMER * 2 + 1] = CY;  // (Timer, timer.h: the whole screen)
   st_bases[FL_TPART * 2] = CX, st_bases[FL_TPART * 2 + 1] = CY;  // (Timer's parts: each where Timer has it, timer.h)
   st_bases[FL_AGENT * 2] = CX, st_bases[FL_AGENT * 2 + 1] = CY;  // (the agent, agent.h: by the screen's middle)

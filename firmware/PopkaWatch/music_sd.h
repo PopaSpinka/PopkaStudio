@@ -36,7 +36,7 @@
 #pragma pop_macro("DP")
 
 #define MS_MAX MU_MAX        // tracks on the card
-#define MS_PATH 128          // a file's path, UTF-8
+#define MS_PATH 264          // a file's path, UTF-8 (a FAT name is up to 255 bytes here)
 #define MS_PCM 16384         // decoded samples (PSRAM): 0.74 s; a power of two
 #define MS_INB 4096          // the MP3 decoder's input window
 #define MS_ROOM 3400         // room the ring keeps for one piece: 1152 WAV frames at 8 kHz make 3176 samples
@@ -49,6 +49,9 @@ struct MsFile {
   uint32_t at, end;  // where the sound starts and ends in the file
   uint32_t rate;     // WAV's rate (MP3's: from its frames)
 };
+static volatile bool ms_stopped;  // the decoder gave up (the card is out): the player's button goes to Play (player_tick)
+static volatile uint16_t ms_skip;  // start the track at this part of it, of 65536 (the time line)
+static int ms_lost;  // tracks that did not open, one after another
 static MsFile *ms_files;  // MS_MAX (PSRAM)
 static bool mu_sd;        // the player's tracks are the card's
 static int mu_flash_n;    // the flash's tracks (the music command: studio.py writes them when there are none)
@@ -171,7 +174,7 @@ static bool ms_mp3_probe(File &f, MsFile &m, MuTrack &t, uint8_t *buf, int cap) 
     for (int i = 0; i + 10 <= n;) {
       if (!buf[i]) break;  // the padding
       const uint32_t fs = ver == 4 ? ms_syncsafe(buf + i + 4) : ms_be32(buf + i + 4);
-      if (fs == 0 || i + 10 + fs > (uint32_t)n) break;
+      if (fs == 0 || fs > (uint32_t)(n - i - 10)) break;  // (not i + 10 + fs: a damaged size wraps around)
       if (!memcmp(buf + i, "TIT2", 4)) ms_id3_text(title, sizeof(title), buf + i + 10, fs);
       if (!memcmp(buf + i, "TPE1", 4)) ms_id3_text(artist, sizeof(artist), buf + i + 10, fs);
       i += 10 + fs;
@@ -213,16 +216,16 @@ static bool ms_wav_probe(File &f, MsFile &m, MuTrack &t) {
   int ch = 0, bits = 0, fmt = 0;
   uint32_t rate = 0;
   while (f.read(h, 8) == 8) {
-    const uint32_t len = ms_le32(h + 4), pos = f.position();
+    const uint32_t len = ms_le32(h + 4), pos = f.position(), rest = f.size() > pos ? f.size() - pos : 0;
     if (!memcmp(h, "fmt ", 4) && len >= 16 && f.read(h + 8, 16) == 16) {
       fmt = h[8] | h[9] << 8, ch = h[10] | h[11] << 8, rate = ms_le32(h + 12), bits = h[22] | h[23] << 8;
     } else if (!memcmp(h, "data", 4)) {
       if ((fmt != 1 && fmt != 0xFFFE) || bits != 16 || ch < 1 || ch > 2 || rate < 8000) return false;
-      m.kind = MSF_WAV, m.ch = ch, m.rate = rate, m.at = pos, m.end = min((uint32_t)f.size(), pos + len);
+      m.kind = MSF_WAV, m.ch = ch, m.rate = rate, m.at = pos, m.end = pos + min(len, rest);  // (a stream's: 0xFFFFFFFF)
       t.samples = (uint32_t)((uint64_t)(m.end - m.at) / (2 * ch) * mu_rate / rate);
       return true;
     }
-    if (!f.seek(pos + len + (len & 1))) break;
+    if (len >= rest || !f.seek(pos + len + (len & 1))) break;  // (longer than the file: damaged — pos + len went round, for ever)
   }
   return false;
 }
@@ -324,8 +327,16 @@ static void ms_dec_loop(void *) {
       if (f) f.close();
       const int t = ms_want;
       m = t >= 0 && t < mu_n ? &ms_files[t] : nullptr;
-      if (m && (f = MS_FS.open(m->path)) && f.seek(m->at)) left_in_file = m->end - m->at;
-      else m = nullptr, LOG("sd: can't open track %d\n", t);
+      if (m && (f = MS_FS.open(m->path)) && f.seek(m->at)) {
+        left_in_file = m->end - m->at, ms_lost = 0;
+        uint32_t skip = (uint32_t)((uint64_t)left_in_file * ms_skip >> 16);
+        if (m->kind == MSF_WAV) skip -= skip % (2 * m->ch);  // (a whole sample; an MP3 finds its next frame itself)
+        if (skip && f.seek(m->at + skip)) left_in_file -= skip;
+      }
+      else {
+        m = nullptr, LOG("sd: can't open track %d\n", t);
+        if (++ms_lost >= mu_n) mu_play = false, ms_stopped = true, ms_lost = 0, LOG("sd: no track opens (the card is out?) — stopped\n");
+      }
       in = inb, left = 0, ms_rpos = 0, ms_prev = 0, ms_src[0] = 0, ms_eof = !m;
       ms_drop = true;
       while (ms_drop && gen == ms_gen) vTaskDelay(1);  // (the fill drops the stale samples, then the new ones come)
@@ -379,7 +390,8 @@ static void ms_dec_loop(void *) {
       continue;
     }
     if (err) {
-      ms_st_errs++, in++, left--;
+      ms_st_errs++;
+      if (left > 0) in++, left--;
       continue;
     }
     ms_st_us += esp_timer_get_time() - t0, ms_st_frames++;
@@ -394,9 +406,20 @@ static int ms_fill(int16_t *out, int n) {
   const int cmd = mu_cmd;
   if (cmd >= 0 && cmd < mu_n) {
     mu_cmd = -1;
+    ms_skip = 0;
     ms_starting = true, ms_want = cmd, mu_cur = cmd, mu_pos = 0, mu_ended = false;
     __atomic_add_fetch(&ms_gen, 1, __ATOMIC_RELEASE);
   }
+#ifndef HALO_ROUND
+  const int32_t seek = mu_seek;
+  if (seek >= 0 && mu_cur >= 0 && mu_cur < mu_n && !ms_starting) {  // (the time line: the same track anew, from there)
+    mu_seek = -1;
+    const uint32_t all = mu_tracks[mu_cur].samples;
+    ms_skip = all ? (uint16_t)min<uint64_t>(65535, (uint64_t)seek * 65536 / all) : 0;
+    ms_starting = true, ms_want = mu_cur, mu_pos = seek, mu_ended = false;
+    __atomic_add_fetch(&ms_gen, 1, __ATOMIC_RELEASE);
+  }
+#endif
   if (ms_drop) ms_pr = ms_pw, ms_drop = false;
   if (!mu_play || ms_starting || mu_ended) return 0;
   const int k = min((uint32_t)n, ms_pused());

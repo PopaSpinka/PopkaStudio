@@ -5,7 +5,9 @@
 // the contact, and support in two cards (variant 2 of web/mockups/support.html, 23 Nov 2026): subscribe on YouTube
 // (?sub_confirmation=1 — YouTube asks "Subscribe?" at once) and "Runs on tokens" — Chip in opens a menu of GitHub
 // Sponsors, Buy Me a Coffee and Boosty. A newer version out: the heart opens "What's new" instead (About is a link there).
-import { updatesPending, openUpdates, updateInfo, checkNow, onUpdates } from './update.js';
+// "Back to 3.10" in the version's row (20 Dec 2026): the version the last update replaced, asked once more in the same
+// row; a tick — the projects as they were then too (studio.py back_job).
+import { updatesPending, openUpdates, updateInfo, checkNow, onUpdates, restartStudio } from './update.js';
 import { T } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,16 +16,23 @@ let openIt = () => {};
 export const openAbout = () => openIt();
 
 export function initAbout() {
-  const box = $('about'), win = $('about-win'), st = $('about-st'), act = $('about-act');
+  const box = $('about'), win = $('about-win'), st = $('about-st'), act = $('about-act'), back = $('about-back');
   const shown = () => box.classList.contains('on');
-  let version = '', phase = '', run = null, timer = 0;  // (phase: '' — as updateInfo says; 'checking', 'error')
+  let version = '', phase = '', run = null, timer = 0;  // (phase: '' — as updateInfo says; 'checking', 'error', 'back' — asked)
 
   // the version's row: what update.js knows (checked: up to date / newer out), or what goes on now
   const row = () => {
-    const i = updateInfo(), v = esc(i?.version || version);
-    let cls = '', html = `<b>${v}</b>`, btn = 'Check', blue = false;
+    const i = updateInfo(), v = esc(i?.version || version), old = i?.back;
+    let cls = '', html = `<b>${v}</b>`, btn = 'Check', blue = false, second = old ? T`Back to ${old.v}` : '';
     if (run?.state === 'running') {
-      cls = 'run', html = `<span class="ab-bar"><i style="width:${run.pct}%"></i></span><span class="dim">${T`Updating ${run.pct}%`}</span>`, btn = '';
+      cls = 'run', html = `<span class="ab-bar"><i style="width:${run.pct}%"></i></span><span class="dim">${run.back ? T`Going back ${run.pct}%` : T`Updating ${run.pct}%`}</span>`, btn = second = '';
+    } else if (run?.back && ['done', 'restarting', 'error'].includes(run.state)) {
+      cls = run.state === 'error' ? 'error' : 'ok', second = '', blue = true;
+      html = run.state === 'error' ? `<i class="ab-dot"></i>${esc(T(run.error))}` : `<i class="ab-dot"></i><b>${esc(run.to || '')}</b><span class="dim">${esc(T(run.note || ''))}</span>`;
+      btn = run.state === 'done' ? 'Restart' : '';
+    } else if (phase === 'back' && old) {
+      html = `<b>${T`Back to ${old.v}?`}</b>${old.projects ? `<label class="ab-tick"><input type="checkbox"><span>${T('Projects as they were then, too ({0})', old.projects)}</span></label>` : ''}`;
+      btn = 'Go back', second = 'Cancel', blue = true;
     } else if (phase === 'checking') {
       html = `<i class="ab-spin"></i><b>${v}</b><span class="dim">· Checking…</span>`, btn = '';
     } else if (i?.newer?.length) {
@@ -36,6 +45,7 @@ export function initAbout() {
     }
     st.className = 'ab-st ' + cls, st.innerHTML = html;
     act.hidden = !btn, act.textContent = btn, act.classList.toggle('blue', blue);
+    back.hidden = !second, back.textContent = second;
   };
   const follow = async () => {  // (an update going on: its percent here while About is open)
     clearTimeout(timer);
@@ -43,7 +53,18 @@ export function initAbout() {
     row();
     if (shown() && run?.state === 'running') timer = setTimeout(follow, 500);
   };
+  back.addEventListener('click', () => { phase = phase === 'back' ? '' : 'back', row(); });
+  const goBack = async () => {
+    const projects = !!st.querySelector('input')?.checked;
+    phase = '', run = { back: true, state: 'running', pct: 0 }, row();
+    const r = await fetch('/api/update', { method: 'POST', body: JSON.stringify({ back: true, projects }) }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : { error: 'PopkaStudio is not running' };
+    if (r?.ok) return follow();
+    run = { back: true, state: 'error', error: j.error === 'Busy' ? 'A Load is running: try again when it ends' : j.error || 'It stopped' }, row();
+  };
   act.addEventListener('click', async () => {
+    if (phase === 'back') return goBack();
+    if (run?.back && run.state === 'done') return restartStudio(run.to, (s) => { run = { ...run, ...s }, row(); });
     if (updateInfo()?.newer?.length) return close(), openUpdates();  // (What's new / Restart: that window does it)
     phase = 'checking', row();
     try {
@@ -63,7 +84,7 @@ export function initAbout() {
     win.classList.add('instant'), tab(1);
     requestAnimationFrame(() => win.classList.remove('instant'));
     box.classList.add('on'), box.setAttribute('aria-hidden', 'false');
-    phase = phase === 'checking' ? phase : '', row(), follow();
+    phase = phase === 'checking' ? phase : '', run = run?.state === 'running' ? run : null, row(), follow();
     win.focus({ preventScroll: true });
   };
   // Chip in: the menu of the three services over the gold card; a click anywhere else, a pick or Esc closes it

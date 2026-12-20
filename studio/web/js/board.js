@@ -16,12 +16,16 @@
 // port, kept with the board (the next time shown at once). A firmware not ours — "Save its firmware": a copy into
 // studio/backups (only what it needs: ~11 KB/s over the S3's USB). The first Load onto other firmware can save it
 // first (a box in its question). A Load that couldn't reach the board's loader — the BOOT help: hold BOOT, plug in.
+//
+// A whole screen of development/ on its page (whole.js: loadFor) — the same card, the same Load, of that screen: its
+// board, only by the cable, and nothing of it is remembered in the project behind.
 import { BOARD, WAY, screenIcon } from './screen.js';
 import { state, emit, on, change, saveAndRemember, projectName } from './state.js';
 import { T, RU } from './i18n.js';
+import { pieceOf, pieceName } from './pieces.js';
 
 const $ = (id) => document.getElementById(id);
-let ports = [], boards = [];
+let ports = [], boards = [], all = [];  // (boards — the one a Load is for; all — every board there is)
 let phase = 'idle', idleAt = 0;  // 'idle' | 'running' | 'done' | 'error'
 let userPickedPort = '', lastPid = '';
 const picked = new Set();  // the boards whose model was picked by itself once (the user may change it after)
@@ -34,13 +38,34 @@ const offered = (() => {
 })();
 let shown = '';
 
+// What a Load is of: the open project (null) — or a whole screen: {id, name(), board: its board's passport, way, trouble():
+// what is wrong in its code now, told(kind, words): how its Load went}
+let thing = null;
+const itsBoard = () => thing?.board || BOARD;
+const itsName = () => (thing ? thing.name() : projectName());
+export function loadFor(w) {
+  thing = w, userPickedPort = '';
+  closeAsk(), $('board-pop').hidden = true;
+  if (w) ports = ports.filter((p) => !p.wifi);  // (by the cable only: studio.py)
+  $('board-port').replaceChildren();
+  fillModel(), showTurn(), mark(), refresh();
+}
+function fillModel() {
+  const b = itsBoard(), model = $('board-model');
+  if (model.value === b.id && model.options.length) return;
+  boards = thing ? [b] : all.filter((q) => q.id === b.id);
+  model.replaceChildren(...boards.map((q) => new Option(q.short || q.name, q.id)));
+}
+export const boardMark = () => mark();  // (its trouble came or went)
+
 // A project's name by its id (studio.py: /api/projects), asked before a Load's question; not known — its id made readable
 const names = new Map();
 const pidName = (pid) => names.get(pid) || pid.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+const screenName = (id) => (pieceOf(id) ? pieceName(pieceOf(id)) : pidName(id));  // (a whole screen of development/)
 async function knowNames() {
   try { for (const q of (await (await fetch('/api/projects', { cache: 'no-store' })).json()).projects) names.set(q.id, q.name); } catch (e) { /* the id then */ }
 }
-const targetOf = () => (state.project?.target && typeof state.project.target === 'object' ? state.project.target : {});
+const targetOf = () => (!thing && state.project?.target && typeof state.project.target === 'object' ? state.project.target : {});
 
 function boundSummary(t) {
   const parts = [];
@@ -52,7 +77,7 @@ function boundSummary(t) {
 }
 
 function rememberTarget(p) {
-  if (!p || !state.project) return;
+  if (!p || !state.project || thing) return;
   const prev = targetOf();
   const prevMac = (prev.mac || '').toUpperCase();
   const nextMac = (p.mac || '').toUpperCase();
@@ -78,9 +103,9 @@ function pickBestPort(list, prevPort) {
     || (t.ip && list.find((p) => p.ip && p.ip === t.ip))
     || (t.com && list.find((p) => !p.wifi && p.port === t.com && (!tMac || !p.mac || p.mac.toUpperCase() === tMac)));
   if (byTarget) return byTarget.port;
-  const byProject = state.pid && list.find((p) => p.state === 'ours' && p.project === state.pid);
+  const byProject = list.find((p) => p.state === 'ours' && isIt(p));
   if (byProject) return byProject.port;
-  const byModel = list.find((p) => p.model === BOARD.id);
+  const byModel = list.find((p) => p.model === itsBoard().id);
   if (byModel) return byModel.port;
   if (prevPort && list.some((p) => p.port === prevPort)) return prevPort;
   return list[0].port;
@@ -88,9 +113,10 @@ function pickBestPort(list, prevPort) {
 
 function mismatchWarning(p) {
   if (!p) return '';
-  if (p.check && Array.isArray(p.check.fits) && !p.check.fits.includes(BOARD.id)) {
+  const b = itsBoard();
+  if (p.check && Array.isArray(p.check.fits) && !p.check.fits.includes(b.id)) {
     const fw = p.check.firmware?.project ? `, ${p.check.firmware.project}` : '';
-    return T`${p.name} (${p.check.chip || T('unknown chip')}${fw}) doesn't fit ${BOARD.short || BOARD.name}. Load anyway?`;
+    return T`${p.name} (${p.check.chip || T('unknown chip')}${fw}) doesn't fit ${b.short || b.name}. Load anyway?`;
   }
   const t = targetOf(), tMac = (t.mac || '').toUpperCase(), pMac = (p.mac || '').toUpperCase();
   if (tMac && pMac && tMac !== pMac) {
@@ -99,11 +125,14 @@ function mismatchWarning(p) {
   if (!tMac && (t.com || t.ip) && p.port !== t.port && p.port !== t.com && (!p.ip || p.ip !== t.ip)) {
     return T`This project is bound to ${boundSummary(t)}, but ${p.name} is selected. Load onto ${p.name} anyway?`;
   }
-  if (p.state === 'ours' && p.project && p.project !== state.pid) {
-    return T`${p.name} runs the project “${pidName(p.project)}”. Replace it with “${projectName()}”?`;
+  if (p.state === 'ours' && p.project && !isIt(p)) {
+    return T`${p.name} runs the project “${pidName(p.project)}”. Replace it with “${itsName()}”?`;
+  }
+  if (p.state === 'ours' && p.piece && !isIt(p)) {  // (a whole screen of development/)
+    return T`${p.name} runs “${screenName(p.piece)}”. Replace it with “${itsName()}”?`;
   }
   if (p.state === 'other') {
-    return T`${p.name} runs other firmware. Load “${projectName()}” onto it?`;
+    return T`${p.name} runs other firmware. Load “${itsName()}” onto it?`;
   }
   return '';
 }
@@ -111,16 +140,16 @@ function mismatchWarning(p) {
 async function refresh() {
   try {
     const r = await (await fetch('/api/boards', { cache: 'no-store' })).json();
-    const model = $('board-model');
-    if (!model.options.length) boards = r.boards.filter((b) => b.id === BOARD.id), model.replaceChildren(...boards.map((b) => new Option(b.short || b.name, b.id)));
+    const list = thing ? r.ports.filter((p) => !p.wifi) : r.ports;
+    all = r.boards, fillModel();
     const sel = $('board-port'), was = sel.value;
-    const names = r.ports.map((p) => `${p.port}\t${p.name}`).join('\n');
-    const best = pickBestPort(r.ports, was);
-    if (names !== ports.map((p) => `${p.port}\t${p.name}`).join('\n') || (best && sel.value !== best)) {
-      sel.replaceChildren(...(r.ports.length ? r.ports.map((p) => new Option(p.name, p.port)) : [new Option('not connected', '')]));
-      if (best && r.ports.some((p) => p.port === best)) sel.value = best;
+    const names = list.map((p) => `${p.port}\t${p.name}`).join('\n');
+    const best = pickBestPort(list, was);
+    if (!sel.options.length || names !== ports.map((p) => `${p.port}\t${p.name}`).join('\n') || (best && sel.value !== best)) {
+      sel.replaceChildren(...(list.length ? list.map((p) => new Option(p.name, p.port)) : [new Option('not connected', '')]));
+      if (best && list.some((p) => p.port === best)) sel.value = best;
     }
-    ports = r.ports;
+    ports = list;
   } catch (e) {
     ports = [];
   }
@@ -132,15 +161,15 @@ async function refresh() {
   if (p?.model && !picked.has(key) && boards.some((b) => b.id === p.model)) picked.add(key), ($('board-model').value = p.model);
   mark();
   // The quick settings panel edited on the watch (shade_watch.h: qsedit) — this project's watch: take it into the project?
-  if (p?.qsedit && p.project === state.pid && !qsAsked.has(key)) {
+  if (!thing && p?.qsedit && p.project === state.pid && !qsAsked.has(key)) {
     qsAsked.add(key);
-    ask($('board-btn').closest('.card-head'), 'The quick settings panel was changed on the watch. Take it into the project?', 'Take', () => qsPull('take'),
-      { no: 'Keep mine', onNo: () => qsPull('forget') });
+    ask($('board-btn').closest('.card-head'), 'The quick settings panel was changed on the watch. Take it into the project?', 'Take', () => qsPull('take', p.port),
+      { no: 'Keep mine', onNo: () => qsPull('forget', p.port) });
   }
 }
 const qsAsked = new Set();
-async function qsPull(act) {
-  const r = await fetch('/api/shade/pull', { method: 'POST', body: JSON.stringify({ act }) }).then((x) => x.json()).catch(() => ({}));
+async function qsPull(act, port) {
+  const r = await fetch('/api/shade/pull', { method: 'POST', body: JSON.stringify({ act, port }) }).then((x) => x.json()).catch(() => ({}));
   if (act === 'take' && r.lines?.length) window.dispatchEvent(new CustomEvent('qs-pulled', { detail: r.lines }));
 }
 
@@ -149,15 +178,27 @@ const current = () => ports.find((p) => p.port === $('board-port').value) || por
 const CHIP = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.2"/><path d="M5.6 4.7 6.2 1.6h3.6l.6 3.1M5.6 11.3l.6 3.1h3.6l.6-3.1"/></svg>';
 const WAVES = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 6.2a9.2 9.2 0 0 1 12.8 0M3.7 8.4a6.2 6.2 0 0 1 8.6 0M5.8 10.6a3.2 3.2 0 0 1 4.4 0"/><circle cx="8" cy="12.9" r=".6"/></svg>';
 
+// Is it what a Load would put there?
+const isProject = (p) => !!p.project && p.project === state.pid;
+const isIt = (p) => (thing ? p.piece === thing.id : isProject(p));
+
 // What is on the board, for Live and the dot: none | wait | ours (this project) | project (ours, another one or made
-// before hello) | other
-export function boardState() {
+// before hello) | other. For a whole screen's page (is = isIt) — ours: that very screen
+export function boardState(is = isProject) {
   const p = current();
   if (!p) return { state: 'none' };
   if (p.state === undefined) return { state: 'legacy', port: p.port };  // (an older studio.py: it doesn't ask — as before)
-  const s = p.state === 'ours' ? (p.project && p.project === state.pid ? 'ours' : 'project')
+  const s = p.state === 'ours' ? (is(p) ? 'ours' : 'project')
     : p.state === 'old' ? 'project' : p.state === 'other' ? 'other' : 'wait';
-  return { state: s, port: p.port, mac: p.mac, project: p.project || '', fw: p.fw || '', loaded: p.loaded || '' };
+  return { state: s, port: p.port, mac: p.mac, project: p.project || '', piece: p.piece || '', fw: p.fw || '', loaded: p.loaded || '' };
+}
+
+// The same in a word or two, for a whole screen's page: its row "On the board"
+export async function onBoard() {
+  const st = boardState(isIt);
+  if (st.state === 'project' && st.project && !names.has(st.project)) await knowNames();
+  return { none: T('not connected'), wait: T('checking…'), ours: T('this screen'), other: T('other firmware'), legacy: T('connected'),
+    project: st.piece ? screenName(st.piece) : st.project ? pidName(st.project) : T('another project') }[st.state];
 }
 
 // "2026-11-06T12:03" → "6 Nov 12:03"
@@ -169,13 +210,14 @@ function when(t) {
 // The tips, the dot; Load — enabled when there is a board and nothing runs
 function mark() {
   const b = boards.find((q) => q.id === $('board-model').value), port = $('board-port').selectedOptions[0]?.text;
-  const st = boardState();
+  const st = boardState(isIt), since = st.loaded ? T`, loaded ${when(st.loaded)}` : '';
+  const there = st.project || (st.piece && screenName(st.piece));
   const what = {
     none: T('not connected'), wait: T('checking what is on it…'),
-    ours: T`PopkaStudio ${st.fw} · this project` + (st.loaded ? T`, loaded ${when(st.loaded)}` : ''),
-    project: st.project ? T`PopkaStudio ${st.fw} · ${st.project}${st.loaded ? T`, loaded ${when(st.loaded)}` : ''} — Load this one for Live`
-      : T('PopkaStudio, an older firmware'),
-    other: T('other firmware — Load PopkaStudio onto it to use Live'),
+    ours: (thing ? T`PopkaStudio ${st.fw} · this screen` : T`PopkaStudio ${st.fw} · this project`) + since,
+    project: !there ? T('PopkaStudio, an older firmware') : thing ? `PopkaStudio ${st.fw} · ${there}${since}`
+      : T`PopkaStudio ${st.fw} · ${there}${since} — Load this one for Live`,
+    other: thing ? T('other firmware') : T('other firmware — Load PopkaStudio onto it to use Live'),
     legacy: T('connected'),
   }[st.state];
   $('board-btn').title = (b ? b.name : T('Board')) + (ports.length ? ` · ${port} · ${what}` : ' · ' + T('not connected'));
@@ -190,12 +232,17 @@ function mark() {
   const nap = air && !p.awake;  // (a watch asleep: the gray dot)
   btn.classList.toggle('on', st.state !== 'none' && !nap);
   for (const k of ['ours', 'project', 'other', 'wait']) btn.classList.toggle('st-' + k, st.state === k && !nap);
-  const now = `${st.state}|${st.project}|${st.port}`;
+  const now = `${st.state}|${st.project}|${st.piece}|${st.port}`;
   if (now !== shown) shown = now, emit('board');  // (Live: locked or not)
   if (st.state === 'other' && st.mac && (offered[st.mac] ?? -1) < (current()?.since || 0) && phase !== 'running') offer(st.mac);
   if (phase === 'running') return;
-  $('flash').disabled = !ports.length || BOARD.load === false;
-  if (phase === 'idle') $('flash').title = !ports.length ? 'Connect the board by USB' : air ? 'Load over Wi-Fi' : 'Load the watch onto the board';
+  $('flash').disabled = !ports.length || itsBoard().load === false;
+  const trouble = thing?.trouble() || '';  // (a mistake in its code: pale — a click says which, and loads anyway if asked to)
+  $('flash').classList.toggle('held', !!trouble);
+  if (phase === 'idle') {
+    $('flash').title = !ports.length ? 'Connect the board by USB' : trouble || (thing ? 'Load this screen onto the board'
+      : air ? 'Load over Wi-Fi' : 'Load the watch onto the board');
+  }
 }
 
 // A small question under its button: a line and two buttons (Live's too: live.js)
@@ -227,7 +274,7 @@ export function closeAsk() {
 // A new board with other firmware: once — Load PopkaStudio onto it?
 function offer(mac) {
   // (not now — Try, the start window, another question open: asked at the next look, kept only once it was shown)
-  if (document.body.dataset.mode === 'try' || document.querySelector('.start.on, .ask-pop')) return;
+  if (thing || document.body.dataset.mode === 'try' || document.querySelector('.start.on, .ask-pop')) return;
   offered[mac] = Math.floor(Date.now() / 1000);
   localStorage.setItem('popka.offered', JSON.stringify(offered));
   ask($('board-btn').closest('.card-head'), 'This board runs other firmware. Load PopkaStudio onto it — then Live works too.', 'Load',
@@ -261,12 +308,14 @@ function show(kind, progress = 0, tip = '') {
   mark();
 }
 
-// Load: the project, and who it is (its id and revision: the board's hello says them after)
-export async function loadNow(confirmed = false) {
+// Load: the project, and who it is (its id and revision: the board's hello says them after) — or the whole screen.
+// asked — its mistake was shown already: Load anyway (the page may lack what the board has)
+export async function loadNow(confirmed = false, asked = false) {
   if (phase === 'running' || !ports.length) return;
-  const p = current();
+  const p = current(), it = thing;
   if (!confirmed) {
-    if (p?.state === 'ours' && p.project && p.project !== state.pid) await knowNames();
+    if (!asked && it?.trouble()) return void ask($('board-btn').closest('.card-head'), it.trouble(), 'Load anyway', () => loadNow(false, true));
+    if (p?.state === 'ours' && p.project && !isIt(p)) await knowNames();
     const warn = mismatchWarning(p);
     if (warn) {
       ask($('board-btn').closest('.card-head'), warn, 'Load anyway', () => loadNow(true));
@@ -277,16 +326,22 @@ export async function loadNow(confirmed = false) {
   rememberTarget(p);
   clearTimeout(idleAt);
   show('running', 0, 'Starting');
+  const pid = state.pid;
+  const port = $('board-port').value;
   const r = await fetch('/api/flash', {
-    method: 'POST', body: JSON.stringify({ project: state.project, port: $('board-port').value, pid: state.pid, rev: state.rev }),
+    method: 'POST', body: JSON.stringify(it ? { piece: it.id, board: it.board.id, way: it.way, port }
+      : { project: state.project, port, pid: state.pid, rev: state.rev }),
   }).catch(() => null);
   if (!r || !r.ok) {
     const e = r ? await r.json().catch(() => ({})) : {};
+    it?.told('error', e.error || 'Could not start');
     return finish('error', e.error || 'Could not start');
   }
   follow((j) => {
-    if (j.state === 'done') rememberTarget(ports.find((x) => x.port === p.port) || p);
-    finish(j.state, j.step.replace(/^Failed: /, ''), j.hint);
+    if (j.state === 'done' && !it && pid === state.pid) rememberTarget(ports.find((x) => x.port === p.port) || p);
+    const words = j.step.replace(/^Failed: /, '');
+    it?.told(j.state, words);
+    finish(j.state, words, j.hint);
   });
 }
 
@@ -312,7 +367,7 @@ function follow(done) {
 // it is built, and waits — ask to charge it or turn Studio on (the round 1.75C's shade has no Studio: to charge it)
 let asking = null;
 function asleep(on) {
-  if (on && !asking) {
+  if (on && !asking?.isConnected) {  // (closed by a click elsewhere: back again — its Cancel is the only one)
     asking = ask($('board-btn').closest('.card-head'), BOARD.shape === 'round' ? 'The watch isn\'t listening. Put it on charge — the Load goes on by itself.'
       : 'The watch isn\'t listening. Put it on charge or turn on Studio in its shade — the Load goes on by itself.', '', null,
       { no: 'Cancel', onNo: () => fetch('/api/flash/cancel', { method: 'POST', body: '{}' }) });
@@ -356,7 +411,7 @@ function showCheck() {
   $('check-btn').disabled = checking || !p || phase === 'running';
   $('check-btn').textContent = checking ? 'Checking… the board restarts' : 'Check the board';
   const t = targetOf();
-  const bound = (t.com || t.ip || t.mac) ? boundSummary(t) : '';
+  const bound = (t.com || t.ip || t.mac) ? boundSummary(t) : '';  // (a whole screen has none)
   if (!c) {
     if (!bound) return box.replaceChildren();
     const r = document.createElement('div');
@@ -425,7 +480,7 @@ function turnedWay() {
   return null;
 }
 function showTurn() {
-  const to = turnedWay();
+  const to = thing ? null : turnedWay();
   $('turn-row').hidden = !to;
   const turned = !!to && !BOARD.popkawatch.ways[WAY];  // (now the turned one)
   for (const b of $('turn-seg').children) b.classList.toggle('on', (b.dataset.turned === '1') === turned);
@@ -434,12 +489,17 @@ async function turn() {
   const to = turnedWay();
   if (!to || phase === 'running') return;
   change((p) => { p.orientation = to; }, { history: false });
-  await saveAndRemember(state.pid);
+  if (!(await saveAndRemember(state.pid))) return;
   try { sessionStorage.setItem('popka.opening', 'open'); } catch (e) { /* the start window then */ }
   location.reload();
 }
 
+let ready = false;
 export function initBoard() {
+  lastPid = state.pid;
+  showTurn();
+  if (ready) return;  // (a whole screen's page opened before the editor was built: whole.js)
+  ready = true;
   for (const b of $('turn-seg').children) b.onclick = () => (b.classList.contains('on') ? null : turn());
   on((what) => {
     if (what === 'project') {
@@ -454,8 +514,6 @@ export function initBoard() {
       }
     }
   });
-  lastPid = state.pid;
-  showTurn();
   if (BOARD.shape !== 'round') $('board-btn').querySelector('svg').innerHTML = screenIcon();  // (the screen's own shape)
   $('flash').onclick = () => (phase !== 'running' ? loadNow() : null);
   $('board-btn').onclick = () => { toggle($('board-pop')); showCheck(); };

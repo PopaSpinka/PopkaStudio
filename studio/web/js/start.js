@@ -2,7 +2,9 @@
 // projects in one window (since 17 Nov 2026, variant I of web/mockups/boards.html) — every board in a column on the left
 // (its picture, name, screen and how many projects; a board not ready yet is shown as Soon), on the right the picked
 // one: its picture, what it is and what it has (its passport's "about" and "has"), and its projects — a new one, or one
-// of them to open, rename or delete; 2 a new project's name. It shows when the page starts; again from the top left
+// of them to open, rename or delete; under them Development (since 20 Dec 2026): whole screens, each a firmware of its
+// own (development/; whole.js — its page), and ready projects; 2 a new one's name. It shows when the page starts; again
+// from the top left
 // (PopkaStudio or the project's name), at the open project's board. A project's circle is its watch face: the picture
 // the page makes a while after each save (thumbSoon), kept next to the project by studio.py.
 import { state, on, openProject, closeProject, change, projectName, home, screens, newLayer, FACE_SCREEN, saveAndRemember } from './state.js';
@@ -10,7 +12,9 @@ import { BOARD, WAY, TW, TH, cornerCss } from './screen.js';
 import { engines } from './engine.js';
 import { preview } from './previews.js';
 import { justUpdated } from './update.js';
-import { T, RU } from './i18n.js';
+import { pieceOf, pieces, pieceName, bigPieces, loadPieces, onPieces, tellPieces, newScreen, renamePiece, deletePiece } from './pieces.js';
+import { openWhole, closeWhole, wholeOpen, initWhole } from './whole.js';
+import { T, RU, ago, wayName } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 let boards = [], projects = [], board = null, way = null, kind = null, opened = false, onOpen = null, ready = null;
@@ -70,19 +74,12 @@ function picture(b, cls = '') {
 
 const thumbUrl = (p) => `/api/thumb?p=${p.id}&v=${p.thumb}`;
 // The picked board's projects of one kind: plain ones (null) or PopkaWatch ones ('popkawatch': the 2.06 worn as a watch)
-// (a copy from the YouTube tab — not here: it opens from its card there, the Boards tab is the working projects)
-const mine = (k = null) => projects.filter((p) => p.board === board && (p.kind || null) === k && !p.yt);
+// (a copy from the YouTube tab — not here: it opens from its card there, the Boards tab is the working projects; neither
+// is one that stands in Development)
+const mine = (k = null) => projects.filter((p) => p.board === board && (p.kind || null) === k && !p.yt && !made().some((q) => q.of === p.id));
+// … and what is made for it beside them: whole screens, ready projects (of — the project itself: PopkaMaps, its author's)
+const made = () => bigPieces(board).filter((p) => !p.of || projects.some((q) => q.id === p.of));
 const current = () => boards.find((b) => b.id === board);
-
-// When a project was edited: Now, 5 min ago, 3 h ago, Yesterday, 2 Nov
-function when(t) {
-  const s = Date.now() / 1000 - t, d = new Date(t * 1000), today = new Date();
-  if (s < 60) return 'Now';
-  if (s < 3600) return T`${Math.floor(s / 60)} min ago`;
-  if (d.toDateString() === today.toDateString()) return T`${Math.floor(s / 3600)} h ago`;
-  if (new Date(today - 864e5).toDateString() === d.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString(RU ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== today.getFullYear() && { year: 'numeric' }) });
-}
 
 function names(b) {
   const t = document.createElement('span');
@@ -230,7 +227,7 @@ function ytPage(p) {
   }));
   const open = make('button', 'ytp-btn pri');
   open.innerHTML = SVG.load + 'Open project';
-  open.onclick = () => ytUse(p, open);
+  open.onclick = async () => { if (await use('/api/youtube', p, open)) refresh(); };
   step('Load the firmware', 'My build, ready to go. Move or remove things, then Load', [open], true);
   if (p.app) step('Get the iPhone app', 'The weather and the time over Bluetooth', [ytLink(SVG.apple + ' How to', IPHONE_APP)]);
   // the last step: the video (no link yet — "soon"), a like and the channel
@@ -247,7 +244,7 @@ function ytPage(p) {
   scr.style.width = `min(82%, ${Math.round(300 * w / h)}px)`;
   scr.style.borderRadius = b.shape === 'round' ? '50%' : b.corner ? cornerCss(w, h, b.corner) : '5%';
   scr.replaceChildren(...(p.screen ? [Object.assign(new Image(), { alt: '', draggable: false, src: `/api/youtube/pic?p=${p.id}&f=screen&v=${p.screen}` })] : []));
-  $('ytp-has').textContent = p.has.join(' · ');
+  $('ytp-has').textContent = p.has.map((x) => T(x)).join(' · ');
   open.focus({ preventScroll: true });
 }
 
@@ -274,16 +271,19 @@ function renderYt() {
   $('yt-grid').replaceChildren(...(ytBoard ? yt.filter((p) => p.board === ytBoard).map((p) => ytCard(p)) : heads.map((p) => ytCard(p, ytKin(p)))));
 }
 
-async function ytUse(p, el) {
+// A ready project (YouTube's, development/'s) opened: one's own copy of it → what went wrong ('' — nothing)
+async function use(url, p, el) {
+  let bad = '';
   el.classList.add('busy');
   try {
-    const r = await fetch('/api/youtube', { method: 'POST', body: JSON.stringify({ use: p.id }) });
+    const r = await fetch(url, { method: 'POST', body: JSON.stringify({ use: p.id }) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || r.status);
     projects = j.projects;
     await pick(j.id, j.fresh);
-  } catch (e) { refresh(); }
+  } catch (e) { bad = e.message; }
   el.classList.remove('busy');
+  return bad;
 }
 
 // ---------- Step 1: the boards on the left, the picked one and its projects on the right ----------
@@ -295,7 +295,7 @@ function renderBoards() {
     row.setAttribute('aria-pressed', String(b.id === board));
     const pic = make('span', 'pic');
     pic.append(picture(b, 'mini'));
-    const n = projects.filter((p) => p.board === b.id && !p.yt).length;
+    const n = projects.filter((p) => p.board === b.id && !p.yt).length + bigPieces(b.id).filter((p) => p.mine && p.form === 'screen').length;
     row.append(pic, names(b), b.soon ? make('span', 'soon', 'SOON') : make('span', 'cnt', n || ''));
     row.onclick = () => { if (board !== b.id) board = b.id, renderBoards(), renderProjects(); };
     return row;
@@ -317,16 +317,18 @@ function renderProjects() {
   }
   $('start-board').replaceChildren(pic, text);
   const grid = $('start-grid'), watch = !!b.popkawatch && !b.soon;
-  $('start-plab').hidden = !!b.soon;
+  $('start-plab').hidden = $('start-dlab').hidden = $('start-dgrid').hidden = !!b.soon;
   $('start-wlab').hidden = $('start-wgrid').hidden = !watch;  // (PopkaWatch: a section of its own, below the projects)
   if (b.soon) return fill(grid, b), grid.replaceChildren(make('div', 'start-empty', 'This board is coming. Its projects open here once it is ready.'));
   $('start-nproj').textContent = mine().length || '';
-  fill(grid, b, null);
-  if (watch) $('start-nwatch').textContent = mine('popkawatch').length || '', fill($('start-wgrid'), b, 'popkawatch');
+  fill(grid, b, null, mine().map(projectTile));
+  if (watch) $('start-nwatch').textContent = mine('popkawatch').length || '', fill($('start-wgrid'), b, 'popkawatch', mine('popkawatch').map(projectTile));
+  $('start-ndev').textContent = made().length || '';
+  fill($('start-dgrid'), b, 'screen', made().sort((p, q) => q.edited - p.edited).map(madeTile));
 }
 
-// One section's grid: New (a project of that kind), then its projects, the newest first
-function fill(grid, b, k) {
+// One section's grid: New (a project of that kind, a whole screen), then what there is, the newest first
+function fill(grid, b, k, tiles) {
   grid.dataset.shape = b.shape;
   grid.style.setProperty('--th-ratio', `${b.w} / ${b.h}`);  // (New in the board's shape — one used either way up: as it was)
   grid.classList.toggle('oneway', !b.orientations);
@@ -334,7 +336,7 @@ function fill(grid, b, k) {
   const add = make('button', 'ptile new');
   add.innerHTML = `<span class="th plus">${ICON.plus}</span><span class="nm">New</span><span class="when">&nbsp;</span>`;
   add.onclick = () => go(2, false, k);
-  grid.replaceChildren(add, ...mine(k).map(tile));
+  grid.replaceChildren(add, ...tiles);
 }
 
 // A project being opened after the page reloaded for its board (pick → reload): the start window is filled at once and
@@ -342,32 +344,54 @@ function fill(grid, b, k) {
 // the firmware changed); before, the window stayed empty all that time (13 Dec 2026)
 let opening = null, openingSlow = false;
 
-function tile(p) {
+// A project: a click opens it; kept for good (PopkaMaps: studio.py "fixed") — no new name, no bin
+const projectTile = (p) => tile({
+  name: p.name, edited: p.edited, pic: p.pic || (p.thumb && thumbUrl(p)), way: p.orientation, cur: opened && !wholeOpen() && p.id === state.pid, opening: p.id === opening,
+  open: () => pick(p.id), ...(!p.fixed && { rename: (name) => rename(p, name), remove: () => remove(p) }),
+});
+// What is in Development: a whole screen — its page; a ready project — the project itself, its author's, or one's own copy
+function madeTile(p) {
+  const name = pieceName(p), pic = p.pictured && `/api/pieces/pic?id=${p.id}&v=${p.pictured}`, q = p.of && projects.find((x) => x.id === p.of);
+  if (q) return projectTile({ ...q, name, pic, fixed: true });
+  const el = tile({
+    name, edited: p.edited, pic, way: p.way || current().orientation, cur: wholeOpen()?.id === p.id,
+    open: async () => {
+      if (p.form === 'screen') return openScreen(p);
+      const bad = await use('/api/pieces', p, el);
+      if (bad) el.classList.add('bad'), (el.title = T(bad));
+    },
+    ...(p.mine && { rename: (to) => piece(renamePiece(p.id, to)), remove: () => piece(deletePiece(p.id)) }),
+  });
+  if (p.error) el.classList.add('bad'), (el.title = T(p.error));
+  return el;
+}
+
+// t: {name, edited, pic — its picture's address, way — up, cur — the open one, opening, open(), rename(name), remove()}
+function tile(t) {
   const el = document.createElement('div');
-  el.className = 'ptile' + (opened && p.id === state.pid ? ' cur' : '') + (p.id === opening ? ' opening' : '');
+  el.className = 'ptile' + (t.cur ? ' cur' : '') + (t.opening ? ' opening' : '');
   // A rectangular board's picture in its own shape (a board used either way up: in this project's)
-  const b = current(), pw = b?.orientations?.[p.orientation];
+  const b = current(), pw = b?.orientations?.[t.way];
   if (b?.shape === 'rect') el.style.setProperty('--th-ratio', `${pw?.w || b.w} / ${pw?.h || b.h}`), el.classList.add('shaped');
   if (b?.corner) el.style.setProperty('--th-r', cornerCss(pw?.w || b.w, pw?.h || b.h, b.corner));  // (its glass's corners)
   el.tabIndex = 0;
-  el.innerHTML = `<span class="ring">${p.thumb ? `<img class="th" alt="" draggable="false" src="${thumbUrl(p)}">` : '<span class="th ini"></span>'}
-    ${p.fixed ? '' : `<button class="pen" title="Rename" aria-label="Rename">${ICON.pen}</button>
+  el.innerHTML = `<span class="ring">${t.pic ? `<img class="th" alt="" draggable="false" src="${t.pic}">` : '<span class="th ini"></span>'}
+    ${!t.rename ? '' : `<button class="pen" title="Rename" aria-label="Rename">${ICON.pen}</button>
     <button class="trash" title="Delete" aria-label="Delete">${ICON.trash}</button>`}</span>
-    <span class="nm"></span><span class="when">${p.id === opening ? T(openingSlow ? 'Preparing the preview…' : 'Opening…') : when(p.edited)}</span>`;
+    <span class="nm" translate="no"></span><span class="when">${t.opening ? T(openingSlow ? 'Preparing the preview…' : 'Opening…') : ago(t.edited)}</span>`;
   const nm = el.querySelector('.nm');
-  nm.textContent = p.name;
+  nm.textContent = t.name;
   const ini = el.querySelector('.ini');  // (no picture yet — made when it is opened: its first letter)
-  if (ini) ini.textContent = p.name.slice(0, 1).toUpperCase();
-  el.onclick = (e) => { if (!e.target.closest('.trash, .pen, input')) pick(p.id); };
-  el.onkeydown = (e) => { if (e.key === 'Enter' && e.target === el) pick(p.id); };
-  // A project kept for good (PopkaMaps: studio.py "fixed") — no new name, no bin
-  if (p.fixed) return el;
+  if (ini) ini.textContent = t.name.slice(0, 1).toUpperCase();
+  el.onclick = (e) => { if (!e.target.closest('.trash, .pen, input')) t.open(); };
+  el.onkeydown = (e) => { if (e.key === 'Enter' && e.target === el) t.open(); };
+  if (!t.rename) return el;
   // A new name: the pen, or a double click on the name (Enter or leaving it keeps it, Esc — the old one)
   nm.onclick = (e) => e.stopPropagation();
   nm.ondblclick = el.querySelector('.pen').onclick = (e) => {
     e.stopPropagation();
     if (el.querySelector('.nm-edit')) return;
-    const input = Object.assign(document.createElement('input'), { value: p.name, maxLength: 40, className: 'nm-edit' });
+    const input = Object.assign(document.createElement('input'), { value: t.name, maxLength: 40, className: 'nm-edit' });
     nm.replaceWith(input);
     input.focus(), input.select();
     let done = false;
@@ -375,18 +399,18 @@ function tile(p) {
       if (done) return;
       done = true;
       const name = input.value.trim().replace(/\s+/g, ' ');
-      if (keep && name && name !== p.name) rename(p, name);
+      if (keep && name && name !== t.name) t.rename(name);
       else input.replaceWith(nm);
     };
     input.onkeydown = (k) => { k.stopPropagation(); if (k.key === 'Enter') finish(true); if (k.key === 'Escape') finish(false); };
     input.onblur = () => finish(true);
   };
-  // Delete: a click makes the bin red, a second one deletes (to projects/.trash); away from the circle — nothing
+  // Delete: a click makes the bin red, a second one deletes (to projects/.trash, development/.trash); away from the circle — nothing
   const bin = el.querySelector('.trash');
   bin.onclick = (e) => {
     e.stopPropagation();
     if (!bin.classList.contains('armed')) return bin.classList.add('armed'), (bin.title = 'Delete — click again');
-    remove(p);
+    t.remove();
   };
   el.onmouseleave = () => { bin.classList.remove('armed'), (bin.title = 'Delete'); };
   return el;
@@ -399,12 +423,13 @@ function go(n, instant = false, k = null) {
   if (instant) win.classList.add('instant');
   win.dataset.step = n;
   if (instant) win.getBoundingClientRect(), win.classList.remove('instant');
-  if (n === 2) {  // the name: the first free Project N (PopkaWatch N), picked so typing replaces it
+  if (n === 2) {  // the name: the first free Project N (PopkaWatch N, Screen N), picked so typing replaces it
     kind = k;
-    const watch = kind === 'popkawatch', base = watch ? 'PopkaWatch' : T('Project');
-    $('start-ttl').textContent = watch ? 'New PopkaWatch' : 'New project';
+    const watch = kind === 'popkawatch', screen = kind === 'screen', base = watch ? 'PopkaWatch' : T(screen ? 'Screen' : 'Project');
+    $('start-ttl').textContent = watch ? 'New PopkaWatch' : screen ? 'New screen' : 'New project';
     $('start-newbox').classList.toggle('watch', watch);
-    const taken = new Set(projects.map((p) => p.name));
+    $('start-bad').hidden = true;
+    const taken = new Set(screen ? pieces().flatMap((p) => [p.name, pieceName(p)]) : projects.map((p) => p.name));
     let i = 1;
     while (taken.has(`${base} ${i}`)) i++;
     const input = $('start-name');
@@ -415,8 +440,8 @@ function go(n, instant = false, k = null) {
 }
 
 // Step 2, a board used either way up: which way this project's screen is (picked once, here). A PopkaWatch — only its
-// passport's "popkawatch" ways (Vertical, Horizontal: turned 180° later, inside the project); a plain project — every way
-// but the ones only a PopkaWatch has
+// passport's "popkawatch" ways (Vertical, Horizontal: turned 180° later, inside the project); a plain project, a whole
+// screen — every way but the ones only a PopkaWatch has
 function renderWays() {
   const all = current()?.orientations, box = $('start-ways');
   const pw = kind === 'popkawatch' && current()?.popkawatch?.ways;
@@ -433,7 +458,7 @@ function renderWays() {
     pic.style.aspectRatio = `${w.w || current().w} / ${w.h || current().h}`;
     if (current().corner) pic.style.borderRadius = cornerCss(w.w || current().w, w.h || current().h, current().corner);
     const nm = document.createElement('b'), sub = document.createElement('span');
-    nm.textContent = w.name || key, sub.textContent = w.sub || '';
+    nm.textContent = wayName(w.name || key), sub.textContent = w.sub || '';
     el.append(pic, nm, sub);
     el.onclick = () => { way = key, renderWays(); };
     return el;
@@ -456,6 +481,7 @@ async function refresh() {
     projects = (await (await fetch('/api/projects', { cache: 'no-store' })).json()).projects;
     yt = (await (await fetch('/api/youtube', { cache: 'no-store' })).json()).projects.filter((p) => boards.some((b) => b.id === p.board && !b.soon));
   } catch (e) { /* studio.py is not running: what was there stays */ }
+  if (await loadPieces()) tellPieces();
   // A board is always picked: the one picked before, else the open project's, else this page's, else the first
   if (!boards.some((b) => b.id === board)) {
     const cur = projects.find((p) => p.id === state.pid);
@@ -469,9 +495,21 @@ async function refresh() {
 async function create() {
   const name = $('start-name').value.trim().replace(/\s+/g, ' ');
   if (!name) return $('start-name').focus();
-  const { id } = await api({ board, name, ...(way && { orientation: way }), ...(kind && { kind }) });
-  await pick(id, true);
+  if (creating) return;  // (Enter twice, a double click: one project)
+  creating = true, ($('start-bad').hidden = true);
+  try {
+    if (kind === 'screen') openScreen(pieceOf(await newScreen(name, board, way)));
+    else {
+      const { id } = await api({ board, name, ...(way && { orientation: way }), ...(kind && { kind }) });
+      await pick(id, true);
+    }
+  } catch (e) {  // (no room on the disk, no studio.py)
+    $('start-bad').hidden = false, ($('start-bad').textContent = T`Not made: ${e.message}`);
+  } finally {
+    creating = false;
+  }
 }
+let creating = false;
 
 async function rename(p, name) {
   if (opened && p.id === state.pid) {  // the open one: through the editor, so its next save keeps the name
@@ -484,14 +522,15 @@ async function rename(p, name) {
   showName();
 }
 
-// The open one deleted: the newest other one opens; none left — no project is open, the list stays with New alone
+// The open one deleted: the newest other one of this board opens; none left — no project is open, the list stays with New alone
 // (before 6 Nov 2026 a new one was made at once: it took the free name "Project 1" and the same id — the project looked
 // as if it had not gone)
 async function remove(p) {
   await api({ delete: p.id });
   if (p.id === state.pid) {
-    if (projects[0]) {
-      await openProject(projects[0].id);
+    const next = projects.find((q) => q.board === BOARD.id && (q.orientation || null) === WAY);  // (this page's board and way up)
+    if (next) {
+      await openProject(next.id);
       if (opened) onOpen?.();
     } else closeProject(), (opened = false);
   }
@@ -499,27 +538,51 @@ async function remove(p) {
   renderProjects();
 }
 
+// ---------- Whole screens (development/: pieces.js): each on its page, over the editor (whole.js) ----------
+// The one open when the page was closed — its board is the one picked the next time, and an update comes back to it
+const LAST = 'popka.whole';
+function lastScreen() {
+  try { return JSON.parse(localStorage.getItem(LAST)) || null; } catch (e) { return null; }
+}
+function openScreen(p, b = current()) {
+  openWhole(p, b);
+  try { localStorage.setItem(LAST, JSON.stringify({ id: p.id, board: b.id })); } catch (e) { /* no storage */ }
+  hideStart();
+}
+function leaveScreen() {
+  try { localStorage.removeItem(LAST); } catch (e) { /* no storage */ }
+  closeWhole(), showName();
+}
+// A new name, the bin: studio.py's list after it
+async function piece(done) {
+  await done.catch(() => loadPieces());  // (its passport can't be read now, its folder is gone: as it is)
+  const w = wholeOpen();
+  if (w && !pieceOf(w.id)) leaveScreen();
+  tellPieces(), renderBoards(), renderProjects();
+}
+
 // fresh — a project just made: the editor opens it in Edit (its watch face in the middle), whatever mode was on
 async function pick(pid, fresh = false) {
   const that = projects.find((p) => p.id === pid), other_board = that?.board;
   // the page serves one board, one way up: back for this project, for that board
   if (other_board && (other_board !== BOARD.id || (that.orientation || null) !== WAY)) {
-    await saveAndRemember(pid);
-    try { sessionStorage.setItem('popka.opening', fresh ? 'fresh' : 'open'); } catch (e) { /* the start window then */ }
+    if (!(await saveAndRemember(pid))) return refresh();
+    try { sessionStorage.setItem('popka.opening', fresh ? 'fresh' : 'open'), localStorage.removeItem(LAST); } catch (e) { /* the start window then */ }
     return location.reload();
   }
   await ready;  // (the editor still being built behind: the project it loads first, then this one)
   const other = pid !== state.pid;  // (asked before opening it: then state.pid is this one)
   if (other && !(await openProject(pid))) return refresh();
+  leaveScreen();
   if (other || !opened || fresh) onOpen?.(fresh, other);
   opened = true;
   showName();
   hideStart();
 }
 
-// At the boards and projects, the open project's board picked (this page's)
-export function showStart() {
-  board = BOARD.id;
+// At the boards and projects, the open one's board picked: the whole screen's, the project's (this page's)
+export function showStart(b = wholeOpen()?.b.id || BOARD.id) {
+  board = b;
   go(1, true);
   $('start').classList.add('on');
   $('start').setAttribute('aria-hidden', 'false');
@@ -529,19 +592,24 @@ export function showStart() {
 export const startOpen = () => $('start').classList.contains('on');
 
 export function hideStart() {
-  if (!opened) return;  // (at the start: a project has to be picked)
+  if (!opened && !wholeOpen()) return;  // (at the start: something has to be picked)
   $('start').classList.remove('on');
   $('start').setAttribute('aria-hidden', 'true');
 }
 
 // The open project's name at the top left, after PopkaStudio
 function showName() {
-  if (state.project) $('proj-name').textContent = projectName();
+  if (state.project && !wholeOpen()) $('proj-name').textContent = projectName();
 }
 
 // open — what the editor does once a project is open (the view fitted to it); built — the editor is ready
 export function initStart(open, built) {
   onOpen = open, ready = built;
+  initWhole(() => { leaveScreen(), showStart(); });  // (its folder is gone)
+  // Something in development/ was made, changed, taken away: the tiles, the counts (not under a name being written)
+  onPieces(({ list }) => {
+    if (list && startOpen() && boards.length && !$('start').querySelector('.nm-edit, .trash.armed')) renderBoards(), renderProjects();
+  });
   $('brand').onclick = $('proj-name').onclick = () => showStart();
   $('start-back').onclick = () => go(1);
   $('start-tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); };
@@ -579,18 +647,25 @@ export function initStart(open, built) {
       return state.pid ? pick(state.pid, resumed === 'fresh') : showStart();
     });
   }
-  else if (justUpdated()) ready.then(() => (state.pid ? pick(state.pid) : showStart()));  // (back from an update: the same project)
-  else showStart();  // (the user's word, 11 Dec 2026: the studio opens at the start window, not straight into the last project)
+  else if (justUpdated()) {  // (back from an update: the same screen, the same project)
+    const last = lastScreen();
+    if (last) refresh().then(() => {
+      const p = pieceOf(last.id), b = boards.find((x) => x.id === last.board);
+      p && b ? openScreen(p, b) : showStart();
+    });
+    else ready.then(() => (state.pid ? pick(state.pid) : showStart()));
+  } else showStart(lastScreen()?.board);  // (the user's word, 11 Dec 2026: the studio opens at the start window, not straight into the last project)
 }
 
-// ---------- The project's picture: its watch face, a while after a save (once its fonts are all there) ----------
+// ---------- The project's picture: its watch face, a while after a save (once its fonts are all there; not with the
+// quick settings panel over it: it is open while it is selected) ----------
 let thumbTimer = 0;
 export function thumbSoon(stage, ms = 2000, tries = 10) {
   clearTimeout(thumbTimer);
   thumbTimer = setTimeout(() => {
     const t = stage.tiles.get(home().id), pid = state.pid;
     if (t && t.engine.M && !t.engine.shown) t.engine.drawNow();  // (the face out of sight: its picture made now)
-    if (!t || !t.engine.M || [...engines].some((e) => e.busy)) return tries > 0 && thumbSoon(stage, 1000, tries - 1);
+    if (!t || !t.engine.M || t.engine.shadeOpen || [...engines].some((e) => e.busy)) return tries > 0 && thumbSoon(stage, 1000, tries - 1);
     const c = document.createElement('canvas');
     c.width = 280, c.height = Math.round((280 * TH) / TW);
     const g = c.getContext('2d');
@@ -602,7 +677,7 @@ export function thumbSoon(stage, ms = 2000, tries = 10) {
   }, ms);
 }
 on((what) => {
-  if (what === 'gone') opened = false, showStart();  // (the open project deleted in another window: the projects)
+  if (what === 'gone') opened = false, !wholeOpen() && showStart();  // (the open project deleted in another window: the projects)
   if (what === 'saved' && window.popka?.stage) thumbSoon(window.popka.stage);
   if (what === 'project') showName();  // (opened, renamed here or in another window)
 });

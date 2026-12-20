@@ -45,7 +45,11 @@ static int8_t st_run_pct = -1;
 static uint32_t ms_start, ms_reset;
 static int8_t ms_pct = -1, ms_pct_reset = -1;
 static bool ms_armed;
-static uint32_t st_flash_ms;  // "reset" on the screen till then
+static uint32_t st_flash_ms;  // "reset" on the screen till then (0 — not at all)
+static bool st_flashing() {
+  if (st_flash_ms && (int32_t)(millis() - st_flash_ms) >= 0) st_flash_ms = 0;  // (over for good: 25 days later it came back)
+  return st_flash_ms != 0;
+}
 #define ST_BOOT_PIN 9  // the C6's BOOT (to ground, pulled up)
 static uint8_t st_ans[ST_ANS_MAX];
 
@@ -98,7 +102,7 @@ static void st_reset() {  // BOOT
   const time_t now = time(nullptr);
   ms_reset = now >= 1735689600 ? (uint32_t)now : 0, ms_armed = true, ms_start = 0, ms_pct = -1, ms_pct_reset = st_pct;
   st_save_run();
-  st_flash_ms = millis() + 3000;
+  st_flash_ms = (millis() + 3000) | 1;
   LOG("station: the watch's run reset (%s)\n", st_wflags & STF_USB ? "it starts when the watch is unplugged" : "from now");
 }
 static void st_city_set(int i, float lat, float lon, const char *name) {
@@ -377,7 +381,7 @@ static void st_layout() {
   const int used = ms_start && ms_pct >= 0 && st_pct >= 0 ? ms_pct - st_pct : -1;
   const float hrs = ms_start && st_seen > ms_start ? (st_seen - ms_start) / 3600.0f : 0;
   const char *on_usb = charging ? TRS("charging", "заряд") : TRS("on USB", "от USB");
-  if ((int32_t)(millis() - st_flash_ms) < 0)
+  if (st_flashing())
     snprintf(st_note, sizeof st_note, "%s", usb ? TRS("reset \xC2\xB7 unplug to start", "сброс \xC2\xB7 старт без USB")
                                                 : TRS("reset \xC2\xB7 counting from now", "сброс \xC2\xB7 счёт пошёл"));
   else if (ms_armed && usb) snprintf(st_note, sizeof st_note, TRS("%s \xC2\xB7 unplug to start", "%s \xC2\xB7 старт без USB"), on_usb);
@@ -436,7 +440,7 @@ static void st_layout() {
   const float rs = rw > 0 && mr - left < rw ? fmaxf(0.7f, (mr - left) / rw) : 1;
   gl_text_mid(st_it[SI_MRUN], gl_st_n20, st_run_s, st_mid_run, mr, py, rs, on_bat || ms_armed ? ST_ACCENT : ST_DIM, 1, &mc);
   st_it[SI_MRUN].align = 2;
-  const bool flash = (int32_t)(millis() - st_flash_ms) < 0;
+  const bool flash = st_flashing();
   gl_text_mid(st_it[SI_MNOTE], gl_st_t11, st_note, st_mid_t11, ml, mtop + mh - (wide ? 12 : 15), 1, flash ? 0x6DD58C : ST_DIM,
               1, &mc);
   st_it[SI_MNOTE].align = 0;

@@ -6,7 +6,8 @@
 #   studio/engine/build.sh                           → studio/web/build/PopkaWatch.js + .wasm (the round watch)
 #   studio/engine/build.sh ID ENGINE FONTS [DEFINE…]  → studio/web/ENGINE/ (studio.py runs it so, from the passport:
 #       its "engine" folder, the fonts its page has beyond the template's — round | rect | compact | square | watch, and what names the board
-#       to the compiler)
+#       to the compiler; ENGINE_OUT — another folder for the result; PIECES — the folder with the pieces of development/
+#       it has written: pieces_in.h, their code, their fonts' halo.conf.new)
 #
 # Needs Emscripten (em++): brew install emscripten. The Wi-Fi password never gets in: shim/HaloClock.h stands in for
 # the board's (the computer's clock), and no shared Wi-Fi file is on the include path.
@@ -26,7 +27,7 @@ EXTRA=()
 for d in "${@:4}"; do EXTRA+=("-D$d"); done
 case "$BOARD$ENGINE_DIR" in *[!A-Za-z0-9_/-]*|*..*) echo "build.sh: a board's id and folder are letters, digits, - and /" >&2; exit 1 ;; esac
 case "$FONTS" in round|rect|compact|square|watch) ;; *) echo "build.sh: fonts are round, rect, compact, square or watch, not '$FONTS'" >&2; exit 1 ;; esac
-OUT="$ROOT/studio/web/$ENGINE_DIR"
+OUT="${ENGINE_OUT:-$ROOT/studio/web/$ENGINE_DIR}"
 TMP="$ROOT/build/PopkaStudio/engine"
 [ "$ENGINE_DIR" = build ] || TMP="$TMP-$(basename "$ENGINE_DIR")"
 PY="${PY:-python3}"
@@ -58,9 +59,9 @@ SRCS=("$ENGINE/halo_web.cpp" "$HALO/halo_draw.cpp" "$HALO/halo_ui.cpp" "$HALO/ha
 K="${HALO_FONTS_K:-}"
 # The board's own fonts, baked by halo_assets.py (~4 s) only when their list, the baker or a font file changed since the
 # last build of this engine (12 Dec 2026: baked anew every time)
-bake() {  # bake DIR CONF-FLAG
+bake() {  # bake DIR [CONF-FLAG] (none — its halo.conf.new is there already)
   mkdir -p "$1/assets"
-  "$PY" "$ROOT/studio/studio.py" "$2" "$1/assets/halo.conf.new" ${K:+"$K"}
+  [ -z "${2:-}" ] || "$PY" "$ROOT/studio/studio.py" "$2" "$1/assets/halo.conf.new" ${K:+"$K"}
   if [ -f "$1/src/halo_assets.cpp" ] && cmp -s "$1/assets/halo.conf.new" "$1/assets/halo.conf" \
      && [ -z "$(find "$ROOT/tools/halo_assets.py" "$ROOT/tools/fonts" -newer "$1/src/halo_assets.cpp" -print -quit)" ]; then
     rm -f "$1/assets/halo.conf.new"
@@ -81,6 +82,12 @@ if [ "$FONTS" != round ]; then  # a rectangle's own fonts (gallery_rect.h), besi
 else  # the round board's own fonts (ROUND_APP_FONTS): only its firmwares with the layer have them, its page — always
   bake "$TMP/round" --round-conf
 fi
+PIECES_AT=()
+if [ -n "${PIECES:-}" ]; then  # the pieces of development/ (studio.py build_engine): their fonts and pictures, their code
+  if command -v cygpath >/dev/null 2>&1; then PIECES="$(cygpath -m "$PIECES")"; fi
+  HALO_PX_LE="${PIECES_LE:-}" bake "$PIECES"
+  PIECES_AT=(-I"$PIECES")
+fi
 # As on the board: Halo and the sketch are built "O3, fast-math" (their #pragma GCC optimize, which clang ignores)
 FLAGS=(-O3 -ffast-math -std=gnu++17 -I"$ENGINE/shim" -I"$HALO" -I"$ROOT/lib/ArduinoJson/src"
        -I"$SKETCH" -Wno-unknown-pragmas -Wno-ignored-pragmas -Wno-ignored-attributes -Wno-unused-function
@@ -90,7 +97,7 @@ EXPORTS+='"_studio_set","_studio_pin","_studio_boxes","_studio_radii","_studio_p
 EXPORTS+='"_studio_main","_studio_side","_studio_scroll","_studio_tap","_studio_fn","_studio_clock","_studio_lang","_studio_page","_studio_pages","_studio_city","_studio_weather","_studio_timer_view","_web_finger_y","_web_nav_pull","_malloc","_free"]'
 
 echo "building PopkaWatch for the browser…"
-em++ "${FLAGS[@]}" ${EXTRA[@]+"${EXTRA[@]}"} "${SRCS[@]}" \
+em++ "${FLAGS[@]}" ${PIECES_AT[@]+"${PIECES_AT[@]}"} ${EXTRA[@]+"${EXTRA[@]}"} "${SRCS[@]}" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createHalo -sENVIRONMENT=web,node \
   -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=1048576 \
   -sEXPORTED_FUNCTIONS="$EXPORTS" \

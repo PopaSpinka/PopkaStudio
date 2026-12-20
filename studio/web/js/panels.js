@@ -13,7 +13,7 @@ import {
   roomFor, relayClock, relaySizes, WXW, wxLooksOf, FACE_PRESETS, FOUR_SIDES, CURVES, INFOS, PIXEL_ART, SHADE_LOOKS, CLOCK_LOOKS, clockLook,
   RADIO_PARTS, isRadio, allowedOn, RADIO_LINKED, radioTarget, AGENT_LOOKS, AGENT_MOODS, PRESENCE_LOOKS, WFACE_PARTS, WFACE_FACES, vpartOf, VACUUM_ORDERS, orderName,
   MORPH_PICS, MORPH_WX, MORPH_FLY, MORPH_PALS, MORPH_DENS, MORPH_LANGS, FLOW_FACES, FLOW_BGS, FLOW_PAIRS, FLOW_PARTS, FLOW_PFONTS, FLOW_PDOTS, FLOW_PBIG, FLOW_WVIEWS, FLOW_WSKIES, FLOW_PLOOKS, FLOW_PTOPS, FLOW_AVARS, FLOW_ATEXTS, FLOW_AVOICES, FLOW_ASIZES, setFlowParts, SHIFT_LOOKS, SHIFT_TEMPOS,
-  newTalkScreen, talkValue, tpartOf, tpartCorners, timerPaged,
+  newTalkScreen, talkValue, tpartOf, tpartCorners, timerPaged, removeApart,
 } from './state.js';
 import { thumb } from './previews.js';
 import {
@@ -22,8 +22,9 @@ import {
   marksOf, MARK_SIZE,
 } from './shade.js';
 import { openWifi, needWifi } from './wifi.js';
+import { made, pieces, pieceOf, layerPieces, fits as pieceFits, pieceName, pieceAbout, say, valueOf, troubleOf, placeOf, newPiece, copyPiece, openFolder } from './pieces.js';
 import { clipsGroup, streamGroup } from './video.js';
-import { T } from './i18n.js';
+import { T, RU } from './i18n.js';
 
 // A layer's icon: its kind's (a part of Dot flow's face — its part's)
 const PART_ICON = { clock: 'clock', date: 'date', weather: 'weather', battery: 'battery', steps: 'steps', heart: 'flow', next: 'date', run: 'battery' };
@@ -124,6 +125,8 @@ const ICON = {
   eye: '<svg viewBox="0 0 16 16"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>',
   eyeOff: '<svg viewBox="0 0 16 16"><path d="M2 2l12 12M6.6 3.7A6.9 6.9 0 0 1 8 3.5C12.1 3.5 14.5 8 14.5 8a11 11 0 0 1-1.9 2.5M10.1 10.4A2 2 0 0 1 6.6 7.5M4.2 5.1A11 11 0 0 0 1.5 8S3.9 12.5 8 12.5a6.4 6.4 0 0 0 2.6-.6"/></svg>',
   trash: '<svg viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>',
+  // a layer whose code is not here: an empty place for a piece
+  apart: '<svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5" stroke-dasharray="2.4 2.2"/></svg>',
   chev: '<svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg>',
   plus: '<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>',
   title: '<svg viewBox="0 0 16 16"><path d="M3.5 4h9M8 4v8.5"/></svg>',
@@ -228,6 +231,7 @@ if (!ROUND) {
 // A folder's tiles by category (the column at the left of its content: a click shows that category's tiles)
 // Watch face parts (wface.h) of one shelf: Clock, Date, Weather, Battery, Decor
 const wfShelf = (shelf) => WFACE_PARTS.filter((q) => q[5] === shelf).map(([k]) => 'pWf' + k);
+const DEV = 'Development';
 const SHELVES = {
   faces: [
     { name: 'Built-in', icon: 'watch', items: ['fwhole', 'fours', 'fempty'] },
@@ -245,6 +249,9 @@ const SHELVES = {
     { name: 'Decor', icon: 'wface', items: wfShelf('decor') },  // (wface.h: a style's small pieces — tabs, a status line)
     { name: 'Presence', icon: 'presence', items: ['pPresList', 'pPresRails', 'pPresTable'] },  // (presence.h: who is home, a look each)
     { name: 'Agent', icon: 'agent', items: ['pAgentFace', 'pAgentOrb', 'pAgentMorph', 'pAgentMorphFace'] },  // (agent.h: a look each, its moods in the panel; morph.h)
+    // What is being tried (20 Dec 2026, the user's word: "this shelf is always there, on every board"): what people make,
+    // a folder each in development/ (pieces.js), and + New — also when there is nothing in it yet (shelfCats)
+    { name: DEV, icon: 'dev', items: [] },
     // the Radio's main screen's parts: onto its screen only (state.js allowedOn)
     { name: 'Radio', icon: 'radio', items: ['rtime', 'rname', 'rsong', 'rbtn', 'rline', 'rrays', 'rplay'] },
   ],
@@ -258,6 +265,7 @@ const SHELVES = {
     { name: 'Agent', icon: 'talk', items: ['talk'] },  // (talk.h: onto the home, one — a finger held on the face asks it)  // (Pomodoro: every board's — a rectangle's in its shorter side's square)
   ],
 };
+// Tried before the folders came, their code in the firmware itself (Dot flow — flow.h; Liquid, Focus, Focus 2.0, Glow, Landing — shift.h)
 // The GPS map (gpsmap.h): the round AMOLED 1.75 G (made on it) and 1.75C. The 1.43C builds too (18 Dec 2026), held
 // back till someone tries it on the board (the user's word)
 if (['amoled175g', 'amoled175'].includes(BOARD.id)) SHELVES.face.push({ name: 'Maps', icon: 'gpsmap', items: ['gpsmap'] });
@@ -271,13 +279,18 @@ if (['amoled175g', 'amoled175'].includes(BOARD.id)) SHELVES.face.push({ name: 'M
 // board's screen; in it Saved at the top, then the Built-in faces (a PopkaWatch project hides them: HIDDEN), then every
 // Layers category (no Layers folder of its own; the passports' old "faces_name" is no longer read)
 SHELVES.faces = [SHELVES.faces.find((c) => c.name === 'Saved'), SHELVES.faces.find((c) => c.name === 'Built-in'), ...SHELVES.face];
+ICON.piece = ICON.dev;
 ICON.screen = `<svg viewBox="0 0 16 16">${screenIcon()}</svg>`;
 FOLDERS.splice(FOLDERS.findIndex((f) => f.id === 'face'), 1);
 // Each folder's chosen category — kept after a restart
 const catOf = (() => { try { return JSON.parse(localStorage.getItem('popka.cat')) || {}; } catch { return {}; } })();
 let shelf = '', paletteStage = null;  // the open folder
 
-const tile = (stage, key, i) => onWatch(SCREEN_CARDS[key] ? screenCard(stage, key, i) : SECTIONS[key] ? sectionCard(stage, key)
+// The pieces of development/ on these shelves (pieces.js): Development has them all, but a ready one with a shelf of its
+// own in its piece.json ("stage": "ready", "shelf": "Clock") stands there. A tile's key — dev:<its id>
+const ownShelf = (p) => p.stage === 'ready' && p.shelf !== DEV && SHELVES.face.some((c) => c.name === p.shelf);
+const pieceKeys = (cat) => (SHELVES.face.includes(cat) ? layerPieces().filter((p) => pieceFits(p) && (ownShelf(p) ? p.shelf : DEV) === cat.name).map((p) => 'dev:' + p.id) : []);
+const tile = (stage, key, i) => onWatch(key.startsWith('dev:') ? pieceCard(stage, pieceOf(key.slice(4))) : SCREEN_CARDS[key] ? screenCard(stage, key, i) : SECTIONS[key] ? sectionCard(stage, key)
   : SHADES[key] ? shadeCard(stage, key) : FACE_PRESETS[key] ? presetCard(stage, key) : elementCard(stage, key), placesOf(key));
 // The quick settings panel's looks (App → Shade): a tile each, it puts the panel on the home in place of another one
 const SHADES = Object.fromEntries(SHADE_LOOKS.map(([look, name]) => ['sh' + look[0].toUpperCase() + look.slice(1), { look, name }]));
@@ -288,14 +301,15 @@ const SHADES = Object.fromEntries(SHADE_LOOKS.map(([look, name]) => ['sh' + look
 // the layers of its kind; a ready piece (Curved date…) — the layers of its kind with its "what" / "format"; an app —
 // the screens with its own layer (Weather — a city, Steps — the number…); a watch face — when the home is that one
 // (Empty — only while the home has nothing on it)
-const sig = (l) => l.type === 'flow' && l.face === 'luma' ? 'flow|luma' : `${l.type}|${l.what ?? ''}|${l.format ?? ''}|${l.type === 'sclock' || l.type === 'agent' || l.type === 'shift' || l.type === 'presence' ? l.look : ''}${l.type === 'wface' ? l.part : ''}${l.type === 'morph' && l.picture === 'face' ? 'face' : ''}`;
+const sig = (l) => l.type === 'piece' ? 'dev:' + l.piece : l.type === 'flow' && l.face === 'luma' ? 'flow|luma' : `${l.type}|${l.what ?? ''}|${l.format ?? ''}|${l.type === 'sclock' || l.type === 'agent' || l.type === 'shift' || l.type === 'presence' ? l.look : ''}${l.type === 'wface' ? l.part : ''}${l.type === 'morph' && l.picture === 'face' ? 'face' : ''}`;
 const presetSigs = new Map();
 const presetSig = (key) => presetSigs.get(key) ?? presetSigs.set(key, sig(apart([FACE_PRESETS[key].parts[0]])()[0])).get(key);
 // (p — the open project, or a YouTube copy's ready one: what that copy may add, fits)
 function placesOf(key, p = state.project) {
   const all = p.screens, hm = all[0], main = all.find((s) => s.id === p.main && s !== hm);
   const where = [], layersWhere = (test) => { for (const s of all) for (const l of s.layers) if (test(l)) where.push(s.name); };
-  if (SCREEN_CARDS[key]) {
+  if (key.startsWith('dev:')) layersWhere((l) => sig(l) === key);
+  else if (SCREEN_CARDS[key]) {
     const kind = SCREEN_CARDS[key].kind;
     if (kind === 'gallery') main && where.push(main.name);
     else if (hm.face === kind && (kind !== 'blankface' || !hm.layers.length)) where.push(hm.name);  // (Empty — while it is)
@@ -329,15 +343,16 @@ const fits = (key) => !hidden(key) && inKit(key) && (key === 'updset' ? POPKAWAT
   : FACE_PRESETS[key] ? FACE_PRESETS[key].parts.every(([k, look]) => allowed('layers', k) && (k !== 'curve' || !BOARD.curves || BOARD.curves.includes(look.what)))
     : RADIO_PARTS.has(key) ? allowed('layers', key) && screens().some(isRadio)  // (the Radio's parts: with a Radio screen)
     : allowed('layers', key));
-const itemsOf = (cat) => cat.items.filter(fits);
+const itemsOf = (cat) => [...cat.items.filter(fits), ...pieceKeys(cat).filter(inKit)];
+const devCat = (id, cat) => id === 'faces' && cat.name === DEV && !fromYoutube();
 const itemsOf_some = (cat) => itemsOf(cat).length > 0;
 const qsCat = (id, cat) => SHADE_OWN && id === 'app' && cat.name === 'Shade';  // (the watch's own panel: its presets)
 const shelfCats = (stage, id) => SHELVES[id].map((cat) => qsCat(id, cat)
   ? (qsLoadShelf(stage), { cat, n: qsPresets().length, tiles: () => [...qsPresets().map((p) => qsTile(stage, p)), ...(fromYoutube() ? [] : [qsAddTile(stage)])] })
   : saved_(id, cat)
   ? { cat, n: savedFaces().length, tiles: () => [...savedFaces().map((f) => onWatch(savedFaceCard(stage, f), home().face === 'saved:' + f.id ? [home().name] : [])), ...(fromYoutube() ? [] : [addFaceCard(stage)])] }
-  : { cat, n: itemsOf(cat).length, tiles: () => itemsOf(cat).map((key, i) => tile(stage, key, i)) })
-  .filter((c) => (saved_(id, c.cat) && !fromYoutube()) || c.n);  // (a category with nothing to add now — gone: Radio's parts only with a Radio screen)
+  : { cat, n: itemsOf(cat).length, tiles: () => [...itemsOf(cat).map((key, i) => tile(stage, key, i)), ...(devCat(id, cat) ? [newPieceCard(stage)] : [])] })
+  .filter((c) => (saved_(id, c.cat) && !fromYoutube()) || devCat(id, c.cat) || c.n);  // (a category with nothing to add now — gone: Radio's parts only with a Radio screen)
 
 // The content closes by folding back to the left (shelf-close), then it is gone; another folder's — at once
 function setShelf(id) {
@@ -452,17 +467,18 @@ function renderShelf(stage) {
 // ---------- The line between Screens and Layers: dragged up or down (or the arrows when it has the focus), Screens are
 // as tall as it was let go — kept after a restart (localStorage 'popka.split', px); Layers take the rest. A double
 // click — back to half and half. Each keeps a little room whatever the window ----------
-export function initSplit() {
-  const card = document.querySelector('.left'), top = $('screens-panel'), line = $('split');
+// (a whole screen's page has one of its own — its files and the log: own() — how tall the upper one is by itself)
+export function initSplit(top = $('screens-panel'), line = $('split'), rest = $('layers-panel'), key = 'popka.split', own = null) {
+  const card = document.querySelector('.left');
   const MIN_S = 76, MIN_L = 96;
-  let want = +localStorage.getItem('popka.split') || 0;
-  const room = () => card.clientHeight - [...card.children].reduce((n, e) => (e === top || e.id === 'layers-panel' ? n : n + e.offsetHeight), 0) + 8;
+  let want = +localStorage.getItem(key) || 0;
+  const room = () => card.clientHeight - [...card.children].reduce((n, e) => (e === top || e === rest ? n : n + e.offsetHeight), 0) + 8;
   const place = () => {
-    const r = room(), v = Math.round(Math.max(MIN_S, Math.min(r - MIN_L, want || r / 2)));
+    const r = room(), v = Math.round(Math.max(MIN_S, Math.min(r - MIN_L, want || (own ? Math.min(own(), r / 2) : r / 2))));
     top.style.height = v + 'px';
     return v;
   };
-  const keep = (v) => { want = v; v ? localStorage.setItem('popka.split', String(v)) : localStorage.removeItem('popka.split'); place(); };
+  const keep = (v) => { want = v; v ? localStorage.setItem(key, String(v)) : localStorage.removeItem(key); place(); };
   line.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -484,7 +500,7 @@ export function initSplit() {
     keep(top.offsetHeight + (e.key === 'ArrowUp' ? -24 : 24));
   });
   new ResizeObserver(place).observe(card);
-  new ResizeObserver(place).observe($('palette'));  // (the tiles: as tall as the page's font makes them)
+  new ResizeObserver(place).observe(own ? top.querySelector('.layers') : $('palette'));  // (the tiles: as tall as the page's font makes them)
   place();
 }
 
@@ -597,6 +613,56 @@ function presetCard(stage, key) {
   return b;
 }
 
+// A piece of development/: its picture drawn by its own code (the engine's pieces: anew when its code is); a click puts it
+// onto the active screen. What is wrong with it — a red mark, its words in the tip
+function pieceCard(stage, p) {
+  const at = () => ({ piece: p.id, ...placeOf(p) }), trouble = troubleOf(p), about = pieceAbout(p);
+  const b = h('button', { class: 'tool' + (trouble ? ' bad' : ''), title: T`${pieceName(p)}${trouble ? ' — ' + trouble : about ? ' — ' + about : ''}. Click: onto the active screen` },
+    thumb(`piece:${p.id}:${made.has[p.id] || ''}`, ICON.dev, () => [newLayer('piece', at(), { id: '', layers: [] })]), h('span', { translate: 'no' }, pieceName(p)));
+  if (p.author && !p.mine) b.append(h('span', { class: 'tool-by', translate: 'no' }, T('by') + ' ' + p.author));
+  b.addEventListener('click', () => addPiece(stage, p));
+  return b;
+}
+function addPiece(stage, p) {
+  const s = activeScreen();
+  if (!allowedOn('piece', s)) return;  // (the Radio's screen: its own parts only)
+  const l = newLayer('piece', { piece: p.id, ...placeOf(p) }, s);
+  change(() => { s.layers.push(l); }, { structure: true });
+  select({ type: 'layer', id: l.id });
+}
+// A name typed in a tile: Enter — done(name), Esc or a click away — done('')
+function nameInTile(b, name, done) {
+  const input = h('input', { class: 'tool-name', type: 'text', value: name, maxlength: '40', spellcheck: 'false', 'aria-label': 'Name' });
+  b.replaceWith(h('div', { class: 'tool editing' }, h('span', { class: 'tool-pic', html: ICON.plus }), input));
+  input.focus(), input.select();
+  let over = false;  // (Enter, then the field's blur as it goes: once)
+  const end = (v) => { if (!over) over = true, done(v); };
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') end(input.value.trim());
+    if (e.key === 'Escape') end('');
+  });
+  input.addEventListener('blur', () => setTimeout(() => { if (document.contains(input)) end(''); }));
+}
+// + New: a folder of one's own in development/ — the starter's copy under this name — and its layer on the screen
+function newPieceCard(stage) {
+  const b = h('button', { class: 'tool', title: T`A new one of your own: a folder in ${made.home} with its code` }, h('span', { class: 'tool-pic', html: ICON.plus }), 'New piece');
+  b.addEventListener('click', () => {
+    const taken = (n) => pieces().some((p) => p.name === n);
+    let name = 'My piece';
+    for (let k = 2; taken(name); k++) name = `My piece ${k}`;
+    nameInTile(b, name, (v) => makePiece(stage, v && newPiece(v)));
+  });
+  return b;
+}
+async function makePiece(stage, making) {
+  try {
+    const p = making && pieceOf(await making);
+    if (p) addPiece(stage, p), saved.note = T`${p.name}: ${made.home}/${p.id}`;
+  } catch (e) { saved.note = T`Not made: ${e.message}`; }
+  renderPalette(stage);
+}
+
 // A look of the quick settings panel: its picture — the panel open over a home's date and clock; a click puts it on
 // the home (the one panel: another look there before is replaced) and selects it — the map shows it open
 function shadeCard(stage, key) {
@@ -684,6 +750,8 @@ export function toHomeFace(stage, kind) {
   const again = hm.face === kind;
   change(() => {
     hm.layers = ls;
+    if (own?.apart) hm.apart = JSON.parse(JSON.stringify(own.apart));
+    else delete hm.apart;
     hm.face = kind;
     hm.name = title;
     for (let k = 2; screens().some((q) => q !== hm && q.name === hm.name); k++) hm.name = `${title} ${k}`;
@@ -1110,6 +1178,15 @@ function shadeRow(stage) {
 
 // ---------- Layers of the active screen: the top row is drawn last (in front) ----------
 
+// A layer whose code is not in this PopkaStudio (state.js: setApart): grey, under the others — it is not drawn and not
+// loaded, but it stays in the project, at its place, and works again once its code is back. Its bin deletes it
+function apartRow(s, a) {
+  return h('li', { class: 'layer apart', title: T('Its code is not in this PopkaStudio. The layer stays in the project and works again when the code is back.') },
+    h('span', { class: 'layer-icon', html: ICON.apart }), h('span', { class: 'layer-name' }, a.layer.name || a.layer.type),
+    h('span', { class: 'tag' }, 'No code'),
+    h('button', { class: 'icon-btn', title: 'Delete', html: ICON.trash, onclick: () => removeApart(s, a) }));
+}
+
 export function renderLayers() {
   const list = $('layers'), s = activeScreen();
   $('layers-title').textContent = s.name;
@@ -1117,7 +1194,8 @@ export function renderLayers() {
   const page = timerPaged(s) ? (s.id === state.screen ? state.page : 0) : -1;
   const shown = s.layers.filter((l) => l.type !== 'shade' && (page < 0 || l.type !== 'tpart' || tpartOf(l)[2].includes(page)))
     .reverse();  // (the top row — drawn last, in front; the shade — in Screens)
-  if (!shown.length) {
+  const apart = (s.apart || []).map((a) => apartRow(s, a)).reverse();
+  if (!shown.length && !apart.length) {
     list.replaceChildren(h('li', { class: 'empty' }, 'The screen is empty — add elements from above or drag them onto it.'));
     return;
   }
@@ -1138,7 +1216,7 @@ export function renderLayers() {
     row.addEventListener('click', () => select({ type: 'layer', id: l.id }));
     return row;
   });
-  list.replaceChildren(...rows);
+  list.replaceChildren(...rows, ...apart);
   // a row to place `to` of the list: above the one there (going up) or below it (going down)
   sortable(rows, (from, to) => move(shown[from].id, shown[to].id, to < from));
 }
@@ -1368,7 +1446,7 @@ export function remove(id) {
   // A card or the button goes with its own screen if that is still empty (or a single-app section screen) and nothing else opens it
   const own = l && TAPS.has(l.type) && l.tap && screenById(l.tap.to);
   const sectionOnly = own && own.layers.length > 0 && own.layers.every((v) => KINDS[v.type]?.group === 'section');
-  const alone = own && (!own.layers.length || (l.type === 'card' && sectionOnly)) && own !== home() && own !== mainScreen() &&
+  const alone = own && !own.apart?.length && (!own.layers.length || (l.type === 'card' && sectionOnly)) && own !== home() && own !== mainScreen() &&
     !screens().some((q) => q.layers.some((v) => v !== l && v.tap?.to === own.id));
   change((p) => {
     s.layers = s.layers.filter((q) => q.id !== id);
@@ -1408,14 +1486,14 @@ function move(id, targetId, above) {
 // A number field: label, value, unit; set(v) on typing (one undo step per field while typing)
 function num(label, get, set, { step = 1, min, max, unit = '', key }) {
   const input = h('input', { type: 'number', step, min, max });
-  input.value = fmt(get());
+  input.value = fmt(get(), step);
   input.addEventListener('input', () => {
     const v = parseFloat(input.value);
     if (Number.isFinite(v)) set(clamp(v, min, max), key);
   });
   input.addEventListener('keydown', (e) => e.stopPropagation());
-  input.addEventListener('blur', () => { input.value = fmt(get()); });
-  refreshers.push(() => { if (document.activeElement !== input) input.value = fmt(get()); });
+  input.addEventListener('blur', () => { input.value = fmt(get(), step); });
+  refreshers.push(() => { if (document.activeElement !== input) input.value = fmt(get(), step); });
   return h('label', { class: 'field' }, h('span', {}, label), input, unit ? h('span', { class: 'unit' }, unit) : null);
 }
 
@@ -1442,7 +1520,9 @@ function setClip(v) {
 }
 const COPY_SVG = '<svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2V3a1 1 0 0 0-1-1H3.5a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.3"/></svg>';
 const PASTE_SVG = '<svg viewBox="0 0 16 16"><path d="M5.6 2.6H4a1.4 1.4 0 0 0-1.4 1.4v8.6A1.4 1.4 0 0 0 4 14h8a1.4 1.4 0 0 0 1.4-1.4V4A1.4 1.4 0 0 0 12 2.6h-1.6"/><rect x="5.6" y="1.6" width="4.8" height="2.4" rx="1"/></svg>';
-function color(label, get, set, key) {
+const PLAIN_SCREENS = new Set(['timer', 'phone', 'wlink', 'aodset', 'themeset', 'updset']);  // (a whole screen of the watch: nothing to set)
+function color(label, read, set, key) {
+  const get = () => read() || '#FFFFFF';  // (a layer without this colour: never a broken panel)
   const pick = h('input', { type: 'color' });
   const text = h('input', { type: 'text', spellcheck: 'false', maxlength: '7' });
   const show = () => { pick.value = get().toLowerCase(); if (document.activeElement !== text) text.value = get().toUpperCase(); };
@@ -1507,7 +1587,7 @@ function choice(label, value, options, set) {
 }
 
 const clamp = (v, lo, hi) => Math.min(hi ?? Infinity, Math.max(lo ?? -Infinity, v));
-const fmt = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1));
+const fmt = (v, step = 1) => (Math.abs(v - Math.round(v)) < (step < 0.1 ? 0.005 : 0.05) ? String(Math.round(v)) : v.toFixed(step < 0.1 ? 2 : 1));
 const NEW = '__new__', NEW_LIST = '__list__';
 // Go to's last choices: a new empty screen; for a card or the button — also a new gallery under it (newList)
 const newChoices = (l) => fromYoutube() ? [] : [[NEW, '+ New screen'], ...(TAPS.has(l.type) ? [[NEW_LIST, '+ New gallery']] : [])];
@@ -1671,7 +1751,9 @@ function layerProps(stage, l) {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'GPS map'),
       segmented('Zoom', () => l.zoom, [['far', 'Far'], ['normal', 'Normal'], ['near', 'Near']], (v) => change(() => { l.zoom = v; })),
       segmented('Pace', () => l.pace, [['normal', '× 1'], ['fast', '× 3']], (v) => change(() => { l.pace = v; })),
-      choice('Look', l.look || 'classic', [['cells', 'Cells'], ['top', 'Top'], ['side', 'Side'], ['wide', 'Wide']], (v) => change(() => { l.look = v; }, { structure: true }))));
+      choice('Look', l.look || 'classic', [['cells', 'Cells'], ['top', 'Top'], ['side', 'Side'], ['wide', 'Wide'], ['tilt', 'Tilt']], (v) => change(() => { l.look = v; }, { structure: true }))));
+  } else if (l.type === 'piece') {  // a piece of development/: its fields as its piece.json has them, its folder
+    groups.push(...pieceGroups(stage, l, scale));
   } else if (l.type === 'presence') {  // who is home (presence.h): its look, the two people, the demo
     const name = (key) => textField(key === 'text' ? 'First' : 'Second', () => l[key], (v, k) => upd(key)(v.slice(0, 12), k), key);
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Presence'),
@@ -1888,7 +1970,7 @@ function layerProps(stage, l) {
       color('Button', () => l.color, upd('color'), 'color'),
       color('Text', () => l.color2, upd('color2'), 'color2')));
   } else if (l.type === 'display' || l.type === 'battery' || l.type === 'music' || l.type === 'recorder' || l.type === 'radio' || l.type === 'charge' || KINDS[l.type]?.game
-    || l.type === 'rbrowse' || l.type === 'rfolder' || l.type === 'rvolume') {
+    || l.type === 'rbrowse' || l.type === 'rfolder' || l.type === 'rvolume' || PLAIN_SCREENS.has(l.type)) {
     // (HaloWatch's screen as it is: nothing to set)
   } else if (l.type === 'talk') {  // (talk.h TkCfg: the sizes — its fonts, the rest its numbers; -1 — its own, shown as it is)
     const px = (label, key, min, max) => slider(label, () => talkValue(l, key), (v, k) => upd(key)(Math.round(v), k), { min, max, unit: 'px', key, wide: true });
@@ -1990,19 +2072,46 @@ function listOrder(l, s) {
   const items = listed(s), k = items.indexOf(l);
   if (k < 0) return null;
   return h('span', { class: 'order' },
-    h('button', { class: 'icon-btn', title: 'Up', 'aria-label': 'Up', html: ICON.up, disabled: k === 0, onclick: () => moveInList(l.id, k - 1) }),
-    h('button', { class: 'icon-btn', title: 'Down', 'aria-label': 'Down', html: ICON.down, disabled: k === items.length - 1, onclick: () => moveInList(l.id, k + 1) }));
+    h('button', { class: 'icon-btn', title: 'Move up', 'aria-label': 'Move up', html: ICON.up, disabled: k === 0, onclick: () => moveInList(l.id, k - 1) }),
+    h('button', { class: 'icon-btn', title: 'Move down', 'aria-label': 'Move down', html: ICON.down, disabled: k === items.length - 1, onclick: () => moveInList(l.id, k + 1) }));
 }
 
 // A text field (one undo step per field while typing)
-function textField(label, get, set, key) {
-  const input = h('input', { type: 'text', spellcheck: 'false', maxlength: '39' });
+function textField(label, get, set, key, { max = 39, only = /[^\x20-\x7e]/g } = {}) {
+  const input = h('input', { type: 'text', spellcheck: 'false', maxlength: String(max) });
   input.value = get();
-  input.addEventListener('input', () => set(input.value.replace(/[^\x20-\x7e]/g, ''), key));
+  input.addEventListener('input', () => set(input.value.replace(only, ''), key));
   input.addEventListener('keydown', (e) => e.stopPropagation());
   input.addEventListener('blur', () => { input.value = get(); });
   refreshers.push(() => { if (document.activeElement !== input) input.value = get(); });
   return h('div', { class: 'color' }, h('label', {}, label), h('label', { class: 'field' }, input));
+}
+
+// A piece of development/: a row for each of its fields (piece.json), its size; what is wrong with it; the way to its
+// code — its folder, or for one that came with PopkaStudio a copy of one's own (an update changes the first, never the copy)
+function pieceGroups(stage, l, scale) {
+  const p = pieceOf(l.piece), trouble = troubleOf(p);
+  const row = (f) => {
+    const label = say(p, f.name), get = () => valueOf(l, f);
+    const set = (v, key) => change(() => { l.vals = { ...l.vals, [f.key]: v }; }, { key: l.id + '.' + (key || f.key) });
+    if (f.kind === 'color') return color(label, get, set, f.key);
+    if (f.kind === 'number') return slider(label, get, set, { min: f.min, max: f.max, step: f.step, unit: f.unit, key: f.key });
+    if (f.kind === 'switch') return segmented(label, () => (get() ? 'on' : 'off'), [['on', 'On'], ['off', 'Off']], (v) => set(v === 'on'));
+    if (f.kind === 'text') return textField(label, get, set, f.key, { max: f.slot ? 39 : 120, only: /[^ -~А-яЁё°«»…–—№]/g });
+    const of = f.of.map((v) => [v, say(p, v)]);
+    return of.length < 4 && of.every(([, t]) => t.length < 9) ? segmented(label, get, of, set) : choice(label, get(), of, set);
+  };
+  const button = (text, fn) => h('button', { class: 'btn', onclick: fn }, text);
+  return [trouble ? h('div', { class: 'group' }, h('div', { class: 'piece-bad', translate: 'no' }, trouble)) : null,
+    h('div', { class: 'group' }, h('h3', {}, pieceName(p)), scale('Size'), ...p.fields.map(row)),
+    fromYoutube() ? null : h('div', { class: 'group' }, p.mine ? button('Open its folder', () => openFolder(p.id))
+      : button('Make my own copy', async (e) => {
+        e.target.disabled = true;
+        try {
+          const mine = pieceOf(await copyPiece(p.id, T`${p.name} — mine`));
+          change(() => { l.piece = mine.id, l.name = mine.name; }, { structure: true });
+        } catch (err) { saved.note = T`Not made: ${err.message}`, e.target.disabled = false; }
+      }))];
 }
 
 // The cards' icons (Font Awesome, as gl_ic24 has them) in a grid
@@ -2073,7 +2182,8 @@ function mainChoice(stage) {
 let waysN = 0;
 function swipeWays(stage) {
   const way = swipeOf();
-  return h('div', { class: 'swipe-ways', role: 'radiogroup', 'aria-label': 'Swipe' }, ...SWIPES.map(([v, label]) => {
+  return h('div', { class: 'swipe-ways', role: 'radiogroup', 'aria-label': 'Swipe' }, ...SWIPES.map(([v, en]) => {
+    const label = RU ? { up: 'Вверх', side: 'Влево' }[v] : en;  // ("Left" is also a side: the dictionary has one word for it)
     const b = h('button', { class: 'sway' + (v === way ? ' on' : ''), role: 'radio', 'aria-checked': String(v === way),
       html: swipePicture(v === 'side') });
     b.append(h('b', {}, label));
@@ -2475,7 +2585,7 @@ function qsText(label, get, set) {
 const qsGroup = (title, ...kids) => h('div', { class: 'group' }, h('h3', {}, title), ...kids);
 // What a tap or a hold may do: the actions, and opening a screen of the project (not the home, not the gallery)
 // (the map's own actions — with the GPS map in the project)
-const QS_MAP = new Set(['nfs', 'mapc', 'roam', 'racers', 'mapth']);
+const QS_MAP = new Set(['nfs', 'mapc', 'roam', 'racers', 'mapth', 'maphome']);
 const qsHasMap = () => screens().some((s) => s.layers.some((l) => l.type === 'gpsmap'));
 const qsActions = () => [...QS_ACTIONS.filter(([v]) => !QS_MAP.has(v) || qsHasMap()), ...screens().slice(1).filter((s) => s.id !== state.project.main).map((s) => ['s:' + s.id, T('Open: {0}', s.name)])];
 // The vacuum's bar in the shade: the Vacuum app's slider, its size fixed (shade_watch.h QV_BAR)
@@ -2587,7 +2697,7 @@ const qsUnlock = (l) => slider('Unlock', () => l.unlock ?? 6, (v) => change(() =
 function shadeItemProps(l, i, edit) {
   const it = () => shadeItems(l)[i];
   const set = (k, typing) => (v) => edit(() => { l.items[i][k] = v; }, typing ? `qs${i}${k}` : null);
-  const delItem = () => { edit(() => { l.items.splice(i, 1); }); select({ type: 'layer', id: l.id }); };
+  const delItem = () => { select({ type: 'layer', id: l.id }); edit(() => { l.items.splice(i, 1); }); };  // (its panel goes first: it reads the item)
   const place = qsGroup('Place', h('div', { class: 'row' },
     num('X', () => it().x, (v) => set('x', true)(Math.round(v)), { key: 'qx' }), num('Y', () => it().y, (v) => set('y', true)(Math.round(v)), { key: 'qy' })),
   h('div', { class: 'row', style: 'margin-top: 6px' },
@@ -2736,9 +2846,7 @@ function qsImport(l) {
       const p = JSON.parse(await input.files[0].text());
       if (!Array.isArray(p.items)) throw new Error('not a panel');
       change(() => applyPreset(l, p), { structure: true });
-      qsShelf.mine = [...qsShelf.mine, { ...p, id: 'sh' + Date.now().toString(36), name: p.name || 'Imported' }];
-      qsSaveMine();
-      saved.note = T`${p.name || 'The panel'}: imported`;
+      if (await qsSaveMine({ add: { ...p, id: 'sh' + Date.now().toString(36), name: p.name || 'Imported' } })) saved.note = T`${p.name || 'The panel'}: imported`;
     } catch (e) {
       saved.note = 'Not a panel saved by PopkaStudio';
     }
@@ -2757,7 +2865,10 @@ function qsLoadShelf(stage) {
     renderPalette(stage);
   }).catch(() => {});
 }
-const qsSaveMine = () => fetch('/api/shades', { method: 'PUT', body: JSON.stringify({ board: BOARD.id, mine: qsShelf.mine }) }).catch(() => {});
+// One preset saved ({ add }) or deleted ({ del }): the server's list is the one — it comes back whole
+const qsSaveMine = (what) => fetch('/api/shades', { method: 'PUT', body: JSON.stringify({ board: BOARD.id, ...what }) })
+  .then(async (r) => { const d = await r.json(); if (!r.ok) throw new Error(d.error); qsShelf.mine = d.mine; return true; })
+  .catch((e) => { saved.note = T`Not saved: ${e.message}`; return false; });
 const qsPresets = () => [...builtinPresets(), ...qsShelf.builtin.map((p) => ({ ...p, builtin: true })), ...qsShelf.mine];
 // The home's panel (made if there is none) as a preset says
 function qsApply(stage, p) {
@@ -2789,11 +2900,9 @@ function qsTile(stage, p) {
       }).catch(() => { saved.note = T`${p.name}: could not be moved`; });
     });
     const del = h('span', { class: 'tool-del', title: 'Delete this preset', role: 'button', html: ICON.trash });
-    del.addEventListener('click', (e) => {
+    del.addEventListener('click', async (e) => {
       e.stopPropagation();
-      qsShelf.mine = qsShelf.mine.filter((q) => q.id !== p.id);
-      qsSaveMine();
-      saved.note = T`${p.name}: deleted from the presets`;
+      if (await qsSaveMine({ del: p.id })) saved.note = T`${p.name}: deleted from the presets`;
       renderPalette(stage);
     });
     b.append(rel, del);
@@ -2813,13 +2922,12 @@ function qsAddTile(stage) {
     const edit = h('div', { class: 'tool editing' }, h('span', { class: 'tool-pic', html: ICON.plus }), input);
     b.replaceWith(edit);
     input.focus(), input.select();
-    const done = (ok) => {
+    let over = false;  // (Enter, then the field's blur as it goes: once)
+    const done = async (ok) => {
+      if (over) return;
+      over = true;
       const v = input.value.trim();
-      if (ok && v) {
-        qsShelf.mine = [...qsShelf.mine, { id: 'sh' + Date.now().toString(36), ...presetOf(l, v) }];
-        qsSaveMine();
-        saved.note = T`${v}: saved in Shade`;
-      }
+      if (ok && v && await qsSaveMine({ add: { id: 'sh' + Date.now().toString(36), ...presetOf(l, v) } })) saved.note = T`${v}: saved in Shade`;
       renderPalette(stage);
     };
     input.addEventListener('keydown', (e) => {

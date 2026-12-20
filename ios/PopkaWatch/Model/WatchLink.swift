@@ -30,6 +30,11 @@ final class WatchLink: NSObject {
   private var rssiNow: Int?  // this exchange's signal (the visits log)
   private var pairing = false
   private var wantScan = false
+  private var pairLimit: Task<Void, Never>?  // pairing: iOS itself never gives a connection up
+  // The paired watch is unknown to this phone's Bluetooth (the app came with a backup from another iPhone: each phone
+  // has its own number for the same watch): watches nearby are asked, the one paired with this app's phone number is ours
+  private var relinking = false
+  private var strangers: Set<UUID> = []
   private var bgTask: UIBackgroundTaskIdentifier = .invalid
   private var safety: Task<Void, Never>?
 
@@ -58,22 +63,58 @@ final class WatchLink: NSObject {
     wantScan = false
     if central?.isScanning == true { central?.stopScan() }
     if model.link == .searching { model.link = .idle }
+    lookForOurs()  // (it shares the scan)
   }
 
   func pair(_ id: UUID) {
-    guard let c = central, let p = found[id] else { return }
+    guard let c = central, c.state == .poweredOn, !pairing, let p = found[id] else { return }
     stopSearch()
     pairing = true
     watch = p
     p.delegate = self
+    model.pairNote = nil
+    model.pairingWith = id
     model.link = .connecting
     c.connect(p)
+    limit(p) { [weak self] in
+      self?.cancelPairing()
+      self?.model.pairNote = Words.now.noAnswer
+    }
+  }
+
+  // Cancel while pairing (the button, the time limit, the screen gone): back to looking for watches
+  func cancelPairing() {
+    guard pairing else { return }
+    let p = watch
+    endPairing()
+    finish()
+    watch = nil
+    if let c = central, let p { c.cancelPeripheralConnection(p) }
+    model.link = .idle
+    search()
+  }
+
+  private func endPairing() {
+    pairing = false
+    model.pairingWith = nil
+    pairLimit?.cancel()
+  }
+
+  // A watch advertises for 5 s at a time: no link in 20 s — it has gone to sleep
+  private func limit(_ p: CBPeripheral, _ over: @escaping @MainActor () -> Void) {
+    pairLimit?.cancel()
+    pairLimit = Task {
+      try? await Task.sleep(for: .seconds(20))
+      guard !Task.isCancelled, p.state != .connected else { return }
+      over()
+    }
   }
 
   func forget() {
     if let c = central, let p = watch { c.cancelPeripheralConnection(p) }
     watch = nil
-    pairing = false
+    endPairing()
+    stopRelinking()
     model.forget()
     model.link = .idle
   }
@@ -88,11 +129,62 @@ final class WatchLink: NSObject {
   // The paired watch: a connection request that waits as long as it takes
   private func waitForWatch() {
     guard let c = central, c.state == .poweredOn, let id = model.pairedID else { return }
+    if relinking && watch != nil { return }  // (a watch is being asked)
     if watch?.identifier != id { watch = c.retrievePeripherals(withIdentifiers: [id]).first }
-    guard let p = watch else { return }
+    guard let p = watch else {
+      relinking = true
+      model.link = .waiting
+      lookForOurs()
+      return
+    }
+    stopRelinking()
     p.delegate = self
-    if p.state == .disconnected { c.connect(p) }
+    // (connected with no exchange of ours: iOS kept the link while the app was gone — no didConnect comes for it)
+    if p.state == .connected && started == nil { begin(p) } else if p.state == .disconnected { c.connect(p) }
     if model.link != .exchanging { model.link = .waiting }
+  }
+
+  private func lookForOurs() {
+    guard relinking, watch == nil, let c = central, c.state == .poweredOn, !c.isScanning else { return }
+    c.scanForPeripherals(withServices: [Link.service])
+  }
+
+  private func stopRelinking() {
+    guard relinking else { return }
+    relinking = false
+    strangers = []
+    pairLimit?.cancel()
+    if !wantScan, central?.isScanning == true { central?.stopScan() }
+  }
+
+  // Ask a watch nearby whose it is (got: its report tells)
+  private func ask(_ p: CBPeripheral) {
+    guard relinking, watch == nil, !strangers.contains(p.identifier), let c = central else { return }
+    watch = p
+    p.delegate = self
+    c.stopScan()
+    c.connect(p)
+    limit(p) { [weak self] in self?.askNext(p) }
+  }
+
+  private func askNext(_ p: CBPeripheral) {
+    guard relinking, watch === p else { return }
+    finish()
+    watch = nil
+    if p.state != .disconnected { central?.cancelPeripheralConnection(p) }
+    lookForOurs()
+  }
+
+  // The exchange is over: the watch hung up, or Bluetooth went off (iOS then reports no disconnection)
+  private func finish() {
+    safety?.cancel()
+    voice?.cancel()
+    voice = nil
+    if let s = started, model.lastSeen.map({ $0 >= s }) == true {
+      model.exchanged(seconds: Date().timeIntervalSince(s), rssi: rssiNow)
+    }
+    started = nil
+    endBackground()
   }
 
   private func begin(_ p: CBPeripheral) {
@@ -169,24 +261,34 @@ final class WatchLink: NSObject {
 
   private func got(_ bytes: [UInt8], from p: CBPeripheral) {
     guard let r = try? WatchReport.parse(bytes) else { return }
+    if relinking {
+      guard watch === p else { return }
+      guard r.linkState == 1, r.linkPhone == Link.phoneID else {  // (not ours: left alone from now on)
+        strangers.insert(p.identifier)
+        askNext(p)
+        return
+      }
+      model.pairedID = p.identifier  // ours, under this phone's number for it: everything known about it stays
+      stopRelinking()
+    }
     keepAlive(p)
     if r.linkState == 3 {  // Unpair on the watch: it says goodbye — forgotten here too
       if pairing || model.pairedID == p.identifier {
         forget()
-        model.pairNote = "The watch was unpaired. To link it again: on the watch open Phone and tap Pair."
+        model.pairNote = Words.now.unpaired
       }
       return
     }
     if r.othersWatch {  // paired with another phone: it would not take this one's answers
       let mine = model.pairedID == p.identifier
-      pairing = false
+      endPairing()
       central?.cancelPeripheralConnection(p)
       if mine { forget() } else { watch = nil; model.link = .idle; search() }
-      model.pairNote = "This watch is paired with another phone. On the watch open Phone, tap Unpair, then Pair."
+      model.pairNote = Words.now.othersWatch
       return
     }
     if pairing {
-      pairing = false
+      endPairing()
       let name = p.name ?? "PopkaWatch"
       model.paired(p.identifier, name: name)
       model.pairNote = nil
@@ -217,6 +319,13 @@ final class WatchLink: NSObject {
 extension WatchLink: CBCentralManagerDelegate {
   nonisolated func centralManagerDidUpdateState(_ c: CBCentralManager) {
     MainActor.assumeIsolated {
+      if c.state != .poweredOn {  // (off or being reset: every peripheral of before is void, its links gone without a word)
+        if pairing { endPairing(); wantScan = true }
+        finish()
+        watch = nil
+        found = [:]
+        model.nearby = []
+      }
       switch c.state {
       case .poweredOn:
         if model.pairedID != nil { waitForWatch() } else if model.link != .connecting { model.link = .idle }
@@ -244,6 +353,8 @@ extension WatchLink: CBCentralManagerDelegate {
     MainActor.assumeIsolated {
       let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? p.name ?? "PopkaWatch"
       let r = rssi.intValue
+      ask(p)  // (only when the paired watch is unknown here)
+      guard wantScan else { return }
       guard r < 0 else { return }  // (127 — not measured)
       found[p.identifier] = p
       if let i = model.nearby.firstIndex(where: { $0.id == p.identifier }) {
@@ -256,30 +367,32 @@ extension WatchLink: CBCentralManagerDelegate {
   }
 
   nonisolated func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
-    MainActor.assumeIsolated { begin(p) }
+    MainActor.assumeIsolated {
+      guard pairing || relinking || p.identifier == model.pairedID, watch?.identifier == p.identifier else {
+        c.cancelPeripheralConnection(p)  // (cancelled while it was connecting)
+        return
+      }
+      pairLimit?.cancel()
+      begin(p)
+    }
   }
 
   nonisolated func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
     MainActor.assumeIsolated {
-      if pairing { pairing = false; model.link = .idle; search() } else { waitForWatch() }
+      if pairing {
+        if watch?.identifier == p.identifier { cancelPairing() }
+      } else if relinking { askNext(p) } else { waitForWatch() }
     }
   }
 
   nonisolated func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
     MainActor.assumeIsolated {
-      safety?.cancel()
-      voice?.cancel()
-      voice = nil
-      if let s = started, model.lastSeen.map({ $0 >= s }) == true {
-        model.exchanged(seconds: Date().timeIntervalSince(s), rssi: rssiNow)
-      }
-      started = nil
-      if pairing {  // (it hung up before telling who it is)
-        pairing = false
-        model.link = .idle
-      }
+      guard watch == nil || watch?.identifier == p.identifier else { return }  // (one let go before; another is on its way)
+      let was = started != nil
+      finish()
+      if pairing && was { cancelPairing() }  // (it hung up before telling who it is: look again)
+      if relinking { askNext(p) }
       if model.pairedID == p.identifier { model.link = .waiting; waitForWatch() }
-      endBackground()
     }
   }
 }
@@ -306,6 +419,7 @@ extension WatchLink: CBPeripheralDelegate {
         p.setNotifyValue(true, for: v)
       }
       if let r = reportChar { p.setNotifyValue(true, for: r) }  // (the subscription is the watch's cue to report)
+      writeNext(p)  // (a link iOS kept: the report may have come before its characteristics)
     }
   }
 

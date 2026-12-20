@@ -1,0 +1,11 @@
+{
+  "name": "My screen",
+  "about": "A counter: a tap adds one, a hold takes it back to zero",
+  "boards": "all",
+  "made_for": 466,
+  "fonts": {
+    "big": "170 digits",
+    "small": "30 latin"
+  },
+  "ru": {"about": "Счётчик: касание прибавляет один, удержание возвращает к нулю"}
+}

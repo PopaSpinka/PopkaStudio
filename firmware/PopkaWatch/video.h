@@ -237,8 +237,10 @@ static void vd_prepare(int i) {
 static void vd_unprepare() {
   if (vd_ready_i >= 0 && vd_mode == VM_LIB) vh_close(), vd_ready_i = -1;
 }
+static uint32_t vd_open_at;  // when the open began
 static void vd_open_clip(int i) {
   if (i < 0 || i >= vh_n) return;
+  vd_open_at = halo_ms();
 #if HAS_MUSIC
   if (pl_playing) pl_set_playing(false);  // (one speaker)
 #endif
@@ -284,6 +286,14 @@ static void video_tick(float dt) {
     vh_start();
     vd_show_ctl();
   }
+#ifndef __EMSCRIPTEN__
+  // (a clip that can't be opened — the card taken out, a FAT16 one, a damaged file, the stream gone: the tile stood large
+  // for good and took every press; 45 s — a stream: the Wi-Fi may join for 20, then it fills up)
+  if (vd_mode == VM_OPEN && halo_ms() - vd_open_at > (rd_open || vh_files[vd_sel].net ? 45000 : 8000)) {
+    LOG("video: the clip didn't open\n");
+    vd_mode = VM_CLOSE, vd_open_s.target = 0, halo_damage_all();
+  }
+#endif
   // (the screen below still holds the video's pictures: the first frames of the close are drawn whole, after that only
   // what moves)
   if (vd_mode == VM_HOLD && vh_stopped()) vd_mode = VM_CLOSE, vd_open_s.target = 0, halo_spring_set(vd_ctl, 0), halo_spring_set(vd_vr, 0), halo_damage_all();

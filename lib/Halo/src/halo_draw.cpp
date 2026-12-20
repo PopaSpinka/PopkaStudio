@@ -548,6 +548,7 @@ void HALO_HOT halo_arc(float cx, float cy, float r, float hw, float a0, float a1
   float bx0 = fminf(d0x, d1x), bx1 = fmaxf(d0x, d1x), by0 = fminf(d0y, d1y), by1 = fmaxf(d0y, d1y);
   for (int k = 0; k < 4; k++) {  // 12, 3, 6, 9 часов внутри дуги
     float ak = k * (HALO_PI / 2);
+    while (ak - 2 * HALO_PI >= a0) ak -= 2 * HALO_PI;  // (an arc that starts before −90°: its left side was cut off)
     while (ak < a0) ak += 2 * HALO_PI;
     if (ak > a1) continue;
     if (k == 0) by0 = -1;
@@ -942,19 +943,14 @@ void halo_mask_rows(const HaloMask &m, float x, float y, float scale, const Halo
 }
 
 // ---------- Текст ----------
+// (a text cut in the middle of a letter ends there: the 0 at its end is never stepped over)
 static uint32_t utf8_next(const char *&s) {
   const uint8_t c = *s++;
   if (c < 0x80) return c;
-  if ((c >> 5) == 6) return ((c & 31) << 6) | (*s++ & 63);
-  if ((c >> 4) == 14) {
-    uint32_t v = (c & 15) << 12;
-    v |= (*s++ & 63) << 6;
-    return v | (*s++ & 63);
-  }
-  uint32_t v = (c & 7) << 18;
-  v |= (*s++ & 63) << 12;
-  v |= (*s++ & 63) << 6;
-  return v | (*s++ & 63);
+  int more = (c >> 5) == 6 ? 1 : (c >> 4) == 14 ? 2 : 3;
+  uint32_t v = c & (0x3F >> more);
+  for (; more && (*s & 0xC0) == 0x80; more--) v = v << 6 | (*s++ & 63);
+  return more ? 0xFFFD : v;
 }
 
 static const HaloMask *glyph(const HaloFont &f, uint32_t cp) {

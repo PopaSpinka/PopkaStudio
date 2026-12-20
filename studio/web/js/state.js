@@ -17,6 +17,8 @@
 // 'off' (the screen off) or 'lock' (Always On, locked).
 // Anything that changes the project goes through change(): it keeps the undo history and saves (to studio.py).
 import { BOARD, TW, TH, ROUND, allowed, POPKAWATCH, CORNER } from './screen.js';
+import { T } from './i18n.js';
+import { pieceOf, fits as pieceFits, loadPieces, watchPieces, fitOf } from './pieces.js';
 
 // HaloWatch's look of each kind (studio.py: DEFAULTS — the same numbers); group — where the Elements rail has it
 export const KINDS = {
@@ -522,6 +524,10 @@ const lookSizes = (type, look) => { const { name, ...sizes } = BOARD.wxlooks?.[t
 // The GPS map (gpsmap.h; Layers → Maps, the round AMOLED boards — PopkaMaps, 14 Dec 2026): the district, a car on its routes,
 // the HUD; its zoom (studio.py GPSMAP_ZOOMS — the same order: 0.6, 1, 1.6 px a metre) and the car's pace (× 1, × 3)
 KIND_INDEX.gpsmap = 80;
+KIND_INDEX.piece = 81;
+// What people make (piece.h; js/pieces.js): one kind for all of them — `piece` says which folder of development/, `vals` —
+// what its fields are set to
+KINDS.piece = { group: 'piece', name: 'Piece', sub: 'Made in the folder development', scale: 1 };
 KINDS.gpsmap = { group: 'gpsmap', name: 'GPS map', sub: 'The district\'s map: a car drives its routes, turns, speed, home on the rim', zoom: 'normal', pace: 'normal', look: 'classic' };
 // The pixel art layers (pixelart.h): what is around the picture, its trail
 export const PIXEL_ART = ['parrot'];
@@ -856,7 +862,7 @@ async function fetchKit(p) {
     const r = await fetch(`/api/youtube/project?p=${encodeURIComponent(p.from.slice(8))}`, { cache: 'no-store' });
     if (!r.ok) return;
     const k = await r.json();
-    dropUnknown(k), dropPlaceholders(k), splitSteps(k), headFirst(k), radioParts(k), flowParts(k), vacuumParts(k), timerParts(k), talkScreen(k);
+    setApart(k), dropPlaceholders(k), splitSteps(k), headFirst(k), radioParts(k), flowParts(k), vacuumParts(k), timerParts(k), talkScreen(k);
     yt.kit = k;
   } catch (e) { /* no kit: the palette stays as it was without one (nothing offered) */ }
 }
@@ -875,7 +881,9 @@ export function emit(what) {
       localStorage.setItem('popka.ui.' + state.pid, JSON.stringify({ screen: state.screen, page: state.page, sel: state.sel }));
     } catch (e) { /* no storage */ }
   }
-  for (const fn of listeners) fn(what);
+  for (const fn of listeners) {  // (one that fails doesn't take the others with it)
+    try { fn(what); } catch (e) { console.error(e); }
+  }
 }
 
 // ---------- The weather: the cities — the Weather screen's pages, one each (the first is the face's pill too) — and
@@ -1058,6 +1066,10 @@ function nextId(prefix, extra = null) {  // extra — a screen not in the projec
 
 export function newLayer(type, at, screen = activeScreen()) {
   const d = KINDS[type];
+  if (type === 'piece') {  // (a piece of development/: its own name, its size as on the screen it was drawn for)
+    const id = at?.piece || '', p = pieceOf(id), n = screen.layers.filter((l) => l.piece === id).length;
+    return { id: nextId(type, screen), type, piece: id, name: (p?.name || id || d.name) + (n ? ` ${n + 1}` : ''), hidden: false, dx: 0, dy: 0, tap: null, scale: p ? fitOf(p) : 1, vals: {}, ...structuredClone(at) };
+  }
   const same = screen.layers.filter((l) => l.type === type).length;
   const layer = { id: nextId(type, screen), type, name: same ? `${d.name} ${same + 1}` : d.name, hidden: false, dx: 0, dy: 0, tap: null };
   for (const k of [...LOOK, ...TEXTS]) if (k in d) layer[k] = d[k];
@@ -1182,7 +1194,7 @@ export function saveFace(name) {
   const s = home(), id = 'sf' + Date.now().toString(36);
   change((p) => {
     p.faces = p.faces || [];
-    p.faces.push({ id, name, layers: JSON.parse(JSON.stringify(s.layers)) });
+    p.faces.push(JSON.parse(JSON.stringify({ id, name, layers: s.layers, apart: s.apart })));  // (no apart — no key)
     s.face = 'saved:' + id;  // (this very screen is that face: picking it again brings this one back, no copy)
   }, { structure: true });
   return id;
@@ -1470,27 +1482,62 @@ export function change(fn, { history = true, key = null, structure = false } = {
     lastKey = key, lastAt = now;
   }
   fn(state.project);
+  save();  // (first: whatever happens in the panels, the change is kept)
   emit('project');
   if (structure) emit('structure');
-  save();
 }
 
 // The empty screens the editor used to make by itself for a card or More without a link (until 4 Nov 2026): named
 // after it, nothing on them, opened by it alone — gone, the link with them. A card leads nowhere until its screen is
 // made (Go to → + New screen); the board shows HaloWatch's stub with its title
-// Layers of a kind there is no more (a game taken out of the editor) — dropped
-function dropUnknown(p) {
-  let n = 0;
-  for (const s of p.screens) {
-    const keep = s.layers.filter((l) => KINDS[l.type]);
-    n += s.layers.length - keep.length, s.layers = keep;
+// Layers this PopkaStudio has no code for (20 Dec 2026): someone's own widget whose code is not here — after an update,
+// on another computer — or one from a newer version. They used to be deleted the moment the project opened, and that was
+// saved. Now they are set apart: out of the screen's `layers`, where everything else looks, into its `apart` — with what
+// each stood on. A save puts them back at their places (whole), so the file never loses them; Layers lists them grey
+// (panels.js). A saved face's — the same. So is a piece of development/ whose folder is not here, or not for this board
+const withLayers = (p) => [...p.screens, ...(p.faces || [])];
+const known = (l) => !!KINDS[l.type] && (l.type !== 'piece' || (!!pieceOf(l.piece) && pieceFits(pieceOf(l.piece))));
+function setApart(p) {
+  for (const s of withLayers(p)) {
+    if (s.layers.every(known)) continue;
+    const apart = [];
+    let after = null;
+    s.layers.forEach((l, at) => (known(l) ? after = l.id : apart.push({ after, at, layer: l })));
+    s.layers = s.layers.filter(known), s.apart = apart;
   }
-  return n;
+}
+// The pieces of development/ changed (pieces.js): a layer whose folder came back is a layer again, one whose folder went
+// is set apart. Nothing of the file changes
+export function sortApart() {
+  if (!state.project) return;
+  const all = withLayers(state.project);
+  if (!all.some((s) => s.layers.some((l) => !known(l)) || s.apart?.some((a) => known(a.layer)))) return;
+  state.project = whole(state.project);
+  setApart(state.project);
+  fixSelection();
+}
+// The project as it goes to the file: every layer set apart back where it stood — on the same layer as before, or, that
+// one gone, at its old number
+export function whole(p) {
+  const back = (s) => {
+    const { apart, ...rest } = s;
+    if (!apart) return s;
+    const left = [...apart], layers = [];
+    const on = (id) => { for (let i = 0; i < left.length;) left[i].after === id ? layers.push(left.splice(i, 1)[0].layer) : i++; };
+    on(null);
+    for (const l of s.layers) layers.push(l), on(l.id);
+    for (const a of left) layers.splice(Math.min(a.at, layers.length), 0, a.layer);
+    return { ...rest, layers };
+  };
+  return withLayers(p).some((s) => s.apart) ? { ...p, screens: p.screens.map(back), ...(p.faces ? { faces: p.faces.map(back) } : {}) } : p;
+}
+export function removeApart(s, a) {
+  change(() => { s.apart = s.apart.filter((q) => q !== a); }, { structure: true });
 }
 function dropPlaceholders(p) {
   let n = 0;
   for (const s of p.screens.slice(1)) {
-    if (s.layers.length || s.id === p.main) continue;
+    if (s.layers.length || s.apart?.length || s.id === p.main) continue;
     const from = p.screens.flatMap((q) => q.layers).filter((l) => l.tap && l.tap.to === s.id);
     if (from.length !== 1 || !TAPS.has(from[0].type) || ((from[0].text || '').trim() || from[0].name) !== s.name) continue;
     from[0].tap = null;
@@ -1531,11 +1578,13 @@ function fixSelection() {
 }
 
 function restore(s) {
-  const o = JSON.parse(s);
+  const o = JSON.parse(s), was = state.screen;
   state.project = o.project, state.sel = o.sel, state.screen = o.screen;
   fixSelection();
-  emit('project'), emit('structure'), emit('select');
   save();
+  emit('project'), emit('structure');
+  if (state.screen !== was) state.page = 0, emit('screen');  // (the change was on another screen: there)
+  emit('select');
 }
 export function doUndo() {
   if (!undo.length) return;
@@ -1575,36 +1624,58 @@ export function select(sel) {
 // Every save carries the revision it was made from (studio.py: save_project). Another window saved in between — this
 // one takes that project (its own last change is lost, said in the status line); and every 2 s a window that has
 // nothing to save checks for a newer revision and takes it: two windows show the same project.
-let saveTimer = 0, saving = false;
+let saveTimer = 0, dirty = false, saving = null;  // (dirty — something isn't saved yet; saving — the save on its way)
 export const sync = { note: '' };
 
 function save() {
+  dirty = true;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 500);
 }
 
+// One save at a time: two at once would carry the same revision, and the second be refused as another window's
 async function saveNow() {
   clearTimeout(saveTimer);
   saveTimer = 0;
-  if (!state.pid) return;  // (no project open: it was deleted)
-  saving = true;
-  const pid = state.pid;
-  try {
-    const r = await fetch(`/api/project?p=${pid}`, { method: 'PUT', body: JSON.stringify({ ...state.project, rev: state.rev }) });
-    const j = await r.json();
-    if (r.ok) state.rev = j.rev, emit('saved');
-    else if (r.status === 409) adopt(j.project, 'The project was changed in another window — showing that version');
-    else if (r.status === 404 && pid === state.pid) gone();
-  } catch (e) { /* studio.py is not running: it is saved with the next change */ }
-  saving = false;
+  while (saving) await saving;
+  if (!state.pid || !dirty) return;  // (no project open: it was deleted)
+  const mine = saving = putProject();
+  await mine;
+  if (saving === mine) saving = null;
 }
+async function putProject() {
+  const pid = state.pid;
+  dirty = false;
+  let again = false;
+  try {
+    const r = await fetch(`/api/project?p=${pid}`, { method: 'PUT', body: JSON.stringify({ ...whole(state.project), rev: state.rev }) });
+    const j = await r.json();
+    if (pid !== state.pid) { /* closed meanwhile */ }
+    else if (r.ok) state.rev = j.rev, emit('saved');
+    else if (r.status === 409) adopt(j.project, 'The project was changed in another window — showing that version');
+    else if (r.status === 404) gone();
+    else again = true, sync.note = T`Not saved: ${j.error || r.status}`;
+  } catch (e) { again = pid === state.pid; }  // (studio.py is not running)
+  if (again) {  // (tried again in a moment, not with the next change only)
+    dirty = true;
+    if (!saveTimer) saveTimer = setTimeout(saveNow, 2000);
+  }
+}
+// The page closed or loaded again within half a second of a change (keepalive: the browser sends it after the page is
+// gone — up to 64 KB; a bigger project as it can)
+window.addEventListener('pagehide', () => {
+  if (!dirty || !state.pid) return;
+  const body = JSON.stringify({ ...whole(state.project), rev: state.rev });
+  dirty = false, clearTimeout(saveTimer), saveTimer = 0;
+  fetch(`/api/project?p=${state.pid}`, { method: 'PUT', body, keepalive: new Blob([body]).size < 60000 }).catch(() => { dirty = true; });
+});
 
 // The open project was deleted (here, or in another window — the app and a browser at once): none is open now — the
 // editor keeps what it shows but saves nothing (a new project under the same name gets the same id: the old one's
 // content must not go into it); the start window shows the projects (start.js: 'gone')
 export function closeProject() {
   clearTimeout(saveTimer);
-  saveTimer = 0;
+  saveTimer = 0, dirty = false;
   state.pid = '';
   undo.length = redo.length = 0, lastKey = null;
 }
@@ -1616,23 +1687,25 @@ function gone() {
 function adopt(project, note) {
   state.rev = project.rev;
   delete project.rev;
+  setApart(project);
   state.project = project;
-  if (dropUnknown(project) + dropPlaceholders(project) + splitSteps(project) + headFirst(project)) save();  // (an old page in another window may still make them)
+  clearTimeout(saveTimer), saveTimer = 0, dirty = false;
+  if (dropPlaceholders(project) + splitSteps(project) + headFirst(project)) save();  // (an old page in another window may still make them)
   fixSelection();
   sync.note = note;
   emit('project'), emit('structure'), emit('select');
 }
 
 async function poll() {
-  if (saveTimer || saving || !state.pid) return;
+  if (dirty || saving || !state.pid) return;
   try {
     const pid = state.pid;
     const r = await fetch(`/api/project/rev?p=${pid}`, { cache: 'no-store' });
     if (r.status === 404) return pid === state.pid && gone();  // (deleted in another window)
     const { rev } = await r.json();
-    if (rev === undefined || rev === state.rev || saveTimer || saving || pid !== state.pid) return;
+    if (rev === undefined || rev === state.rev || dirty || saving || pid !== state.pid) return;
     const p = await (await fetch(`/api/project?p=${pid}`, { cache: 'no-store' })).json();
-    if (!saveTimer && !saving && pid === state.pid) adopt(p, 'Updated from another window');
+    if (!dirty && !saving && pid === state.pid) adopt(p, 'Updated from another window');
   } catch (e) { /* studio.py is not running */ }
 }
 
@@ -1709,6 +1782,7 @@ async function fetchProject(pid) {
   const p = await r.json();
   state.pid = pid, state.rev = p.rev;
   delete p.rev;
+  setApart(p);  // (the first: nothing below touches them)
   state.project = p;
   for (const s of p.screens) {
     s.x ??= 0, s.y ??= 0;
@@ -1718,7 +1792,7 @@ async function fetchProject(pid) {
   }
   state.screen = p.screens[0].id;
   await fetchKit(p);
-  if (dropUnknown(p) + dropPlaceholders(p) + splitSteps(p) + headFirst(p) + radioParts(p) + flowParts(p) + vacuumParts(p) + timerParts(p) + talkScreen(p)) save();
+  if (dropPlaceholders(p) + splitSteps(p) + headFirst(p) + radioParts(p) + flowParts(p) + vacuumParts(p) + timerParts(p) + talkScreen(p)) save();
   state.page = 0;
   state.sel = null;
   try {
@@ -1737,6 +1811,7 @@ async function fetchProject(pid) {
 // At the start: the project open last time in this browser, or the newest one (none — a new one)
 export async function load() {
   let pid = null;
+  await loadPieces();  // (what is in development/: a project's pieces are known by it)
   try { pid = localStorage.getItem('popka.project'); } catch (e) { /* no storage */ }
   if (!pid || !(await fetchProject(pid))) {
     const { projects } = await (await fetch('/api/projects', { cache: 'no-store' })).json();
@@ -1744,11 +1819,20 @@ export async function load() {
     await fetchProject(pid);
   }
   setInterval(poll, 2000);
+  watchPieces();
+}
+
+// The last change can't be saved now (a full disk, a file that won't open): it is lost only when the user says so
+function leaveUnsaved() {
+  if (!confirm(T('This project can\'t be saved now. Leave it without the last change?'))) return false;
+  dirty = false;
+  return true;
 }
 
 // Another project instead of this one (the start window): this one's last change saved first; no undo across them
 export async function openProject(pid) {
-  if (saveTimer) await saveNow();
+  if (dirty || saving) await saveNow();
+  if (dirty && !leaveUnsaved()) return false;
   if (!(await fetchProject(pid))) return false;
   undo.length = redo.length = 0, lastKey = null;
   state.sel = null;
@@ -1759,8 +1843,10 @@ export async function openProject(pid) {
 // The last change saved now, and this project remembered for the page's next start (opening a project of another board
 // reloads the page for that board)
 export async function saveAndRemember(pid) {
-  if (saveTimer) await saveNow();
+  if (dirty || saving) await saveNow();
+  if (dirty && !leaveUnsaved()) return false;
   try { localStorage.setItem('popka.project', pid); } catch (e) { /* not kept */ }
+  return true;
 }
 
 // The open project's name (the start window renames it here, so the next save keeps it)
@@ -1769,7 +1855,9 @@ export const projectName = () => state.project.name || state.pid.replace(/-/g, '
 export async function resetToDefault() {
   const r = await fetch(`/api/default?board=${BOARD.id}${BOARD.way ? `&orientation=${BOARD.way}` : ''}`, { cache: 'no-store' });
   const fresh = await r.json();
-  change((p) => { p.screens = fresh.screens; }, { structure: true });
-  state.screen = home().id;
-  select(null);
+  change((p) => {
+    p.screens = fresh.screens, p.main = fresh.main ?? null;
+    state.screen = p.screens[0].id, state.page = 0, state.sel = null;
+  }, { structure: true });
+  emit('screen'), emit('select');
 }

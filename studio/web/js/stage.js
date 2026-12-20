@@ -124,15 +124,15 @@ export class Stage {
   showEngines() {
     const { x, y, z } = state.view, x0 = -x / z, y0 = -y / z, x1 = x0 + (this.vw ?? 0) / z, y1 = y0 + (this.vh ?? 0) / z;
     const sees = (mx, my) => mx < x1 && mx + TW > x0 && my < y1 && my + TH > y0;
-    const tr = state.mode === 'try';
+    const tr = state.mode === 'try', covered = document.querySelector('#start.on, body.whole');  // (the start window, a whole screen's page over it all)
     for (const s of screens()) {
       const t = this.tiles.get(s.id);
       if (!t) continue;
-      const on = !tr && (state.mode !== 'edit' || s.id === state.screen);
+      const on = !covered && !tr && (state.mode !== 'edit' || s.id === state.screen);
       t.engine.show(on && sees(s.x, s.y));
       t.pages.forEach((q, k) => q.engine.show(on && sees(s.x + (k + 1) * PAGE_STEP, s.y)));
     }
-    this.live.show(tr);
+    this.live.show(tr && !covered);
   }
 
   async start() {
@@ -196,7 +196,10 @@ export class Stage {
   // brings it to the middle, at the same zoom
   // Where Edit and Try show screen s on the map: its picked page (state.page), the first one of any other
   pageX(s) {
-    return s.x + (s.id === state.screen && paged(s) ? Math.min(state.page, pagesOf(s) - 1) : 0) * PAGE_STEP;
+    return s.x + this.pageOn(s) * PAGE_STEP;
+  }
+  pageOn(s) {
+    return s.id === state.screen && paged(s) ? Math.min(state.page, pagesOf(s) - 1) : 0;
   }
   markSpot(s) {
     this.spotId = s.id, this.spotX = this.pageX(s);
@@ -565,10 +568,10 @@ export class Stage {
     if (state.mode === 'map' || !l || l.hidden || !resizable(l)) return null;
     const s = screenOf(l.id);
     if (!this.shown().includes(s)) return null;
-    const b = this.boxes(s)[s.layers.indexOf(l)];
+    const b = this.boxes(s, this.pageOn(s))[s.layers.indexOf(l)], ox = this.pageX(s);
     if (!b) return null;
     const r = (HANDLE + 3) / state.view.z;
-    const corners = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([x, y]) => [x + s.x, y + s.y]);
+    const corners = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([x, y]) => [x + ox, y + s.y]);
     return corners.some(([cx, cy]) => Math.abs(mx - cx) <= r && Math.abs(my - cy) <= r) ? l : null;
   }
 
@@ -1269,16 +1272,19 @@ export class Stage {
 
   // Resizing by a corner: the size follows the distance from the anchor (the layer grows around it)
   startResize(l, mx, my) {
-    const s = screenOf(l.id), [ax, ay] = this.anchor(l);
-    beginGesture();
+    const s = screenOf(l.id), [ax, ay] = this.anchor(l), ox = this.pageX(s);
     this.drag = {
-      kind: 'resize', id: l.id, ax: ax + s.x, ay: ay + s.y, size0: l.size, scale0: l.scale,
-      r0: Math.max(4, Math.hypot(mx - ax - s.x, my - ay - s.y)),
+      kind: 'resize', id: l.id, ax: ax + ox, ay: ay + s.y, size0: l.size, scale0: l.scale, x0: mx, y0: my,
+      r0: Math.max(4, Math.hypot(mx - ax - ox, my - ay - s.y)),
     };
   }
 
   resizeTo(d, mx, my) {
     const l = layerById(d.id), f = Math.hypot(mx - d.ax, my - d.ay) / d.r0;
+    if (!d.moved) {  // (a plain click on a corner: no step to undo, Redo stays)
+      if (Math.hypot(mx - d.x0, my - d.y0) < 2 / state.view.z) return;
+      d.moved = true, beginGesture();
+    }
     change(() => {
       if ('scale' in l) l.scale = Math.max(0.3, Math.min(3, Math.round(d.scale0 * f * 100) / 100));
       else l.size = Math.max(8, Math.min(300, Math.round(d.size0 * f)));
@@ -1393,7 +1399,7 @@ export class Stage {
 
     // Layer frames: hover, then the selected one with its corners and anchor (a layer over the whole screen — round, on
     // the screen's edge)
-    // (on a screen with pages — on every page, where that page has it; the first page's frame is returned)
+    // (on a screen with pages — on every page, where that page has it; the picked page's frame is returned: its corners)
     const frame = (l, color, width) => {
       const s = screenOf(l.id);
       if (!s || !this.shown().includes(s)) return null;
@@ -1405,7 +1411,7 @@ export class Stage {
         c.strokeStyle = color, c.lineWidth = width;
         if (KINDS[l.type].round && ROUND) c.beginPath(), c.arc((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0 - width) / 2, 0, Math.PI * 2), c.stroke();
         else c.strokeRect(x0, y0, x1 - x0, y1 - y0);
-        if (!k) first = [x0, y0, x1, y1];
+        if (k === this.pageOn(s)) first = [x0, y0, x1, y1];
       }
       return first;
     };
@@ -1477,7 +1483,7 @@ export class Stage {
           c.fillStyle = '#fff', c.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
           c.strokeStyle = '#4c8dff', c.lineWidth = 1, c.strokeRect(hx - hs / 2, hy - hs / 2, hs, hs);
         }
-        const s = screenOf(l.id), [ax, ay] = this.anchor(l), [px, py] = V(s.x + ax, s.y + ay), a = 4;
+        const s = screenOf(l.id), [ax, ay] = this.anchor(l), [px, py] = V(this.pageX(s) + ax, s.y + ay), a = 4;
         c.beginPath();
         c.moveTo(px - a, py), c.lineTo(px + a, py), c.moveTo(px, py - a), c.lineTo(px, py + a);
         c.stroke();

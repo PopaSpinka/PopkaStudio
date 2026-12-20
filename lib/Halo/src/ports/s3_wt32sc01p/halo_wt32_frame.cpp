@@ -137,7 +137,7 @@ static void cmd_rec(const char *a) {
     Serial.printf("REC %lu %lu %d %u %d 1\n", (unsigned long)rec_len[0], (unsigned long)rec_len[1], rec_half ? 2 : 1,
                   (unsigned)rec_no, HALO_W);
     for (int p = 0; p < 2; p++)
-      for (uint32_t off = 0; off < rec_len[p];) off += Serial.write(rec_pool[p] + off, min<uint32_t>(rec_len[p] - off, 4096));
+      if (!hc_serial_all(rec_pool[p], rec_len[p])) break;  // (nobody reads)
     Serial.printf("\nREC END %lu\n", (unsigned long)sum);
     halo_serial_binary(false);
     return;
@@ -214,7 +214,9 @@ static volatile bool shot_req, shot_ready, bench_ring_req;
 
 static void render_full(uint16_t *dst, bool swap) {  // dst — the whole screen, in PSRAM
   // Пачка — во внутренней памяти, как у настоящего кадра: иначе замер bench врёт (запись в PSRAM медленная)
-  static uint16_t *tmp = (uint16_t *)heap_caps_malloc(HALO_ROWS * HALO_W * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  static uint16_t *tmp;
+  if (!tmp) tmp = (uint16_t *)heap_caps_malloc(HALO_ROWS * HALO_W * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (!tmp) tmp = (uint16_t *)heap_caps_malloc(HALO_ROWS * HALO_W * 2, MALLOC_CAP_SPIRAM);  // (no internal memory: slower, the same picture — it was noise)
   if (!tmp) return;
   const HaloBand saved = hb;
   for (int y = 0; y < HALO_H; y += HALO_ROWS) {

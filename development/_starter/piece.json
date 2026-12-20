@@ -1,0 +1,24 @@
+{
+  "name": "My piece",
+  "about": "A ring that fills as the day goes, the time in the middle",
+  "boards": "all",
+  "made_for": 466,
+  "fonts": {
+    "big": "84 digits \":\"",
+    "small": "24 latin"
+  },
+  "fields": {
+    "line": {"color": "#FF8A80", "name": "Ring"},
+    "track": {"color": "#2D2F2F", "name": "Track"},
+    "ink": {"color": "#FFF8EE", "name": "Text"},
+    "title": {"text": "today", "name": "Words"},
+    "thick": {"number": 16, "min": 2, "max": 40, "step": 1, "name": "Width"},
+    "shows": {"choice": "day", "of": ["day", "hour"], "name": "Shows"},
+    "dot": {"switch": true, "name": "Dot"}
+  },
+  "ru": {
+    "about": "Кольцо, которое заполняется за день, в середине — время",
+    "words": {"Ring": "Кольцо", "Track": "Дорожка", "Text": "Текст", "Words": "Надпись", "Width": "Толщина",
+              "Shows": "Показывает", "day": "день", "hour": "час", "Dot": "Точка"}
+  }
+}

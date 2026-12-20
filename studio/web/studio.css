@@ -191,9 +191,9 @@ button.danger { color: var(--bad); }
 .split:hover::after, .split.on::after, .split:focus-visible::after { background: var(--accent); box-shadow: 0 0 8px rgba(76, 141, 255, 0.6); }
 body.splitting, body.splitting * { cursor: row-resize !important; }
 /* Try: the watch alone — the cards only their heads (the name; the board and Load), no folder open */
-body[data-mode="try"] .card > :not(.card-head), body[data-mode="try"] .shelf-box { display: none; }
-body[data-mode="try"] .head-l { border-bottom: 0; }
-body[data-mode="try"] .left { bottom: auto; }
+body[data-mode="try"]:not(.whole) .card > :not(.card-head), body[data-mode="try"] .shelf-box { display: none; }
+body[data-mode="try"]:not(.whole) .head-l { border-bottom: 0; }
+body[data-mode="try"]:not(.whole) .left { bottom: auto; }
 
 /* The folders (the left card, under its head): Home, App, System — one row of equal low tiles, an icon over the name,
    no headings (PopkaWatch's row since 2 Dec 2026, every board's since 13 Dec 2026); the open one lit blue */
@@ -282,6 +282,9 @@ body[data-mode="try"] .left { bottom: auto; }
 .tool:hover .tool-del { opacity: 1; }
 .tool-del:hover { background: rgba(255, 107, 107, 0.18); }
 .tool-del:hover svg { color: #ff6b6b !important; }
+/* A piece of development/ with something wrong in it (panels.js): its tile, and the words in the layer's panel */
+.tool.bad { border-color: rgba(255, 107, 107, 0.5); border-style: dashed; }
+.piece-bad { padding: 8px 10px; border-radius: 8px; background: rgba(255, 107, 107, 0.12); color: #ff9c9c; font-size: 11.5px; line-height: 1.4; overflow-wrap: anywhere; user-select: text; }
 /* Add: the name being typed */
 .tool.editing { border-color: var(--accent); background: var(--accent-soft); }
 .tool-name { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; text-align: center; color: var(--text); background: transparent; border: 0; border-bottom: 1px solid var(--accent); outline: none; padding: 2px 0; }
@@ -318,6 +321,7 @@ body[data-mode="try"] .left { bottom: auto; }
 .layer:hover { background: var(--panel-2); }
 .layer.sel { background: var(--accent-soft); border-color: rgba(76, 141, 255, 0.45); }
 .layer.off .layer-name, .layer.off .layer-icon { opacity: 0.4; }
+.layer.apart .layer-name, .layer.apart .layer-icon { color: var(--faint); }  /* (its code is not here) */
 /* Functions: rows in the left card */
 .layer.fn { grid-template-columns: 22px 1fr 0 auto; }
 /* A switch (a function on or off): a pill with a knob, accent when on */
@@ -472,7 +476,12 @@ input.props-title:focus { border-color: var(--accent); background: var(--panel-2
 .field .unit { color: var(--faint); font-size: 11.5px; }
 .slider { display: grid; grid-template-columns: 62px minmax(0, 1fr) 80px; align-items: center; gap: 8px; margin-bottom: 10px; }
 .slider.wide { grid-template-columns: 100px minmax(0, 1fr) 80px; }  /* (longer names: Pomodoro's "Long break after") */
-.slider label, .color label { color: var(--dim); white-space: nowrap; }
+.slider label, .color label { color: var(--dim); line-height: 1.2; hyphens: auto; overflow-wrap: break-word; }
+html[lang=ru] .slider, html[lang=ru] .color { grid-template-columns: 88px minmax(0, 1fr); }  /* (Russian words are longer: they went under the sliders) */
+html[lang=ru] .slider { grid-template-columns: 88px minmax(0, 1fr) 80px; }
+html[lang=ru] .seg { flex-wrap: wrap; }  /* (a button as wide as its word, and a second row when they don't fit: the long ones were cut) */
+html[lang=ru] .seg button { flex: 1 0 auto; padding-left: 3px; padding-right: 3px; }
+html[lang=ru] .slider.wide { grid-template-columns: 100px minmax(0, 1fr) 80px; }
 .slider input[type=range] { width: 100%; accent-color: var(--accent); }
 .slider .field { height: 28px; padding: 0 6px; }
 .color { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 8px; margin-bottom: 10px; }
@@ -487,6 +496,8 @@ input.props-title:focus { border-color: var(--accent); background: var(--panel-2
 .color .field .clip:disabled { opacity: 0 !important; cursor: default; }
 .color .field .clip.done { color: var(--accent); }
 .color .field .clip svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+html[lang=ru] .color .field { gap: 3px; }  /* (the label's column is wider: the colour's code was cut) */
+html[lang=ru] .color .field .clip { width: 20px; padding: 2px; }
 .color .field .clip-chip { position: absolute; right: 2px; bottom: 2px; width: 7px; height: 7px; border-radius: 2px; border: 1px solid rgba(255, 255, 255, 0.35); }
 .order { display: flex; gap: 2px; margin: -5px 0; }
 .order .icon-btn:disabled { opacity: 0.3; }
@@ -596,7 +607,7 @@ pre {
 .start .by { color: var(--faint); font-size: 11px; margin-top: 2px; }
 /* Step 1 (17 Nov 2026, variant I of web/mockups/boards.html; start.js: renderBoards, renderProjects): the boards in a
    column on the left, the picked one — its picture, what it is and has — and its projects on the right */
-#start-win { width: min(980px, 100%); height: min(620px, 100%); }
+#start-win { width: min(980px, 100%); height: min(828px, 100%); }
 .start-pane.start-home { display: grid; grid-template-columns: 272px minmax(0, 1fr); padding: 0; }
 .start-lab { display: flex; justify-content: space-between; margin: 0 8px 8px; flex: none; font-size: 10.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
 .start-lab span { letter-spacing: 0; font-weight: 500; }
@@ -754,6 +765,8 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
 .seg.grid3 button { padding: 6px 0; }
 .seg.grid2 { display: grid; grid-template-columns: repeat(2, 1fr); }
 .seg.grid2 button { padding: 6px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[lang=ru] .seg.grid2 button { padding-left: 0; padding-right: 0; font-size: 11px; letter-spacing: -0.01em; }
+html[lang=ru] .seg.grid3 { grid-template-columns: 1fr 1fr; }  /* (three Russian words don't fit a row) */
 .say-row { display: flex; gap: 6px; min-width: 0; }
 .say-row .field { flex: 1; min-width: 0; }
 .say-send { flex: none; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-3); color: var(--text); font-size: 12px; }
@@ -865,6 +878,11 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
 .ab-act.blue, .ab-act.blue:hover:not(:disabled) { background: var(--accent); color: #fff; }
 .ab-act.blue:hover:not(:disabled) { background: #6a9fff; }
 .ab-act[hidden] { display: none; }
+.ab-act:not([hidden]) + .ab-act { margin-left: 0; }  /* (the version before: beside Check) */
+#about-back, #about-back:hover:not(:disabled) { color: var(--dim); font-weight: 550; }
+#about-back:hover:not(:disabled) { color: var(--text); }
+.ab-tick { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); font-size: 12px; cursor: pointer; }
+.ab-tick input { margin: 0; accent-color: var(--accent); }
 /* support: a card — subscribe on YouTube (a softer red than YouTube's own) */
 .ab-support { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 11px 12px 11px 14px; border-radius: 12px;
   background: linear-gradient(90deg, rgba(214, 64, 88, 0.10), rgba(255, 95, 134, 0.04)); border: 1px solid rgba(214, 72, 96, 0.22); }
@@ -1011,6 +1029,12 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
   transform: scale(0.97); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .upd-ov.on .upd-win { transform: none; }
+.upd-win.small { width: min(440px, 100%); height: auto; }
+/* the page's scripts did not start (index.html): why, and the way back */
+.dead { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: 24px; background: var(--bg); color: var(--text); text-align: center; }
+.dead b { font-size: 18px; font-weight: 650; }
+.dead p { max-width: 640px; margin: 0 0 8px; color: var(--dim); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .upd-h { padding: 0 40px 12px 4px; }
 .upd-h b { display: block; font-size: 18px; font-weight: 650; }
 .upd-h span { color: var(--dim); }
@@ -1048,9 +1072,13 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
 .upd-foot .upd-about { padding-left: 4px; }
 .upd-step { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--faint); font-size: 12px;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.upd-err { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 4px 2px; border-top: 1px solid var(--line);
+.upd-err { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 4px; border-top: 1px solid var(--line);
   color: #ff9a9a; font-size: 12px; }
 .upd-err[hidden] { display: none; }
+.upd-err.calm { color: var(--dim); }  /* (the user's own changes: nothing went wrong) */
+.upd-err.calm > span:first-child { color: var(--text); }
+.upd-files { display: flex; flex-wrap: wrap; gap: 4px 6px; color: var(--faint); }
+.upd-files code { padding: 1px 6px; border-radius: 4px; background: var(--panel-2); color: var(--text); font-size: 11px; }
 .upd-cmd { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 26px; padding: 0 8px; border-radius: 6px;
   background: var(--bg); border: 1px solid var(--line-2); color: var(--text); }
 .upd-cmd code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
@@ -1123,7 +1151,13 @@ body.sorting .layer:hover:not(.lifted):not(.sel) { background: none; }
 .start-lists { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 4px 2px; margin: -4px -2px; }
 .start-lists .start-grid { flex: none; overflow: visible; min-height: auto; margin: 0; padding: 0 0 4px; }
 .start-lists .start-grid[hidden] { display: none; }
-.start-lists #start-wlab { margin-top: 18px; }
+.start-lists .start-grid ~ .start-lab { margin-top: 18px; }  /* (PopkaWatch, Development) */
+/* Development: a whole screen whose passport can't be read (its tip says why) */
+.ptile.bad .th { box-shadow: 0 0 0 1px rgba(255, 107, 107, 0.6); }
+.ptile.bad .when { color: #ff9c9c; }
+.ptile.busy { opacity: 0.6; pointer-events: none; }
+.start-bad { max-width: 420px; margin-top: 12px; color: #ff9c9c; font-size: 12.5px; text-align: center; }
+.start-bad[hidden] { display: none; }
 /* A new PopkaWatch: the ring in the watch's shape (2.06: tall, its glass's corners) */
 .start-newbox.watch .new-ring { width: 92px; height: 112px; border-radius: 30px; }
 
@@ -1267,3 +1301,58 @@ span.ytp-btn { cursor: default; color: var(--dim); }
    added — no + New screen, no Reset; the palette and System offer only what the ready project has (panels.js: fits) */
 body.yt-copy :is(#add-screen, #reset) { display: none; }
 
+/* ---------- A whole screen of development/ on its page (whole.js; web/mockups/development-screens.html, variant 3) ----------
+   The editor's frame with other things in it: body.whole — what is the editor's goes, what is this page's comes */
+body:not(.whole) .w-only, body.whole .e-only { display: none !important; }
+.whole-box {
+  position: absolute; inset: 0; z-index: 2; overflow: hidden;
+  background-color: var(--bg); background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px); background-size: 18px 18px;
+}
+.whole-dev {  /* (the bezel — every board's one: .tile, .device) */
+  position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #000; cursor: pointer; touch-action: none;
+  box-shadow: 0 0 0 9px #1c1d20, 0 0 0 10px #34353a, 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+.whole-dev :is(canvas, img) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-radius: inherit; }
+.whole-dev img { object-fit: cover; }
+.whole-dev img[hidden] { display: none; }
+.whole-dev.pixels canvas { image-rendering: pixelated; }
+.whole-name { position: absolute; left: 0; right: 0; text-align: center; color: #c9cad0; font-size: 12.5px; font-weight: 600; line-height: 18px; pointer-events: none; }
+.whole-err, .whole-err:hover:not(:disabled) {
+  position: absolute; left: 50%; bottom: 20px; z-index: 3; display: flex; align-items: center; gap: 8px; max-width: min(760px, calc(100% - 600px));
+  padding: 8px 14px; border: 1px solid rgba(255, 107, 107, 0.45); border-radius: 10px; background: #3a2020; color: #ffc9c9; font-size: 12.5px; translate: -50% 0;
+}
+.whole-err:hover:not(:disabled) { background: #452525; }
+.whole-err:disabled { opacity: 1; }
+.whole-err[hidden], .whole-none[hidden] { display: none; }
+.whole-err i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--bad); }
+.whole-err span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.whole-none { position: absolute; left: 50%; bottom: 20px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--dim); font-size: 12.5px; white-space: nowrap; translate: -50% 0; }
+.whole-none a { color: var(--accent); text-decoration: none; }
+.whole-none a:hover { text-decoration: underline; }
+/* Its files: the name, when it was changed — or the line with a mistake, red */
+#whole-list .layer { grid-template-columns: 22px minmax(0, 1fr) auto; padding-right: 8px; }
+#whole-list .layer.mine { cursor: pointer; }
+#whole-list .layer:not(.mine):hover { background: none; }
+#whole-list .when { color: var(--faint); font-size: 11.5px; }
+#whole-list .bad :is(.layer-name, .layer-icon, .when) { color: #ff9c9c; }
+/* Its log and the line for commands under it */
+.left > .whole-logs { display: flex; flex-direction: column; overflow: hidden; }
+.whole-log {
+  flex: 1; min-height: 0; margin: 0 -2px 10px; overflow-y: auto; color: #a9abb2; font: 11.5px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+}
+.whole-log p { margin: 0; min-height: 1.6em; }
+.whole-log .me { color: #8fb6ff; }
+.whole-log .bad { color: #ff9c9c; }
+.whole-cmd {
+  flex: none; width: 100%; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text);
+  font: 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace; outline: none;
+}
+.whole-cmd:focus { border-color: var(--accent); }
+/* The right card: always open — what it is, its firmware's size, what is on the board */
+body.whole .right .whole-props { display: block; padding-bottom: 4px; }
+.whole-about { margin: 0; color: var(--dim); font-size: 12.5px; line-height: 1.5; }
+.whole-row { display: flex; justify-content: space-between; gap: 12px; color: var(--dim); font-size: 12.5px; line-height: 2; white-space: nowrap; }
+.whole-row[hidden], .group[hidden] { display: none; }
+.whole-row b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-weight: 500; }
+.grp #flash.held { opacity: 0.45; }  /* (a mistake in its code; a click says which) */

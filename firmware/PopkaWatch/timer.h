@@ -457,7 +457,7 @@ static void tm_layout_list(float a, bool edit, float ek) {
     tm_text(gl_tm_t24, TR(FL_TIMER, "Done", "Готово"), tm_mid_t24, dnx, dny, tm_c(0), a * ek, &halo_black, 1, 2);
     if (edit) tm_hb_set(tm_hb[TB_DONE], dnx - 30, dny, 90, 44);
   }
-  const float t = tm_pin >= 0 ? 0.3f : halo_ms() / 1000.0f;  // (the studio's still page: the wiggle stands)
+  const float t = tm_pin >= 0 ? 0.3f : (halo_ms() % 600000) / 1000.0f;  // (the studio's still page: the wiggle stands)
   const int cols = TM_WIDE ? 3 : 2, last = 5;  // (the grid's cells: 0 — top left, cols−1 — top right…)
   const float gx = TM_CX, gy = (TM_GRID_T + TM_H - TM_GRID_B) / 2;  // (the tiles' middle: what their size is about)
   const TmPart &T = tpt[TPT_TILES];

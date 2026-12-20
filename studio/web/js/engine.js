@@ -12,6 +12,7 @@
 import { BOARD, WAY, TW, TH, ROUND, WATCH, lacks } from './screen.js';
 import WORDS_RU from './words-ru.json' with { type: 'json' };
 import { SHADE_OWN, shadeLines, pagesOf, editPage } from './shade.js';
+import { pieceNumbers, engineHas } from './pieces.js';
 import { state, KIND_INDEX, FX, KINDS, ICONS, TAPS, RADIO_LINKED, WFACE_PARTS, fnOf, timeOf, zoneShift, citiesOf, weatherOf, CLOCK_LOOKS, clockLook, WXLOOKS, swipeSide, AGENT_MOODS, galLook, wxLook, PAGED, morphNumbers, flowNumbers, shiftNumbers, FLOW_PARTS, VACUUM_PARTS, VACUUM_ORDERS, vpartOf, vpartFontScale, talkNumbers, tpartFonts, tpartFontScale, tpartNumbers, langBits } from './state.js';
 
 const PERIOD = 1000 / 60;
@@ -36,6 +37,7 @@ function fetchBlob(kind, key, body) {
 const PILLS = new Set(['weather', 'hourly', 'steps']), WX_ICONS = new Set(['weather', 'wxicon', 'hourly']);
 const NO_FONT = new Set(['wxicon', 'dots', 'parrot', 'stchart', 'stepring', 'batring', 'dotclock', 'rline', 'fpart', 'presence', 'agent', 'wface']);  // (Dot flow's parts: its fonts; the Agent has no font)
 NO_FONT.add('gpsmap');  // (the GPS map: its own fonts)
+NO_FONT.add('piece');  // (a piece of development/: its fonts are in the engine with it)
 // A clock of sclock.h: font n of its look (studio.py SC_LOOKS), at its size
 const scKey = (l, n) => (clockLook(l)[4] > n ? `font${n + 1}|sclock|${l.look}|${l.scale}` : null);
 // Timer's part: its fonts at its size (none at 100 %: the engine's own, scaled)
@@ -70,7 +72,7 @@ const P2 = { curve: (l) => CURVE_I.indexOf(l.what), stepring: (l) => l.radius, i
 P2.gpsmap = (l) => Math.max(0, ['far', 'normal', 'near'].indexOf(l.zoom));  // (gpsmap.h: the zoom)
 const P3 = { vacuum: (l) => Math.max(0, VACUUM_ORDERS.indexOf(l.order)), presence: (l) => (l.demo === false ? 0 : 1), curve: (l) => l.angle, weekarc: (l) => l.angle ?? 0, forecast: (l) => l.angle ?? 0,
   agent: (l) => (l.mood === 'all' ? 12 : Math.max(0, (AGENT_MOODS[l.look] || []).findIndex(([m]) => m === l.mood))) };  // (agent.h: its mood, 12 — all in turn)
-const GPSMAP_LOOKS = ['classic', 'chip', 'panel', 'top', 'cells', 'side', 'wide'];  // (gpsmap.h LK_*)
+const GPSMAP_LOOKS = ['classic', 'chip', 'panel', 'top', 'cells', 'side', 'wide', 'tilt'];  // (gpsmap.h LK_*)
 P3.gpsmap = (l) => (l.pace === 'fast' ? 3 : 1) + 10 * Math.max(0, GPSMAP_LOOKS.indexOf(l.look));  // (gpsmap.h: the car's pace, the look)
 { const live = P2.card; P2.card = (l) => (GPSMAP_LOOKS.includes(l.maplook) ? 10 + GPSMAP_LOOKS.indexOf(l.maplook) : live(l)); }  // (a card that picks the map's look)
 for (const k of Object.keys(WXLOOKS)) P3[k] = (l) => Math.max(0, WXLOOKS[k].findIndex(([v]) => v === l.look));  // (wxwidgets.h: the layout)
@@ -88,19 +90,23 @@ function askWifiNet() {
 
 // The engine's code, compiled once for all copies (shared promise prevents concurrent callers seeing wasmModule == null)
 let factory = null, wasmModule = null, codeReady = null;
+async function getCode(first) {
+  const v = Date.now() + (first ? '&start=1' : '');  // (start: the engine there is, at once, even if a piece has changed since)
+  const at = `${BOARD.engine}/`, has = fetch(`${at}pieces.json?v=${v}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  const [mod, wasm, j] = await Promise.all([import(`../${at}PopkaWatch.js?v=${v}`), WebAssembly.compileStreaming(fetch(`${at}PopkaWatch.wasm?v=${v}`)), has]);
+  factory = mod.default;
+  wasmModule = wasm;
+  engineHas(j);  // (the pieces of development/ it was built with)
+}
 function loadCode() {
-  if (!codeReady) {
-    codeReady = (async () => {
-      const v = Date.now();
-      const [mod, wasm] = await Promise.all([
-        import(`../${BOARD.engine}/PopkaWatch.js?v=${v}`),
-        WebAssembly.compileStreaming(fetch(`${BOARD.engine}/PopkaWatch.wasm?v=${v}`)),
-      ]);
-      factory = mod.default;
-      wasmModule = wasm;
-    })();
-  }
+  codeReady ??= getCode(true);
   return codeReady;
+}
+// The code anew (a piece of development/ changed: main.js): studio.py builds it when it is asked for; until it is here
+// and compiled the old one goes on. Then every copy begins again with it, its screens as they were
+export async function renewCode() {
+  await getCode(false);
+  for (const e of [...engines]) await e.again();
 }
 
 // The palette's pictures' weather (Engine.demo): made up, the same in every picture, no digit 1 in it (the user's word,
@@ -110,43 +116,22 @@ const demoWeather = (t) => ({ now: 6, feels: 3, hi: 8, lo: 2, k: 0, t0: Math.flo
   hk: DEMO_HT.map((_, i) => DEMO_HK[i % 6]), ht: DEMO_HT, p: 998, hp: DEMO_HT.map(() => 998), s: 0, hs: 0,
   dk: [0, 1, 2, 3, 0, 1, 0], dhi: [8, 9, 7, 6, 8, 9, 7], dlo: [2, 3, 2, 0, 3, 4, 2], ds: 0 });
 
-export class Engine {
-  // pin: the screen index this copy shows at rest (the map), -1 — the whole sketch (Try); page — its page
-  constructor(canvas, pin, page = 0) {
+// A copy of the board's code in the page, whatever it draws: its frames, its picture, the finger, a line as typed into the
+// board's cable. Engine, below — PopkaWatch with a project in it; a whole screen of development/ — its own (whole.js)
+export class Copy {
+  constructor(canvas, w, h) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
-    this.pin = pin;
-    this.page = page;
-    this.slots = new Map();    // font / icons key -> slot in this copy
-    this.applied = new Map();  // layer id -> {font, icons}: what it shows now (kept while a new size loads)
-    this.loading = 0;
-    this.last = '';
-    this.onAssets = null;
-    this.log = [];
-    this.shown = true;   // its screen can be seen (stage.showEngines): off — no frames, the project kept for later
-    this.stale = false;  // the project changed while it was off
-    this.demo = false;   // the palette's pictures (previews.js): a made-up moment and numbers, none with the digit 1
+    this.w = w, this.h = h;
+    this.M = null;       // its code, started (begin)
+    this.shown = true;   // its screen can be seen: off — no frames, its last picture stays
   }
 
-  async start() {
-    await loadCode();
-    const print = (s) => { this.log.push(s); if (this.log.length > 300) this.log.shift(); };
-    this.M = await factory({
-      print, printErr: print,
-      instantiateWasm: (imports, done) => {
-        WebAssembly.instantiate(wasmModule, imports).then((inst) => done(inst, wasmModule));
-        return {};
-      },
-    });
-    const M = this.M;
+  begin(M) {
+    this.M = M;
     this.rgba = M._web_rgba();
     this.dirty = M._web_dirty();
-    if (this.pin >= 0) M._studio_pin(this.pin), M._studio_page(this.page);
-    const n = Math.max(...Object.values(KIND_INDEX)) + 1, b = new Float32Array(M.HEAPF32.buffer, M._studio_bases(), n * 2);  // (by the last kind's number: a public copy has gaps)
-    this.bases = Array.from({ length: n }, (_, k) => [b[k * 2], b[k * 2 + 1]]);  // HaloWatch's place of each kind
     this.next = performance.now();
-    if (this.demo) this.demoT = M._studio_demo(), this.command('steps 6280');
-    return this;
   }
 
   // One engine frame per 60 Hz period, whatever the monitor's rate. A display frame up to 2 ms early is taken as on
@@ -163,12 +148,74 @@ export class Engine {
   // Only what changed goes to the canvas (the engine's last changed area: web_dirty); the picture over the engine's
   // memory is made once (again if the memory grew)
   paint(all = false) {
-    paints++;
     const buf = this.M.HEAPU8.buffer;
-    if (this.imgOf !== buf) this.imgOf = buf, this.img = new ImageData(new Uint8ClampedArray(buf, this.rgba, TW * TH * 4), TW, TH);
+    if (this.imgOf !== buf) this.imgOf = buf, this.img = new ImageData(new Uint8ClampedArray(buf, this.rgba, this.w * this.h * 4), this.w, this.h);
     const d = new Int32Array(buf, this.dirty, 4);
     if (all) return this.ctx.putImageData(this.img, 0, 0);
     if (d[2] >= d[0]) this.ctx.putImageData(this.img, 0, 0, d[0], d[1], d[2] - d[0] + 1, d[3] - d[1] + 1);
+  }
+
+  // The finger: t — when it was there (an event's timeStamp; anything odd — now)
+  touch(down, x, y, t) {
+    const now = performance.now();
+    if (!(t > now - 500 && t <= now + 1)) t = now;
+    if (this.M) this.M._web_touch(down ? 1 : 0, x, y, t);
+  }
+
+  command(line) {
+    const p = this.M.stringToNewUTF8(line);
+    this.M._web_command(p);
+    this.M._free(p);
+  }
+}
+
+export class Engine extends Copy {
+  // pin: the screen index this copy shows at rest (the map), -1 — the whole sketch (Try); page — its page
+  constructor(canvas, pin, page = 0) {
+    super(canvas, TW, TH);
+    this.pin = pin;
+    this.page = page;
+    this.slots = new Map();    // font / icons key -> slot in this copy
+    this.applied = new Map();  // layer id -> {font, icons}: what it shows now (kept while a new size loads)
+    this.loading = 0;
+    this.last = '';
+    this.onAssets = null;
+    this.log = [];
+    this.stale = false;  // the project changed while it was off (shown: stage.showEngines)
+    this.demo = false;   // the palette's pictures (previews.js): a made-up moment and numbers, none with the digit 1
+  }
+
+  async start() {
+    await loadCode();
+    const print = (s) => { this.log.push(s); if (this.log.length > 300) this.log.shift(); };
+    this.begin(await factory({
+      print, printErr: print,
+      instantiateWasm: (imports, done) => {
+        WebAssembly.instantiate(wasmModule, imports).then((inst) => done(inst, wasmModule));
+        return {};
+      },
+    }));
+    const M = this.M;
+    if (this.pin >= 0) M._studio_pin(this.pin), M._studio_page(this.page);
+    const n = Math.max(...Object.values(KIND_INDEX)) + 1, b = new Float32Array(M.HEAPF32.buffer, M._studio_bases(), n * 2);  // (by the last kind's number: a public copy has gaps)
+    this.bases = Array.from({ length: n }, (_, k) => [b[k * 2], b[k * 2 + 1]]);  // HaloWatch's place of each kind
+    if (this.demo) this.demoT = M._studio_demo(), this.command('steps 6280');
+    return this;
+  }
+
+  // The same copy with the new code (renewCode): its fonts and all it was told — told again
+  async again() {
+    this.M = null;  // (no frames; its last picture stays till the first new one)
+    this.slots.clear(), this.applied.clear();
+    for (const k of ['imgOf', 'side', 'main', 'wx', 'wf', 'qs', 'qshow', 'qsShown', 'clk', 'fn', 'lang']) this[k] = undefined;
+    this.last = '';
+    await this.start();
+    this.sync(state.project?.screens || []);
+  }
+
+  paint(all = false) {
+    paints++;
+    super.paint(all);
   }
 
   // Seen or not (stage.showEngines: Edit — the screen being edited, Try — Try's copy, Map — the screens in the window).
@@ -218,19 +265,6 @@ export class Engine {
     const out = [];
     for (let i = 0; i < n; i++) out.push(f[i * 4 + 2] < f[i * 4] ? null : [f[i * 4], f[i * 4 + 1], f[i * 4 + 2], f[i * 4 + 3]]);
     return out;
-  }
-
-  // The finger: t — when it was there (an event's timeStamp; anything odd — now)
-  touch(down, x, y, t) {
-    const now = performance.now();
-    if (!(t > now - 500 && t <= now + 1)) t = now;
-    if (this.M) this.M._web_touch(down ? 1 : 0, x, y, t);
-  }
-
-  command(line) {
-    const p = this.M.stringToNewUTF8(line);
-    this.M._web_command(p);
-    this.M._free(p);
   }
 
   // The city of page p (weather.h)
@@ -371,6 +405,7 @@ export class Engine {
         ...(l.type === 'flow' ? flowNumbers(l) : {}),  // (Dot flow's)
         ...(l.type === 'shift' ? shiftNumbers(l) : {}),  // (Liquid's and Focus')
         ...(l.type === 'talk' ? { ...talkNumbers(l), tf } : {}),
+        ...(l.type === 'piece' ? pieceNumbers(l) : {}),  // (a piece: which, its fields — js/pieces.js)
         ...(l.type === 'tpart' ? tpartNumbers(l) : {}),  // (Timer's part: which, its stretch, its corners — timer.h)  // (the Agent's: its margins; its seven fonts — talk.h tk_f)
       };
     }) }));

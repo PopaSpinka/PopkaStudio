@@ -191,6 +191,16 @@ static uint32_t vh_keep_n, vh_keep_cap;
 enum { RD_NONE, RD_SCAN, RD_OPEN, RD_CLOSE, RD_HALF };
 static volatile int vh_half_job;  // the close's vh_half from vh_still: 0 — not asked, 1 — the reader is making it, 2 — made
 static volatile int rd_cmd, rd_arg;
+// An order to the reader: counted — its end clears only itself, not one that came while it ran (a tap that turned into a
+// drag: the CLOSE was lost, the clip stayed open)
+static volatile uint32_t rd_seq;
+static portMUX_TYPE rd_mux = portMUX_INITIALIZER_UNLOCKED;
+static void rd_order(int cmd, int arg = 0) {
+  portENTER_CRITICAL(&rd_mux);
+  if (cmd == RD_OPEN) rd_arg = arg;
+  rd_seq = rd_seq + 1, rd_cmd = cmd;
+  portEXIT_CRITICAL(&rd_mux);
+}
 static volatile uint32_t rd_gen, rd_done, rd_frame;
 static volatile bool rd_more;   // read on after that frame (false — only it: a finger on the time line)
 static volatile bool rd_open;
@@ -294,6 +304,10 @@ static bool vh_decode(const uint8_t *src, uint32_t n, uint16_t *to, uint32_t byt
 
 
 static volatile bool vh_rescan;  // the clips again when nothing is open (a stream came or went: video_net.h)
+static void vh_scan_order() {  // the clips listed again: now, or when what is open (or being opened) is closed
+  if (rd_open || (rd_cmd != RD_NONE && rd_cmd != RD_SCAN)) vh_rescan = true;
+  else rd_order(RD_SCAN);
+}
 #if FN_WIFI
 #include "video_net.h"  // clips straight from a computer over Wi-Fi (the streaming bench)
 #endif
@@ -480,6 +494,8 @@ static void vh_reader(void *) {
   if (vh_card_ok) mkdir(VH_DIR, 0775);
   vh_scan();  // (no card — only a computer's clips, if one is set: video_net.h)
   for (;;) {
+    const uint32_t seq = rd_seq;  // (first: an order between the two is seen as a new one)
+    __sync_synchronize();
     const int cmd = rd_cmd;
     if (cmd != RD_NONE) {
       if (cmd == RD_SCAN) vh_scan();
@@ -508,7 +524,11 @@ static void vh_reader(void *) {
         esp_cache_msync(vh_half, VH_W * VH_H / 2, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
         vh_half_job = 2;
       }
-      rd_cmd = RD_NONE;
+      portENTER_CRITICAL(&rd_mux);
+      const bool last = rd_seq == seq;
+      if (last) rd_cmd = RD_NONE;
+      portEXIT_CRITICAL(&rd_mux);
+      if (!last) continue;
     }
     if (rd_done != rd_gen) {  // a new place in the clip: everything read ahead is forgotten
       const uint32_t g = rd_gen;
@@ -600,13 +620,13 @@ static void vh_open(int i) {
   vh_scrub = false, vh_go_final = true, vh_a_from = 0;
   vh_freeze_req = vh_frozen = false, vh_half_job = 0;
   vh_open_ms = millis();
-#if HAS_MUSIC || HAS_RECORDER
+#if HAS_MUSIC || HAS_RECORDER || HAS_RADIO  // (one bus: the rate it starts at is everyone's)
   snd_begin(22050);
 #else
   snd_begin(32000);
 #endif
   snd_video = vh_fill;
-  rd_arg = i, rd_cmd = RD_OPEN;
+  rd_order(RD_OPEN, i);
 }
 
 // All frames read ahead (or as many as the clip has)
@@ -662,7 +682,7 @@ static void vh_stop() {
   vh_stop_done = false, vh_stop_req = true;
 }
 static bool vh_stopped() { return vh_stop_done; }
-static void vh_close() { rd_cmd = RD_CLOSE, snd_video = nullptr, vh_freeze_req = vh_frozen = false; }
+static void vh_close() { rd_order(RD_CLOSE), snd_video = nullptr, vh_freeze_req = vh_frozen = false; }
 static void vh_abort() {  // the screen went away under the player
   a_on = false, vh_hook = false, vh_stop_req = false;
   hd_set_rate(0);
@@ -719,7 +739,7 @@ bool vh_under(uint16_t *back, bool changed) {
   }
   if (vh_stop_req && !vh_half_job && !changed && rd_cmd == RD_NONE) {
     vh_cur_still();
-    vh_half_job = 1, rd_cmd = RD_HALF;
+    vh_half_job = 1, rd_order(RD_HALF);
     return false;
   }
   if (vh_rate_req >= 0) hd_set_rate(vh_rate_req), vh_rate_req = -1;
@@ -927,7 +947,7 @@ static void vh_put(const char *a) {
   fclose(f);
   Serial.setRxBufferSize(2048);
   Serial.printf("PUT DONE %08lx %.2f MB/s\n", (unsigned long)crc, size / 1048576.0 / ((millis() - t0) / 1000.0));
-  rd_cmd = RD_SCAN;
+  vh_scan_order();
 }
 
 static void vh_commands() {
@@ -954,9 +974,9 @@ static void vh_commands() {
     snprintf(path, sizeof path, VH_DIR "/%s", a);
     if (!vh_wait_scan() || rd_open || strchr(a, '/') || unlink(path)) return (void)Serial.println("VDEL FAIL");
     Serial.println("VDEL OK");
-    rd_cmd = RD_SCAN;
+    vh_scan_order();
   });
-  halo_command("vscan", [](const char *) { vh_begin(), rd_cmd = RD_SCAN; });
+  halo_command("vscan", [](const char *) { vh_begin(), vh_scan_order(); });
   halo_command("vdbg", [](const char *) {
     LOG("video: hook %d cur %d ok %d want %d new %d paused %d end %d seeking %d ring %lu..%lu calls %lu true %lu fail %lu copy %lu\n", vh_hook, vh_cur, vh_cur_ok, vh_want, vh_new, vh_paused, vh_end, vh_seeking,
         (unsigned long)ring_tail, (unsigned long)ring_head, (unsigned long)vu_calls, (unsigned long)vu_true, (unsigned long)vu_fail, (unsigned long)vu_copy);

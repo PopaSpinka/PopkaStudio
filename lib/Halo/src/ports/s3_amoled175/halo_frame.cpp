@@ -201,7 +201,7 @@ static void cmd_rec(const char *a) {
     Serial.printf("REC %lu %lu %d %u %d 1\n", (unsigned long)rec_len[0], (unsigned long)rec_len[1], rec_half ? 2 : 1,
                   (unsigned)rec_no, HALO_W);
     for (int p = 0; p < 2; p++)
-      for (uint32_t off = 0; off < rec_len[p];) off += Serial.write(rec_pool[p] + off, min<uint32_t>(rec_len[p] - off, 4096));
+      if (!hc_serial_all(rec_pool[p], rec_len[p])) break;  // (nobody reads)
     Serial.printf("\nREC END %lu\n", (unsigned long)sum);
     halo_serial_binary(false);
     return;
@@ -317,17 +317,12 @@ static void render_full(uint16_t *dst, bool swap) {  // dst — 466×466 в PSRA
   // Пачка — во внутренней памяти, как у настоящего кадра: иначе замер bench врёт (запись в PSRAM медленная)
   // (asked again while there is none: a first shot taken during a Bluetooth visit found no 16 KB of internal memory,
   // and with the pointer set once every later shot sent the buffer undrawn, till a restart — 8 Dec 2026)
-#ifdef HALO_BOARD_AMOLED206
-  // (the 2.06, 9 Dec 2026: the band is taken for this call alone and given back. Kept for good, the first shot cost the
+  // (the 2.06, 9 Dec 2026; every board since 20 Dec — a 1.75 G with many apps sent noise: the band is taken for this call alone and given back. Kept for good, the first shot cost the
   // watch 16 KB of internal memory till a restart — 63 KB free became 47, what the phone's visits and the voice live
   // on; and with Bluetooth up there is no 16 KB piece at all — the shot came back undrawn, an old picture or noise.
   // Then the band is in PSRAM: slower, the same picture)
   uint16_t *tmp = (uint16_t *)heap_caps_malloc(HALO_ROWS * HALO_W * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   if (!tmp) tmp = (uint16_t *)heap_caps_malloc(HALO_ROWS * HALO_W * 2, MALLOC_CAP_SPIRAM);
-#else
-  static uint16_t *tmp;
-  if (!tmp) tmp = (uint16_t *)heap_caps_malloc(HALO_ROWS * HALO_W * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-#endif
   if (!tmp) return;
   const HaloBand saved = hb;
   for (int y = 0; y < HALO_H; y += HALO_ROWS) {
@@ -338,9 +333,7 @@ static void render_full(uint16_t *dst, bool swap) {  // dst — 466×466 в PSRA
     for (int i = 0; i < hb.rows * HALO_W; i++) dst[y * HALO_W + i] = swap ? __builtin_bswap16(tmp[i]) : tmp[i];
   }
   hb = saved;
-#ifdef HALO_BOARD_AMOLED206
   heap_caps_free(tmp);
-#endif
 }
 
 // ---------- Задача кадров ----------

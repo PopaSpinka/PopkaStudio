@@ -7,7 +7,9 @@
 // Update — as Load: a fill and the percent (studio.py update_job: git, then install.sh), then Restart PopkaStudio:
 // studio.py starts again in its place, the page reloads itself and says to Load (the board's dot is blue then: ours,
 // older). About → Check for updates asks GitHub now (about.js). Later, Esc, × or a click beside — closes; an update
-// that runs goes on, and the window shows it again when opened.
+// that runs goes on, and the window shows it again when opened. The user's own changes to PopkaStudio's files come along
+// (studio/keep.py, 20 Dec 2026); those that don't fit the new version are asked about here: "Update without them" keeps
+// them as files in a folder of their own.
 import { sync as saved } from './state.js';
 import { openAbout } from './about.js';
 import { T, RU } from './i18n.js';
@@ -120,6 +122,27 @@ export async function checkNow() {
   return i;
 }
 
+// studio.py starts again in its place, the page with it. show({ state, note }) — the button that was pressed
+export async function restartStudio(to, show) {
+  show({ state: 'restarting' });
+  localStorage.setItem('popka.updated', JSON.stringify({ to, at: Date.now() }));
+  const r = await fetch('/api/restart', { method: 'POST', body: '{}' }).catch(() => null);
+  if (r?.status === 409) {  // (a Load is running: it isn't cut off)
+    localStorage.removeItem('popka.updated');
+    return show({ state: 'done', note: 'A Load is running: restart when it ends' });
+  }
+  const t0 = Date.now();
+  await new Promise((r) => setTimeout(r, 900));
+  while (Date.now() - t0 < 60000) {  // (studio.py starts again: the new version answers — the page with it)
+    try {
+      const a = await (await fetch('/api/about', { cache: 'no-store' })).json();
+      if (!to || a.version === to) return location.reload();
+    } catch (e) { /* not up yet */ }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  location.reload();
+}
+
 // ---------- The window ----------
 export function openUpdates(i = info) {
   if (open || !i?.newer?.length) return;
@@ -169,29 +192,48 @@ export function openUpdates(i = info) {
   q('.upd-x').onclick = q('.upd-later').onclick = close;
   q('.upd-about').onclick = () => { close(), openAbout(); };
 
-  // the button: Update to X → Updating N % → Restart PopkaStudio (or Try again, and the command to do it by hand)
+  // the button: Update to X → Updating N % → Restart PopkaStudio (or Try again, and the command to do it by hand; or
+  // Update without them: the user's own changes that don't go with the new version)
+  const TEXT = { done: 'Restart PopkaStudio', error: 'Try again', restarting: 'Restarting…', ask: 'Update without them' };
   const show = (s) => {
-    go.className = 'primary upd-go' + (s.state === 'running' ? ' running' : s.state === 'done' ? ' ok' : '');
-    fill.style.width = s.state === 'running' ? s.pct + '%' : '0';
-    t.textContent = s.state === 'running' ? T`Updating ${s.pct}%` : s.state === 'done' ? 'Restart PopkaStudio'
-      : s.state === 'error' ? 'Try again' : s.state === 'restarting' ? 'Restarting…' : T`Update to ${newer[0].v}`;
-    go.disabled = s.state === 'running' || s.state === 'restarting';
-    step.textContent = s.state === 'running' ? s.step || '' : '';
-    const err = q('.upd-err');  // (a row of its own: what went wrong, and the command — a click copies it)
-    err.hidden = s.state !== 'error';
-    err.replaceChildren();
-    if (s.state === 'error') {
-      err.append(Object.assign(document.createElement('span'), { textContent: s.error || 'The update stopped' }));
-      if (s.command) {
-        const c = Object.assign(document.createElement('button'), { className: 'upd-cmd', title: T`Copy — then paste it into ${/Win/.test(navigator.platform) ? 'PowerShell' : 'Terminal'}` });
-        c.innerHTML = `<code></code>${COPY}`;
-        c.querySelector('code').textContent = s.command;
-        c.onclick = () => navigator.clipboard?.writeText(s.command).then(() => c.classList.add('copied'));
-        err.append(c);
-      }
-    }
-    q('.upd-about').hidden = s.state === 'running' || s.state === 'error';
+    const run = s.state === 'running', mine = s.mine?.length || 0;
+    go.className = 'primary upd-go' + (run ? ' running' : s.state === 'done' ? ' ok' : '');
+    go.dataset.state = s.state;
+    fill.style.width = run ? s.pct + '%' : '0';
+    t.textContent = run ? T`Updating ${s.pct}%` : TEXT[s.state] || T`Update to ${newer[0].v}`;
+    go.disabled = run || s.state === 'restarting';
+    step.textContent = run ? s.step || '' : s.state !== 'done' ? '' : s.note || (mine && !s.kept ? T('With your own changes: {0} files', mine) : '');
+    q('.upd-about').hidden = run || s.state === 'error' || s.state === 'ask';
     q('.upd-later').hidden = s.state === 'restarting';
+    tell(s);
+  };
+  // the row over the buttons: what went wrong and the command; the user's own changes — the files that don't go, where
+  // they are kept (a click on a command or a folder copies it)
+  const tell = (s) => {
+    const row = q('.upd-err'), bad = s.bad?.length ? s.bad : s.mine || [];
+    const line = (text) => row.append(Object.assign(document.createElement('span'), { textContent: text }));
+    const copy = (text, title) => {
+      const c = Object.assign(document.createElement('button'), { className: 'upd-cmd', title });
+      c.innerHTML = `<code translate="no"></code>${COPY}`;
+      c.querySelector('code').textContent = text;
+      c.onclick = () => navigator.clipboard?.writeText(text).then(() => c.classList.add('copied'));
+      row.append(c);
+    };
+    row.hidden = !(s.state === 'error' || s.state === 'ask' || (s.state === 'done' && s.kept));
+    row.classList.toggle('calm', s.state !== 'error');
+    row.replaceChildren();
+    if (s.state === 'error') {
+      line(s.error || 'The update stopped');
+      if (s.command) copy(s.command, T`Copy — then paste it into ${/Win/.test(navigator.platform) ? 'PowerShell' : 'Terminal'}`);
+    } else if (s.state === 'ask') {
+      line(s.bad?.length ? T`Your own changes in these files don't fit ${newer[0].v}` : T`${newer[0].v} doesn't start with your own changes`);
+      const files = Object.assign(document.createElement('div'), { className: 'upd-files' });
+      files.setAttribute('translate', 'no');
+      files.append(...bad.slice(0, 6).map((f) => Object.assign(document.createElement('code'), { textContent: f })));
+      if (bad.length > 6) files.append(`+${bad.length - 6}`);
+      row.append(files);
+      line(T`Nothing is changed yet. Without them it goes in; they will be kept in ${s.kept}`);
+    } else if (s.state === 'done' && s.kept) line('Your own changes are kept in'), copy(s.kept, 'Copy');
   };
   const follow = () => {
     clearInterval(timer);
@@ -205,39 +247,40 @@ export function openUpdates(i = info) {
     }, 400);
   };
   go.onclick = async () => {
-    if (go.classList.contains('ok')) return restart(go.dataset.to);
+    if (go.classList.contains('ok')) return restartStudio(go.dataset.to, show);
+    const aside = go.dataset.state === 'ask';
     show({ state: 'running', pct: 0, step: 'Starting' });
-    const r = await fetch('/api/update', { method: 'POST', body: '{"go":true}' }).catch(() => null);
+    const r = await fetch('/api/update', { method: 'POST', body: JSON.stringify({ go: true, aside }) }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : { error: 'PopkaStudio is not running' };
-    if (!r || (!r.ok && r.status !== 409)) return show({ state: 'error', error: j.error || 'The update stopped', command: j.command });
+    if (!r || (!r.ok && j.error !== 'Already updating')) return show({ state: 'error', error: j.error === 'Busy' ? 'A Load is running: try again when it ends' : j.error || 'The update stopped', command: j.command });
     follow();
   };
-  const restart = async (to) => {
-    show({ state: 'restarting' });
-    localStorage.setItem('popka.updated', JSON.stringify({ to, at: Date.now() }));
-    await fetch('/api/restart', { method: 'POST', body: '{}' }).catch(() => null);
-    const t0 = Date.now();
-    await new Promise((r) => setTimeout(r, 900));
-    while (Date.now() - t0 < 60000) {  // (studio.py starts again: the new version answers — the page with it)
-      try {
-        const a = await (await fetch('/api/about', { cache: 'no-store' })).json();
-        if (!to || a.version === to) return location.reload();
-      } catch (e) { /* not up yet */ }
-      await new Promise((r) => setTimeout(r, 500));
-    }
-    location.reload();
-  };
-
   // not installed (the developer's folder): no Update, only what's new
   if (!i.installed) go.hidden = true, q('.upd-later').textContent = 'Close';
   show({ state: 'idle' });
   // an update already going (the window was closed while it ran) or done: show it
   fetch('/api/update?status=1').then((r) => r.json()).then((s) => {
+    if (s.back) return;  // (the way back: About shows it)
     if (s.state === 'running') show(s), follow();
-    else if (s.state === 'done') show(s), go.dataset.to = s.to || newer[0].v;
+    else if (s.state === 'done' || s.state === 'ask') show(s), go.dataset.to = s.to || newer[0].v;
   }).catch(() => {});
   open = { close };
   q('.upd-win').focus({ preventScroll: true });
+}
+
+// Once, after an older studio's update by Terminal: it had put the user's own changes aside (git stash); the new one
+// brought them back as it started — or keeps them as files (studio.py first_start)
+function changesCame({ n, kept }) {
+  const ov = document.createElement('div');
+  ov.className = 'upd-ov';
+  ov.innerHTML = `<section class="upd-win small" role="dialog" tabindex="-1"><div class="upd-h"><b></b><span></span></div>
+    <div class="upd-foot"><span class="upd-step"></span><button class="primary upd-go">OK</button></div></section>`;
+  ov.querySelector('b').textContent = kept ? 'Your own changes don\'t fit this version' : 'Your own changes are back';
+  ov.querySelector('.upd-h span').textContent = kept ? T`They are kept in ${kept}` : T('{0} files, in the new version', n);
+  document.body.append(ov);
+  requestAnimationFrame(() => ov.classList.add('on'));
+  ov.querySelector('button').onclick = () => ov.remove();
+  ov.querySelector('button').focus({ preventScroll: true });
 }
 
 // ---------- At the start: ask once (studio.py asks GitHub at most once an hour, and only from an installed copy) ----------
@@ -245,6 +288,7 @@ export function initUpdate() {
   $('start-heart')?.addEventListener('click', () => openUpdates());
   fetch('/api/update').then((r) => r.json()).then((i) => {
     setUpdates(i);
+    if (i.came) changesCame(i.came);
     if (WAS && (!WAS.to || WAS.to === i.version))  // (once the editor shows the project again)
       setTimeout(() => { saved.note = T`Updated to ${i.version} — Load to bring it to the watch`; }, 2500);
   }).catch(() => {});

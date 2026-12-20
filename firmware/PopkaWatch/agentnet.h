@@ -34,6 +34,7 @@ struct AnText {
 static AnText *an_tx;
 static portMUX_TYPE an_mux = portMUX_INITIALIZER_UNLOCKED;
 static volatile bool an_want, an_mic, an_commit, an_answered, an_task_on, an_flush;
+static volatile bool an_hush;  // the last answer was stopped: its voice still coming is thrown away, up to this question's end
 static volatile int8_t an_fail;  // 1 — no Wi-Fi or no relay, 2 — the link was lost, 4 — no microphones
 static volatile int an_rate = 16000;
 static int16_t *an_ring, *an_spk;
@@ -100,8 +101,9 @@ static void an_took(char kind, const uint8_t *m, int n) {
 static bool an_standby() { return AN_STANDING && an_agent_ms && millis() - an_agent_ms < 1500; }
 static bool an_send(WiFiClient &c, char kind, const void *b = nullptr, int n = 0) {
   uint8_t h[3] = {(uint8_t)kind, (uint8_t)n, (uint8_t)(n >> 8)};
-  if (c.write(h, 3) != 3) return false;
-  return !n || c.write((const uint8_t *)b, n) == (size_t)n;
+  if (c.write(h, 3) == 3 && (!n || c.write((const uint8_t *)b, n) == (size_t)n)) return true;
+  c.stop();  // (half a frame went: the relay would read sound as a frame's head — the link anew)
+  return false;
 }
 static void an_run() {
   an_task_on = true;
@@ -194,9 +196,12 @@ static void an_run() {
         if (!an_send(cli, 'a', chunk, ns * 2)) break;
         an_r += ns;
       }
-      if (began && !ended && !mic && !an_mic && an_w == an_r) ended = an_send(cli, 'E'), an_up_ms = millis();
+      if (began && !ended && !mic && !an_mic && an_w == an_r) {
+        an_hush = false;  // (the next voice is this question's)
+        ended = an_send(cli, 'E'), an_up_ms = millis();
+      }
     }
-    if (cli.connected() && told && !an_want && !an_answered) an_send(cli, 'C'), told = false;  // (dropped)
+    if (cli.connected() && told && !an_want && (!an_answered || an_hush)) an_send(cli, 'C'), told = false;  // (dropped)
     // from the relay: whole frames; the voice only while its ring has room (the relay waits — TCP)
     while (cli.connected() && cli.available()) {
       if (head < 0) {
@@ -206,10 +211,14 @@ static void an_run() {
         head = h[0], need = h[1] | h[2] << 8, got = 0;
         if (need > 4100) need = 4100;
       }
-      if (head == 'V' && AN_SPK - (an_sw - an_sr) < (uint32_t)need / 2 + 64) break;
+      if (head == 'V' && !an_hush && AN_SPK - (an_sw - an_sr) < (uint32_t)need / 2 + 64) break;
       if (got < need) got += cli.read(msg + got, need - got);
       if (got < need) break;
       if (head == 'V') {
+        if (an_hush) {  // (the answer that was stopped: what is still on its way)
+          head = -1;
+          continue;
+        }
         an_flush = false;
         const int ns = need / 2;
         const int16_t *s = (const int16_t *)msg;
@@ -266,7 +275,7 @@ static void wxv_agent() {  // every frame the Agent is on the screen: Wi-Fi and 
 }
 static bool wxv_arm() {
   if (!an_task_up()) return false;
-  an_flush = true;  // (a new question: the last answer's voice stops)
+  an_flush = an_hush = true;  // (a new question: the last answer's voice stops)
   portENTER_CRITICAL(&an_mux);
   const uint16_t qs = an_tx->qseq + 1, as = an_tx->aseq + 1;
   memset(an_tx, 0, sizeof *an_tx);
@@ -292,7 +301,7 @@ static void wxv_letgo() {
   if (an_mic) an_mic = false;
 }
 static void wxv_stop() {  // the Agent left (a tap, another screen): no more of it, its voice too
-  an_mic = false, an_want = false, an_flush = true;
+  an_mic = false, an_want = false, an_flush = an_hush = true;
 }
 static int wxv_failed() { return an_fail; }
 static bool wxv_linked() { return an_link_ms != 0; }

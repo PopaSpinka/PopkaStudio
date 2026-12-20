@@ -131,7 +131,7 @@ static void cmd_rec(const char *a) {
     Serial.printf("REC %lu %lu %d %u %d 1\n", (unsigned long)rec_len[0], (unsigned long)rec_len[1], rec_half ? 2 : 1,
                   (unsigned)rec_no, HALO_W);
     for (int p = 0; p < 2; p++)
-      for (uint32_t off = 0; off < rec_len[p];) off += Serial.write(rec_pool[p] + off, min<uint32_t>(rec_len[p] - off, 4096));
+      if (!hc_serial_all(rec_pool[p], rec_len[p])) break;  // (nobody reads)
     Serial.printf("\nREC END %lu\n", (unsigned long)sum);
     halo_serial_binary(false);
     return;
@@ -509,6 +509,7 @@ static void cmd_shot(const char *) {
   halo_serial_binary(true);
   Serial.printf("SHOT %d %d\n", HALO_W, HALO_H);  // (tools/screenshot.py: as hc_send_image)
   shot_req = true;
+  bool reads = true;
   uint32_t sum = 0;
   for (int y = 0; y < HALO_H; y += HALO_ROWS) {
     if (xSemaphoreTake(shot_have, pdMS_TO_TICKS(1000)) != pdTRUE) {
@@ -517,11 +518,7 @@ static void cmd_shot(const char *) {
     }
     const int n = shot_rows * HALO_W;
     for (int i = 0; i < n; i++) sum += shot_band[i];
-    const uint8_t *p = (const uint8_t *)shot_band;
-    for (size_t left = n * 2; left;) {
-      const size_t k = Serial.write(p, min<size_t>(left, 4096));
-      p += k, left -= k;
-    }
+    reads = reads && hc_serial_all((const uint8_t *)shot_band, n * 2);  // (nobody reads: the rest is only taken off the frame task)
     xSemaphoreGive(shot_sent);
   }
   Serial.printf("\nSHOT END %lu\n", (unsigned long)sum);

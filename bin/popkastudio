@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Start PopkaStudio: its helper (studio/studio.py) and the editor in your browser — http://localhost:8466.
 # Ctrl+C here stops it. Installed by ./install.sh (the Python in .venv, arduino-cli in .tools/bin).
+#   popkastudio update   the newest version, your own changes to its files with it (as the Update button)
+#   popkastudio back     the version before the last update — also when PopkaStudio doesn't start any more
+#   popkastudio check NAME [BOARD… | all]   a piece of your own (DEVELOPMENT.md) built for the page and for its board
+#   popkastudio load NAME [BOARD]           a whole screen of your own onto the board on the cable
 # It lives in bin/, not next to install.sh: on a Mac "popkastudio" and the folder "PopkaStudio" are the same name.
 set -euo pipefail
 SRC="${BASH_SOURCE[0]}"
@@ -12,6 +16,11 @@ DIR="$(cd "$(dirname "$SRC")/.." && pwd)"  # (the folder with install.sh: this f
 PY="$DIR/.venv/bin/python"
 [ -x "$PY" ] || { echo "PopkaStudio is not installed yet: run $DIR/install.sh" >&2; exit 1; }
 export PATH="$DIR/.tools/bin:$PATH"
+case "${1:-}" in
+  update | back) exec "$PY" "$DIR/studio/keep.py" "$1" "$DIR" "${@:2}" ;;
+  check) exec "$PY" "$DIR/studio/studio.py" --piece "${@:2}" ;;
+  load) exec "$PY" "$DIR/studio/studio.py" --load "${@:2}" ;;
+esac
 URL="http://localhost:8466"
 open_page() { if command -v open >/dev/null; then open "$URL"; else xdg-open "$URL" >/dev/null 2>&1 || echo "Open $URL"; fi; }
 if curl -s -o /dev/null "$URL/api/about"; then  # (already running)
@@ -19,4 +28,4 @@ if curl -s -o /dev/null "$URL/api/about"; then  # (already running)
   exit 0
 fi
 (sleep 1.5 && open_page) &
-exec "$PY" "$DIR/studio/studio.py"
+exec "$PY" "$DIR/studio/studio.py" "$@"

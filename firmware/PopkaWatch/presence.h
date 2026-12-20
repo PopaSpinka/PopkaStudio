@@ -48,13 +48,14 @@ struct PrPerson {
 static PrPerson pr_p[2] = {{1, 1, 0, "08:40"}, {0, 0, 0, "22:16"}};
 static bool pr_off[2];  // no tracker for this person (receiver.h): away reads "Offline"
 static inline const char *pr_word(int k) { return pr_off[k] && pr_p[k].to == PR_AWAY ? TR(FL_PRESENCE, "Offline", "Офлайн") : PR_WORD_AT(pr_p[k].to); }
+static inline uint8_t pr_shown(int k) { return pr_p[k].to | (pr_off[k] ? 0x80 : 0); }  // (Away and Offline: one place, two words)
 static int8_t pr_demo_cmd = -1;  // the command's demo: -1 — the layer's, 0 off, 1 on
 static uint32_t pr_demo_next, pr_seed = 0x9E3779B9u;
 
 struct PrRun {
   HaloItem it[PR_ITEMS];
   HaloRoll roll[2];
-  uint8_t shown[2];  // the place each roll shows
+  uint8_t shown[2];  // what each roll shows (pr_shown)
   char sub[2][40], ini[2][5];  // (Russian: 2 bytes a letter; the initial — one UTF-8 letter)
   float mid[4];
   uint32_t last;     // the last frame (its rolls' step)      // the middle of the letters: t24, t22, t17, t15
@@ -157,7 +158,7 @@ static void pr_layer_build(const FaceScreen &S, int i) {
   for (int k = 0; k < 2; k++) {
     P.roll[k].ink = true, P.roll[k].stagger = 0.03f;
     halo_roll_init(P.roll[k], rf, ref, P.look == PR_LIST ? 2 : 0);
-    P.shown[k] = pr_p[k].to;
+    P.shown[k] = pr_shown(k);
     halo_roll_set(P.roll[k], pr_word(k), false);
   }
 }
@@ -204,7 +205,8 @@ static void pr_swap(HaloItem &o, HaloItem &n, const HaloFont &f, const PrPerson 
 static inline uint32_t pr_word_col(int place) { return place == PR_AWAY ? PR_DIM : PR_COL[place]; }
 // The roll of a person's room word: a new place — the letters roll in
 static void pr_roll(PrRun &P, int k, float x, float y, uint32_t col, float a, float dt, const HaloView &v) {
-  if (P.shown[k] != pr_p[k].to) P.shown[k] = pr_p[k].to, halo_roll_set(P.roll[k], pr_word(k));
+  const uint8_t now = pr_shown(k);
+  if (P.shown[k] != now) P.shown[k] = now, halo_roll_set(P.roll[k], pr_word(k));
   halo_roll_update(P.roll[k], dt);
   halo_roll_layout(P.roll[k], x, y, col, a, nullptr, v);
 }

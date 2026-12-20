@@ -122,7 +122,8 @@ static volatile uint32_t vc_tell_ms;  // when (millis): the beacon carries it to
 // the real status when I open its screen; the phone sees it too"). vc_ver — the status's version: a change here adds
 // one; a newer one heard over the air (the watch's beacon — beacon.h, the hub's — receiver.h) is taken with its version
 static volatile uint8_t vc_ver;
-static volatile int16_t vc_heard = -1;  // a newer status heard: version << 8 | status (taken in the frame task)
+static volatile int32_t vc_heard = -1;  // a newer status heard: version << 8 | status (taken in the frame task; 32 bits:
+                                        // in 16 a version from 128 up was negative — "nothing heard")
 static volatile uint32_t vc_opened_ms;  // the Vacuum screen opened (the watch then listens for the hub a moment)
 static inline void vc_hear(uint8_t st, uint8_t ver) {  // (any task: only a note)
   if (st <= 3 && (int8_t)(ver - vc_ver) > 0) vc_heard = ver << 8 | st;
@@ -1173,10 +1174,10 @@ struct VcLook {
   int bat_shown;    // the battery the words show (the roll's, so the line under the status agrees with it)
   char sub_s[64], bat_s[8], stats_s[40], mins_s[8], area_s[4 * 24];
 };
-#if (defined(HALO_SQUARE) || defined(HALO_BOARD_AMOLED206)) && !defined(__EMSCRIPTEN__)
+#ifndef __EMSCRIPTEN__
 // The square: the internal memory is Wi-Fi's and the receiver's Bluetooth (receiver.h), and the two looks are 19.5 KB
 // of it — so there they live in the PSRAM, made at the first call (9 Dec 2026). They are read a few times a frame.
-// The 2.06 too (9 Dec 2026, the firmware's review): its internal memory is the phone's visits' and the voice's
+// The 2.06 too (9 Dec 2026, the firmware's review): its internal memory is the phone's visits' and the voice's; every board since 20 Dec
 #include <new>
 static VcLook *vc_looks() {
   static VcLook *q;

@@ -189,8 +189,9 @@ static void rn_close() {
   if (rn_c) rn_c->stop();
   rn_c = nullptr;
 }
-// 1 — streaming; 0 — failed; −1 — https and no memory for it
-static int rn_open(const char *url, int depth, uint32_t gen) {
+static int rn_metaleft;  // sound bytes left before the next title (kept between rn_stream's calls: the same connection)
+// 1 — streaming; 0 — failed; −1 — https and no memory for it; 2 — the address moved: the new one is in loc (RD_URL bytes)
+static int rn_open_at(const char *url, char *loc, uint32_t gen) {
   RnUrl u;
   if (!rn_parse(url, u)) return LOG("radio: not an http(s) address\n"), 0;
   struct addrinfo hints = {}, *res = nullptr;
@@ -214,32 +215,44 @@ static int rn_open(const char *url, int depth, uint32_t gen) {
                          "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: PopkaStudio/" RD_AGENT "\r\nIcy-MetaData: 1\r\n"
                          "Accept: */*\r\nConnection: close\r\n\r\n", u.path, u.host);
   rn_c->write((const uint8_t *)req, n);
-  char line[RD_URL + 16], loc[RD_URL] = "", type[48] = "";
+  char line[RD_URL + 16], type[48] = "";
+  loc[0] = 0;
   if (rn_line(line, sizeof(line), 8000, gen) < 0) return LOG("radio: no answer from %s\n", u.host), rn_close(), 0;
   const char *sp = strchr(line, ' ');
   const int code = sp ? atoi(sp + 1) : 0;  // "HTTP/1.1 200 OK" or "ICY 200 OK"
   int metaint = 0, br = 0;
   while (rn_line(line, sizeof(line), 5000, gen) > 0) {
-    if (!strncasecmp(line, "location:", 9)) strlcpy(loc, line + 9 + strspn(line + 9, " "), sizeof(loc));
-    else if (!strncasecmp(line, "icy-metaint:", 12)) metaint = atoi(line + 12);
+    if (!strncasecmp(line, "location:", 9)) strlcpy(loc, line + 9 + strspn(line + 9, " "), RD_URL);
+    else if (!strncasecmp(line, "icy-metaint:", 12)) metaint = max(0, atoi(line + 12));
     else if (!strncasecmp(line, "icy-br:", 7)) br = atoi(line + 7);
     else if (!strncasecmp(line, "content-type:", 13)) strlcpy(type, line + 13 + strspn(line + 13, " "), sizeof(type));
   }
-  if (code >= 300 && code < 400 && *loc && depth < 4) {
+  if (code >= 300 && code < 400 && *loc) {
     rn_close();
     if (!strncmp(loc, "/", 1)) {  // (a path on the same server)
       char abs[RD_URL];
       snprintf(abs, sizeof(abs), "%s://%s:%d%s", u.tls ? "https" : "http", u.host, u.port, loc);
-      strlcpy(loc, abs, sizeof(loc));
+      strlcpy(loc, abs, RD_URL);
     }
-    return rn_open(loc, depth + 1, gen);
+    return 2;
   }
   if (code != 200) return LOG("radio: answer %d from %s\n", code, u.host), rn_close(), 0;
   if (*type && !strstr(type, "audio") && !strstr(type, "mpeg") && !strstr(type, "octet"))
     return LOG("radio: %s is not sound\n", type), rn_close(), 0;
-  rn_metaint = metaint, rn_kbps = br;
+  rn_metaint = rn_metaleft = metaint, rn_kbps = br;
   LOG("radio: %s %s, %s, %d kbps, title every %d bytes\n", u.tls ? "https" : "http", u.host, type, br, metaint);
   return 1;
+}
+// Moved addresses one after another, not one inside another (each took 1.5 KB of the task's 8 KB stack)
+static int rn_open(const char *url, uint32_t gen) {
+  char at[RD_URL], to[RD_URL];
+  strlcpy(at, url, sizeof(at));
+  for (int hop = 0; hop < 5; hop++) {
+    const int r = rn_open_at(at, to, gen);
+    if (r != 2) return r;
+    strlcpy(at, to, sizeof(at));
+  }
+  return LOG("radio: moved too many times\n"), 0;
 }
 // An https address: the same one over http first (most stream servers serve both), https only if that fails
 static int rn_open_any(const char *url, uint32_t gen) {
@@ -248,10 +261,10 @@ static int rn_open_any(const char *url, uint32_t gen) {
     snprintf(http, sizeof(http), "http://%s", url + 8);
     char *colon = strchr(http + 7, ':'), *slash = strchr(http + 7, '/');
     if (colon && (!slash || colon < slash) && !strncmp(colon, ":443", 4)) memmove(colon, colon + 4, strlen(colon + 4) + 1);
-    if (rn_open(http, 0, gen) == 1) return 1;
+    if (rn_open(http, gen) == 1) return 1;
     if (rn_gone(gen)) return 0;
   }
-  return rn_open(url, 0, gen);
+  return rn_open(url, gen);
 }
 
 // ---------- The ring, the title ----------
@@ -294,13 +307,14 @@ static void rn_meta(const char *m) {  // StreamTitle='Artist - Title';StreamUrl=
 }
 static bool rn_stream(uint32_t gen) {  // false — the stream ended (reconnect)
   static uint8_t buf[2048], meta[4081];
-  int metaleft = rn_metaint;
   uint32_t last = millis();
+  const uint32_t t0 = last;
   while (!rn_gone(gen)) {
     if (rn_fetch_want) return true;  // (a Browse fetch first: the ring plays meanwhile)
+    if (*rn_click_uuid && (rn_used() > RN_RING / 2 || millis() - t0 > 20000)) return true;  // (sound enough ahead: the station's click)
     if (RN_RING - rn_used() < sizeof(buf)) { vTaskDelay(pdMS_TO_TICKS(20)), last = millis(); continue; }
     int want = sizeof(buf);
-    if (rn_metaint) want = min(want, metaleft);
+    if (rn_metaint) want = min(want, rn_metaleft);
     const int n = rn_c->read(buf, want);
     if (n <= 0) {
       if (!rn_c->connected() || millis() - last > 8000) return false;  // closed or silent for 8 s
@@ -310,13 +324,13 @@ static bool rn_stream(uint32_t gen) {  // false — the stream ended (reconnect)
     last = millis();
     rn_put(buf, n);
     rn_st_in += n;
-    if (rn_metaint && (metaleft -= n) == 0) {
+    if (rn_metaint && (rn_metaleft -= n) == 0) {
       uint8_t len = 0;
       if (!rn_exact(&len, 1, 5000, gen)) return false;
       if (len && !rn_exact(meta, len * 16, 5000, gen)) return false;
       meta[len * 16] = 0;
       if (len) rn_meta((const char *)meta);
-      metaleft = rn_metaint;
+      rn_metaleft = rn_metaint;
     }
   }
   return true;
@@ -401,11 +415,6 @@ static void rn_net_loop(void *) {
         continue;
       }
       backoff = 0;
-      if (*rn_click_uuid) {  // (a station from the catalog started: its click)
-        char uuid[40];
-        strlcpy(uuid, rn_click_uuid, sizeof(uuid)), rn_click_uuid[0] = 0;
-        rn_click(uuid);
-      }
     }
     rn_net = RN_STREAMING;
     if (!rn_stream(gen)) {
@@ -413,6 +422,10 @@ static void rn_net_loop(void *) {
       rn_st_reconnects++;
       LOG("radio: the stream stopped — again\n");
       vTaskDelay(pdMS_TO_TICKS(300));
+    } else if (*rn_click_uuid && !rn_gone(gen) && !rn_fetch_want) {  // (a station from the catalog plays: its click — the
+      char uuid[40];                                                  // sound already ahead: a slow catalog is not heard)
+      strlcpy(uuid, rn_click_uuid, sizeof(uuid)), rn_click_uuid[0] = 0;
+      rn_click(uuid);
     }
   }
 }
@@ -563,7 +576,7 @@ static void rn_dec_loop(void *) {
     const int64_t t0 = esp_timer_get_time();
     const int err = MP3Decode(h, &in, &left, pcm, 0);
     if (err == ERR_MP3_INDATA_UNDERFLOW || err == ERR_MP3_MAINDATA_UNDERFLOW) continue;  // more bytes / the reservoir
-    if (err) { rn_st_errs++, in++, left--; continue; }
+    if (err) { rn_st_errs++; if (left > 0) in++, left--; continue; }
     rn_st_us += esp_timer_get_time() - t0, rn_st_frames++;
     MP3FrameInfo fi;
     MP3GetLastFrameInfo(h, &fi);

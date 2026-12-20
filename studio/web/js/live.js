@@ -95,6 +95,11 @@ function toggle(onEdit, loaded = false) {
   send(true);
 }
 
+// A whole screen's page over the editor (whole.js): the cable is its Load's now
+export function liveOff() {
+  if (live) live = false, shown = '', mark(), send(true);
+}
+
 export function initLive(onEdit) {
   onEditFn = onEdit;
   const box = $('live-box');

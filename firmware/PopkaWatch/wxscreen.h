@@ -234,6 +234,8 @@ static void wx_tick(float dt) {
 struct WxRow {
   float now_line, anchor, top, bottom, ink_l, ink_r, degree;
 };
+// ("-5°", "--°": the minus counts too — without it there were no digits at all and the icon flew off the screen)
+static inline bool wx_digit(char c) { return (c >= '0' && c <= '9') || c == '-'; }
 static WxRow wx_row(const FaceScreen &S, int page) {
   for (int i = 0; i < S.n; i++) {
     const FaceLayer &T = S.layers[i];
@@ -241,13 +243,13 @@ static WxRow wx_row(const FaceScreen &S, int page) {
     if (T.kind != FL_WXTEMP || !RT.pg || !RT.pg[page].roll) continue;
     const HaloRoll &r = *RT.pg[page].roll;
     int nd = 0;
-    while (wx_now_s[page][nd] >= '0' && wx_now_s[page][nd] <= '9') nd++;
+    while (wx_digit(wx_now_s[page][nd])) nd++;
     WxRow w;
     w.now_line = halo_floor(WX_NOW_Y + T.dy - r.mid + 0.5f);
     w.anchor = CX + T.dx - nd * r.cell / 2, w.top = w.now_line + RT.top, w.bottom = w.now_line + RT.bottom;
     float t0 = 0, t1 = 0, d0 = 0, d1 = 0;
     halo_roll_ink(r, t0, t1);
-    halo_roll_ink(r, d0, d1, 0, nd);
+    if (!halo_roll_ink(r, d0, d1, 0, nd)) d0 = t0, d1 = t1;
     w.ink_l = w.anchor + d0, w.ink_r = w.anchor + t1, w.degree = t1 - d1;
     return w;
   }
@@ -292,7 +294,7 @@ static void wx_layout_page(const FaceScreen &S, int i, int page, const WxPageVie
     case FL_WXTEMP: {  // the digits centered by their cells, the degree sign hangs after them; on a whole row
       HaloRoll &r = *w.roll;
       int nd = 0;
-      while (wx_now_s[page][nd] >= '0' && wx_now_s[page][nd] <= '9') nd++;
+      while (wx_digit(wx_now_s[page][nd])) nd++;
       const float now_line = halo_floor(WX_NOW_Y + L.dy - r.mid + 0.5f), anchor = CX + L.dx - nd * r.cell / 2;
       halo_roll_layout(r, anchor, now_line + r.mid, L.color, k, &halo_black, P.pv);
       break;

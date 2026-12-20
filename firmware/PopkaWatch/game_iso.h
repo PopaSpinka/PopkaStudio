@@ -39,7 +39,7 @@ static void iso_build() {
 static void iso_tick(float dt) {
   if (!is_s) return;
   Snake &S = *is_s;
-  sn_update(S, dt), is_t += dt;
+  sn_update(S, dt), is_t = fmodf(is_t + dt, 10 * HALO_PI);  // (3 and 1.6 a second: whole turns in it)
   static const uint32_t SPARK[2] = {0xB8FF6A, 0xFFFFFF};
   for (int e = 0; e < S.ev_n; e++) {
     const SnakeEvt &E = S.ev[e];

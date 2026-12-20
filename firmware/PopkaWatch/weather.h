@@ -123,6 +123,17 @@ static WxDay wx_day(int page) {
   // hours — the face showed the morning's degrees in the evening); past the forecast — nothing known: "--"
   if (k >= WX_AHEAD) d.now = WX_NONE;
   else if (k >= 1 && c.ht[k] != WX_NONE) d.now = c.ht[k], d.kind = c.hk[k];
+#if WX_MORE
+  // After midnight: today's high and low, not those of the day the weather came in (dhi[0] — that day: the same as hi)
+  if (k >= 1 && c.dhi[0] == c.hi) {
+    const time_t now = time(nullptr), was = (time_t)c.t0;
+    struct tm a, b;
+    localtime_r(&was, &a), localtime_r(&now, &b);
+    int days = b.tm_yday - a.tm_yday;
+    if (days < 0) days += 365 + ((a.tm_year % 4) == 0);  // (over the New Year)
+    if (days > 0 && days < WX_DAYS && c.dhi[days] != WX_NONE && c.dlo[days] != WX_NONE) d.hi = c.dhi[days], d.lo = c.dlo[days];
+  }
+#endif
   return d;
 }
 

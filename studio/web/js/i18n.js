@@ -14,6 +14,7 @@ import ui, { patterns as uiP } from './i18n/ru-ui.js';
 import panels, { patterns as panelsP } from './i18n/ru-panels.js';
 import catalog, { patterns as catalogP } from './i18n/ru-state.js';
 import data, { patterns as dataP } from './i18n/ru-data.js';
+import made, { patterns as madeP } from './i18n/ru-pieces.js';
 
 const KEY = 'popka.lang';
 export const LANG = (() => { try { return localStorage.getItem(KEY) === 'ru' ? 'ru' : 'en'; } catch { return 'en'; } })();
@@ -22,8 +23,13 @@ export const RU = LANG === 'ru';
 const DICT = new Map();
 const PATTERNS = [];
 if (RU) {
-  for (const d of [data, catalog, panels, ui]) for (const k in d) DICT.set(k, d[k]);  // (later ones win)
-  for (const p of [uiP, panelsP, catalogP, dataP]) if (p) PATTERNS.push(...p);
+  for (const d of [data, made, catalog, panels, ui]) for (const k in d) DICT.set(k, d[k]);  // (later ones win)
+  for (const p of [uiP, panelsP, catalogP, dataP, madeP]) if (p) PATTERNS.push(...p);
+}
+
+// Words that come while the page lives (a piece's own Russian name: pieces.js) — none of the dictionaries' is changed
+export function learn(d) {
+  if (RU) for (const k in d) if (!DICT.has(k)) DICT.set(k, d[k]);
 }
 
 // Russian plural: plural(5, 'проект', 'проекта', 'проектов') → 'проектов'
@@ -35,7 +41,20 @@ export function plural(n, one, few, many) {
   return many;
 }
 
+// When something was changed (seconds): Now, 5 min ago, 3 h ago, Yesterday, 2 Nov
+export function ago(t) {
+  const s = Date.now() / 1000 - t, d = new Date(t * 1000), today = new Date();
+  if (s < 60) return T('Now');
+  if (s < 3600) return T`${Math.floor(s / 60)} min ago`;
+  if (d.toDateString() === today.toDateString()) return T`${Math.floor(s / 3600)} h ago`;
+  if (new Date(today - 864e5).toDateString() === d.toDateString()) return T('Yesterday');
+  return d.toLocaleDateString(RU ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== today.getFullYear() && { year: 'numeric' }) });
+}
+
 const fill = (v, args) => typeof v === 'function' ? v(...args) : v.replace(/\{(\d+)\}/g, (m, i) => (args[i] ?? m));
+
+// Which way up a screen stands, by its passport's name: "Tall" elsewhere is a clock's look ("Высокие": ru-state.js)
+export const wayName = (name) => (RU && data[name]) || T(name);
 
 // T('text'), T('text {0}', a), T`text ${a}`
 export function T(s, ...args) {

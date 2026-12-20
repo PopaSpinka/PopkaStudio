@@ -312,7 +312,7 @@ static uint32_t wf_sig(const FaceLayer &L, int part, float a, const HaloView &v,
   k.dx = L.dx, k.dy = L.dy, k.k = L.k, k.a = a, k.vx = v.x, k.vy = v.y, k.vs = v.s, k.dock = dock_k;
   k.c1 = L.color, k.c2 = L.color2, k.c3 = L.color3, k.dcol = dock_col, k.tick = tick;
   k.ru = lang_ru(FL_WFACE);  // (the words' language: the editor's page may change it)
-  k.min = wf_now.t.tm_min, k.hour = wf_now.t.tm_hour, k.mday = wf_now.t.tm_mday, k.mon = wf_now.t.tm_mon;
+  k.min = wf_now.t.tm_min, k.hour = fc_shown_hour(wf_now.t.tm_hour), k.mday = wf_now.t.tm_mday, k.mon = wf_now.t.tm_mon;
   k.wday = wf_now.t.tm_wday, k.year = wf_now.t.tm_year, k.pct = wf_now.pct, k.part = part;
   k.chg = wf_now.chg, k.sky = wf_now.sky, k.over = v.over, k.calm = fc_calm;
   memcpy(k.deg, wf_now.deg, sizeof k.deg);
@@ -389,7 +389,7 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       break;
     }
     case WF_PXCLOCK: {  // cells of 16 with a 3 px gap
-      snprintf(P.b, sizeof P.b, "%02d:%02d", N.t.tm_hour, N.t.tm_min);
+      snprintf(P.b, sizeof P.b, "%02d:%02d", fc_shown_hour(N.t.tm_hour), N.t.tm_min);
       const float cell = 16 * s, gap = 3 * s, w = wf_px_cells(P.b) * cell - gap, h = 7 * cell - gap;
       wf_px_str(P, n, P.b, ax - w / 2, ay - h / 2, cell, gap, ink, a, v);
       break;
@@ -435,13 +435,13 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       wf_text(P.it[n++], WFF_N20, P.a, ax - wf_width(WFF_N20, P.a, s, 2) / 2, ay, s, wf_bat_col(acc), a, v, 2);
       break;
     case WF_WCLOCK: {
-      snprintf(P.b, sizeof P.b, "%02d:%02d", N.t.tm_hour, N.t.tm_min);
+      snprintf(P.b, sizeof P.b, "%02d:%02d", fc_shown_hour(N.t.tm_hour), N.t.tm_min);
       wf_text(P.it[n++], WFF_W94, P.b, ax - wf_width(WFF_W94, P.b, s) / 2, ay, s, ink, a, v);
       break;
     }
     // ---------- 1 cyberpunk ----------
     case WF_CYCLOCK: {  // the double (color2) 4 px to the right under the digits; every 5 s — three jumps
-      snprintf(P.b, sizeof P.b, "%02d:%02d", N.t.tm_hour, N.t.tm_min);
+      snprintf(P.b, sizeof P.b, "%02d:%02d", fc_shown_hour(N.t.tm_hour), N.t.tm_min);
       static const float JUMP[3] = {-14, 12, -6};
       const uint32_t ph = ms % 5000;
       const float j = ph >= 4600 ? JUMP[(ph - 4600) / 134 > 2 ? 2 : (ph - 4600) / 134] * s : 0;
@@ -506,7 +506,7 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       break;
     }
     case WF_TMCLOCK: {  // the time and a cursor 30 × 88 after it, blinking once a second
-      snprintf(P.b, sizeof P.b, "%02d:%02d", N.t.tm_hour, N.t.tm_min);
+      snprintf(P.b, sizeof P.b, "%02d:%02d", fc_shown_hour(N.t.tm_hour), N.t.tm_min);
       const float tw = wf_width(WFF_M122, P.b, s, -5), x = ax - (tw + 46 * s) / 2;
       wf_text(P.it[n++], WFF_M122, P.b, x, ay, s, ink, a, v, -5);
       wf_rect(P.it[n++], x + tw + 16 * s, ay - 44 * s, x + tw + 46 * s, ay + 44 * s, 0, ink, (ms / 500) & 1 ? 0 : a, v);
@@ -540,7 +540,7 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
     }
     // ---------- 3 dots and glyphs ----------
     case WF_DTCLOCK: {  // round dots: cells of 15, 3 between
-      snprintf(P.b, sizeof P.b, "%02d:%02d", N.t.tm_hour, N.t.tm_min);
+      snprintf(P.b, sizeof P.b, "%02d:%02d", fc_shown_hour(N.t.tm_hour), N.t.tm_min);
       const float cell = 15 * s, gap = 3 * s, w = wf_px_cells(P.b) * cell - gap, h = 7 * cell - gap;
       wf_round = true;
       wf_px_str(P, n, P.b, ax - w / 2, ay - h / 2, cell, gap, ink, a, v);
@@ -578,7 +578,7 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       break;
     // ---------- 4 neon sign ----------
     case WF_NNCLOCK: {  // the last digit an item of its own: it flickers (6 s: three short dips)
-      snprintf(P.b, sizeof P.b, "%02d:%d", N.t.tm_hour, N.t.tm_min / 10);
+      snprintf(P.b, sizeof P.b, "%02d:%d", fc_shown_hour(N.t.tm_hour), N.t.tm_min / 10);
       snprintf(P.c, sizeof P.c, "%d", N.t.tm_min % 10);
       const uint32_t ph = ms % 6000;
       const float fl = (ph >= 180 && ph < 300) ? 0.3f : (ph >= 480 && ph < 600) ? 0.45f : (ph >= 3120 && ph < 3240) ? 0.4f : 1;

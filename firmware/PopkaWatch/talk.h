@@ -527,7 +527,10 @@ static void tk_tick(float dt) {
   }
   tk_input();
   const float t = M.t;
-  if (M.ph == TP_FACE && M.v <= 0 && M.press <= 0 && M.G <= 0.001f) return;
+  if (M.ph == TP_FACE && M.v <= 0 && M.press <= 0 && M.G <= 0.001f) {
+    if (M.t > 3600 && !halo_finger.down) M.t = 0;  // (a float: after days awake a frame's share is too small to add — it stood still)
+    return;
+  }
 #if TK_VOICE
   if (M.live) tk_live(M);
 #endif

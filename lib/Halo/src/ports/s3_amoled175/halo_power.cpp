@@ -736,12 +736,10 @@ static int sleep_palm_skips;  // touches that came while a palm lay: asleep agai
 #define WAKE_CHG 0x80  // sleep_now's own answer: the charger's pin (not a HALO_WAKE_*)
 #endif
 static uint8_t sleep_now(uint32_t ms, bool motion) {
-#if defined(HALO_BOARD_AMOLED206) || defined(HALO_PIN_CHG)
   // (a sleep of a few ms is refused by the chip — ESP_ERR_SLEEP_TOO_SHORT_SLEEP_DURATION, the cause UNDEFINED — and was
   // read as a touch: the screen woke. 1 Dec 2026: drain's sample due — a 1-ms sleep, refused, "woke by touch", the
   // sample never taken: the screen woke every ~11 s for 4.5 minutes. Too short — a plain pause)
   if (ms && ms < 20) return vTaskDelay(pdMS_TO_TICKS(ms) + 1), HALO_WAKE_TIMER;
-#endif
 #ifdef HALO_IMU_POLLED  // (no pin: a timer wakes the chip to look at the sensor's flag instead)
   const bool poll = motion && !imu_steps;
   motion = false;
@@ -797,11 +795,7 @@ static uint8_t sleep_now(uint32_t ms, bool motion) {
   if (chg_armed) gpio_wakeup_disable(chg);
 #endif
   ht_bus_unlock();
-#if defined(HALO_BOARD_AMOLED206) || defined(HALO_PIN_CHG)
   const bool none = c == ESP_SLEEP_WAKEUP_UNDEFINED && lb && wake_tp_low == false;  // (refused: no pin is down — not a touch)
-#else
-  const bool none = false;
-#endif
   uint8_t w = c == ESP_SLEEP_WAKEUP_TIMER || none                ? HALO_WAKE_TIMER
               : !lb                                            ? HALO_WAKE_BOOT
               : motion && (lm != mo_was || imu_edges != e0) ? HALO_WAKE_MOTION

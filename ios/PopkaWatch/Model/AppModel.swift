@@ -71,6 +71,7 @@ final class AppModel {
   var link: LinkState = .unknown
   var pairNote: String?  // why a watch is not this phone's (the first screen says it)
   var nearby: [Nearby] = []
+  var pairingWith: UUID?     // Connect was tapped on this one of them
   var rssi: Int?
   var refreshing = false
   var syncing = false
@@ -79,6 +80,7 @@ final class AppModel {
   var foreground = false     // the app is in front (the notification permission is asked only then)
   @ObservationIgnored private var loading = true
   @ObservationIgnored private var hintTask: Task<Void, Never>?
+  @ObservationIgnored private var fetching: Task<Void, Never>?  // the forecast on its way
 
   static let fresh: TimeInterval = 10 * 60   // the weather is fetched again when older (on the watch's visit)
   static let usable: TimeInterval = 6 * 3600  // … and still sent, when the network fails, up to this age
@@ -115,9 +117,19 @@ final class AppModel {
   var roomForCities: Int { Link.maxCities - watchCities.count }
   func weatherOf(_ c: WatchCity) -> CityWeather? { weather[c.key] }
 
+  // One fetch at a time: who asks meanwhile waits for it (it returned at once, and a watch that came during the app's own
+  // fetch got the old weather, or none — Sync Now, then a tap on the watch)
   func refresh() async {
+    if let t = fetching { return await t.value }
+    let t = Task { await fetch() }
+    fetching = t
+    await t.value
+    if fetching == t { fetching = nil }
+  }
+
+  private func fetch() async {
     let list = watchCities
-    guard !list.isEmpty, !refreshing else { return }
+    guard !list.isEmpty else { return }
     refreshing = true
     defer { refreshing = false }
     do {
@@ -163,7 +175,11 @@ final class AppModel {
   }
 
   func answerAfterFetch(for r: WatchReport) async -> Data {
+    let joined = fetching != nil, began = Date()
     await refresh()
+    if joined && !weatherFailed && !weatherIsFresh() && -began.timeIntervalSinceNow < 5 {  // (that fetch was for the cities
+      await refresh()  // before these; the watch waits 15 s in all, a fetch may take 8)
+    }
     return answer(for: r)
   }
 
@@ -196,9 +212,9 @@ final class AppModel {
     let (alert, told) = LowBattery.check(p, before: before, charging: r.charging || r.onUSB, told: lowTold)
     if told != lowTold { lowTold = told }
     guard alert != nil, !demo else { return }
-    let body = battery(now: Date()).left.map { "About \(Int($0.rounded())) h left — time to charge it." } ?? "Time to charge it."
+    let body = Words.now.lowBody(battery(now: Date()).left.map { Int($0.rounded()) }), title = Words.now.lowTitle(p)
     let front = foreground
-    Task { await Alerts.shared.post(title: "PopkaWatch battery \(p) %", body: body, front: front) }
+    Task { await Alerts.shared.post(title: title, body: body, front: front) }
   }
 
   // The app came to the front (PopkaWatchApp): a low-battery notification that waited for the permission goes now,
@@ -283,7 +299,7 @@ final class AppModel {
   // demo watch "visits" at once
   func syncNow() async {
     guard !syncing else { return }
-    if link != .exchanging { flash("Tap your watch to update it") }
+    if link != .exchanging { flash(Words.now.tapToUpdate) }
     syncing = true
     defer { syncing = false }
     await refresh()

@@ -66,6 +66,15 @@ if WINDOWS:  # (the console's code page can't print "—" or "…": the log goes
     os.environ.setdefault("PYTHONUTF8", "1")  # (the Python tools it starts: as popkastudio.cmd sets it, also when started by hand)
 
 
+MINE = ""  # (--mine DIR: another folder in place of own() — a test)
+
+
+def own(*path):
+    """The user's own folder, beside the studio's (~/PopkaStudio-mine): what an update, a reinstall or a deleted studio
+    never touches."""
+    return os.path.join(MINE or ROOT + "-mine", *path)
+
+
 def bring_old_data():
     """Up to 2.0 the studio was the folder PopkaStudio/ with the user's own files inside (projects, the Wi-Fi password,
     saved firmwares, videos). They moved: projects/ at the top, the rest next to this file. Bring them along, once."""
@@ -83,11 +92,153 @@ def bring_old_data():
             os.rmdir(src)
 
 
-VERSION = "3.10"  # PopkaStudio's version (the About window; the release notes)
+HOME_README = """This folder is yours. PopkaStudio ({studio}) keeps here what you make:
+
+  projects/      your projects (and .copies in it: as they were before each newer version of PopkaStudio)
+  development/   your own layers and screens, a folder each. New ones: a layer - Home, Development, New piece; a whole
+                 screen - Development on the start window, New; or by hand
+  changes/       your changes to PopkaStudio's own files that a newer version could not take
+
+Updates never touch it. Delete PopkaStudio or install it anew - this folder stays, and the next one finds it.
+How to make things of your own: {studio}{sep}DEVELOPMENT.md
+"""
+HOME_AGENTS = """# For an AI assistant working in this folder
+
+This is the user's own folder of PopkaStudio, the screen editor for ESP32 boards in `{studio}`.
+
+- Whatever you make goes into `development/<name>/` here, a folder each: a layer (`piece.h`), a whole screen (an `.ino`)
+  or a ready project (`project.json`). Read `{studio}{sep}DEVELOPMENT.md` first: it is the whole guide.
+- Do not edit the files in `{studio}`: every update replaces them.
+- Check your work: `{run} check <name>` builds it for the page and for its board and names the file and the line of a
+  mistake. With PopkaStudio open, its page shows each save by itself.
+- `projects/*.json` are the user's projects, written by the page: change one only when asked to, with PopkaStudio closed.
+"""
+# In the studio's own folder. Not in git: whoever works there with an assistant may have files of these names already, and
+# then no update could bring ours (git refuses to write over them)
+ROOT_AGENTS = """# For an AI assistant working in this folder
+
+This is PopkaStudio, the screen editor for ESP32 boards. The files here are its own: an update replaces them.
+
+**Making something new** - a clock, a widget, a game, a tool, a whole screen: not in these files. It gets a folder of its
+own, `{home}/<name>/`: PopkaStudio finds it by itself, and nothing here has to change for it.
+
+1. Read `DEVELOPMENT.md` first: what goes into that folder and everything its code can do.
+2. Start from a copy of `development/_starter` (a layer on any screen) or `development/_screen` (a whole screen: a firmware
+   of its own).
+3. After each change run `{run} check <name>`: it builds the piece for the page and for its board and names the file and
+   the line of a mistake. What only the board shows - the touch, the speed, the sound - say so, don't guess.
+
+**Changing PopkaStudio itself** - only when the user asks for exactly that: a button of the editor, a fix, a new board.
+Read `CONTRIBUTING.md` (how the code is laid out, what must hold), keep the change small, and tell the user that it is in
+PopkaStudio's own files: an update carries it over where it fits and asks where it does not.
+
+Leave alone: `studio/secrets/` (the Wi-Fi password: never print or copy it) and the user's projects, `{projects}/*.json` (the
+page writes them: change one only when asked to, with PopkaStudio closed).
+"""
+WROTE = "PopkaStudio wrote this file and keeps it up to date. Change it, and it stays as you left it"
+
+
+def leave_word(path, text):
+    """A file of ours in a place where its owner may have one too: written when there is none, renewed while it is as we
+    wrote it (its last line tells), and theirs as soon as they changed it."""
+    def whole(t):
+        end = f"{WROTE}: {zlib.crc32(t.encode()):08x}"
+        return t + (f"\n<!-- {end} -->\n" if path.endswith(".md") else f"\n({end})\n")
+
+    if os.path.lexists(path):
+        try:
+            with open(path, encoding="utf-8", newline="") as f:
+                have = f.read()
+        except (OSError, ValueError):
+            return
+        if have == whole(text) or have != whole(have.rstrip("\n").rpartition("\n")[0]):
+            return
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(whole(text))
+
+
+def leave_words():
+    """What people — and the assistants they work with — read first, in the studio's folder and in their own."""
+    rel = lambda path: os.path.relpath(path, ROOT).replace(os.sep, "/")
+    words = {"studio": ROOT, "sep": os.sep, "run": os.path.join(ROOT, "bin", "popkastudio" + (".cmd" if WINDOWS else ""))}
+    if os.path.isdir(own()):
+        for name, text in (("README.txt", HOME_README), ("AGENTS.md", HOME_AGENTS)):
+            leave_word(own(name), text.format(**words))
+        leave_word(own("CLAUDE.md"), "@AGENTS.md\n")
+    if os.path.isfile(os.path.join(ROOT, "DEVELOPMENT.md")):  # (not in the developer's repository: it has words of its own)
+        leave_word(os.path.join(ROOT, "AGENTS.md"), ROOT_AGENTS.format(
+            home=rel(piece_home()), projects=rel(PROJECTS), run="bin\\popkastudio.cmd" if WINDOWS else "bin/popkastudio"))
+        leave_word(os.path.join(ROOT, "CLAUDE.md"), "@AGENTS.md\n")
+
+
+def settle_in(link=not WINDOWS):
+    """An installed copy's projects go to the user's own folder (own), at its first start: up to 3.10 they were inside the
+    studio, and went with it when it was deleted. The old place becomes a link to the new one — for the version before this
+    one (back) and for whoever knew it; on Windows there is none (PowerShell may delete what is behind it), and the way
+    back puts them where they were (keep.projects_back). Anything goes wrong — they stay there, and are there the next time."""
+    global PROJECTS
+    old, new = os.path.join(ROOT, "projects"), own("projects")
+    if os.path.islink(old) and os.path.realpath(old) != os.path.realpath(new):
+        return  # (the user's own link: their projects live where they chose)
+    if not os.path.islink(old) and os.path.isdir(old):
+        if not os.path.isdir(new):
+            os.makedirs(own(), exist_ok=True)
+            os.rename(old, new)
+        else:  # (this folder was here before this studio: a new install, or an older version ran in between)
+            join_projects(old, new)
+    os.makedirs(new, exist_ok=True)
+    if link and not os.path.lexists(old):
+        with contextlib.suppress(OSError):
+            os.symlink(new, old, target_is_directory=True)
+            exclude = os.path.join(ROOT, ".git", "info", "exclude")  # (git's "/projects/" is a folder, not a link: without this
+            with contextlib.suppress(OSError), open(exclude, "a+", encoding="utf-8") as f:  # 3.10 would say its files are changed)
+                f.seek(0)
+                if "/projects" not in f.read().split():
+                    f.write("\n/projects\n")
+    PROJECTS = new
+    os.makedirs(own("development"), exist_ok=True)
+
+
+def join_projects(old, new):
+    """The projects of one folder into another: what is there stays as it is, a project whose name is taken gets a free one."""
+    def text(path):
+        with open(path, "rb") as f:
+            return f.read()
+
+    for n in sorted(os.listdir(old)):
+        src, stem, ext = os.path.join(old, n), *os.path.splitext(n)
+        to, k = os.path.join(new, n), 2
+        if n.startswith("."):
+            if n in (".copies", ".trash") and os.path.isdir(to):
+                for d in os.listdir(src):
+                    shutil.move(os.path.join(src, d), keep.unique(os.path.join(to, d)))
+            elif not os.path.exists(to):
+                shutil.move(src, to)
+            continue
+        if ext != ".json":
+            continue  # (its picture goes with it)
+        same = os.path.exists(to) and text(src) == text(to)
+        while not same and os.path.exists(to):
+            to, k = os.path.join(new, f"{stem}-{k}{ext}"), k + 1
+        if not same:
+            shutil.move(src, to)
+            with contextlib.suppress(OSError):
+                shutil.move(src[:-5] + ".png", to[:-5] + ".png")
+    left = [n for n in os.listdir(old) if not n.startswith(".") and not n.endswith((".json", ".png"))]
+    if left:  # (something else of theirs: it stays, beside the projects)
+        os.rename(old, keep.unique(os.path.join(os.path.dirname(old), "projects before")))
+    else:
+        shutil.rmtree(old)
+
+
+VERSION = "3.11"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
+import keep  # noqa: E402 — the user's own changes over an update, and the way back
 import p4v  # noqa: E402 — a video into a clip for the P4's Video app
+import pieces  # noqa: E402 — what people make: development/<name>/, each in a folder of its own
+import screens  # noqa: E402 — those of them that are a whole firmware: one screen, a game
 import stream  # noqa: E402 — the Video app's clips over Wi-Fi from here (the Stream switch)
 
 
@@ -131,6 +282,7 @@ KINDS = {"date": 0, "clock": 1, "weather": 2,                                   
          "vpart": 69, "phone": 70, "presence": 71, "wface": 72, "aodset": 73,
          "talk": 74, "wlink": 75, "themeset": 76, "timer": 77, "tpart": 78, "updset": 79}
 KINDS["gpsmap"] = 80  # (gpsmap.h FL_GPSMAP: the GPS map — the round 1.75 G's, PopkaMaps)
+KINDS["piece"] = 81  # (piece.h FL_PIECE: a piece of development/<name>/ — the layer's "piece" says which, pieces.py)
 # The weather widgets (wxwidgets.h; web/mockups/weather-widgets.html, the variants the user kept on 14 Nov 2026): the
 # round board's; only those a project has go into its firmware (FN_WXW: a bit a widget, from wxdigits)
 WXW = ("wxdigits", "wxcurve", "wxbaro", "wxwear", "wxbuddy", "wxpixel", "wxweek")
@@ -232,7 +384,7 @@ GPSMAP_ZOOMS = ("far", "normal", "near")
 GPSMAP_PACES = ("normal", "fast")
 # Its looks (gpsmap.h LK_*: the bicycle, 18 Dec 2026 — web/mockups/bikemap2.html): the layer's "look" (p3's tens); a
 # gallery card with "maplook" picks one on the board (its p2: 10 + the look — face.h gallery_tick)
-GPSMAP_LOOKS = ("classic", "chip", "panel", "top", "cells", "side", "wide")
+GPSMAP_LOOKS = ("classic", "chip", "panel", "top", "cells", "side", "wide", "tilt")
 LOOKS["gpsmap"] = GPSMAP_LOOKS  # (clean_layer keeps a look only its kind has)
 GPSMAP_FILES = ("gpsmap.h", "gpsmap_data.h")
 # Our own project PopkaMaps ("fixed") goes to the board with our own district instead (make_map.py's file, not in git)
@@ -689,6 +841,7 @@ DEFAULTS = {
     "wxweek": {"look": "band", "name": "Week ahead", "scale": 0.55, "size": 16, "weight": 660, "width": 100, "spacing": 0, "size2": 14,
                "color": "#FFF8EE", "color2": "#9E9E9E", "color3": "#FF8A80"},
 }
+DEFAULTS["piece"] = {"name": "Piece", "scale": 1, "piece": "", "vals": {}}  # (which; its fields' values — pieces.values)
 PIXEL_ART = ["parrot"]  # the pixel art layers: what is around the picture (p2), its trail (p3)
 # The gallery's icons: Font Awesome (tools/fonts/fa-solid-900.ttf) at HaloWatch's ic24 size; the first five — the
 # icons of HaloWatch's cards (Pages, Alarm, Music, Weather, Settings). The page has the same list (state.js: ICONS)
@@ -878,7 +1031,7 @@ def lang_bits(project):
             seen[kind] = seen.get(kind, False) or layer.get("words") == "ru" or (layer.get("words") != "en" and (ru or kind in RU_FIRST))
     bits = bytearray(16)
     for kind, k in KINDS.items():
-        if seen.get(kind, ru):
+        if kind != "piece" and seen.get(kind, ru):  # (a piece asks the project's own: piece.h russian())
             bits[k >> 3] |= 1 << (k & 7)
     if ru:
         bits[15] |= 0x80
@@ -973,7 +1126,7 @@ WATCH_FONTS = [
     "font  gl_w_t28    GoogleSansFlex.ttf  28  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # a pill's title",
     "font  gl_w_ic30   fa-solid-900.ttf    30  " + " ".join(f"0x{c:04x}" for c in ICONS.values()) + " 0xf6c4 0xf73d 0xf01e   # a pill's icon, the sky, Power's Restart",
     "font  gl_w_n26    GoogleSansFlex.ttf  26  digits \"°-\"  @wght=660,ROND=100   # Weather: the hourly pill's degrees",
-    "font  gl_w_n30    GoogleSansFlex.ttf  30  digits \" .%°V—−-KBdg\"  @wght=660,ROND=100   # About's tiles, Power's pills: the values"]
+    "font  gl_w_n30    GoogleSansFlex.ttf  30  digits \" .:%°V—−-KBdgOfmsnAuto\"  @wght=660,ROND=100   # About's tiles, Power's pills: the values"]
 
 
 # The watch held wide's gallery (gallery_wide.h): Bento's small lines and numbers, its tall tiles' numbers; the Drum's
@@ -981,11 +1134,11 @@ WATCH_FONTS = [
 WATCH_WIDE_FONTS = [
     "font  gl_gw_t46   GoogleSansFlex.ttf  46  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # the Drum, Clock: a row's title",
     "font  gl_gw_t52   GoogleSansFlex.ttf  52  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # Band, Letters: a row's title",
-    "font  gl_gw_n40   GoogleSansFlex.ttf  40  digits \" .,%°:V\u2014\u2212-Ofms\"  @wght=660,ROND=100   # the Drum and its kin: a row's number",
+    "font  gl_gw_n40   GoogleSansFlex.ttf  40  digits \" .,%°:V\u2014\u2212-OfmsnAuto\"  @wght=660,ROND=100   # the Drum and its kin: a row's number",
     "font  gl_gw_ic38  fa-solid-900.ttf    38  " + " ".join(f"0x{c:04x}" for c in ICONS.values()) + " 0xf6c4 0xf73d   # the Drum: a row's icon, the sky",
     "font  gl_gw_t17   GoogleSansFlex.ttf  17  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # the gallery's looks: small lines",
     "font  gl_gw_n22   GoogleSansFlex.ttf  22  digits \" .,%°:V\u2014\u2212-OfmsnAuto\"  @wght=660,ROND=100   # the gallery's looks: small numbers (Ofms: Always On's \"15 s\", \"1 m\", \"Off\"; nAuto: Theme's \"On\", \"Auto\")",
-    "font  gl_gw_n60   GoogleSansFlex.ttf  60  digits \" .,%°:V\u2014\u2212-Ofms\"  @wght=660,ROND=100   # the gallery's Bento: a tall tile's number",
+    "font  gl_gw_n60   GoogleSansFlex.ttf  60  digits \" .,%°:V\u2014\u2212-OfmsnAuto\"  @wght=660,ROND=100   # the gallery's Bento: a tall tile's number",
 ]
 
 
@@ -1073,7 +1226,7 @@ WATCH_SHADE_FONTS = [
     "font  gl_qs_n18   GoogleSansFlex.ttf  18  digits \":%°- \" @wght=660,ROND=100   # Shade: the status line's numbers",
     "font  gl_qs_n24   GoogleSansFlex.ttf  24  digits \":%°- \" @wght=660,ROND=100   # Shade: the big numbers",
 ]
-QS_ACTIONS = ("wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme", "nfs", "mapc", "roam", "racers", "mapth")  # (the GPS map, gpsmap.h: nfs — NFS ⇄ classic, mapc — classic, roam — the free ride, racers — the other drivers' dots, mapth — the red Roadster theme)
+QS_ACTIONS = ("wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme", "nfs", "mapc", "roam", "racers", "mapth", "maphome")  # (the GPS map, gpsmap.h: nfs — NFS ⇄ classic, mapc — classic, roam — the free ride, racers — the other drivers' dots, mapth — the red Roadster theme)
 QS_PIECES = ("time", "date", "bat", "pct", "wifi", "bt", "steps", "wx", "mute", "chg", "aod")
 
 
@@ -1103,7 +1256,7 @@ def qs_lines(layer, index):
     if "items" not in layer:
         return []
     col = lambda v: (v or "-").lstrip("#").upper() if v else "-"
-    clean = lambda t, n: "".join(c for c in (t or "") if c not in "|\n\r")[:n]
+    clean = lambda t, n: re.sub(r" (#[0-9a-fA-F]{2})$", r"\1", "".join(c for c in (t or "") if c not in "|\n\r")[:n])  # (" #1f" at a line's end is its sum)
     say = lambda w: WORDS_RU.get(w, w) if layer.get("_ru") and isinstance(w, str) else w  # (Russian — localize)
     def act(a):
         if not a:
@@ -1244,6 +1397,7 @@ ROUND_APP_FONTS["gpsmap"] = [
     "font  gm_t22   GoogleSansFlex.ttf  22  latin digits punct \"…·\"  @wght=660,wdth=104,ROND=100   # GPS map, the looks: the street's sign",
     "font  gm_c88   GoogleSansFlex.ttf  88  digits  @wght=660,wdth=62,ROND=100   # GPS map, the looks: the speed in the strip",
     "font  gm_c132  GoogleSansFlex.ttf  132  digits  @wght=660,wdth=62,ROND=100   # GPS map, the looks: the speed in the wide strip",
+    "font  gm_d56   GoogleSansFlex.ttf  56  digits punct  @wght=660,ROND=100   # GPS map, Tilt: the metres to the turn",
     "icon  gm_ic_left      MaterialSymbolsRounded.ttf  84  0xeba6",
     "icon  gm_ic_right     MaterialSymbolsRounded.ttf  84  0xebab",
     "icon  gm_ic_sleft     MaterialSymbolsRounded.ttf  84  0xeba4",
@@ -1473,6 +1627,11 @@ def clean_layer(raw):
     if kind == "gpsmap":
         for key, names in (("zoom", GPSMAP_ZOOMS), ("pace", GPSMAP_PACES), ("look", GPSMAP_LOOKS)):
             layer[key] = layer[key] if layer[key] in names else DEFAULTS["gpsmap"][key]
+    if kind == "piece":  # (one that is not here, or is broken, is no layer: the page keeps it apart — state.js setApart)
+        p = all_pieces().get(str(layer["piece"]))
+        if not p or p["form"] != "layer" or p["error"]:
+            return None
+        layer["vals"] = pieces.values(p, layer["vals"])
     if kind == "wface" and layer["part"] not in WFACE_PARTS:
         layer["part"] = DEFAULTS["wface"]["part"]
     if kind == "morph":  # (its own fonts have Cyrillic: up to 60 letters, one line of them)
@@ -1566,6 +1725,111 @@ def clean_layer(raw):
     return layer
 
 
+# ---------- Pieces: development/<name>/ — what people make, each in a folder of its own (pieces.py) ----------
+def piece_home():
+    """Where this person's own pieces live: beside an installed studio (own) — no update touches them; in the developer's
+    repository — its development/, in git."""
+    return own("development") if MINE or is_installed() else os.path.join(ROOT, "development")
+
+
+def all_pieces():
+    """{id: piece} — the person's own first, then the ones that came with PopkaStudio."""
+    home, came = piece_home(), os.path.join(ROOT, "development")
+    return pieces.scan([(home, True)] + ([(came, False)] if came != home else []), BOARDS)
+
+
+def pieces_info():
+    """All of them for the page (js/pieces.js): what it shows and packs; can — is the page's engine built here."""
+    keys = ("id", "name", "about", "author", "form", "stage", "boards", "way", "of", "fields", "at", "made_for", "shelf", "ru", "mine", "stamp", "error",
+            "edited", "pictured")
+    return {"home": nice_path(piece_home()), "can": bool(empp_env()),
+            "pieces": [{k: p[k] for k in keys} for p in sorted(all_pieces().values(), key=lambda p: p["name"].lower())]}
+
+
+def open_folder(path):
+    """A folder in the computer's own window (Finder, Explorer, the files of Linux)."""
+    try:
+        if WINDOWS:
+            os.startfile(path)
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except OSError:
+        return False
+
+
+# The code editors a file opens in, the first there is: its app on a Mac, its command — inside the app too (a link —
+# "vscode://file…" — works as well, but it asks every time)
+EDITORS = (("Visual Studio Code", "vscode", "code", "Resources/app/bin/code"), ("Cursor", "cursor", "cursor", "Resources/app/bin/cursor"),
+           ("Zed", "zed", "zed", "MacOS/cli"))
+
+
+def mac_apps(name):
+    """Where this app is on this Mac (a * in its name: Xcode, Xcode-beta)."""
+    return [p for d in ("/Applications", os.path.expanduser("~/Applications")) for p in sorted(glob.glob(os.path.join(d, name + ".app")))]
+
+
+def open_file(path, line=0):
+    """A file of a piece in this person's editor: a code editor, if there is one here — at the line; else the computer's own
+    for text (a Mac with Xcode, a line asked for: there). Never the Arduino IDE for an .ino in a folder of another name: it
+    moves the file into a folder of its own."""
+    asked, line = bool(line), max(1, int(line or 1))
+    words = path.lower().endswith((".ino", ".cpp", ".c", ".cc", ".json", ".md", ".txt", ".conf", *pieces.HEADERS))
+    ways = []
+    if words:
+        for app, link, command, inside in EDITORS:
+            apps = mac_apps(app) if sys.platform == "darwin" else []
+            tool = next((t for t in (os.path.join(a, "Contents", inside) for a in apps) if os.path.isfile(t)), None) or shutil.which(command)
+            if tool:
+                ways.append([tool, *(["-g"] if command != "zed" else []), f"{path}:{line}"])
+            elif apps:
+                ways.append(["open", f"{link}://file{urllib.parse.quote(path)}:{line}"])
+        if asked and sys.platform == "darwin":
+            ways += [[t, "--line", str(line), path] for t in (os.path.join(a, "Contents/Developer/usr/bin/xed") for a in mac_apps("Xcode*")) if os.path.isfile(t)]
+    theirs = not path.lower().endswith(".ino") or os.path.basename(path)[:-4] == os.path.basename(os.path.dirname(path))
+    if sys.platform == "darwin":
+        ways.append(["open", "-t", path] if words else ["open", path])
+    elif WINDOWS:
+        ways += [path] * theirs + ([["notepad", path]] if words else [])
+    else:
+        ways += [["xdg-open", path]] * theirs
+    for way in ways:
+        try:
+            if isinstance(way, str):
+                os.startfile(way)
+                return True
+            p = subprocess.Popen(way, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 **({"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {}))
+            try:
+                if not p.wait(3):
+                    return True
+            except subprocess.TimeoutExpired:  # (the editor itself: it runs as long as it is open)
+                return True
+        except OSError:
+            continue
+    return open_folder(os.path.dirname(path))
+
+
+def layer_pieces(screens):
+    """The pieces among these layers, each once, and the size each one's fonts are baked at: its layer's, the biggest."""
+    layers = [layer for scr in screens for layer in scr["layers"] if layer["type"] == "piece"]
+    have = all_pieces()
+    used = [have[i] for i in dict.fromkeys(layer["piece"] for layer in layers)]
+    return used, {p["id"]: pieces.share_of(p, max(layer["scale"] for layer in layers if layer["piece"] == p["id"])) for p in used}
+
+
+def broken_pieces(project):
+    """What is wrong with this project's pieces, for a person: None — they are all right."""
+    have = all_pieces()
+    for scr in project.get("screens", []):
+        for raw in scr.get("layers", []) if isinstance(scr, dict) else []:
+            if isinstance(raw, dict) and raw.get("type") == "piece" and not raw.get("hidden"):
+                p = have.get(str(raw.get("piece")))
+                if p and p["error"]:
+                    return f"{p['name']}: {p['error']}"
+    return None
+
+
 def utf8_cut(text, n):
     """text in at most n bytes of UTF-8, cut between letters."""
     out = str(text)
@@ -1638,6 +1902,8 @@ def clean_screens(project):
     out = []
     for raw in migrate(dict(project)).get("screens", [])[:MAX_SCREENS]:
         layers = [layer for layer in map(clean_layer, raw.get("layers", [])[:MAX_LAYERS]) if layer]
+        layers = [layer for layer in layers if layer["type"] != "piece" or
+                  pieces.fits(all_pieces()[layer["piece"]], project.get("board") or HOME_BOARD)]
         look = raw.get("look") if raw.get("look") in GAL_LOOKS else None  # (none — the way's own)
         for layer in layers:  # (a gallery's look: in its cards' p3 — layer_numbers; Live sends it too)
             if layer["type"] == "card":
@@ -1842,7 +2108,9 @@ def write_wxdata(project, folder):
         except Exception:  # noqa: BLE001 — no internet: "--" until the board gets its own
             pass
     num = lambda v: "WX_NONE" if v is None else str(v)  # noqa: E731
-    more = any(layer.get("type") in WXW for scr in project.get("screens", []) for layer in scr.get("layers", []))
+    lacks = passport(project.get("board")).get("without", [])
+    more = any(layer.get("type") in WXW and not layer.get("hidden") and layer["type"] not in lacks  # (as FN_WXW counts them)
+               for scr in project.get("screens", [])[:MAX_SCREENS] for layer in scr.get("layers", []))
     h = ["// Generated by PopkaStudio (studio.py) from the editor's project — do not edit by hand.",
          "// The cities (the Weather screen's pages; the first — the watch face's pill too) with the weather the editor had",
          "// at Flash (Open-Meteo); with Wi-Fi the board asks for fresh weather itself (wxfetch.h).",
@@ -1951,6 +2219,7 @@ def board_read(s, seconds, until=None):
 # beyond the studio's own (shade.js builtinPresets) — studio/presets/shades.json: in the repository, they go out with a
 # release ("To the release" on a saved card moves one there)
 SHADES_BUILTIN = os.path.join(HERE, "presets", "shades.json")
+shades_lock = threading.Lock()  # (two windows saving at once)
 
 
 def shades_file(builtin=False):
@@ -1962,7 +2231,11 @@ def shades_load(builtin=False):
         with open(shades_file(builtin), encoding="utf-8") as f:
             data = json.load(f)
         return data if isinstance(data, list) else []
-    except (OSError, ValueError):
+    except OSError:
+        return []
+    except ValueError:  # (damaged: kept aside, not written over)
+        with contextlib.suppress(OSError):
+            os.replace(shades_file(builtin), shades_file(builtin) + ".broken")
         return []
 
 
@@ -1979,10 +2252,10 @@ def shade_clean(p, board):
     """A preset as sent by the page, kept to what a preset is (nothing else gets into the files)."""
     if not isinstance(p, dict) or not isinstance(p.get("items"), list):
         raise ValueError("not a preset")
-    keep = ("k", "x", "y", "w", "h", "shape", "icon", "color", "on", "ink", "onink", "isize", "tsize", "label", "text", "sub",
-            "tap", "hold", "morph", "look", "what", "pg")
+    fields = ("k", "x", "y", "w", "h", "shape", "icon", "color", "on", "ink", "onink", "isize", "tsize", "label", "text", "sub",
+              "tap", "hold", "morph", "look", "what", "pg")
     def item(it):
-        out = {k: v for k, v in it.items() if k in keep}
+        out = {k: v for k, v in it.items() if k in fields}
         for k, lo, hi in (("x", -200, 1200), ("y", -200, 1200), ("w", 8, 1200), ("h", 8, 1200), ("isize", 12, 64), ("tsize", 10, 36)):
             if k in out:
                 try:
@@ -2141,6 +2414,7 @@ class LiveLink:
         """For the board's layers: their lines ((screen, layer) -> line: its numbers, or "-" — hide it: gone or hidden
         here) and what only a Load brings (the names: a new layer, one changed beyond its numbers, the order)."""
         screens = localize(project, clean_screens(project))
+        part_scales(screens)
         by_id = {scr["id"]: scr for scr in screens}
         lines, needs, have = {}, [], set()
         for si, (sid, blayers) in enumerate(board["screens"]):
@@ -2156,9 +2430,10 @@ class LiveLink:
                     n = layer_numbers(layer)
                     if layer["type"] == "morph":  # (its text first: a picture of text that comes with it shows this one)
                         lines[(si, li, "T")] = LiveLink.line(f"T {si} {li} {kind} {layer['text']}")
+                    g = ".9g" if layer["type"] == "piece" else ".6g"  # (a piece's are packed: 24 bits, every digit counts)
                     lines[(si, li)] = LiveLink.line(
                         f"{si} {li} {kind} {n['dx']:.6g} {n['dy']:.6g} {n['k']:.6g} {n['c']:x} {n['c2']:x} {int(n['sp'])} "
-                        f"{n['p']:.6g} {n['c3']:x} {n['p2']:.6g} {n['p3']:.6g} 0")
+                        f"{n['p']:{g}} {n['c3']:x} {n['p2']:{g}} {n['p3']:{g}} 0")
             order = [lid for lid, _, _ in blayers]
             shown = [layer["id"] for layer in by_id[sid]["layers"] if not layer["hidden"]] if sid in by_id else []
             if [lid for lid in shown if lid in order] != [lid for lid in order if lid in shown]:
@@ -2328,9 +2603,10 @@ class LiveLink:
 live = LiveLink()
 
 
-def board_command(cmd, until, seconds):
-    """Send cmd to the board on USB, read its answer until `until` (bytes) or seconds; LookupError — no board."""
-    port = next((p["port"] for p in usb_ports()), "")
+def board_command(cmd, until, seconds, port=""):
+    """Send cmd to the board on USB (port — the page's one; none said — the first), read its answer until `until`
+    (bytes) or seconds; LookupError — no board."""
+    port = next((p["port"] for p in usb_ports() if not port or p["port"] == port), "")
     if not port:
         raise LookupError("No board")
     with live.pause(), board_lock:
@@ -2343,9 +2619,9 @@ def board_command(cmd, until, seconds):
             s.close()
 
 
-def wifi_scan():
+def wifi_scan(port=""):
     """The networks the board sees (HaloClock: wifi scan) and how its last sync went."""
-    text = board_command("wifi scan", b"wifi: scan done", 15)
+    text = board_command("wifi scan", b"wifi: scan done", 15, port)
     if "wifi: scan done" not in text:
         raise LookupError("Flash with Wi-Fi on")
     nets, status = {}, None
@@ -2357,6 +2633,20 @@ def wifi_scan():
         if m:
             status = {"state": m.group(1), "ssid": m.group(2)}
     return {"networks": sorted(nets.values(), key=lambda n: -n["rssi"]), "status": status, **wifi_info()}
+
+
+# What a board says when it has just started, a line each: "PopkaWatch start", "halo: started, free internal …". Not any
+# " start" in its words: the running watch tells its phone "audio never started" six seconds after a start — a Load of
+# PopkaWatch waited 20 s more for a "setup done" said long ago (from 1 to 20 Dec 2026)
+STARTING = re.compile(r"^(?:[^:\n]+ start|halo: started\b.*)\s*$", re.M)
+
+
+def board_boot(s):
+    """The board's first words after a restart; caught in the middle of its start — to the end of its setup."""
+    boot = board_read(s, 1.5)
+    if STARTING.search(boot) and "setup done" not in boot:
+        boot += board_read(s, 20, b"setup done")
+    return boot
 
 
 def set_board_time(port, log):
@@ -2376,9 +2666,7 @@ def set_board_time(port, log):
                     raise
                 time.sleep(0.5)
         try:
-            boot = board_read(s, 1.5)
-            if " start" in boot and "setup done" not in boot:  # (caught it starting: wait for the end of setup)
-                boot += board_read(s, 20, b"setup done")
+            board_boot(s)
             s.write(f"time {int(time.time())}\n".encode())
             ok = "time: set" in board_read(s, 1.5, b"time: set")
         finally:
@@ -2391,10 +2679,7 @@ MUSIC_BIN, MUSIC_AT = os.path.join(ROOT, "firmware/music/music.bin"), 0x910000
 
 
 def esptool_cmd():
-    """esptool: the one in the ESP32 core arduino-cli installed (Mac, Linux, Windows), or one on the PATH / in this Python."""
-    for name in ("esptool", "esptool.py"):
-        if shutil.which(name):
-            return [shutil.which(name)]
+    """esptool: the one in the ESP32 core arduino-cli installed (Mac, Linux, Windows), else one on the PATH / in this Python."""
     homes = ["~/Library/Arduino15", "~/.arduino15"]
     if WINDOWS:
         homes = [os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~/AppData/Local")), "Arduino15")]
@@ -2403,6 +2688,9 @@ def esptool_cmd():
         hits = sorted(glob.glob(os.path.join(os.path.expanduser(home), "packages/esp32/tools/esptool_py/*/" + exe)))
         if hits:
             return [hits[-1]]
+    for name in ("esptool", "esptool.py"):  # (after the core's: one on the PATH may be an old 4.x — other words, other answers)
+        if shutil.which(name):
+            return [shutil.which(name)]
     return [PY, "-m", "esptool"]
 
 
@@ -2423,9 +2711,7 @@ def board_ask(port, command, answer, seconds=1.5):
                     raise
                 time.sleep(0.5)
         try:
-            boot = board_read(s, 1.5)
-            if " start" in boot and "setup done" not in boot:  # (caught it starting: wait for the end of setup)
-                boot += board_read(s, 20, b"setup done")
+            board_boot(s)
             s.write((command + "\n").encode())
             return board_read(s, seconds, answer.encode())
         finally:
@@ -2685,6 +2971,9 @@ def layer_numbers(layer):
     goal, the stars' count, a radius, a picture's turn, the date frame's gap); color3; p2, p3 — what each kind keeps there."""
     kind = layer["type"]
     p2 = p3 = 0
+    if kind == "piece":  # (its fields, packed: pieces.numbers — piece.h reads them)
+        n = pieces.numbers(all_pieces()[layer["piece"]], layer["vals"])
+        return {"dx": layer["dx"], "dy": layer["dy"], "k": layer["scale"], "sp": 0, **n}
     if kind in ("steps", "weather"):  # (p2: 1 — no pill behind)
         p2 = 0 if layer.get("pill", True) else 1
     elif kind == "card":  # (a rectangle's live weather card: gallery_rect.h; the watch held wide's look — gallery_wide.h)
@@ -2806,6 +3095,9 @@ def live_key(layer, home, rect=False):
              layer.get("subtitle"), layer.get("icon"), tap, uses_steps(layer, rect)] + ([1] if layer.get("_ru") else [])
     if kind == "talk":  # (the Agent's fonts: its two sizes)
         items.append([layer.get("tk_qsize", 31), layer.get("tk_asize", 26)])
+    if kind == "piece":  # (its code, its fonts, its pictures; its words)
+        n = layer_numbers(layer)
+        items.append([layer["piece"], all_pieces()[layer["piece"]]["stamp"], n["t"], n["u"]])
     return live_hash(items, 4)
 
 
@@ -2826,6 +3118,23 @@ def cfloat(v):
     return s + "f"
 
 
+def part_scales(screens):
+    """The fonts' sizes of the parts that stand in a block (fscale): a Load bakes them, Live compares by them."""
+    for scr in screens:  # (a Timer tile part's font: its size × the tiles' — timer.h tm_parts_read)
+        tiles = next((float(layer.get("scale", 1)) for layer in scr["layers"] if layer["type"] == "tpart" and layer["part"] == "tiles"), 1)
+        for layer in scr["layers"]:
+            if layer["type"] == "tpart":
+                layer["fscale"] = float(layer.get("scale", 1)) * (tiles if layer["part"] in TIMER_TILE_PARTS else 1)
+    for scr in screens:  # (a Vacuum part's font: its size × its page's block's — vacuum.h VP_BLOCK0)
+        blocks = {layer["part"]: float(layer.get("scale", 1)) for layer in scr["layers"]
+                  if layer["type"] == "vpart" and (layer["part"].startswith("block") or layer["part"] == "info") and not layer["hidden"]}
+        for layer in scr["layers"]:
+            if layer["type"] == "vpart" and not layer["part"].startswith("block") and layer["part"] != "info":
+                pg = VACUUM_PARTS[layer["part"]][1]
+                layer["fscale"] = float(layer.get("scale", 1)) * blocks.get(f"block{pg}", 1) * (
+                    blocks.get("info", 1) if layer["part"] in ("title", "sub", "stats") else 1)
+
+
 def write_sketch(project, folder, meta=None):
     """firmware/PopkaWatch with the project's screens into folder: layers.h, assets/halo.conf, icons, src/. meta — the
     project's id and revision (a Load): into config.h, for the board's hello (hello.h)."""
@@ -2842,19 +3151,7 @@ def write_sketch(project, folder, meta=None):
     if not any(layer["type"] == "timer" for scr in screens for layer in scr["layers"]):  # (Timer's parts: only with it)
         for scr in screens:
             scr["layers"] = [layer for layer in scr["layers"] if layer["type"] != "tpart"]
-    for scr in screens:  # (a Timer tile part's font: its size × the tiles' — timer.h tm_parts_read)
-        tiles = next((float(layer.get("scale", 1)) for layer in scr["layers"] if layer["type"] == "tpart" and layer["part"] == "tiles"), 1)
-        for layer in scr["layers"]:
-            if layer["type"] == "tpart":
-                layer["fscale"] = float(layer.get("scale", 1)) * (tiles if layer["part"] in TIMER_TILE_PARTS else 1)
-    for scr in screens:  # (a Vacuum part's font: its size × its page's block's — vacuum.h VP_BLOCK0)
-        blocks = {layer["part"]: float(layer.get("scale", 1)) for layer in scr["layers"]
-                  if layer["type"] == "vpart" and (layer["part"].startswith("block") or layer["part"] == "info") and not layer["hidden"]}
-        for layer in scr["layers"]:
-            if layer["type"] == "vpart" and not layer["part"].startswith("block") and layer["part"] != "info":
-                pg = VACUUM_PARTS[layer["part"]][1]
-                layer["fscale"] = float(layer.get("scale", 1)) * blocks.get(f"block{pg}", 1) * (
-                    blocks.get("info", 1) if layer["part"] in ("title", "sub", "stats") else 1)
+    part_scales(screens)
     index = {scr["id"]: i for i, scr in enumerate(screens)}
     main = main_index(project, screens)
     os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
@@ -2863,7 +3160,7 @@ def write_sketch(project, folder, meta=None):
                      "pixelart.h", "parrot.h", "bt.h", "bridge.h", "wxfetch.h", "settings.h", "stepscreen.h", "widgets.h", "widgets_rect.h", "wxwidgets.h",
                      "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "timer.h", "apphead.h", "phone.h", "wlink.h", "aodset.h", "theme.h", "themeset.h", "updset.h", "vacuum.h", "vacuum_px.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
                      "game_space.h", "game_iso.h", "live.h", "device.h", "hello.h", "ota.h", "energy.h", "boots.h", "gallery_wide.h", "gallery_value.h", "wifiscan.h", "shade_rect.h", "shade_watch.h",
-                     "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h", "presence.h", *GPSMAP_FILES, "receiver.h", "wface.h", "talk.h", "updmode.h"):
+                     "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h", "presence.h", *GPSMAP_FILES, "receiver.h", "wface.h", "talk.h", "updmode.h", "piece.h"):
             shutil.copy(os.path.join(FIRMWARE, name), os.path.join(folder, name))
     fonts, icons = {}, {}  # spec -> name, (set, scale) -> name
     all_layers = [layer for scr in screens for layer in scr["layers"]]
@@ -2871,6 +3168,13 @@ def write_sketch(project, folder, meta=None):
     shade_vac = any(layer["type"] == "shade" and not layer["hidden"] and any(it.get("k") == "v" for it in layer.get("items") or [])
                     for layer in all_layers)
     radio = any(layer["type"] == "radio" or layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS) for layer in all_layers)
+    made, shares = layer_pieces(screens)  # (development/: their headers into src/pieces/, pieces_in.h beside layers.h)
+    if made:
+        pieces.put(made, shares, folder, "src/pieces")
+    else:
+        shutil.rmtree(os.path.join(folder, "src", "pieces"), ignore_errors=True)
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(os.path.join(folder, "pieces_in.h"))
     ota = ota_in(project, folder, meta, (clean_functions(project)["wifi"]["on"] or radio) and not popkawatch(project))  # (Load over Wi-Fi: ota.h)
     pomo = next((layer for layer in all_layers if layer["type"] == "pomodoro" and not layer["hidden"]), None)  # (pomodoro.h)
     rect = is_rect(project.get("board"), orientation_of(project))
@@ -2940,6 +3244,10 @@ def write_sketch(project, folder, meta=None):
     if lang_letters(project) or os.path.abspath(folder) == os.path.abspath(FIRMWARE) or any(  # (Russian words, or a
             re.search("[\u0400-\u04ff]", f"{layer.get('text')}{layer.get('subtitle')}") for layer in all_layers if layer["type"] != "morph"):  # Russian name: the
         conf = [cyrillic(line) if line.startswith("font") else line for line in conf]  # letters; the template — the page's)
+    for p in made:  # (a piece's own fonts and pictures, at its layer's size; the Russian letters — if its words or the watch need them)
+        ru = clean_functions(project)["lang"]["on"] or any(re.search("[\u0400-\u04ff]", str(v)) for layer in all_layers
+                                                           if layer["type"] == "piece" and layer["piece"] == p["id"] for v in layer["vals"].values())
+        conf += [cyrillic(line) if ru and line.startswith("font") else line for line in pieces.conf([p], shares)]
     with open(os.path.join(folder, "assets/halo.conf"), "w", encoding="utf-8") as f:
         f.write("\n".join(conf) + "\n")
 
@@ -3058,6 +3366,8 @@ def write_sketch(project, folder, meta=None):
            "// Who is home (presence.h): the project has it",
            f"#define FN_PRESENCE {int(any(layer['type'] == 'presence' for layer in all_layers))}",
            f"#define FN_GPSMAP {int(any(layer['type'] == 'gpsmap' for layer in all_layers))}",
+           "// Pieces (piece.h): what lives in development/<name>/ — the project has one",
+           f"#define FN_PIECES {1 if made else 0}",
            "// Watch face parts (wface.h): the project has one",
            f"#define FN_WFACE {int(any(layer['type'] == 'wface' for layer in all_layers))}",
            f"#define FN_THEME {1 if fn['theme']['on'] else 0}  // Theme: the whole interface in one colour (theme.h)",
@@ -3135,6 +3445,9 @@ def write_sketch(project, folder, meta=None):
                         f"nullptr, {cfloat(n['p2'])}, {cfloat(n['p3'])}")
             elif kind == "wface":  # (a watch face's part: the accent in color3; p2 — which)
                 text = f", nullptr, nullptr, nullptr, 0x{n['c3']:06X}, nullptr, {cfloat(n['p2'])}, {cfloat(n['p3'])}"
+            elif kind == "piece":  # (a piece: its words, its name; its fields packed — pieces.numbers)
+                text = (f", {c_string(n['t'])}, {c_string(n['u'])}, {c_string(layer['piece'])}, 0x{n['c3']:06X}, nullptr, "
+                        f"{cfloat(n['p2'])}, {cfloat(n['p3'])}")
             elif kind == "presence":  # (who is home: the two names; p2 — the look, p3 — the demo)
                 text = (f", {c_string(layer['text'])}, {c_string(layer['subtitle'])}, nullptr, 0x000000, nullptr, "
                         f"{cfloat(n['p2'])}, {cfloat(n['p3'])}")
@@ -3173,11 +3486,13 @@ def write_sketch(project, folder, meta=None):
 
 
 # ---------- The page's engine: firmware/PopkaWatch built for the browser ----------
-def engine_sources():
+def engine_sources(board):
     files = glob.glob(os.path.join(ROOT, "lib/Halo/src/*")) + glob.glob(os.path.join(ROOT, "lib/Halo/src/ports/*/board.h"))
     files += glob.glob(os.path.join(HERE, "engine/**/*"), recursive=True)
     files += glob.glob(os.path.join(FIRMWARE, "**/*"), recursive=True)
+    files.append(os.path.join(ROOT, "boards", board["id"], "board.json"))  # (its size, its defines)
     files.append(os.path.join(ROOT, "tools/halo_assets.py"))  # (the engines' own fonts are baked by it: tabular digits)
+    files.append(os.path.join(HERE, "pieces.py"))  # (it writes pieces_in.h)
     return [f for f in files if os.path.isfile(f)]
 
 
@@ -3205,21 +3520,81 @@ def empp_env():
 _installed = []
 
 
-def engine_needed(board, force=False, quiet=False):
-    """Does the page's engine of one board, one way up, need building: "ready" (there, and as new as its sources),
-    "off" (missing, and nothing to build it with), "build"."""
-    out = os.path.join(WEB, board["engine"], "PopkaWatch.wasm")
-    env = empp_env()
+def is_installed():
+    """installed_copy(), asked of git once: it is needed at every request for an engine or for the pieces."""
     if not _installed:
-        _installed.append(installed_copy())  # (git once: it is asked again at every request for an engine)
-    if not force and os.path.exists(out) and _installed[0]:
-        return "ready"  # (an installed copy: the engine came with the release — rebuilt here it would differ from git's, and the
-                # update would see PopkaStudio's own files changed; found on a test update, 6 Nov 2026)
+        _installed.append(installed_copy())
+    return _installed[0]
+
+
+# The pieces of development/ are in the page's engine too: the ones for the boards that share it. PopkaWatch.wasm has
+# pieces.json beside it — {"pieces": {id: its stamp}, "bad": {id: {"stamp", "error"}}}: what it was built with and what did
+# not compile (built without it: one piece never stops the studio). An installed copy keeps the engine the release
+# brought — rebuilt in its place it would differ from git's, and the update would see PopkaStudio's own files changed
+# (found on a test update, 6 Nov 2026); with the person's own pieces and Emscripten here one more is built beside, into
+# build/PopkaStudio/engines/ — the page gets that one while it is as new as the pieces. No Emscripten — their place and
+# their name in the page (piece.h PieceStub), on the board they are themselves
+def engine_boards(folder):
+    return [b["id"] for b in BOARDS if any(v["engine"] == folder for _, v in variants(b))]
+
+
+def engine_pieces(folder, shipped=False):
+    """The pieces for an engine, by name (shipped — only those that came with PopkaStudio: the release's engines)."""
+    ids = engine_boards(folder)
+    return [p for p in sorted(all_pieces().values(), key=lambda p: p["id"]) if p["form"] == "layer" and not p["error"]
+            and any(pieces.fits(p, b) for b in ids) and not (shipped and p["folder"] != os.path.join(ROOT, "development", p["id"]))]
+
+
+def engine_made(path):
+    """What an engine was built with: its pieces.json ({} — an engine before 20 Dec 2026)."""
+    try:
+        with open(os.path.join(path, "pieces.json"), encoding="utf-8") as f:
+            made = json.load(f)
+        return made if isinstance(made, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def engine_has(path, want):
+    """Is every one of these pieces in the engine as it is now (or known not to compile as it is now)?"""
+    made = engine_made(path)
+    have, bad = made.get("pieces", {}), made.get("bad", {})
+    return all(have.get(p["id"]) == p["stamp"] or bad.get(p["id"], {}).get("stamp") == p["stamp"] for p in want)
+
+
+def engine_home(board):
+    """Where this engine is built on demand: an installed copy's (and a test's, --mine) — beside, web/ stays as it came."""
+    return os.path.join(BUILD, "engines", board["engine"]) if MINE or is_installed() else os.path.join(WEB, board["engine"])
+
+
+def engine_new(path, board):
+    """Is the engine there, and as new as its sources? (The release's own in an installed copy — always.)"""
+    out = os.path.join(path, "PopkaWatch.wasm")
+    if not os.path.exists(out):
+        return False
+    return is_installed() and path.startswith(WEB + os.sep) or os.path.getmtime(out) >= max(os.path.getmtime(f) for f in engine_sources(board))
+
+
+def engine_served(folder):
+    """The folder the page gets this engine from: web/, or the one built beside when only it has the pieces."""
+    came, v = os.path.join(WEB, folder), ENGINES.get(folder)
+    home = engine_home(v) if v else came
+    if home == came or engine_new(came, v) and engine_has(came, engine_pieces(folder)):
+        return came
+    return home if engine_new(home, v) else came
+
+
+def engine_needed(board, force=False, quiet=False, pieces_too=True):
+    """Does the page's engine of one board, one way up, need building: "ready" (there, and as new as its sources —
+    pieces_too: the pieces of development/ among them), "off" (missing, and nothing to build it with), "build"."""
+    came, home = os.path.join(WEB, board["engine"]), engine_home(board)
+    out = os.path.join(came, "PopkaWatch.wasm")
+    env = empp_env()
     if not force and os.path.exists(out):
-        newest = max(os.path.getmtime(f) for f in engine_sources())
-        if os.path.getmtime(out) >= newest:
-            return "ready"
+        want = engine_pieces(board["engine"]) if pieces_too else []
         if not env:  # (no Emscripten: the engine that came with PopkaStudio — only a developer rebuilds it)
+            return "ready"
+        if any(engine_new(at, board) and engine_has(at, want) for at in dict.fromkeys((came, home))):
             return "ready"
     if not env:  # (one board without its engine does not stop the others: it is shown as not ready)
         quiet or print(f"The page's engine is missing ({os.path.relpath(out, ROOT)}) and Emscripten (em++) is not installed "
@@ -3229,7 +3604,7 @@ def engine_needed(board, force=False, quiet=False):
     return "build"
 
 
-def build_engines(passports, force=False):
+def build_engines(passports, force=False, ship=False):
     """The pages' engines of these passports (every board, every way up), the stale ones built side by side (12 Dec 2026:
     one after another, 13 engines took ~4 minutes after every change of the firmware; each em++ uses one core) ->
     {engine folder: False — there is none}. Passports sharing an engine folder build it once: the first one's."""
@@ -3247,7 +3622,7 @@ def build_engines(passports, force=False):
         print(f"building the page's engine for {len(jobs)} board{'s' if len(jobs) > 1 else ''} ({workers} at a time) …",
               flush=True)
         with concurrent.futures.ThreadPoolExecutor(workers) as pool:
-            for f in concurrent.futures.as_completed([pool.submit(build_engine, v) for v in jobs.values()]):
+            for f in concurrent.futures.as_completed([pool.submit(build_engine, v, ship) for v in jobs.values()]):
                 f.result()
         print(f"the pages' engines are built in {time.time() - started:.0f} s", flush=True)
     return {e: s != "off" for e, s in state.items()}
@@ -3261,15 +3636,26 @@ ENGINES = {}  # engine folder (as the page asks for it) -> the first passport wi
 engine_locks, engine_locks_lock = {}, threading.Lock()
 
 
-def ensure_engine(folder):
+ENGINE_FILES = ("PopkaWatch.js", "PopkaWatch.wasm", "pieces.json")  # (one build's: the page must get all of the same one)
+engine_swap = threading.Lock()  # (they change places together: build_engine)
+engine_taken = {}  # (folder, the page's number of this loading) -> {its name: the file}: the last few loadings
+
+
+def engine_work(board):
+    """Where engine/build.sh builds this engine, in build/PopkaStudio/."""
+    return "engine" + ("" if board["engine"] == "build" else "-" + os.path.basename(board["engine"]))
+
+
+def ensure_engine(folder, first=False):
     """The page asks for this engine's files: built first if it is older than its sources (one build of it at a time;
-    a request that waited finds it new). A build that fails leaves the old engine to be served."""
+    a request that waited finds it new). A build that fails leaves the old engine to be served. first — the page is
+    starting: an engine that lacks only a changed piece of development/ will do, at once — it asks for the new one after."""
     v = ENGINES.get(folder)
-    if not v:
+    if not v or first and engine_needed(v, quiet=True, pieces_too=False) == "ready":
         return
     with engine_locks_lock:
         lock = engine_locks.setdefault(folder, threading.Lock())
-    with lock:
+    with lock, pieces.alone(os.path.join(BUILD, engine_work(v))):
         if engine_needed(v, quiet=True) == "build":
             try:
                 build_engine(v)
@@ -3277,11 +3663,45 @@ def ensure_engine(folder):
                 print(f"{e}", flush=True)
 
 
-def build_engine(board):
-    """Build the page's engine of one board, one way up (engine/build.sh); its compiler's output is shown only when it
-    fails (its warnings filled the app's loading window)."""
+def engine_file(folder, name, load, first):
+    """One of an engine's files for the page; load — the page's number of this loading (its ?v=): all it gets under one
+    number is of one build, however many builds go on meanwhile."""
+    key = (folder, load)
+    if key not in engine_taken:
+        ensure_engine(folder, first)
+    with engine_swap:
+        files = engine_taken.get(key)
+        if files is None:
+            at, files = engine_served(folder), {}
+            for n in ENGINE_FILES:
+                with contextlib.suppress(OSError), open(os.path.join(at, n), "rb") as f:
+                    files[n] = f.read()
+            if load:
+                engine_taken[key] = files
+                for old in list(engine_taken)[:-4]:
+                    del engine_taken[old]
+    return files.get(name)
+
+
+def put_pieces(board, want, folder):
+    """These pieces into the folder engine/build.sh takes them from (PIECES): their code and pieces_in.h, the list of their
+    fonts and pictures — each at the size a new layer of it has on this board."""
+    shares = {p["id"]: pieces.share_of(p, pieces.fit(p, min(board["w"], board["h"]))) for p in want}
+    os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
+    with open(os.path.join(folder, "assets", "halo.conf.new"), "w", encoding="utf-8") as f:
+        f.write(cyj(pieces.conf(want, shares)) + "\n")
+    pieces.put(want, shares, folder)
+    return {"PIECES": folder, "PIECES_LE": "1" if board.get("px") == "le" else ""}
+
+
+def build_engine(board, ship=False):
+    """Build the page's engine of one board, one way up (engine/build.sh), with the pieces for it; its compiler's output is
+    shown only when it fails (its warnings filled the app's loading window). A piece that doesn't compile is left out and
+    named in pieces.json. ship — the engine that goes with PopkaStudio (--build): into web/, with its own pieces only."""
     env = empp_env()
     started = time.time()
+    out, want = os.path.join(WEB, board["engine"]) if ship else engine_home(board), engine_pieces(board["engine"], ship and is_installed())
+    mine = os.path.join(BUILD, engine_work(board), "pieces")
     square = board.get("compact") and board.get("shape") == "rect" and board.get("w") == board.get("h")  # (this way up's: is_square)
     fonts = ("round" if board.get("shape") == "round" else "square" if square else "watch" if board.get("watch")
              else "compact" if board.get("compact") else "rect")
@@ -3307,12 +3727,33 @@ def build_engine(board):
             raise RuntimeError("Git Bash (bash.exe) not found: install Git for Windows to build WASM engines")
         cmd = [git_bash, *cmd]
     k = {"HALO_FONTS_K": str(board["fonts_k"])} if board.get("fonts_k") else {}  # (a small watch: its fonts at its share)
-    r = subprocess.run(cmd, env={**env, "PY": PY, **k}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                       encoding="utf-8", errors="replace")
-    name = f"{board['short']}{' (' + board['way'] + ')' if board.get('way') else ''}"
-    if r.returncode:
-        print(r.stdout[-20000:], flush=True)
-        raise RuntimeError(f"the page's engine for {name} did not build (engine/build.sh: code {r.returncode})")
+    new = os.path.join(os.path.dirname(mine), "new")  # (built aside: its files come to the page's folder together)
+    name, bad = f"{board['short']}{' (' + board['way'] + ')' if board.get('way') else ''}", {}
+    while True:
+        good = [p for p in want if p["id"] not in bad]
+        r = subprocess.run(cmd, env={**env, "PY": PY, **k, **put_pieces(board, good, mine), "ENGINE_OUT": new}, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        if not r.returncode:
+            break
+        wrong = pieces.blame(r.stdout, {p["id"] for p in good})  # (a piece's own mistake: the engine without it)
+        if not wrong:  # (whose it is — not said: without those that changed since the engine there is)
+            was, line = engine_made(out).get("pieces", {}), re.search(r"^.*\berror:.*$", r.stdout, re.M)
+            wrong = {p["id"]: line.group(0).strip()[:300] if line else "it did not build" for p in good if was.get(p["id"]) != p["stamp"]}
+        if not wrong:
+            print(r.stdout[-20000:], flush=True)
+            raise RuntimeError(f"the page's engine for {name} did not build (engine/build.sh: code {r.returncode})")
+        for pid, error in wrong.items():
+            print(f"  development/{pid} — {error}", flush=True)
+            bad[pid] = error
+    with open(os.path.join(new, "pieces.json"), "w", encoding="utf-8") as f:
+        json.dump({"pieces": {p["id"]: p["stamp"] for p in want if p["id"] not in bad},
+                   "bad": {p["id"]: {"stamp": p["stamp"], "error": bad[p["id"]]} for p in want if p["id"] in bad}}, f, indent=1)
+    with contextlib.suppress(OSError):  # (as new as its sources were when the build began: one saved meanwhile builds it again)
+        os.utime(os.path.join(new, "PopkaWatch.wasm"), (started, started))
+    os.makedirs(out, exist_ok=True)
+    with engine_swap:
+        for n in ENGINE_FILES:
+            os.replace(os.path.join(new, n), os.path.join(out, n))
     print(f"  {name}: built in {time.time() - started:.0f} s", flush=True)
 
 
@@ -3322,16 +3763,20 @@ def build_engine(board):
 # (projects/.update.json keeps its answer) or right now — "Check for updates" (?now=1). Nothing about the user goes
 # there: one GET with a plain User-Agent, as git pull does. Only an installed copy — a clone of that repository
 # (install.sh) — checks by itself and can update itself; any other folder (the developer's own repository) checks only
-# when asked and can't update. The update: git fetch + fast-forward (refused when PopkaStudio's own files were changed
-# by hand), then install.sh — what the new version needs (Python libraries, the ESP32 core, the fonts, the command);
-# then a restart of this program in place (os.execv): the same port, the page reloads itself.
+# when asked and can't update. The update: git fetch, then the new version goes into the folder with the user's own
+# changes to PopkaStudio's files in it (keep.py, 20 Dec 2026 — it used to refuse and send them to git stash), then
+# install.sh — what the new version needs (Python libraries, the ESP32 core, the fonts, the command) — and a check that it
+# starts (--selfcheck); anything wrong — all back as it was. Then a restart of this program in place (os.execv): the same
+# port, the page reloads itself. The way back to the version before: About → Go back, or `popkastudio back`.
 UPDATE_REPO = "PopaSpinka/PopkaStudio"
 RELEASES_URL = os.environ.get("POPKASTUDIO_RELEASES_URL",
                               f"https://api.github.com/repos/{UPDATE_REPO}/releases?per_page=30")  # (a test: a file:// list)
 PRETEND = os.environ.get("POPKASTUDIO_PRETEND_VERSION", "")  # (a test: the window as an older copy sees it — never updates)
+UPDATE_ROOM = 500 << 20  # (free space an update asks for: git's objects, the files, the tools)
 UPDATE_EVERY = 3600  # (was a day: a copy that had just asked missed a release out that day — found on the 1.3 → 1.4 test)
 upd_lock = threading.Lock()
-upd = {"state": "idle", "pct": 0, "step": "", "log": [], "error": "", "command": "", "to": ""}
+upd = {"state": "idle", "pct": 0, "step": "", "log": [], "error": "", "command": "", "to": "", "note": "", "mine": [], "bad": [], "kept": "",
+       "back": False}  # (mine — the user's own changed files, bad — those that don't fit, kept — the folder they are in; back — the way back)
 
 
 def vkey(v):
@@ -3399,6 +3844,15 @@ def update_info(now=False):
     """For /api/update: this version, whether this copy updates itself, and the releases newer than it."""
     mine, auto = current_version(), installed_copy() or bool(PRETEND)
     info = {"version": mine, "installed": installed_copy(), "newer": [], "latest": ""}
+    if info["installed"]:  # (back — the version before this one; came — the first start brought the user's changes: said once)
+        info["back"] = keep.can_go_back(ROOT, VERSION, tools_env())
+        with contextlib.suppress(keep.Trouble, OSError):
+            old = keep.Folder(ROOT, tools_env())
+            if info["back"]:  # (how many projects are not as they were then: Go back asks about them)
+                info["back"]["projects"] = projects_since(old.info().get("copy"))
+            if old.info().get("came"):
+                info["came"] = old.info()["came"]
+                old.note(came=None)
     if not (auto or now):  # (the developer's folder: only when asked)
         return info
     try:
@@ -3410,47 +3864,70 @@ def update_info(now=False):
     return info
 
 
-def update_command(changed=False):
-    """What to paste into Terminal when Update can't (~ for the home folder; changed by hand — put aside first: git stash
-    keeps them, git stash pop brings them back)."""
+def update_command(lock=False):
+    """What to paste into Terminal when Update can't (~ for the home folder; lock — a git killed half way left its lock)."""
     if WINDOWS:  # (PowerShell: a ' in the folder's name is written twice)
         where = ROOT.replace("'", "''")
-        return f"cd '{where}'; " + ("git stash; " if changed else "") + "powershell -ExecutionPolicy Bypass -File .\\install.ps1"
+        return f"cd '{where}'; " + ("Remove-Item .git\\index.lock; " if lock else "") + "powershell -ExecutionPolicy Bypass -File .\\install.ps1"
     home = os.path.expanduser("~")
     where = "~" + ROOT[len(home):] if ROOT.startswith(home + os.sep) else ROOT
     where = where if re.fullmatch(r"[~\w./-]+", where) else shlex.quote(ROOT)
-    return f"cd {where} && " + ("git stash && " if changed else "") + "./install.sh"
+    return f"cd {where} && " + ("rm -f .git/index.lock && " if lock else "") + "./install.sh"
 
 
-def update_job():
-    """The update itself, in a thread: upd tells the page how it goes (pct, step), then "done" with the new version."""
-    def say(step, pct=None):
-        with upd_lock:
-            upd["step"] = step
-            if pct is not None:
-                upd["pct"] = max(upd["pct"], int(pct))
-            upd["log"].append(step)
-
-    def fail(error, detail="", changed=False):
-        with upd_lock:
-            upd.update(state="error", error=error, command=update_command(changed))
-            if detail:
-                upd["log"].append(detail[-2000:])
-
-    env = dict(os.environ)
+def tools_env():
+    """The environment for git, install.sh and arduino-cli (the Mac app starts with a short PATH)."""
     extra = [os.path.join(ROOT, ".tools", "bin")] + ([] if WINDOWS else [os.path.expanduser("~/.local/bin"), "/opt/homebrew/bin", "/usr/local/bin"])
-    env["PATH"] = os.pathsep.join(extra + [env.get("PATH", "/usr/bin:/bin")])  # (the Mac app starts with a short PATH)
+    return {**os.environ, "PATH": os.pathsep.join(extra + [os.environ.get("PATH", "/usr/bin:/bin")])}
+
+
+def upd_say(step, pct=None):
+    with upd_lock:
+        upd["step"] = step
+        if pct is not None:
+            upd["pct"] = max(upd["pct"], int(pct))
+        upd["log"].append(step)
+
+
+def upd_fail(error, detail="", lock=False):
+    with upd_lock:
+        upd.update(state="error", error=error, command=update_command(lock))
+        if detail:
+            upd["log"].append(detail[-2000:])
+
+
+def upd_installer(env, frm=62):
+    """install.sh of the version in the folder; its "▸" steps (install.ps1's — "> ") move the bar from `frm` on."""
+    n = 0
+
+    def line(text):
+        nonlocal n
+        if text.startswith(("▸", "> ")):
+            n += 1
+            upd_say(text.lstrip("▸> ").strip(), frm + min(96 - frm, n * 6))
+    keep.installer(ROOT, env, line)
+
+
+def git_locked():
+    """(a git that was killed: every update was refused for good)"""
+    lock = os.path.join(ROOT, ".git", "index.lock")
+    if not (os.path.exists(lock) and time.time() - os.path.getmtime(lock) > 600):
+        return False
+    upd_fail(f"A git command was cut off here: delete .git/index.lock in PopkaStudio's folder, then try again — or in {TERMINAL}", lock, lock=True)
+    return True
+
+
+def update_job(aside=False):
+    """The update itself, in a thread: upd tells the page how it goes (pct, step), then "done" with the new version. "ask" —
+    the user's own changes in upd["bad"] don't fit it, and nothing is touched: it goes in without them only when told so
+    (aside), and they are kept in own("changes")."""
+    env = tools_env()
     git = ["git", "-C", ROOT]
     try:
-        # 1. PopkaStudio's own files as they came: else git can't put the new ones over them (the page's engine — built,
-        #    not written by hand: back to git's, in case an older studio.py rebuilt it here)
-        subprocess.run(git + ["checkout", "--", os.path.relpath(ENGINE_OUT, ROOT)], capture_output=True, env=env)
-        changed = subprocess.run(git + ["status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, env=env)
-        if changed.returncode or changed.stdout.strip():
-            return fail(f"PopkaStudio's files were changed by hand — update in {TERMINAL}", changed.stdout + changed.stderr, True)
-        before = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-        # 2. the new code: fetch (its percent → 0–60 %), then a fast-forward
-        say("Downloading", 2)
+        if git_locked():
+            return
+        # 1. the new code: fetch (its percent → 0–60 %)
+        upd_say("Downloading", 2)
         p = subprocess.Popen(git + ["fetch", "--progress", "origin", "main"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                              env=env, text=True, bufsize=1)
         buf, tail = "", []
@@ -3461,55 +3938,172 @@ def update_job():
             if ch in "\r\n":
                 m = re.search(r"(Receiving objects|Resolving deltas):\s+(\d+)%", buf)
                 if m:
-                    say("Downloading", 2 + (0.5 if m.group(1).startswith("Receiving") else 0.1) * int(m.group(2))
-                        + (50 if m.group(1).startswith("Resolving") else 0))
+                    upd_say("Downloading", 2 + (0.5 if m.group(1).startswith("Receiving") else 0.1) * int(m.group(2))
+                            + (50 if m.group(1).startswith("Resolving") else 0))
                 if buf.strip():
                     tail = (tail + [buf.strip()])[-20:]
                 buf = ""
             else:
                 buf += ch
         if p.wait():
-            return fail("Can't download the update", "\n".join(tail))
-        r = subprocess.run(git + ["merge", "--ff-only", "FETCH_HEAD"], capture_output=True, text=True, env=env)
-        if r.returncode:
-            return fail(f"The update can't go over this copy — update in {TERMINAL}", r.stdout + r.stderr, True)
-        say("Installing", 62)
-        # 3. what the new version needs: its install.sh (its "▸" steps → 62–98 %; install.ps1's — "> ")
-        install = (["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(ROOT, "install.ps1")]
-                   if WINDOWS else ["bash", os.path.join(ROOT, "install.sh")])
-        p = subprocess.Popen(install, cwd=ROOT, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, env=env, text=True, errors="replace", bufsize=1)
-        out, n = [], 0
-        for line in p.stdout:
-            line = re.sub(r"\x1b\[[0-9;]*m", "", line).rstrip()
-            out = (out + [line])[-40:]
-            if line.startswith(("▸", "> ")):
-                n += 1
-                say(line.lstrip("▸> ").strip(), 62 + min(36, n * 6))
-        if p.wait():
-            return fail("The update's install step failed", "\n".join(out))
-        after = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-        try:
-            with open(os.path.join(HERE, "studio.py"), encoding="utf-8") as f:
-                new = re.search(r'^VERSION = "([^"]+)"', f.read(), re.M).group(1)
-        except (OSError, AttributeError):
-            new = ""
+            return upd_fail("Can't download the update", "\n".join(tail))
+        free = shutil.disk_usage(ROOT).free
+        if free < UPDATE_ROOM:
+            return upd_fail("Not enough room on the disk for the update: free up 500 MB", f"{free >> 20} MB free")
+        # 2. into the folder, with the user's own changes in it (keep.py); 3. what it needs: its install.sh; does it start?
+        upd_say("Installing", 62)
+
+        def check():
+            upd_say("Checking", 97)
+            return keep.checker(ROOT, env)
+        before = git_head()
+        r = keep.update(ROOT, env=env, aside=aside, changes=own("changes"), install=lambda: upd_installer(env), check=check)
+        note = ("The iPhone app: choose your Team in Xcode again" if r["soft"] else "")
         with upd_lock:
-            upd.update(state="done", pct=100, step="Done", to=new, same=(after == before))
+            upd.update(state="done", pct=100, step="Done", to=r["to"], same=(git_head() == before), note=note,
+                       mine=r["mine"], bad=r["bad"], kept=nice_path(r["kept"]))
+    except keep.Ask as e:
+        with upd_lock:
+            upd.update(state="ask", bad=e.bad, mine=e.mine, kept=nice_path(own("changes")))
+            upd["log"].append(e.why)
+    except keep.Trouble as e:
+        upd_fail(f"{e}. PopkaStudio stays as it was", e.detail)
     except Exception as e:  # noqa: BLE001 — git missing, a folder gone: tell, never crash the studio
-        fail("The update stopped", str(e))
+        upd_fail("The update stopped", str(e))
+
+
+def back_job(projects=False):
+    """Back to the version before the last update: its files with the user's changes as they were then (keep.go_back);
+    projects — theirs too, as they were copied then (the present ones are copied first)."""
+    env = tools_env()
+    try:
+        if git_locked():
+            return
+        upd_say("Going back", 10)
+        was = keep.Folder(ROOT, env).info()
+        r = keep.go_back(ROOT, env, own("changes"), install=lambda: upd_installer(env, 40))
+        if projects and was.get("copy"):
+            old_projects(was["copy"])
+        keep.projects_back(ROOT, own())
+        with upd_lock:
+            upd.update(state="done", pct=100, step="Done", to=r["to"], note="", mine=[], bad=[], kept=nice_path(r["kept"]))
+    except keep.Trouble as e:
+        upd_fail(f"{e}. PopkaStudio stays as it was", e.detail)
+    except Exception as e:  # noqa: BLE001
+        upd_fail("It stopped", str(e))
+
+
+def nice_path(path):
+    """A path as it is said: ~ for the home folder."""
+    home = os.path.expanduser("~")
+    return "~" + path[len(home):] if path.startswith(home + os.sep) else path
+
+
+# ---------- The projects' copies (20 Dec 2026): made at the first start of another version ----------
+# However it came — Update, git pull, the installer again — before a page opens a project: a newer studio may write an
+# older project its own way. projects/.copies/<the version before> <day and time>/, the last COPIES_KEPT of them.
+COPIES_KEPT = 10
+
+
+def copy_projects(name):
+    """The projects as they are now into projects/.copies/<name>/ → the folder ("" — there are none)."""
+    with project_lock:
+        names = [n for n in (os.listdir(PROJECTS) if os.path.isdir(PROJECTS) else []) if n.endswith(".json") and n != ".update.json"]
+        if not any(not n.startswith(".") for n in names):
+            return ""
+        copies = os.path.join(PROJECTS, ".copies")
+        to = keep.unique(os.path.join(copies, name))
+        os.makedirs(to)
+        for n in names:
+            shutil.copy2(os.path.join(PROJECTS, n), os.path.join(to, n))
+        old = sorted((os.path.join(copies, d) for d in os.listdir(copies)), key=os.path.getmtime)[:-COPIES_KEPT]
+        for d in old:
+            shutil.rmtree(d, ignore_errors=True)
+        return to
+
+
+def in_copy(copy):
+    """The projects and the shades' presets of a copy (not the boards' memory: it is about the boards, not about a version)."""
+    return [n for n in os.listdir(copy) if n.endswith(".json") and (not n.startswith(".") or n == ".shades.json")]
+
+
+def projects_since(copy):
+    """How many projects are not as they were in this copy."""
+    def text(*path):
+        try:
+            with open(os.path.join(*path), "rb") as f:
+                return f.read()
+        except OSError:
+            return None
+    return sum(text(copy, n) != text(PROJECTS, n) for n in in_copy(copy)) if copy and os.path.isdir(copy) else 0
+
+
+def old_projects(copy):
+    """The projects of a copy in place of the present ones (copied first: nothing is lost)."""
+    copy_projects(f"{VERSION} {time.strftime('%Y-%m-%d %H.%M')}")
+    with project_lock:
+        for n in in_copy(copy):
+            shutil.copy2(os.path.join(copy, n), os.path.join(PROJECTS, n))
+
+
+def first_start():
+    """Has another version run here before this one: the projects copied, the way back to it found, and the changes of the
+    user's own that 3.10 and older sent to git's stash brought back (keep.stashed)."""
+    path = os.path.join(PROJECTS, ".version")
+    try:
+        with open(path, encoding="utf-8") as f:
+            was = f.read().strip()
+    except OSError:
+        was = ""
+    if was == VERSION:
+        return
+    env, ours, came = tools_env(), installed_copy(), None
+    if ours:
+        with contextlib.suppress(keep.Trouble, OSError):
+            was = keep.look_back(ROOT, VERSION, env) or was
+    copy = copy_projects(f"{was or 'before ' + VERSION} {time.strftime('%Y-%m-%d %H.%M')}")
+    os.makedirs(PROJECTS, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(VERSION + "\n")
+    if not ours:
+        return
+    with contextlib.suppress(keep.Trouble, OSError):
+        keep.Folder(ROOT, env).note(copy=copy)
+        came = keep.stashed(ROOT, env, own("changes"), check=lambda: keep.checker(ROOT, env))
+        if came:
+            keep.Folder(ROOT, env).note(came={"n": len(came["mine"]), "kept": nice_path(came["kept"])})
+    if came and not came["kept"]:  # (their code is in the files now: run it, not what was read before)
+        restart_now()
+
+
+def selfcheck():
+    """Does this copy work (the update asks the version it has just put in place, the user's changes in it): every board, a
+    sketch of each way up, every kind of layer, and the page's files that name each other. Raises or returns "" / why not."""
+    with tempfile.TemporaryDirectory(prefix="popkastudio-") as d:
+        for b in BOARDS:
+            for way, _ in variants(b):
+                write_sketch(default_project(b["id"], way), os.path.join(d, b["id"]))
+    for kind in KINDS:
+        if kind != "piece" and not clean_layer(new_layer(kind)):
+            return f"the layer {kind} is not whole"
+    for p in all_pieces().values():  # (the ones that came with it; one's own, broken, stops nothing)
+        if p["error"] and not p["mine"]:
+            return f"development/{p['id']}: {p['error']}"
+    return keep.page_links(WEB)
+
+
+def restart_now():
+    """This program again, in its own place (the same PID: the Mac app keeps it; the same port)."""
+    sys.stdout.flush()
+    if WINDOWS:  # (no exec in place on Windows: a new process in this console, this one goes; main() waits for the port)
+        subprocess.Popen([sys.executable] + sys.argv)
+        os._exit(0)
+    os.execv(sys.executable, [sys.executable] + sys.argv)
 
 
 def restart_soon():
-    """This program again, in its own place (the same PID: the Mac app keeps it; the same port): after the answer."""
-    def go():
-        time.sleep(0.4)
-        sys.stdout.flush()
-        if WINDOWS:  # (no exec in place on Windows: a new process in this console, this one goes; main() waits for the port)
-            subprocess.Popen([sys.executable] + sys.argv)
-            os._exit(0)
-        os.execv(sys.executable, [sys.executable] + sys.argv)
-    threading.Thread(target=go, daemon=True).start()
+    """… after the answer to the page."""
+    threading.Thread(target=lambda: (time.sleep(0.4), restart_now()), daemon=True).start()
 
 
 # ---------- Boards ----------
@@ -3614,18 +4208,30 @@ class BoardWatch:
         self.ports, self.again, self.retry = {}, set(), {}  # port -> its check; ports to ask again; port -> when (busy)
         self.quiet = {}  # port -> how many times a board known as ours said nothing (asked again before "other")
         self.memory, self.thread = None, None
+        self.store_lock = threading.Lock()
 
     def path(self):
         return os.path.join(PROJECTS, ".boards.json")
 
     def remembered(self):
-        if self.memory is None:
-            try:
-                with open(self.path(), encoding="utf-8") as f:
-                    self.memory = json.load(f)
-            except (OSError, ValueError):
-                self.memory = {}
-        return self.memory
+        with self.store_lock:  # (read once: two threads at the start would each keep a memory of their own)
+            if self.memory is None:
+                try:
+                    with open(self.path(), encoding="utf-8") as f:
+                        self.memory = json.load(f)
+                except (OSError, ValueError):
+                    self.memory = {}
+            return self.memory
+
+    def store(self):
+        """The memory into its file — whole, by renaming: several threads tell it things, and the program may be closed
+        half way (a broken file reads as no boards at all)."""
+        with self.store_lock, contextlib.suppress(OSError):
+            os.makedirs(PROJECTS, exist_ok=True)
+            tmp = self.path() + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(json.dumps({m: dict(v) for m, v in list(self.memory.items())}, indent=1))
+            os.replace(tmp, self.path())
 
     def remember(self, mac, check):
         if not mac:
@@ -3633,14 +4239,11 @@ class BoardWatch:
         mem = self.remembered()
         was = mem.get(mac, {})
         since = was.get("since", 0) if was.get("state") == check["state"] else int(time.time())  # (when it became so)
+        if check["state"] == "ours":  # (it said all of itself: the project before a whole screen is not on it any more)
+            was = {k: v for k, v in was.items() if k not in ("project", "piece", "rev", "loaded")}
         mem[mac] = {**was, "state": check["state"], "seen": int(time.time()), "since": since,
-                    **{k: check[k] for k in ("board", "fw", "project", "rev", "loaded") if check.get(k) not in (None, "")}}
-        try:
-            os.makedirs(PROJECTS, exist_ok=True)
-            with open(self.path(), "w", encoding="utf-8") as f:
-                json.dump(mem, f, indent=1)
-        except OSError:
-            pass
+                    **{k: check[k] for k in ("board", "fw", "project", "piece", "rev", "loaded") if check.get(k) not in (None, "")}}
+        self.store()
 
     @staticmethod
     def parse(line):
@@ -3652,6 +4255,7 @@ class BoardWatch:
         rev = kv.get("rev", "0")
         return {"state": "ours", "board": kv.get("board", ""), "fw": kv.get("fw", ""),
                 "project": "" if kv.get("project", "-") == "-" else kv["project"],
+                "piece": kv.get("piece", ""),  # (a whole screen of development/: screens.py)
                 "rev": int(rev) if rev.isdigit() else 0, "loaded": "" if kv.get("loaded", "-") == "-" else kv["loaded"],
                 "live": kv.get("live") == "1", "qsedit": kv.get("qsedit") == "1"}
 
@@ -3673,11 +4277,7 @@ class BoardWatch:
             return
         mem = self.remembered()
         mem.setdefault(mac, {})["check"] = {k: info[k] for k in ("chip", "rev", "psram", "flash", "firmware", "empty", "fits", "copy", "at")}
-        try:
-            with open(self.path(), "w", encoding="utf-8") as f:
-                json.dump(mem, f, indent=1)
-        except OSError:
-            pass
+        self.store()
 
     def ask_again(self, port):
         with self.lock:
@@ -4283,17 +4883,18 @@ def no_spaces(path):
     return buf.value + path[len(ROOT):] if 0 < n < len(buf) and " " not in buf.value else path
 
 
-def load_commands(port, board="amoled175", way=None):
-    """How a board's firmware is built and written: its passport's fqbn; each board (and each way up) its own build folder."""
+def load_commands(port, board="amoled175", way=None, sketch=None, out=None):
+    """How a board's firmware is built and written: its passport's fqbn; each board (and each way up) its own build folder.
+    sketch, out — another sketch and its build folder (a whole screen of development/)."""
     if not known_board(board):  # (the name goes into a folder's path)
         raise RuntimeError("No such board")
     fqbn, tail = chip_fqbn(port, board)
     # (the board's first way up keeps the folder it always had: a wide 7-inch project builds where it did before Tall came)
     first = way == passport(board).get("orientation")
     name = "PopkaWatch" if board == "amoled175" else f"PopkaWatch-{board}" + (f"-{way}" if way and not first else "")
-    cli, out = arduino_cli(), os.path.join(ROOT, "build", name + tail)
+    cli, out = arduino_cli(), out or os.path.join(ROOT, "build", name + tail)
     os.makedirs(out, exist_ok=True)  # (a short name exists only for a folder that exists)
-    out, sketch, lib = no_spaces(out), no_spaces(SKETCH), no_spaces(os.path.join(ROOT, "lib"))
+    out, sketch, lib = no_spaces(out), no_spaces(sketch or SKETCH), no_spaces(os.path.join(ROOT, "lib"))
     return [[cli, "compile", "--fqbn", fqbn, *build_defines(board, way), *own_partitions(board), "--libraries", lib, "--build-path", out, sketch],
             [cli, "upload", "--fqbn", fqbn, "-p", port, "--input-dir", out, sketch]]
 
@@ -4506,38 +5107,95 @@ def ota_steps(port, compile_cmd, t0):
     job_set(state="done", step=f"On the watch in {time.time() - t0:.0f} s (over Wi-Fi)", progress=100)
 
 
+def board_there(port, board, what="This project"):
+    """The board on the port, checked to be the one this firmware is for → what is known of it (port_info)."""
+    if not port:
+        raise RuntimeError("No board: connect it over USB")
+    on = port_info(port)
+    there = on.get("model", "")
+    fw = on.get("fw") or boards.remembered().get(on.get("mac"), {}).get("fw")
+    if fw == "dev":  # (a firmware not made by a Load — a tool's, an experiment's: until 18 Nov 2026 its hello said
+        fits = fits_of(on.get("check") or {})  # "amoled175" on every board, hello.h; only the board's
+        there = "" if not fits or board in fits else fits[0]  # check, if one was made, knows it then)
+    if there and not known_board(there):  # (a board this PopkaStudio has not got — an earlier build's name, as the
+        job_log(f"The board calls itself {there}, a board this PopkaStudio doesn't know: not checked against it")
+        there = ""                           # 1.75's amoled175n before 2.5: it says nothing, it must not stop a Load)
+    if there and there != board and known_board(there) and passport(there).get("chip") == passport(board).get("chip"):
+        # (a hello names the firmware, not the board: a 1.75 (-B, -G) once Loaded as a 1.75C says amoled175. The
+        # board check's flash and PSRAM tell: the project's board fits and the hello's does not — the project wins)
+        check = on.get("check") or {}
+        if not check.get("flash"):
+            job_set(step="Checking the board", progress=8)
+            try:
+                check = board_check(port)
+            except RuntimeError:
+                check = {}
+        if board in fits_of(check) and there not in fits_of(check):
+            there = board
+    if there and there != board:  # (known by its hello or from last time: a minute of compiling saved, the chip stays safe)
+        raise RuntimeError(f"{what} is for {passport(board)['short']}, the connected board is {passport(there)['short']}")
+    return on
+
+
+def run_loads(commands, port, on, wrong, too_big):
+    """arduino-cli's compile and upload, their progress in the job. wrong(the compiler's errors) — what to say of them, a
+    line ("" — nothing better than the log); too_big — what to say when it doesn't fit the board."""
+    for cmd in commands:
+        if cmd[1] == "upload" and on.get("mac"):  # (the cable moved to another board while this compiled: the port's
+            now = next((p["mac"] for p in usb_ports() if p["port"] == port), "")  # name may be the same — its MAC is not)
+            if now and now.upper() != on["mac"].upper():
+                raise RuntimeError("Another board is on this port now: nothing was written — Load again")
+        proc = subprocess.Popen(cmd, cwd=ROOT, env=cli_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+                                bufsize=1)
+        big, errors = False, []
+        for line in proc.stdout:
+            m = re.search(r"Writing at 0x[0-9a-f]+ (?:\[[^\]]*\]\s+|\.*\s*\()([\d.]+)\s*%", line)
+            if m:
+                job_set(step="Uploading", progress=40 + 0.6 * float(m.group(1)))
+                continue  # 50 progress lines are no news
+            if line.startswith("Sketch uses") or "Connecting" in line:
+                job_set(step="Uploading", progress=40)
+            big = big or "Sketch too big" in line  # (the small boards' 3 MB for the program)
+            if "error:" in line or "undefined reference" in line:
+                errors.append(line)
+            job_log(line)
+        if proc.wait():
+            raise RuntimeError(wrong("".join(errors)) or (too_big if big else f"arduino-cli {cmd[1]} failed (the log above)"))
+
+
+def pieces_wrong(log):
+    """A piece of development/ that doesn't compile: its name and its line, not "the log above"."""
+    have = all_pieces()
+    return next((f"{have[pid]['name']}: {error}" for pid, error in pieces.blame(log, set(have)).items()), "")
+
+
+def time_step(port):
+    job_set(step="Setting the time", progress=99)
+    try:
+        set_board_time(port, job_log)
+    except Exception as e:  # noqa: BLE001 — the firmware is on the board; only the time is late
+        job_log(f"Time: not set ({e})")
+
+
+def load_failed(e):
+    """Anything a Load stumbled over — to the page, in a line."""
+    job_log(str(e))
+    with job_lock:
+        stuck = boot_trouble("\n".join(job["log"][-60:]))  # (the upload couldn't reach the board's loader)
+    job_set(state="error", step="Failed: " + ("the board didn't switch to flashing" if stuck else str(e).splitlines()[0][:200]),
+            hint="boot" if stuck else "")
+
+
 def flash_steps(project, port, meta=None):
     t0 = time.time()
     try:
         job_set(step="Preparing the firmware", progress=2)
+        if wrong := broken_pieces(project):  # (development/: said before a minute of compiling, not left out in silence)
+            raise RuntimeError(wrong)
         job_log(write_sketch(project, SKETCH, meta or {}).strip())
         job_set(step="Compiling", progress=8)
-        if not port:
-            raise RuntimeError("No board: connect it over USB")
         board = project.get("board") or "amoled175"
-        on = port_info(port)
-        there = on.get("model", "")
-        fw = on.get("fw") or boards.remembered().get(on.get("mac"), {}).get("fw")
-        if fw == "dev":  # (a firmware not made by a Load — a tool's, an experiment's: until 18 Nov 2026 its hello said
-            fits = fits_of(on.get("check") or {})  # "amoled175" on every board, hello.h; only the board's
-            there = "" if not fits or board in fits else fits[0]  # check, if one was made, knows it then)
-        if there and not known_board(there):  # (a board this PopkaStudio has not got — an earlier build's name, as the
-            job_log(f"The board calls itself {there}, a board this PopkaStudio doesn't know: not checked against it")
-            there = ""                           # 1.75's amoled175n before 2.5: it says nothing, it must not stop a Load)
-        if there and there != board and known_board(there) and passport(there).get("chip") == passport(board).get("chip"):
-            # (a hello names the firmware, not the board: a 1.75 (-B, -G) once Loaded as a 1.75C says amoled175. The
-            # board check's flash and PSRAM tell: the project's board fits and the hello's does not — the project wins)
-            check = on.get("check") or {}
-            if not check.get("flash"):
-                job_set(step="Checking the board", progress=8)
-                try:
-                    check = board_check(port)
-                except RuntimeError:
-                    check = {}
-            if board in fits_of(check) and there not in fits_of(check):
-                there = board
-        if there and there != board:  # (known by its hello or from last time: a minute of compiling saved, the chip stays safe)
-            raise RuntimeError(f"This project is for {passport(board)['short']}, the connected board is {passport(there)['short']}")
+        on = board_there(port, board)
         air = port.startswith("wifi:")  # (Load over Wi-Fi: compile here, then the firmware goes to the watch — ota.h)
         upd = air and on.get("mode") == "update"  # (the watch in Update mode: its updater takes it — docs/updater.md)
         if air and not passport(board).get("ota"):
@@ -4546,26 +5204,13 @@ def flash_steps(project, port, meta=None):
             raise RuntimeError("Over Wi-Fi in Update mode only a PopkaWatch project goes: Load this one by USB")
         if air and not upd and updater_in(project):
             raise RuntimeError("Put the watch in Update mode first (the panel's Studio, or hold BOOT 8 s)")
-        if air and not upd and not (clean_functions(project)["wifi"]["on"] or any(
-                layer["type"] == "radio" or layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS)
-                for scr in clean_screens(project) for layer in scr["layers"])):
+        radio = any(layer["type"] == "radio" or layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS)
+                    for scr in clean_screens(project) for layer in scr["layers"])
+        # (the App — the weather from the phone — takes Wi-Fi's place even with its switch on: write_sketch, wx_roles)
+        if air and not upd and (wx_roles(project, radio=radio)[0] or not (clean_functions(project)["wifi"]["on"] or radio)):
             raise RuntimeError("This project has Wi-Fi off: the watch would stop listening — Load it by USB")
-        for cmd in load_commands("/dev/null" if air else port, board, orientation_of(project))[:1 if air else 2]:
-            proc = subprocess.Popen(cmd, cwd=ROOT, env=cli_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
-                                    bufsize=1)
-            too_big = False
-            for line in proc.stdout:
-                m = re.search(r"Writing at 0x[0-9a-f]+ (?:\[[^\]]*\]\s+|\.*\s*\()([\d.]+)\s*%", line)
-                if m:
-                    job_set(step="Uploading", progress=40 + 0.6 * float(m.group(1)))
-                    continue  # 50 progress lines are no news
-                if line.startswith("Sketch uses") or "Connecting" in line:
-                    job_set(step="Uploading", progress=40)
-                too_big = too_big or "Sketch too big" in line  # (the small boards' 3 MB for the program)
-                job_log(line)
-            if proc.wait():
-                raise RuntimeError("Too much for this board's memory: take out some clock styles, weather widgets or apps"
-                                   if too_big else f"arduino-cli {cmd[1]} failed (the log above)")
+        run_loads(load_commands("/dev/null" if air else port, board, orientation_of(project))[:1 if air else 2], port, on, pieces_wrong,
+                  "Too much for this board's memory: take out some clock styles, weather widgets or apps")
         if air:
             with live.pause():  # (Live over Wi-Fi lets go of the watch while its firmware comes; after — the new map)
                 ota_steps(port, load_commands("/dev/null", board, orientation_of(project))[0], t0)
@@ -4582,18 +5227,225 @@ def flash_steps(project, port, meta=None):
                 board_music(port, job_log, passport(project.get("board")))
             except Exception as e:  # noqa: BLE001 — the firmware is on the board; only the music is missing
                 job_log(f"Music: not written ({e})")
-        job_set(step="Setting the time", progress=99)
-        try:
-            set_board_time(port, job_log)
-        except Exception as e:  # noqa: BLE001 — the firmware is on the board; only the time is late
-            job_log(f"Time: not set ({e})")
+        time_step(port)
         job_set(state="done", step=f"On the board in {time.time() - t0:.0f} s", progress=100)
     except Exception as e:  # noqa: BLE001 — anything goes to the page
-        job_log(str(e))
-        with job_lock:
-            stuck = boot_trouble("\n".join(job["log"][-60:]))  # (the upload couldn't reach the board's loader)
-        job_set(state="error", step="Failed: " + ("the board didn't switch to flashing" if stuck else str(e).splitlines()[0][:200]),
-                hint="boot" if stuck else "")
+        load_failed(e)
+
+
+# ---------- Whole screens: a piece of development/ that is a firmware of its own (screens.py) ----------
+def screen_piece(pid):
+    p = all_pieces().get(str(pid))
+    if not p or p["form"] != "screen":
+        raise LookupError("no such screen")
+    return p
+
+
+def screen_ways(p, board):
+    """The ways up its board may stand, as variants(): all of them — or, when its passport names one, that one and the same
+    upside down."""
+    ways = variants(passport(board))
+    own_way = next((v["engine"] for w, v in ways if w and w == p["way"]), None)
+    return [(w, v) for w, v in ways if own_way in (None, v["engine"])]
+
+
+def screen_way(p, board, way=None):
+    """Which way up its board stands: asked for, its passport's "way", the board's own (None — one way only)."""
+    ways = [w for w, _ in screen_ways(p, board)]
+    return next((w for w in (way, p["way"], orientation_of({"board": board})) if w in ways), ways[0])
+
+
+def page_way(board, way):
+    """The way whose picture on the page is this one's too: upside down looks the same there, so one engine serves both."""
+    return next(w for w, v in variants(passport(board)) if v["engine"] == variant(board, way)["engine"])
+
+
+def screen_place(board, way):
+    return board + (f"-{way}" if way else "")
+
+
+def screen_page(p, board, way):
+    """The page's engine of a whole screen, as it is now → {"js": its address ("" — there is none), "error", "can"}: the one
+    the release brought while it is this piece's, else built here — a few seconds."""
+    way = page_way(board, way)
+    place, env = screen_place(board, way), empp_env()
+    came, home = os.path.join(WEB, "build/screens", p["id"], place), os.path.join(BUILD, "screens", p["id"], place)
+    if screens.fresh(came, p):
+        return {"js": f"/build/screens/{p['id']}/{place}/{screens.told(came)['js']}", "error": "", "can": bool(env)}
+    if env and not p["error"]:
+        made = screens.page(p, variant(board, way), home, ROOT, PY, env)
+    else:  # (no Emscripten: the picture and the board itself; its passport can't be read now: what it was before that)
+        was, made = screens.told(home), {"js": "", "error": p["error"]}
+        if screens.fresh(home, p):
+            made = was
+        elif p["error"] and os.path.exists(os.path.join(home, was.get("js") or "-")):
+            made["js"] = was["js"]
+    return {"js": f"/screens/{p['id']}/{place}/{made['js']}" if made.get("js") else "", "error": made["error"], "can": bool(env)}
+
+
+def ship_screens(only=()):
+    """The page's engines of the whole screens that go with PopkaStudio — for each board they are for, every way up — into
+    web/build/screens (--build, in the public copy): who has no Emscripten sees them alive too."""
+    at = os.path.join(WEB, "build/screens")
+    shutil.rmtree(at, ignore_errors=True)
+    for p in all_pieces().values():
+        if p["form"] != "screen" or p["folder"] != os.path.join(ROOT, "development", p["id"]):
+            continue
+        for b in BOARDS:
+            for way in dict.fromkeys(page_way(b["id"], w) for w, _ in screen_ways(p, b["id"])) if pieces.fits(p, b["id"]) and (not only or b["id"] in only) else []:
+                place = screen_place(b["id"], way)
+                made = screen_page(p, b["id"], way)
+                if made["error"]:
+                    raise RuntimeError(f"development/{p['id']}: {made['error']}")
+                home, to = os.path.join(BUILD, "screens", p["id"], place), os.path.join(at, p["id"], place)
+                os.makedirs(to)
+                told = screens.told(home)
+                for n in (told["js"], told["js"][:-3] + ".wasm"):
+                    shutil.copyfile(os.path.join(home, n), os.path.join(to, n))
+                with open(os.path.join(to, "screen.json"), "w", encoding="utf-8") as f:
+                    json.dump({k: told[k] for k in ("stamp", "js", "error")}, f)
+                print(f"  {p['name']} for {b['short']}{f' ({way})' if way else ''}: built", flush=True)
+
+
+def screen_files(p):
+    """Its files as its page lists them: the main one, the rest of its code, its passport, what else there is → [{"name",
+    "at": when it was changed}]. Not its picture: the page makes that."""
+    def order(n):
+        return n != p["main"], not n.endswith((".cpp", ".c", ".cc", *pieces.HEADERS)), n != pieces.PASSPORT, n.lower()
+    out = []
+    for n in sorted((n for n in pieces.files_of(p["folder"]) if n not in pieces.PICTURES), key=order)[:200]:
+        with contextlib.suppress(OSError):
+            out.append({"name": n, "at": os.path.getmtime(os.path.join(p["folder"], *n.split("/")))})
+    return out
+
+
+def screen_size(p, board, way, log=None):
+    """How big its firmware is: {"bytes", "share": % of the room a program has on this board} ({} — never built here). Kept
+    beside what was built; log — the compiler's words of a build just made."""
+    path = os.path.join(BUILD, "screens", p["id"], screen_place(board, way), "size.json")
+    m = log and re.search(r"Sketch uses (\d+) bytes \((\d+)%\)", log)
+    try:
+        if m:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"bytes": int(m.group(1)), "share": int(m.group(2))}, f)
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def screen_info(p, board, way, engine=True):
+    """A whole screen for its page (js/whole.js): which board and way up, its files, its engine as it is now (engine — built
+    first if it changed; without — at once, only what is there)."""
+    v = variant(board, way)
+    return {"id": p["id"], "stamp": p["stamp"], "board": board, "way": way or "", "page_way": page_way(board, way) or "",
+            "opens": page_way(board, screen_way(p, board)) or "",  # (the way up it opens in, not asked for another)
+            "ways": {k: "Wide" if w["w"] > w["h"] else "Tall" for k, w in screen_ways(p, board) if k and k == page_way(board, k)},
+            "w": v["w"], "h": v["h"], "files": screen_files(p), "size": screen_size(p, board, way), "can": bool(empp_env()),
+            **(screen_page(p, board, way) if engine else {"error": p["error"]})}
+
+
+def screen_commands(p, board, way, port, at=None):
+    """Its sketch for this board written down → arduino-cli's compile and upload of it. at — another folder to build in."""
+    v, at = variant(board, way), at or os.path.join(BUILD, "screens", p["id"], screen_place(board, way))
+    sk = screens.sketch(p, os.path.join(at, "board"), pieces.fit(p, min(v["w"], v["h"])), v.get("px") == "le", ROOT, PY,
+                        {"board": board, "fw": VERSION, "loaded": time.strftime("%Y-%m-%dT%H:%M"), "tz": resolve_tz("Auto")})
+    return load_commands(port, board, way, sk, os.path.join(at, "arduino"))
+
+
+def screen_job(p, board, way, port):
+    """Load of a whole screen: in place of what the board had; a Load of any project brings that back."""
+    t0 = time.time()
+    with live.pause():
+        try:
+            job_set(step="Preparing the firmware", progress=2)
+            if p["error"]:
+                raise RuntimeError(p["error"])
+            if port.startswith("wifi:"):
+                raise RuntimeError("A whole screen loads only by USB")
+            commands = screen_commands(p, board, way, port)
+            job_set(step="Compiling", progress=8)
+            run_loads(commands, port, board_there(port, board, p["name"]), screens.blame, "Too much for this board's memory")
+            with job_lock:
+                screen_size(p, board, way, "\n".join(job["log"]))
+            time_step(port)
+            job_set(state="done", step=f"On the board in {time.time() - t0:.0f} s", progress=100)
+        except Exception as e:  # noqa: BLE001 — anything goes to the page
+            load_failed(e)
+    boards.ask_again(port)  # (who it is now)
+
+
+def check_piece(pid, only=()):
+    """studio.py --piece NAME [BOARD… | all]: a piece of development/ checked without the window, as the page and a Load do it —
+    for who writes it in another editor or with an AI assistant, for one sent to GitHub: its passport, the page's build, its
+    firmware. Without boards named — the first one it is for. → 0 — all is well, 1 — not."""
+    p = all_pieces().get(pid)
+    if not p:
+        print(f"No {pid} among the pieces: {', '.join(all_pieces()) or 'there are none'}")
+        return 1
+    print(f"{p['name']} — {os.path.relpath(p['folder'], ROOT) if p['folder'].startswith(ROOT + os.sep) else p['folder']}, {p['form']}, {p['stage']}", flush=True)
+    if p["error"]:
+        print(f"  {p['error']}")
+        return 1
+    project = None
+    if p["form"] == "project":
+        try:
+            project = read_project(p["of"]) if p["of"] else json.load(open(os.path.join(p["folder"], pieces.PROJECT), encoding="utf-8"))
+            on = [project.get("board") or "amoled175"]
+        except (OSError, ValueError, AttributeError, TypeError):
+            print(f"  there is no project {p['of'] or pieces.PROJECT}")
+            return 1
+    else:
+        on = [b["id"] for b in BOARDS if pieces.fits(p, b["id"])]
+        on = [b for b in only if b in on] if only and "all" not in only else on if only else on[:1]
+    if not on or not all(known_board(b) for b in on):
+        print(f"  it is for none of these boards: {', '.join(only or on)}")
+        return 1
+    bad = 0
+
+    def told(what, t, error, more=""):
+        nonlocal bad
+        bad += bool(error)
+        print(f"  {what}: {error or 'ok'}{more and not error and ' — ' + more or ''} ({time.time() - t:.0f} s)", flush=True)
+
+    for board in on:
+        name, ways = passport(board)["short"], list(dict.fromkeys(page_way(board, w) for w, _ in (screen_ways(p, board) if p["form"] == "screen" else variants(passport(board)))))
+        one = screen_way(p, board) if p["form"] == "screen" else orientation_of(project or {"board": board})
+        for way in (ways if "all" in only else [one]) if empp_env() and p["form"] != "project" else []:
+            t, v = time.time(), variant(board, way)
+            if p["form"] == "screen":
+                error = screen_page(p, board, way)["error"]
+            else:
+                ENGINES.setdefault(v["engine"], v)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    ensure_engine(v["engine"])
+                made = engine_made(engine_served(v["engine"]))
+                error = made.get("bad", {}).get(pid, {}).get("error", "") or ("" if made.get("pieces", {}).get(pid) == p["stamp"] else "the page did not build")
+            told(f"the page, {name}{f' {way}' if way else ''}", t, error)
+        t, log = time.time(), ""
+        # (in a folder of its own: a Load may be building beside, from the window)
+        at = os.path.join(BUILD, "check", (pid + "-" if p["form"] == "screen" else "") + screen_place(board, one))
+        try:
+            with pieces.alone(at):
+                if p["form"] == "screen":
+                    cmd, blame = screen_commands(p, board, one, "/dev/null", at)[0], screens.blame
+                else:
+                    q = project or default_project(board, one)
+                    if not project:
+                        q["screens"][0]["layers"] = [{**new_layer("piece", 1), "piece": pid}]
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        write_sketch(q, os.path.join(at, "PopkaWatch"))
+                    cmd, blame = load_commands("/dev/null", board, one, os.path.join(at, "PopkaWatch"), os.path.join(at, "arduino"))[0], pieces_wrong
+                r = subprocess.run(cmd, cwd=ROOT, env=cli_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+            log, error = r.stdout, "" if not r.returncode else blame(r.stdout) or r.stdout.strip()[-1500:]
+        except (OSError, RuntimeError) as e:
+            error = str(e)
+        size = re.search(r"Sketch uses (\d+) bytes \((\d+)%\)", log)
+        if p["form"] == "screen":
+            screen_size(p, board, one, log)
+        told(f"the firmware, {name}", t, error, size and f"{int(size.group(1)) / 1e6:.1f} MB, {size.group(2)} % of the room for it" or "")
+    return int(bad > 0)
 
 
 # ---------- The projects: a file each in projects/, its id — the file's name; every save gets the next revision ----------
@@ -4876,6 +5728,45 @@ def youtube_catch_up_shade(copy, ready):
     return True
 
 
+def free_name(title, have):
+    """A name and an id no project of these has: "Tea", "Tea 2" — tea, tea-2 (inside project_lock)."""
+    names, ids = {p["name"] for p in have}, {p["id"] for p in have}
+    name, n = title, 2
+    while name in names:
+        name, n = f"{title} {n}", n + 1
+    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40].strip("-") or "project"
+    pid, n = base, 2
+    while pid in ids or os.path.exists(project_path(pid)):
+        pid, n = f"{base}-{n}", n + 1
+    return name, pid
+
+
+def piece_use(p):
+    """A ready project of development/<name>/ opened -> (the project's id, made now): its author's — the project itself
+    (piece.json "project": its id here); project.json — one's own copy, as a YouTube one's: the original is nobody's to change."""
+    if p["error"]:
+        raise ValueError(f"{p['name']}: {p['error']}")
+    if p["of"]:
+        if read_project(p["of"]) is None:
+            raise LookupError(f"no project {p['of']} here")
+        return p["of"], False
+    with open(os.path.join(p["folder"], pieces.PROJECT), encoding="utf-8") as f:
+        project = json.load(f)
+    if not isinstance(project, dict) or not isinstance(project.get("screens"), list) or not known_board(project.get("board") or "amoled175"):
+        raise ValueError(f"{p['name']}: {pieces.PROJECT} is not a project of PopkaStudio")
+    src = "development/" + p["id"]
+    with project_lock:
+        have = list_projects()
+        for q in have:  # (the last edited first)
+            if (read_project(q["id"]) or {}).get("from") == src:
+                return q["id"], False
+        name, pid = free_name(p["name"], have)
+        write_project(pid, {**{k: v for k, v in project.items() if k not in ("fixed", "target")}, "name": name, "rev": 0, "from": src})
+        if p["picture"].endswith(".png"):
+            shutil.copyfile(os.path.join(p["folder"], p["picture"]), project_path(pid, ".png"))
+        return pid, True
+
+
 def youtube_use(yid):
     """The user's own copy of a ready project -> (its id, made now): the copy made before if there is one (the last
     edited), else a new project under the card's title, with the card's picture until the page makes its own."""
@@ -4890,14 +5781,7 @@ def youtube_use(yid):
             if (read_project(p["id"]) or {}).get("from") == src:
                 youtube_catch_up(p["id"])
                 return p["id"], False
-        names, ids = {p["name"] for p in have}, {p["id"] for p in have}
-        name, n = title, 2
-        while name in names:
-            name, n = f"{title} {n}", n + 1
-        base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40].strip("-") or "project"
-        pid, n = base, 2
-        while pid in ids or os.path.exists(project_path(pid)):
-            pid, n = f"{base}-{n}", n + 1
+        name, pid = free_name(title, have)
         write_project(pid, {**project, "name": name, "rev": 0, "from": src, "ytseen": [s["id"] for s in project["screens"]],
                                "ytqs": sorted(q.get("k", "") + (":" + str(q.get("tap") or "") if q.get("k") == "b" else "") for s in project["screens"] for l in s["layers"] if l.get("type") == "shade" for q in l.get("items") or [])})
         if os.path.exists(youtube_file(yid, "screen.png")):
@@ -4913,7 +5797,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
-        if self.path.startswith("/api/") and not self.path.startswith("/api/job"):
+        if self.path.startswith("/api/") and not self.path.startswith(("/api/job", "/api/pieces", "/api/screen")):  # (asked every moment)
             sys.stderr.write("  " + fmt % args + "\n")
 
     def send(self, code, body, ctype="application/json"):
@@ -4960,6 +5844,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     with project_lock:
                         youtube_catch_up(pid)
                 data = read_project(pid)
+            except (OSError, json.JSONDecodeError) as e:  # (there, but unreadable: not "deleted")
+                return self.send(500, {"error": f"The project can't be read: {e}"})
             except ValueError:
                 data = None
             if data is None:
@@ -4989,6 +5875,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not known_board(board):
                 return self.send(400, {"error": "no such board"})
             return self.send(200, default_project(board, (q.get("orientation") or [None])[0]))
+        if url.path == "/api/pieces":  # what is in development/, the person's own and the ones that came (js/pieces.js)
+            return self.send(200, pieces_info())
+        if url.path == "/api/pieces/pic":  # ?id= — its picture
+            p = all_pieces().get((q.get("id") or [""])[0])
+            if not p or not p["picture"]:
+                return self.send(404, {"error": "no picture"})
+            with open(os.path.join(p["folder"], p["picture"]), "rb") as f:
+                return self.send(200, f.read(), TYPES.get(os.path.splitext(p["picture"])[1], "image/jpeg"))
+        if url.path == "/api/screen":  # ?id=&board=&way= — a whole screen for its page: its engine is built first if it changed
+            # (look=1 — at once: what it is now, no engine)
+            try:
+                p, board = screen_piece((q.get("id") or [""])[0]), (q.get("board") or [""])[0]
+                if not known_board(board) or not pieces.fits(p, board):
+                    return self.send(404, {"error": "not for this board"})
+                return self.send(200, screen_info(p, board, screen_way(p, board, (q.get("way") or [None])[0]), not q.get("look")))
+            except LookupError as e:
+                return self.send(404, {"error": str(e)})
+            except (OSError, RuntimeError) as e:  # (a full disk, Halo itself does not build)
+                return self.send(500, {"error": str(e)})
         if url.path == "/api/wifi":
             return self.send(200, wifi_info())
         if url.path == "/api/geo":  # ?q= a city or a US ZIP
@@ -5036,11 +5941,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                        "log": job["log"][start:], "lines": len(job["log"])})
         # Files: the page, and the font for its own interface (tools/fonts — not in git)
         rel = url.path.lstrip("/") or "index.html"
-        if rel.endswith(("/PopkaWatch.js", "/PopkaWatch.wasm")):  # (a board's engine: built first if it is old)
-            ensure_engine(rel.rsplit("/", 1)[0])
         base = os.path.join(ROOT, "tools/fonts") if rel.startswith("fonts/") else WEB
+        folder, _, name = rel.rpartition("/")
+        if folder in ENGINES and name in ENGINE_FILES:  # (a board's engine: built first if it is old — engine_file)
+            data = engine_file(folder, name, q.get("v", [""])[0], "start" in q)
+            return self.send(200, data, TYPES.get(os.path.splitext(name)[1])) if data else self.send(404, {"error": "not found"})
         if rel.startswith("fonts/"):
             rel = rel[len("fonts/"):]
+        if re.fullmatch(r"screens/[a-z0-9-]+/[a-z0-9-]+/screen-\d+\.(js|wasm)", rel):  # (a whole screen's, built here: screen_page)
+            base = BUILD
         path = os.path.realpath(os.path.join(base, rel))
         if not path.startswith(os.path.realpath(base) + os.sep) or not os.path.isfile(path):
             return self.send(404, {"error": "not found"})
@@ -5062,14 +5971,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 os.makedirs(STREAM if for_stream else VIDEOS, exist_ok=True)
                 name = clip_name(qa.get("name", ["Video"])[0], STREAM if for_stream else VIDEOS)
                 fd, tmp = tempfile.mkstemp(prefix="incoming-", dir=VIDEOS)
-                with os.fdopen(fd, "wb") as f:
-                    left = n
-                    while left:
-                        chunk = self.rfile.read(min(left, 1 << 20))
-                        if not chunk:
-                            break
-                        f.write(chunk)
-                        left -= len(chunk)
+                left = n
+                try:
+                    with os.fdopen(fd, "wb") as f:
+                        while left:
+                            chunk = self.rfile.read(min(left, 1 << 20))
+                            if not chunk:
+                                break
+                            f.write(chunk)
+                            left -= len(chunk)
+                finally:
+                    if left:  # (the window was closed half way, the disk is full: no half a clip)
+                        os.remove(tmp)
+                if left:
+                    return self.send(400, {"error": "The video didn't arrive whole"})
                 with job_lock:
                     if job["state"] == "running":
                         os.remove(tmp)
@@ -5113,18 +6028,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         finally:
                             s.close()
                 return self.send(200, {})
-            if url.path == "/api/update":  # {"go": true} — update this copy (update_job); only an installed one
+            if url.path == "/api/update":  # {"go": true} — update this copy (update_job; "aside" — without the user's own
+                # changes that don't fit, they are kept); {"back": true, "projects"} — the version before; an installed one
                 if not installed_copy():
                     return self.send(403, {"error": "This copy doesn't update itself", "command": update_command()})
+                with job_lock:
+                    if job["state"] == "running":
+                        return self.send(409, {"error": "Busy"})
                 with upd_lock:
                     if upd["state"] == "running":
                         return self.send(409, {"error": "Already updating"})
-                    upd.update(state="running", pct=0, step="", log=[], error="", command="", to="")
-                threading.Thread(target=update_job, daemon=True).start()
+                    upd.update(state="running", pct=0, step="", log=[], error="", command="", to="", note="", mine=[], bad=[], kept="", back=bool(data.get("back")))
+                threading.Thread(target=back_job if data.get("back") else update_job, daemon=True,
+                                 args=(bool(data.get("projects") if data.get("back") else data.get("aside")),)).start()
                 return self.send(200, {"ok": True})
             if url.path == "/api/restart":  # after an update: this program again (restart_soon)
                 if not installed_copy():
                     return self.send(403, {"error": "This copy doesn't restart itself"})
+                with job_lock:
+                    if job["state"] == "running":
+                        return self.send(409, {"error": "Busy"})
                 self.send(200, {"ok": True})
                 return restart_soon()
             if url.path == "/api/font":  # {"type", sizes…; "part": "icon" — its second font}
@@ -5147,6 +6070,47 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.send(400, {"error": "no icons"})
                 native = passport(data.get("board")).get("px") == "le"
                 return self.send(200, cached(("icons", native) + iset, lambda: icons_blob(*iset, native)), "application/octet-stream")
+            if url.path == "/api/pieces":  # {"new": its name, "form", "board", "way"} — from the starter; {"copy": id, "name"};
+                # {"open": id} — its folder in Finder / Explorer, with "file", "line" — that file in an editor; {"use": id} — its
+                # project opened (piece_use); one's own: {"rename": id, "name", "ru"}, {"delete": id}
+                have = all_pieces()
+                if data.get("open"):
+                    p, name = have.get(data["open"]), data.get("file")
+                    if not p or name and name not in pieces.files_of(p["folder"]):
+                        return self.send(404, {"error": "no such file" if p else "no such piece"})
+                    return self.send(200, {"ok": open_file(os.path.join(p["folder"], *name.split("/")), data.get("line")) if name else open_folder(p["folder"])})
+                if data.get("rename") or data.get("delete"):
+                    p = have.get(data.get("rename") or data.get("delete"))
+                    if not p or not p["mine"]:
+                        return self.send(404, {"error": "no such piece of one's own"})
+                    try:
+                        pieces.rename(p, data.get("name", ""), bool(data.get("ru"))) if data.get("rename") else pieces.away(p)
+                    except (OSError, ValueError) as e:
+                        return self.send(500, {"error": f"{p['id']}: {getattr(e, 'strerror', None) or e}"})
+                    return self.send(200, pieces_info())
+                if data.get("use"):
+                    try:
+                        if have.get(data["use"], {}).get("form") != "project":
+                            raise LookupError("no such piece")
+                        pid, fresh = piece_use(have[data["use"]])
+                    except (OSError, ValueError, LookupError) as e:
+                        return self.send(404, {"error": str(e)})
+                    return self.send(200, {"id": pid, "fresh": fresh, "projects": list_projects()})
+                more = {}
+                if data.get("new"):
+                    p = pieces.read(os.path.join(ROOT, "development", "_screen" if data.get("form") == "screen" else "_starter"), BOARDS)
+                    if data.get("form") == "screen" and known_board(data.get("board")):  # (a screen is made for a board: the one it is begun on)
+                        more["boards"] = [data["board"]]
+                        if data.get("way") in (passport(data["board"]).get("orientations") or {}):
+                            more["way"] = data["way"]
+                else:
+                    p = have.get(str(data.get("copy")))
+                if not p or p["error"] and data.get("new"):
+                    return self.send(404, {"error": "no such piece"})
+                try:
+                    return self.send(200, {"id": pieces.copy(p, piece_home(), set(have), str(data.get("new") or data.get("name") or ""), more)})
+                except OSError as e:
+                    return self.send(500, {"error": f"{nice_path(str(e.filename or piece_home()))}: {e.strerror}"})
             if url.path == "/api/youtube":  # {"use": id} — the user's own copy of a ready project (youtube_use)
                 try:
                     pid, fresh = youtube_use(data.get("use"))
@@ -5180,7 +6144,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         if job["state"] == "running":
                             return self.send(409, {"error": "Flashing"})
                     try:
-                        return self.send(200, wifi_scan())
+                        return self.send(200, wifi_scan(str(data.get("port") or "")))
                     except LookupError as e:
                         return self.send(409, {"error": str(e), **wifi_info()})
                 ssid, password = str(data.get("ssid") or "")[:32], data.get("password")
@@ -5228,36 +6192,42 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 job_set(cancel=True)
                 return self.send(200, {"ok": True})
             if url.path == "/api/shade/pull":  # {"act": "take" | "forget"} — the panel edited on the watch (USB): its lines
-                act = (data or {}).get("act")
+                act, port = (data or {}).get("act"), str((data or {}).get("port") or "")
                 try:
                     if act == "take":
-                        text = board_command("qs dump", b"QS END", 4)
+                        text = board_command("qs dump", b"QS END", 4, port)
                         lines = [ln[3:].strip() for ln in text.splitlines() if ln.startswith("QS ") and ln.strip() != "QS END"]
                         if not lines:
                             return self.send(409, {"error": "The watch said nothing"})
-                    board_command("qs taken" if act == "take" else "qs forget", b"\n", 0.4)
+                    board_command("qs taken" if act == "take" else "qs forget", b"\n", 0.4, port)
                 except LookupError as e:
                     return self.send(409, {"error": str(e)})
                 with boards.lock:
-                    for c in boards.ports.values():
-                        if isinstance(c, dict):
+                    for at, c in boards.ports.items():
+                        if isinstance(c, dict) and port in ("", at):
                             c["qsedit"] = False
                 return self.send(200, {"lines": lines if act == "take" else []})
-            if url.path == "/api/flash":  # {"project", "port", "pid", "rev"}
-                if not isinstance(data.get("project"), dict) or not known_board(data["project"].get("board") or "amoled175"):
+            if url.path == "/api/flash":  # {"project", "port", "pid", "rev"}; {"piece": id, "board", "way", "port"} — a whole screen
+                screen = all_pieces().get(str(data["piece"])) if data.get("piece") else None
+                if data.get("piece") and (not screen or screen["form"] != "screen"):
+                    return self.send(404, {"error": "no such screen"})
+                board = data.get("board") if screen else (data["project"].get("board") or "amoled175") if isinstance(data.get("project"), dict) else None
+                if not known_board(board) or screen and not pieces.fits(screen, board):
                     return self.send(400, {"error": "no such board"})
-                if passport((data.get("project") or {}).get("board")).get("load") is False:
+                if passport(board).get("load") is False:
                     return self.send(409, {"error": "This board can't be loaded yet"})
                 port = data.get("port") or next((p["port"] for p in usb_ports()), "")
                 if not port:
                     return self.send(409, {"error": "No board: connect it by USB"})
+                meta = {"pid": str(data.get("pid") or ""), "rev": int(data.get("rev") or 0)}
+                work = (screen_job, (screen, board, screen_way(screen, board, data.get("way")), port)) if screen else \
+                    (flash_job, (data.get("project", {}), port, meta))
                 with job_lock:
                     if job["state"] == "running":
                         return self.send(409, {"error": "Already flashing"})
                     job.update(id=job["id"] + 1, state="running", step="Starting", progress=0, log=[], kind="load", hint="",
                                result="", cancel=False)
-                meta = {"pid": str(data.get("pid") or ""), "rev": int(data.get("rev") or 0)}
-                threading.Thread(target=flash_job, args=(data.get("project", {}), port, meta), daemon=True).start()
+                threading.Thread(target=work[0], args=work[1], daemon=True).start()
                 return self.send(200, {"id": job["id"]})
             return self.send(404, {"error": "not found"})
         except Exception as e:  # noqa: BLE001
@@ -5272,31 +6242,58 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if url.path == "/api/thumb":  # the watch face's picture, PNG (the page makes it after a save)
                 n = int(self.headers.get("Content-Length") or 0)
                 png = self.rfile.read(n) if n <= 1 << 20 else b""
+                piece = urllib.parse.parse_qs(url.query).get("piece")  # (a whole screen's: into its folder, if it is one's own)
+                if piece:
+                    p = all_pieces().get(piece[0])
+                    if not png.startswith(b"\x89PNG") or not p or not p["mine"]:
+                        return self.send(400, {"error": "not a picture of one's own piece"})
+                    if p["picture"] not in ("", pieces.PICTURES[0]):  # (picture.webp, .jpg: its author's own — it stays)
+                        return self.send(200, {"ok": False})
+                    with open(os.path.join(p["folder"], pieces.PICTURES[0]), "wb") as f:
+                        f.write(png)
+                    return self.send(200, {"ok": True})
                 if not png.startswith(b"\x89PNG") or read_project(pid) is None:
                     return self.send(400, {"error": "not a picture of a project"})
                 with open(project_path(pid, ".png"), "wb") as f:
                     f.write(png)
                 return self.send(200, {"ok": True})
-            if url.path == "/api/shades":  # {"board", "mine": [...]} — this board's saved presets, all of them
+            if url.path == "/api/shades":  # {"board", "add" | "del"} — one of this board's saved presets
                 body = self.body()
                 board = str(body.get("board", ""))
                 if not known_board(board):
                     return self.send(400, {"error": "no such board"})
-                mine = [shade_clean(p, board) for p in body.get("mine", [])]
-                shades_store([p for p in shades_load() if p.get("board") != board] + mine)
-                return self.send(200, {"ok": True})
+                # {"add": preset} or {"del": id} — one at a time (the whole list came from a page that might not have read it
+                # yet, or another window's: an import deleted every saved preset)
+                with shades_lock:
+                    all_ = shades_load()
+                    if "add" in body:
+                        p = shade_clean(body["add"], board)
+                        all_ = [q for q in all_ if q.get("id") != p["id"]] + [p]
+                    elif "del" in body:
+                        all_ = [q for q in all_ if q.get("board") != board or q.get("id") != body["del"]]
+                    else:
+                        return self.send(400, {"error": "Reload the page: it is older than the studio"})
+                    shades_store(all_)
+                    mine = [q for q in all_ if q.get("board") == board]
+                return self.send(200, {"ok": True, "mine": mine})
             if url.path == "/api/shades/release":  # {"board", "preset"} — a saved one into the repository's built-in ones
                 body = self.body()
                 board = str(body.get("board", ""))
                 if not known_board(board):
                     return self.send(400, {"error": "no such board"})
                 p = shade_clean(body.get("preset"), board)
-                shades_store([q for q in shades_load(True) if q.get("id") != p["id"]] + [p], True)
-                shades_store([q for q in shades_load() if q.get("id") != p["id"]])
+                with shades_lock:
+                    shades_store([q for q in shades_load(True) if q.get("id") != p["id"]] + [p], True)
+                    shades_store([q for q in shades_load() if q.get("id") != p["id"]])
                 return self.send(200, {"ok": True})
             if url.path != "/api/project":
                 return self.send(404, {"error": "not found"})
-            ok, result = save_project(self.body(), pid)
+            data = self.body()
+            if not isinstance(data, dict) or not isinstance(data.get("screens"), list):
+                return self.send(400, {"error": "not a project"})
+            ok, result = save_project(data, pid)
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError) as e:  # (a full disk, a damaged file)
+            return self.send(500, {"error": str(e)})
         except ValueError:
             return self.send(404, {"error": "no such project"})
         return self.send(200, {"rev": result}) if ok else self.send(409, {"project": result})
@@ -5308,7 +6305,74 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     request_queue_size = 64  # (the page asks for every screen's fonts at once: with 5, some were refused — "Failed to fetch")
 
 
+def load_screen(pid, only=()):
+    """studio.py --load NAME [BOARD]: a whole screen of development/ onto the board on the cable, without the window. The studio
+    that is open does it — it holds the port; none is — this one itself. → 0 — it is on the board, 1 — not."""
+    p = all_pieces().get(pid)
+    if not p or p["form"] != "screen":
+        print(f"{pid}: " + ("not a whole screen - it goes to the board with a project: put it there and press Load" if p else "no such folder in development/"))
+        return 1
+
+    def ask(path, data=None):
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", data=json.dumps(data).encode() if data else None)
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(json.load(e).get("error") or str(e)) from None
+
+    try:
+        ask("/api/about")
+        look, load, job_now = lambda: ask("/api/boards")["ports"], lambda **kw: ask("/api/flash", {"piece": pid, **kw}), lambda n: ask(f"/api/job?from={n}")
+    except OSError:
+        def load(board, port):
+            job.update(state="running")
+            threading.Thread(target=screen_job, args=(p, board, screen_way(p, board), port), daemon=True).start()
+        look, job_now = boards.status, lambda n: {**job, "log": job["log"][n:], "lines": len(job["log"])}
+    for _ in range(24):  # (each board is asked who it is once: a few seconds)
+        ports = [q for q in look() if not q["port"].startswith("wifi:")]
+        if ports and not any(q.get("state") == "checking" for q in ports):
+            break
+        time.sleep(0.5)
+    good = [b["id"] for b in BOARDS if pieces.fits(p, b["id"]) and (not only or b["id"] in only)]
+    here = [(q.get("model") or (good[0] if len(good) == 1 else ""), q["port"]) for q in ports]
+    here = [(board, port) for board, port in here if board in good]
+    if len(here) != 1:
+        there = ", ".join(q.get("model") or "an unknown board" for q in ports) or "no board"
+        print(f"{p['name']} is for {', '.join(good) or 'none of these boards'}; on the cable: {there}" + (". Name one: … load NAME BOARD" if here else ""))
+        return 1
+    print(f"{p['name']} -> {passport(here[0][0])['short']} ({here[0][1]})", flush=True)
+    try:
+        load(board=here[0][0], port=here[0][1])
+        step, log = "", []
+        while True:
+            now = job_now(len(log))
+            log += now["log"]
+            if now["step"] != step:
+                step = now["step"]
+                print("  " + step, flush=True)
+            if now["state"] != "running":
+                break
+            time.sleep(0.3)
+    except (OSError, RuntimeError) as e:
+        print(f"  {e}")
+        return 1
+    if now["state"] != "done":
+        print("\n".join("    " + line for line in log[-12:]))
+    return now["state"] != "done"
+
+
 def main():
+    global PORT, PROJECTS, MINE
+    if "--mine" in sys.argv:  # (another own folder — its pieces, development/: a test)
+        MINE = os.path.abspath(sys.argv[sys.argv.index("--mine") + 1])
+    for word, do in (("--piece", check_piece), ("--load", load_screen)):  # (development/ without the window: popkastudio check, load)
+        if word in sys.argv:
+            rest = sys.argv[sys.argv.index(word) + 1:]
+            sys.exit(do(rest[0], rest[1:]) if rest else f"{word} NAME [BOARD]")
+    if "--selfcheck" in sys.argv:  # (the update asks the version it has just put in place: selfcheck)
+        wrong = selfcheck()
+        sys.exit(wrong or 0)
     if "--rect-conf" in sys.argv:  # (engine/build.sh: the fonts a rectangle's page needs beyond the template's)
         with open(sys.argv[sys.argv.index("--rect-conf") + 1], "w", encoding="utf-8") as f:
             f.write(cyj(RECT_FONTS + [line for lines in RECT_APP_FONTS.values() for line in lines]) + "\n")
@@ -5353,7 +6417,9 @@ def main():
         return
     only = sys.argv[sys.argv.index("--build") + 1:] if "--build" in sys.argv else []  # (--build [ID…]: these boards only)
     if "--build" in sys.argv:  # (all of them now, one build per core)
-        built = build_engines([v for b in BOARDS if not only or b["id"] in only for _, v in variants(b)], force=True)
+        build_engines([v for b in BOARDS if not only or b["id"] in only for _, v in variants(b)], force=True, ship=True)
+        if is_installed():  # (the public copy: tools/release_popkastudio.py)
+            ship_screens(only)
         return
     for b in BOARDS:
         for _, v in variants(b):
@@ -5364,15 +6430,25 @@ def main():
             b["soon"] = True  # (no engine for its page and nothing to build it with: the start window shows it)
     stale = [e for e, s in state.items() if s == "build"]
     if stale:
-        print(f"{len(stale)} of the pages' engines are older than the firmware: each is built when its board is opened",
+        print(f"{len(stale)} of the pages' engines are older than the firmware or the pieces: each is built when its board is opened",
               flush=True)
-    global PORT, PROJECTS
     if "--port" in sys.argv:  # (another port: a second copy, a test)
         PORT = int(sys.argv[sys.argv.index("--port") + 1])
     if "--projects" in sys.argv:  # (another folder of projects: a test)
         PROJECTS = os.path.abspath(sys.argv[sys.argv.index("--projects") + 1])
     else:
         bring_old_data()
+        if is_installed():
+            try:
+                settle_in()
+            except OSError as e:  # (a file of theirs is open in another program, the disk is full: as it was)
+                print(f"The projects stay in {PROJECTS}: {e}", flush=True)
+        with contextlib.suppress(OSError):
+            leave_words()
+    try:
+        first_start()
+    except OSError as e:  # (a full disk: the studio starts all the same)
+        print(f"The projects could not be copied: {e}", flush=True)
     try:  # (the board most likely opened next: the last edited project's — its engine built now, in the background)
         last = next(iter(list_projects()), None)
         if last:

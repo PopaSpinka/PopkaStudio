@@ -99,7 +99,11 @@ static struct tm sc_tm;  // the face's local time (the hands, the bezel): once a
 static void sc_seconds() {
   static time_t last;
   static uint32_t at;
-  if (fc_calm) return;  // (Always On: the seconds stand)
+  if (fc_calm) {  // (Always On: the seconds stand, the hands and the bezel go on by the minute)
+    const time_t n = time(nullptr) + fc_offset;
+    if (n / 60 != last / 60) last = n, localtime_r(&n, &sc_tm);
+    return;
+  }
   const time_t now = time(nullptr) + fc_offset;
   if (now != last) last = now, at = halo_ms(), localtime_r(&now, &sc_tm);
   sc_sec_i = (int)(((now % 60) + 60) % 60);

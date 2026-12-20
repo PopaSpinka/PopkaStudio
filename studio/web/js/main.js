@@ -1,19 +1,23 @@
 // main.js — PopkaStudio's page: the project, the map of screens drawn by the board's code, the panels around it.
 import {
   fromYoutube, state, on, load, screens, home, selected, select, change, doUndo, doRedo, canUndo, canRedo, resetToDefault, emit,
-  sync as saved, activeScreen, layerById, screenOf, KINDS, LISTED, listed, moveInList, refreshWeather,
+  sync as saved, activeScreen, layerById, screenOf, KINDS, LISTED, listed, moveInList, refreshWeather, sortApart,
 } from './state.js';
-import { engines, runAll } from './engine.js';
+import { engines, runAll, renewCode } from './engine.js';
+import { onPieces, engineAsked } from './pieces.js';
+import { newCode } from './previews.js';
 import { SHADE_OWN, shadeItems, ownItems } from './shade.js';
 import { Stage } from './stage.js';
 import { renderPalette, renderFunctions, refreshShelf, initSplit, renderScreens, renderLayers, renderProps, remove, duplicate, addScreen, toGallery } from './panels.js';
 import { initBoard } from './board.js';
 import { initLive } from './live.js';
 import { initStart, startOpen, thumbSoon } from './start.js';
+import { wholeOpen, zoomWhole, fitWhole } from './whole.js';
 import { initAbout } from './about.js';
 import { initUpdate } from './update.js';
 import { initI18n, T } from './i18n.js';
 
+window.popkaUp = true;  // (every script is in: index.html looks for it)
 const $ = (id) => document.getElementById(id);
 let stage;
 
@@ -50,7 +54,7 @@ async function start() {
     if (what === 'structure') renderScreens(stage), renderLayers(), renderProps(stage, true), refreshShelf();
     if (what === 'select') renderFunctions(), renderScreens(stage), renderLayers(), renderProps(stage), stage.reveal(), stage.ensureTiles();  // (the page picked: its frame, its row)
     if (what === 'screen') stage.screenChanged(), stage.ensureTiles(), renderScreens(stage), renderLayers(), state.mode === 'edit' && stage.focus(activeScreen());
-    if (what === 'view') $('zoom-val').textContent = Math.round(stage.zoom() * 100) + '%';
+    if (what === 'view' && !wholeOpen()) $('zoom-val').textContent = Math.round(stage.zoom() * 100) + '%';
   });
   stage.sync();
   markMode();
@@ -66,6 +70,10 @@ async function start() {
   initLive(() => setMode('edit'));
   document.fonts.ready.then(markMode);  // (the words' widths with the page's font)
   runAll(() => stage.drawOverlay(), () => stage.showEngines());
+  onPieces(({ list, code }) => {
+    if (list) sortApart(), redraw();
+    if (code) renew();
+  });
   status();
   setInterval(status, 400);
   refreshWeather();
@@ -79,6 +87,27 @@ function ytCopy() {
   document.body.classList.toggle('yt-copy', fromYoutube());
   if (ytPid !== null && ytPid !== state.pid && stage) renderPalette(stage);  // (another project opened: its own palette)
   ytPid = state.pid;
+}
+
+// The pieces of development/ (pieces.js): their list or fields changed — all that shows them, anew; their code — the engine
+// with it (~20 s: studio.py builds it, the old one goes on till then), the words in the corner; Try — on the same screen
+function redraw() {
+  if (!state.pid) return;
+  emit('project'), emit('structure');
+}
+let renewing = false;
+async function renew() {
+  if (renewing) return;
+  renewing = true, engineAsked();
+  noteUntil = Infinity, $('status').textContent = T('Building the new code…');
+  try {
+    const open = state.mode === 'try' && stage.tryScreen();
+    await renewCode();
+    newCode();
+    if (open && state.mode === 'try') stage.live.command('wake'), stage.live.skip(700), stage.tryGo(open);
+  } catch (e) { console.error(e); }
+  renewing = false, noteUntil = 0;
+  redraw();
 }
 
 function history() {
@@ -101,7 +130,7 @@ function status() {
 // the same place), Map (all screens and the links)
 function markMode() {
   const m = state.mode;
-  $('mode-slide').className = 'slide at-' + m;
+  $('mode-slide').className = 'slide e-only at-' + m;
   for (const b of $('mode-slide').querySelectorAll('.slide-opt')) b.setAttribute('aria-checked', String(b.dataset.mode === m));
   // The plate under the one that is on: the options are as wide as their words (Edit has the Live switch in it)
   const on = $('mode-slide').querySelector(`[data-mode="${m}"]`), plate = $('mode-slide').querySelector('.slide-thumb');
@@ -141,10 +170,10 @@ function setMode(m) {
   status();
 }
 for (const b of $('mode-slide').querySelectorAll('.slide-opt')) b.onclick = () => setMode(b.dataset.mode);
-$('zoom-in').onclick = () => stage.zoomBy(1.25);
-$('zoom-out').onclick = () => stage.zoomBy(1 / 1.25);
-$('zoom-fit').onclick = () => stage.fit();
-$('zoom-val').onclick = () => stage.fit();  // the number itself: fit again
+// (the same buttons on a whole screen's page: whole.js)
+$('zoom-in').onclick = () => (wholeOpen() ? zoomWhole(1.25) : stage.zoomBy(1.25));
+$('zoom-out').onclick = () => (wholeOpen() ? zoomWhole(1 / 1.25) : stage.zoomBy(1 / 1.25));
+$('zoom-fit').onclick = $('zoom-val').onclick = () => (wholeOpen() ? fitWhole() : stage.fit());  // (the number itself: fit again)
 $('undo').onclick = doUndo;
 $('redo').onclick = doRedo;
 $('add-screen').onclick = () => { const s = addScreen(stage); select({ type: 'screen', id: s.id }); stage.focus(s); };
@@ -154,7 +183,7 @@ $('reset').onclick = () => {
 
 // ---------- Keys ----------
 document.addEventListener('keydown', (e) => {
-  if (e.target.closest('input, select, textarea') || startOpen()) return;
+  if (e.target.closest('input, select, textarea') || startOpen() || wholeOpen()) return;
   if (e.code === 'Space') { stage.spaceHeld = true; return; }
   const cmd = e.metaKey || e.ctrlKey;
   if (cmd && e.key.toLowerCase() === 'z') return e.preventDefault(), e.shiftKey ? doRedo() : doUndo();
@@ -168,7 +197,7 @@ document.addEventListener('keydown', (e) => {
   if (l?.type === 'shade' && SHADE_OWN && qi != null && shadeItems(l)[qi]) {
     const edit = (fn, key) => change(() => { ownItems(l); fn(); }, key ? { key: l.id + key } : { structure: true });
     if (e.key === 'Escape') return select({ type: 'layer', id: l.id });
-    if (e.key === 'Backspace' || e.key === 'Delete') return e.preventDefault(), edit(() => { l.items.splice(qi, 1); }), select({ type: 'layer', id: l.id });
+    if (e.key === 'Backspace' || e.key === 'Delete') return e.preventDefault(), select({ type: 'layer', id: l.id }), edit(() => { l.items.splice(qi, 1); });
     if (cmd && e.key.toLowerCase() === 'd') {
       e.preventDefault();
       edit(() => { l.items.push({ ...l.items[qi], x: l.items[qi].x + 16, y: l.items[qi].y + 16 }); });
@@ -212,7 +241,7 @@ document.addEventListener('keydown', (e) => {
     change(() => { l.dx += x * k, l.dy += y * k; }, { key: l.id + 'nudge' });
   }
 });
-document.addEventListener('keyup', (e) => { if (e.code === 'Space') stage.spaceHeld = false; });
+document.addEventListener('keyup', (e) => { if (e.code === 'Space' && stage) stage.spaceHeld = false; });
 
 window.popka = { state, get stage() { return stage; }, engines };  // for the console and for tests
 

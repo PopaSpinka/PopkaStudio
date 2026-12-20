@@ -495,6 +495,9 @@ static void player_build() {
 
 static void player_tick(float dt) {
   if (mu_ended) mu_ended = false, pl_change_track(1);  // the track ran out — the next one
+#if defined(HALO_SD_CS) && !defined(__EMSCRIPTEN__)
+  if (ms_stopped) ms_stopped = false, pl_set_playing(false);  // (the card is out: no wave, no Pause)
+#endif
   pl_elapsed = mu_cur == pl_cur ? mu_pos / (float)mu_rate : 0;
   const HaloFinger &f = halo_finger;
   const bool vs = vol_screen_up(), held = f.down && pl_active && !vs;

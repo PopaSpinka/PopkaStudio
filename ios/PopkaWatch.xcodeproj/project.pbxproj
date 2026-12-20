@@ -16,6 +16,7 @@
 		41D2C437A88A2E192D1D3009 /* Alerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8035EE3255A43096EFF00110 /* Alerts.swift */; };
 		45B55E1EE29CDF016FD96EAD /* WatchDrawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75FE52792786F21AB17F22B2 /* WatchDrawing.swift */; };
 		4ABB50BAA02EC10567BCEA7C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E86BB8D0327C3861E26D7545 /* SettingsView.swift */; };
+		5B826F766311A8F2FA0342CF /* Words.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09BF2DD8E1D9C9A02023B9FB /* Words.swift */; };
 		5ECD3A4E0683028CF8942ACF /* DevLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99C1BF740796B28CAB41C9BF /* DevLog.swift */; };
 		63BE7E1C2E3FF7551DBAECBF /* MapNavView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCD4729BFB4EBBEF5AC4BAE1 /* MapNavView.swift */; };
 		8347929D19D216394B0FA0DA /* DeveloperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BCFFD168BE6EDD44A0B8A70 /* DeveloperView.swift */; };
@@ -31,6 +32,7 @@
 
 /* Begin PBXFileReference section */
 		091BBD6923BB1C37965DA3C0 /* WatchLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLink.swift; sourceTree = "<group>"; };
+		09BF2DD8E1D9C9A02023B9FB /* Words.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Words.swift; sourceTree = "<group>"; };
 		13A0C67A407FBF26E3AE702A /* OpenMeteo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenMeteo.swift; sourceTree = "<group>"; };
 		1900B190394C177D47C840A8 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		1BCFFD168BE6EDD44A0B8A70 /* DeveloperView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperView.swift; sourceTree = "<group>"; };
@@ -90,6 +92,7 @@
 				4A155397E2FE07987AC4F0C0 /* Proto.swift */,
 				FD3C18BA683F9B1CC27E1893 /* Voice.swift */,
 				091BBD6923BB1C37965DA3C0 /* WatchLink.swift */,
+				09BF2DD8E1D9C9A02023B9FB /* Words.swift */,
 			);
 			path = Model;
 			sourceTree = "<group>";
@@ -235,6 +238,7 @@
 				212B641173CD89310FE9F544 /* Voice.swift in Sources */,
 				45B55E1EE29CDF016FD96EAD /* WatchDrawing.swift in Sources */,
 				1B3282FACADB4AD6716DD419 /* WatchLink.swift in Sources */,
+				5B826F766311A8F2FA0342CF /* Words.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

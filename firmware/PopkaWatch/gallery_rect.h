@@ -427,10 +427,11 @@ static void gal_update(FaceScreen &S, float dt, int depth) {
 #endif
   HaloFinger &f = halo_finger;
   HaloList &page = g->list;
+  const bool caught = f.pressed && gal_flying(page);
   halo_list_update(page, dt);
   if (f.pressed) {
     g->armed = -1;
-    for (int c = 0; c < g->cells && g->armed < 0; c++) {
+    for (int c = caught ? g->cells : 0; c < g->cells && g->armed < 0; c++) {
       const RgCell &q = g->cell[c];
       const float y = q.y + page.scroll;
       if (f.x0 >= q.x && f.x0 <= q.x + q.w && f.y0 >= y && f.y0 <= y + q.h) g->armed = c;

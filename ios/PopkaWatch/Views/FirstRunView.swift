@@ -55,7 +55,10 @@ struct FirstRunView: View {
       pulse = true
       link?.search()
     }
-    .onDisappear { link?.stopSearch() }
+    .onDisappear {
+      link?.cancelPairing()  // (the demo instead)
+      link?.stopSearch()
+    }
   }
 
   private var hint: String {
@@ -83,12 +86,16 @@ struct FirstRunView: View {
               .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            if model.link == .connecting {
+            if model.pairingWith == w.id {
               ProgressView()
+              Button("Cancel") { link?.cancelPairing() }
+                .font(.subheadline.weight(.semibold))
+                .modifier(Pill())
             } else {
               Button("Connect") { link?.pair(w.id) }
                 .font(.subheadline.weight(.semibold))
                 .modifier(Pill())
+                .disabled(model.pairingWith != nil)
             }
           }
           .padding(.horizontal, 16).padding(.vertical, 10)

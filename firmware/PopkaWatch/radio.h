@@ -267,15 +267,18 @@ static void rd_list_favs() {  // the dial = the favourites (and the playing one,
 }
 static void rd_fav_load() {
   rd_fav_n = 0;
-#ifndef __EMSCRIPTEN__
+#ifdef __EMSCRIPTEN__
+  const bool none = false;
+#else
   Preferences p;
   p.begin("radio", true);
   const size_t bytes = p.getBytesLength("favs");
-  if (p.getUInt("hash", 0) == RD_FAV_HASH && bytes && bytes % sizeof(RdSt) == 0 && bytes / sizeof(RdSt) <= RD_FAV_MAX)
+  const bool none = p.getUInt("hash", 0) == RD_FAV_HASH && p.getBool("none", false);  // (every heart taken off: not the list again)
+  if (p.getUInt("hash", 0) == RD_FAV_HASH && !none && bytes && bytes % sizeof(RdSt) == 0 && bytes / sizeof(RdSt) <= RD_FAV_MAX)
     rd_fav_n = p.getBytes("favs", rd_fav, bytes) / sizeof(RdSt);
   p.end();
 #endif
-  if (rd_fav_n) return;
+  if (rd_fav_n || none) return;
   for (int i = 0; i < RD_FAV_N && i < RD_FAV_MAX; i++) {
     const RdDef &d = RD_FAVDEF[i];
     if (d.url[0]) rd_station_make(rd_fav[rd_fav_n++], d.name, d.url, d.uuid, d.cc, d.tag, d.kbps, d.col);
@@ -466,7 +469,8 @@ static void radio_poll() {
   Preferences p;
   p.begin("radio", false);
   p.putUInt("hash", RD_FAV_HASH);
-  p.putBytes("favs", rd_fav, rd_fav_n * sizeof(RdSt));
+  p.putBool("none", !rd_fav_n);  // (putBytes writes nothing when there is nothing)
+  if (rd_fav_n) p.putBytes("favs", rd_fav, rd_fav_n * sizeof(RdSt));
   p.end();
   LOG("radio: %d favourites saved\n", rd_fav_n);
 #endif

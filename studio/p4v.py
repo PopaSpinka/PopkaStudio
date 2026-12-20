@@ -103,13 +103,15 @@ def convert(source, out, quality=3, start=0, seconds=0, progress=None, mbit=0):
                "-f", "image2pipe", "-"]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE)
         offsets, sizes = [], []
-        size_at = at
+        size_at, cut = at, False
         tmp_out = out + ".part"
         try:
             with open(tmp_out, "wb") as f:
                 f.write(b"\0" * at)
                 for i, jpeg in enumerate(jpegs(proc.stdout)):
-                    if i >= limit:
+                    if i >= limit:  # (more frames than the header said: ffmpeg would wait for ever on its full pipe)
+                        proc.kill()
+                        cut = True
                         break
                     offsets.append(size_at)
                     sizes.append(len(jpeg))
@@ -125,7 +127,7 @@ def convert(source, out, quality=3, start=0, seconds=0, progress=None, mbit=0):
                         raise RuntimeError("the clip would be over 4 GB: too long for the card's file system")
                     if progress and i % 8 == 0 and length > 0:
                         progress(min(0.99, i / (length * fps)))
-                if proc.wait():
+                if proc.wait() and not cut:
                     raise RuntimeError("ffmpeg could not read this video")
                 if not offsets:
                     raise RuntimeError("no frames in this video")

@@ -125,15 +125,26 @@ LICENSES = {"GoogleSansFlex.ttf": "GoogleSansFlex-OFL.txt", "InstrumentSerif-Reg
             "Nunito.ttf": "Nunito-OFL.txt", "MaterialSymbolsRounded.ttf": "MaterialSymbols-LICENSE.txt"}
 
 
+def download(url, path):
+    """The whole file or none: half a font (the connection dropped) was taken for a good one ever after."""
+    part = f"{path}.{os.getpid()}.part"
+    try:
+        urllib.request.urlretrieve(url, part)  # (it checks the length it was told)
+        os.replace(part, path)
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
+
+
 def font_path(name):
     path = os.path.join(FONTS, name)
     if not os.path.exists(path) and name in KNOWN_FONTS:
         os.makedirs(FONTS, exist_ok=True)
         print(f"  downloading {name}")
-        urllib.request.urlretrieve(KNOWN_FONTS[name], path)
+        download(KNOWN_FONTS[name], path)
         lic = LICENSES.get(name)
         if lic and not os.path.exists(os.path.join(FONTS, lic)):
-            urllib.request.urlretrieve(KNOWN_FONTS[lic], os.path.join(FONTS, lic))
+            download(KNOWN_FONTS[lic], os.path.join(FONTS, lic))
     return path
 
 

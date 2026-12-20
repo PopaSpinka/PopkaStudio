@@ -3,7 +3,8 @@
 # system-wide, no administrator password (on Linux: only to let you use the USB port, once).
 #
 #   curl -fsSL https://raw.githubusercontent.com/PopaSpinka/PopkaStudio/main/install.sh | bash
-#   or, in a copy you cloned:  ./install.sh          (run it again any time to update)
+#   or, in a copy you cloned:  ./install.sh          (run it again any time to update: your own changes to its files
+#                                                     come along — studio/keep.py; `popkastudio back` — the version before)
 #
 # It installs: uv (Python and its libraries numpy, Pillow, pyserial), arduino-cli and the ESP32 core 3.3.11 (to build
 # and upload the firmware), the fonts, and the command `popkastudio`.
@@ -31,25 +32,39 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
 repair() {
   git -C "$1" checkout -q -- PopkaStudio/popkastudio 2>/dev/null || true
 }
-if [ -n "$HERE" ] && { [ -f "$HERE/studio/studio.py" ] || [ -f "$HERE/PopkaStudio/studio.py" ]; }; then
-  DIR="$HERE"
-  if [ -d "$DIR/.git" ] && command -v git >/dev/null; then
-    say "Updating PopkaStudio"
-    repair "$DIR"
+# The newest version into $DIR, with the changes made there by hand: the new version's own studio/keep.py does it (and
+# runs the new install.sh — this one then has nothing left to do). Not on a branch of someone's own, not without Python:
+# there as git does it, or not at all.
+update() {
+  say "Updating PopkaStudio in $DIR"
+  repair "$DIR"
+  local py="$DIR/.venv/bin/python" new code=0
+  [ -x "$py" ] || py="$(command -v python3 || true)"
+  if ! git -C "$DIR" fetch origin main; then
+    note "(not updated: can't reach GitHub — going on with the version here)"
+  elif [ -n "$py" ] && [ "$(git -C "$DIR" rev-parse --abbrev-ref HEAD)" = main ] && git -C "$DIR" cat-file -e FETCH_HEAD:studio/keep.py 2>/dev/null; then
+    new="$(mktemp -d)"
+    git -C "$DIR" show FETCH_HEAD:studio/keep.py > "$new/keep.py"
+    "$py" "$new/keep.py" update "$DIR" --fetched || code=$?
+    rm -rf "$new"
+    exit "$code"
+  else
     git -C "$DIR" pull --ff-only || note "(not updated: $DIR has changes of its own — kept as it is)"
   fi
+}
+if [ -n "$HERE" ] && { [ -f "$HERE/studio/studio.py" ] || [ -f "$HERE/PopkaStudio/studio.py" ]; }; then
+  DIR="$HERE"
 else
   DIR="${POPKASTUDIO_DIR:-$HOME/PopkaStudio}"
   command -v git >/dev/null || die "git is needed. macOS: xcode-select --install · Linux: sudo apt install git"
-  if [ -d "$DIR/.git" ]; then
-    say "Updating PopkaStudio in $DIR"
-    repair "$DIR"
-    git -C "$DIR" pull --ff-only
-  else
+  if [ ! -d "$DIR/.git" ]; then
     say "Downloading PopkaStudio into $DIR"
     git clone --depth 1 "$REPO" "$DIR"
+    POPKASTUDIO_UPDATING=1
   fi
 fi
+# (POPKASTUDIO_UPDATING: the files are the new version's already — keep.py runs this for what they need)
+if [ "${POPKASTUDIO_UPDATING:-}" != 1 ] && [ -d "$DIR/.git" ] && command -v git >/dev/null; then update; fi
 cd "$DIR"
 mkdir -p .tools/bin
 export PATH="$DIR/.tools/bin:$PATH"
@@ -82,12 +97,13 @@ say "Fonts"
 import sys
 sys.path.insert(0, "tools")
 import halo_assets as h
-for name in ("GoogleSansFlex.ttf", "fa-solid-900.ttf"):
+for name in ("GoogleSansFlex.ttf", "fa-solid-900.ttf", "Nunito.ttf"):
     h.font_path(name)
 EOF
 
 # ---------- 5. Linux: the USB port (the board is /dev/ttyACM…, its group is dialout or uucp) ----------
 RELOGIN=""
+USER="${USER:-$(id -un)}"  # (not set in a container)
 if [ "$OS" = Linux ]; then
   GROUP=dialout
   getent group dialout >/dev/null || GROUP=uucp
@@ -118,7 +134,7 @@ if [ "$OS" = Linux ]; then
 Type=Application
 Name=PopkaStudio
 Comment=Watch screens for ESP32 boards
-Exec=$RUN
+Exec="$RUN"
 Icon=$DIR/studio/app/icon.png
 Terminal=false
 Categories=Development;

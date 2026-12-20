@@ -2,7 +2,8 @@
 # PopkaStudio's own folder (.venv, .tools) - nothing system-wide, no administrator rights.
 #
 #   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/PopaSpinka/PopkaStudio/main/install.ps1 | iex"
-#   or, in a copy you cloned:  powershell -ExecutionPolicy Bypass -File .\install.ps1     (run it again any time to update)
+#   or, in a copy you cloned:  powershell -ExecutionPolicy Bypass -File .\install.ps1     (run it again any time to update:
+#                              your own changes to its files come along - studio\keep.py; "popkastudio back" - the version before)
 #
 # It installs: uv (Python and its libraries numpy, Pillow, pyserial), arduino-cli and the ESP32 core 3.3.11 (to build
 # and upload the firmware), the fonts, the command popkastudio (bin\popkastudio.cmd) and a Start menu shortcut.
@@ -63,26 +64,43 @@ if (-not [Environment]::Is64BitOperatingSystem) { Die 'PopkaStudio needs 64-bit 
 # ---------- 1. The code: this folder (a clone), or a fresh copy in %USERPROFILE%\PopkaStudio ----------
 $Here = $PSScriptRoot  # (empty when piped into iex)
 if ($Setup) { Start-Transcript -Force -Path (Join-Path $Here 'install.log') | Out-Null }
+# The newest version into $Dir, with the changes made there by hand: the new version's own studio\keep.py does it (and
+# runs the new install.ps1 - this one then has nothing left to do). Not on a branch of someone's own, not without Python
+function Update-Copy {
+  Say "Updating PopkaStudio in $Dir"
+  & git -C $Dir fetch origin main
+  if ($LASTEXITCODE -ne 0) { Note "(not updated: can't reach GitHub - going on with the version here)"; return }
+  $py = Join-Path $Dir '.venv\Scripts\python.exe'
+  $branch = & git -C $Dir rev-parse --abbrev-ref HEAD
+  & git -C $Dir cat-file -e FETCH_HEAD:studio/keep.py 2>$null
+  if ($LASTEXITCODE -eq 0 -and $branch -eq 'main' -and (Test-Path $py)) {
+    $new = Join-Path $Dir '.tools\keep-new.py'
+    # (by Python: PowerShell 5.1's own > would write the file as UTF-16)
+    & $py -c "import subprocess, sys; open(sys.argv[2], 'wb').write(subprocess.run(['git', '-C', sys.argv[1], 'show', 'FETCH_HEAD:studio/keep.py'], capture_output=True, check=True).stdout)" $Dir $new
+    if ($LASTEXITCODE -ne 0) { Die 'The update could not be read (see above).' }
+    & $py -X utf8 $new update $Dir --fetched | Out-Host
+    $code = $LASTEXITCODE
+    [IO.File]::Delete($new)
+    exit $code
+  }
+  & git -C $Dir pull --ff-only
+  if ($LASTEXITCODE -ne 0) { Note "(not updated: $Dir has changes of its own - kept as it is)" }
+}
 if ($Here -and ((Test-Path "$Here\studio\studio.py") -or (Test-Path "$Here\PopkaStudio\studio.py"))) {
   $Dir = $Here
-  if ((Test-Path "$Dir\.git") -and (Get-Command git -ErrorAction SilentlyContinue)) {
-    Say 'Updating PopkaStudio'
-    & git -C $Dir pull --ff-only
-    if ($LASTEXITCODE -ne 0) { Note "(not updated: $Dir has changes of its own - kept as it is)" }
-  }
 } else {
   $Dir = if ($env:POPKASTUDIO_DIR) { $env:POPKASTUDIO_DIR } else { Join-Path $env:USERPROFILE 'PopkaStudio' }
   if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     Die 'git is needed: winget install --id Git.Git -e   (then open a new PowerShell window and run this again)'
   }
-  if (Test-Path "$Dir\.git") {
-    Say "Updating PopkaStudio in $Dir"
-    Run git -C $Dir pull --ff-only
-  } else {
+  if (-not (Test-Path "$Dir\.git")) {
     Say "Downloading PopkaStudio into $Dir"
     Run git clone --depth 1 $Repo $Dir
+    $env:POPKASTUDIO_UPDATING = '1'
   }
 }
+# (POPKASTUDIO_UPDATING: the files are the new version's already - keep.py runs this for what they need)
+if ($env:POPKASTUDIO_UPDATING -ne '1' -and (Test-Path "$Dir\.git") -and (Get-Command git -ErrorAction SilentlyContinue)) { Update-Copy }
 Set-Location $Dir
 $Tools = Join-Path $Dir '.tools\bin'
 New-Item -ItemType Directory -Force -Path $Tools | Out-Null
@@ -137,7 +155,7 @@ elseif ($cores -notmatch '(?m)^esp32:esp32 +3\.3\.11 ') {
 # ---------- 4. The fonts (Google Sans Flex, Font Awesome Free: from their own repositories) ----------
 Mark fonts
 Say 'Fonts'
-Run $Py -X utf8 -c "import sys; sys.path.insert(0, 'tools'); import halo_assets as h; [h.font_path(n) for n in ('GoogleSansFlex.ttf', 'fa-solid-900.ttf')]"
+Run $Py -X utf8 -c "import sys; sys.path.insert(0, 'tools'); import halo_assets as h; [h.font_path(n) for n in ('GoogleSansFlex.ttf', 'fa-solid-900.ttf', 'Nunito.ttf')]"
 
 # ---------- 5. The command popkastudio and a Start menu shortcut ----------
 $Run = Join-Path $Dir 'bin\popkastudio.cmd'

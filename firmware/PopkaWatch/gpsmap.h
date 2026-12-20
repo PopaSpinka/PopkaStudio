@@ -23,6 +23,7 @@
 #include "gpsmap_data.h"
 // studio.py ROUND_APP_FONTS["gpsmap"]: the HUD's letters and digits, the turns' icons (Material Symbols Rounded)
 extern const HaloFont gm_n58, gm_n26, gm_t15, gm_n17;
+extern const HaloFont gm_d56;  // (Tilt: the metres to the turn)
 extern const HaloFont gm_n88, gm_n40, gm_t22, gm_c88, gm_c132;  // (the looks: the speed, a cell's number, the street's sign; c — narrow)
 #ifndef __EMSCRIPTEN__
 #include <Preferences.h>
@@ -102,6 +103,7 @@ static bool rc_reset = true;  // (the racers, below: all of them anew)
 // and every look in one red, sharp outlined plates instead of the rounded ones, a dotted ground on the panels. The
 // shade's button (shade_watch.h SI_MAPTH), `gmap theme`; kept in flash. theme_want — asked for; the frame takes it
 static uint8_t theme = 0, theme_want = 0;
+static bool home_on = true;   // (home's mark on the map: the shade's button Home — SI_MAPHOME, `gmap mark`; kept in flash)
 static bool rc_on = true;     // (the racers shown: the shade's button Racers — SI_RACERS, `gmap racers`; kept in flash)
 
 // ---------- the road graph ----------
@@ -322,6 +324,29 @@ static int nearest_node(float x, float y) {
   }
   return b;
 }
+// Only places the car can come back from (20 Dec 2026: one-way ends of the map let it in and not out — on Manhattan the
+// demo stood for ever after a few hundred trips): those home leads to and that lead home
+static void keep_round_trips() {
+  RouteWork &RW = *rw;
+  uint8_t *in = RW.done;  // bit 0 — home leads there, bit 1 — it leads home
+  memset(in, 0, MAP_NODES), in[home_node] = 3;
+  for (bool more = true; more;) {
+    more = false;
+    for (int u = 0; u < MAP_NODES; u++)
+      for (int k = adj_at[u]; k < adj_at[u + 1]; k++) {
+        const int w = adj[k].to;
+        if ((in[u] & 1) && !(in[w] & 1)) in[w] |= 1, more = true;
+        if ((in[w] & 2) && !(in[u] & 2)) in[u] |= 2, more = true;
+      }
+  }
+  int n = 0;
+  for (int i = 0; i < ninner; i++) n += in[inner[i]] == 3;
+  if (n < 2) return;  // (home itself is cut off: as they were)
+  n = 0;
+  for (int i = 0; i < ninner; i++)
+    if (in[inner[i]] == 3) inner[n++] = inner[i];
+  ninner = n;
+}
 static void next_route(int from) {
   const bool go_home = want_home || (trips % 3 == 2 && from != home_node);
   want_home = false;
@@ -337,6 +362,7 @@ static void next_route(int from) {
       return;
     }
   }
+  if (from != home_node) LOG("gmap: no way on from here — from home again\n"), next_route(home_node);
 }
 // The fastest speed at s from which every limit ahead (within braking reach) is met braking at B_PLAN
 static float plan_v(float s) {
@@ -350,6 +376,7 @@ static float plan_v(float s) {
   return sqrtf(v2);
 }
 static float sim_a = 0;
+struct Gps { float t_next, fx, fy, fv, fh, tf, s_fix, s_disp; bool reset; } gps = {0, 0, 0, 0, 0, 0, 0, 0, true};
 static void step_sim(float dt) {
   if (dt <= 0) return;
   const float ahead = sim_s + sim_v * LOOK;
@@ -362,10 +389,10 @@ static void step_sim(float dt) {
   sim_v += sim_a * dt;
   if (sim_v < 0) sim_v = 0, sim_a = sim_a < 0 ? 0 : sim_a;
   sim_s += sim_v * dt, sim_t += dt;
+  if (sim_t > 36000) sim_t -= 36000, gps.t_next -= 36000, gps.tf -= 36000;  // (a float: in a day and a half it would stand still)
 }
 
 // The GPS as the LC76G gives it: a fix a second (~2.6 m noise), speed and course from the module
-struct Gps { float t_next, fx, fy, fv, fh, tf, s_fix, s_disp; bool reset; } gps = {0, 0, 0, 0, 0, 0, 0, 0, true};
 static float project(float x, float y, float s0, float win) {
   float best = 1e30f, bs = s0;
   const int i0 = ridx(s0 - win), i1 = ridx(s0 + win) + 1;
@@ -568,12 +595,13 @@ static void nav_poll() {
       if (home) park_home();
       return nav_tell(4);
     }
+    if (drive && !nav_route(sx, sy)) return LOG("gmap: no road to the place\n"), nav_tell(3);  // (it goes on as it was going)
     nv_mode = drive ? NV_DRIVE : NV_LIVE, nv_off = 0;
     if (!drive && !fresh) {  // (live, and no fix yet: the route from the first one)
       LOG("gmap: a destination — waiting for the phone's position\n");
       return nav_tell(6);
     }
-    if (!nav_route(sx, sy)) return LOG("gmap: no road to the place\n"), nav_tell(3);
+    if (!drive && !nav_route(sx, sy)) return LOG("gmap: no road to the place\n"), nav_tell(3);
     rt.home = home;  // (home: its own mark on the rim, no flag)
     LOG("gmap: a route to the phone's place — %.0f m, %s\n", rt.len, drive ? "the car drives it" : "following the phone");
     nav_tell(1);
@@ -583,6 +611,7 @@ static void nav_poll() {
 // The live mode a frame: on along the route at the fix's speed, pulled softly toward where the last fix says we are
 static void step_live(float dt) {
   nv_t += dt;
+  if (nv_t > 36000) nv_t -= 36000, nv_ft -= 36000, nv_reroute_t -= 36000;
   if (!rt.n || nv_out_state() == 6) return;
   const float age = nv_t - nv_ft, run = age < 2 ? age : 2;  // (an old fix: no further than 2 s of it)
   const float v = age < 2 ? nv_fv : 0;
@@ -603,12 +632,18 @@ static int16_t *bld_pts;
 #define GM_GN ((2 * MAP_HALF + GM_GCELL - 1) / GM_GCELL + 1)
 static uint32_t *g_at;
 static uint16_t *g_list;
+static int g_pad = 1;  // cells round the piece to look in: the biggest building's half
 static inline int gcell(int v) { v = (v + MAP_HALF) / GM_GCELL; return v < 0 ? 0 : v > GM_GN - 1 ? GM_GN - 1 : v; }
 static bool build_grid() {  // each building in the one cell of its bbox's centre (they are far smaller than a cell)
   g_at = ps<uint32_t>(GM_GN * GM_GN + 1);
   if (!g_at) return false;
   auto cell = [](const MapPoly &p) { return gcell((p.y0 + p.y1) / 2) * GM_GN + gcell((p.x0 + p.x1) / 2); };
-  for (int i = 0; i < MAP_BLD; i++) g_at[cell(bld[i]) + 1]++;
+  int half = 0;
+  for (int i = 0; i < MAP_BLD; i++) {
+    half = max(half, max(bld[i].x1 - bld[i].x0, bld[i].y1 - bld[i].y0) / 2 + 1);
+    g_at[cell(bld[i]) + 1]++;
+  }
+  g_pad = (half + GM_GCELL - 1) / GM_GCELL;  // (it was 1: a block-long building was cut off at some pieces' borders)
   for (int c = 0; c < GM_GN * GM_GN; c++) g_at[c + 1] += g_at[c];
   g_list = ps<uint16_t>(g_at[GM_GN * GM_GN] + 1);
   uint32_t *fill = ps<uint32_t>(GM_GN * GM_GN);
@@ -677,8 +712,31 @@ static float home_sx, home_sy, dest_sx, dest_sy;
 // stands, what the HUD shows and where. Classic — the look as it was. The look is the board's: the layer's number
 // (p3's tens: the project's), then whatever a gallery card picked (face.h gallery_tick: a card's p2 10 + look) — kept in
 // flash with the project's number it was picked over, so a new Load with another look in the project wins
-enum : uint8_t { LK_CLASSIC, LK_CHIP, LK_PANEL, LK_TOP, LK_CELLS, LK_SIDE, LK_WIDE, LK_NFS, LK_N };  // (LK_NFS: a mode, not a pick — below)
-static const char *const LK_NAME[LK_N] = {"classic", "chip", "panel", "top", "cells", "side", "wide", "nfs"};
+// Tilt (19 Dec 2026, the user, by a car navigator's picture: "the map not straight from above but leaning, narrowing
+// ahead, as in a game from behind the car; the turn's arrow, the metres to it and the street above" —
+// web/mockups/tiltmap.html, variant 1 without the speed). The map lies on the ground seen by a camera pitched GM_TL_DEG
+// from straight down: screen row y shows one line of the flat (heading-up) map — tl_fy[y] flat pixels from the rider —
+// stretched by tl_inv[y]; so the turn reads a row as before, with the row's own step (blit_tilt). Far rows need a
+// coarser picture: each row reads the ring (or the overview) nearest to its own scale that holds it. The look brings
+// its own colours (graphite, a blue route) and roads twice as wide: the pictures are drawn anew when it comes and goes
+#define GM_TL_CARY 372   // the rider's row
+#define GM_TL_HZ 150     // the horizon's row (never shown: the map ends at GM_TL_Y0, faded out)
+#define GM_TL_Y0 244     // the map's first row (the fade starts 10 rows above it: those would be black anyway)
+#define GM_TL_DEG 60.0f
+static float tl_P, tl_S, tl_C, tl_dmax;                  // the camera's distance (px), sin and cos of the pitch, the farthest depth shown
+static float tl_fy[HALO_H], tl_inv[HALO_H], tl_need[HALO_H];  // per row: the flat map's row (from the rider, − ahead), 1 / scale, the picture's zoom it asks for (at camera zoom 1)
+static bool tilt_on = false;                             // (the pictures are the tilt's: its colours and widths)
+static float wid_k = 1;                                  // the roads' width in the pictures (× 2: Tilt)
+static uint8_t pal = 0;                                  // the colours: 0 Neon Blue, 1 Roadster, 2 Tilt's graphite
+// a point of the flat map (the screen as to_screen gives it) onto the tilted one; k — its scale there
+static inline bool tilt_pt(float fx, float fy, float &sx, float &sy, float &k) {
+  const float d = GM_TL_CARY - fy, w = tl_P + d * tl_S;
+  if (d > tl_dmax || w < tl_P * 0.3f) return false;
+  k = tl_P / w, sx = 233 + (fx - 233) * k, sy = GM_TL_CARY - d * tl_C * k;
+  return true;
+}
+enum : uint8_t { LK_CLASSIC, LK_CHIP, LK_PANEL, LK_TOP, LK_CELLS, LK_SIDE, LK_WIDE, LK_TILT, LK_NFS, LK_N };  // (LK_NFS: a mode, not a pick — below)
+static const char *const LK_NAME[LK_N] = {"classic", "chip", "panel", "top", "cells", "side", "wide", "tilt", "nfs"};
 struct LookDef {
   int16_t car_x, car_y;  // the rider
   int16_t x0, y0, y1;    // the map: columns from x0, rows y0 .. y1 - 1 (inside the glass's circle)
@@ -693,6 +751,7 @@ static const LookDef LK[LK_N] = {
     {233, 214, 0, 0, 290, false, false, false, false, 233, 290, 300},    // Cells: three in a row below (12)
     {308, 290, 150, 0, 466, false, false, false, false, 308, 348, 250},  // Side: a strip on the left (13)
     {330, 290, 196, 0, 466, false, false, false, false, 330, 348, 210},  // Wide: a wide strip, the speed huge (13d)
+    {233, GM_TL_CARY, 0, GM_TL_Y0, 466, false, false, false, false, 244, 162, 268},  // Tilt: the map leaning away, as from behind the car
     {233, 233, 0, 0, 466, false, false, false, false, 0, 0, 0},          // NFS: the arrow in the very middle, nothing else
 };
 static uint32_t C_HOME = 0xFFB020, C_PANEL = 0x010611, C_SIGN_INK = 0x021226;
@@ -701,15 +760,18 @@ static void apply_theme() {
     uint32_t bg0, bg1, park, water, bld, road[5], glow, route, route_glow, ink, dim, accent, dark, line, home_ink, rim, dot, home,
         panel, sign_ink;
   };
-  static const Pal P[2] = {
+  static const Pal P[3] = {
       {0x0A1838, 0x01040C, 0x061A1C, 0x0B2D63, 0x0F2249, {0x62C2FF, 0x4CB0FF, 0x3896F0, 0x2B74C4, 0x1F5596}, 0x3CA0FF, 0xA6FF3D,
        0x96FF3C, 0xEAF6FF, 0x7FA6D6, 0x62C2FF, 0x020816, 0x36709A, 0x1A0D00, 0x000A1A, 0, 0xFFB020, 0x010611, 0x021226},
       // Roadster: black and one red — the ground nearly black, the houses a dark red, the roads red (the big ones
       // brighter), the route white-hot in a red glow, the letters red
       {0x160303, 0x040000, 0x1F0504, 0x000000, 0x340807, {0xD62A20, 0xC0241B, 0xA01C15, 0x7C1510, 0x5A0F0B}, 0xFF2414, 0xFFE2DA,
        0xFF3A28, 0xFF4636, 0xA8241A, 0xFF3B2E, 0x0C0101, 0xC8261C, 0x1A0000, 0x000000, 0x5A0E0A, 0xFFE2DA, 0x0B0101, 0xFF4636},
+      // Tilt: graphite — a nearly black ground, grey asphalt, the route blue, the letters white
+      {0x101013, 0x0D0D10, 0x10190F, 0x0D1B2B, 0x1A1A1F, {0x787883, 0x6E6E79, 0x60606A, 0x52525B, 0x45454D}, 0x34343C, 0x2F8FFF,
+       0x2F8FFF, 0xFFFFFF, 0x8E8E93, 0x2F8FFF, 0x0A0A0C, 0x2C2C30, 0x1A0D00, 0x000000, 0, 0xFFB020, 0x000000, 0xFFFFFF},
   };
-  const Pal &p = P[theme ? 1 : 0];
+  const Pal &p = P[pal < 3 ? pal : 0];
   C_BG0 = p.bg0, C_BG1 = p.bg1, C_PARK = p.park, C_WATER = p.water, C_BLD = p.bld;
   for (int i = 0; i < 5; i++) C_ROAD[i] = p.road[i];
   C_GLOW = p.glow, C_ROUTE = p.route, C_ROUTE_GLOW = p.route_glow, C_INK = p.ink, C_DIM = p.dim, C_ACCENT = p.accent;
@@ -800,6 +862,22 @@ static void bucket(int n, const uint8_t *lo, const uint8_t *hi, uint16_t *at, ui
     }
 }
 
+// The roads by class, the small ones first, with their boxes (PSRAM): a piece asks each once (it went over all of them in
+// flash five times, once a class)
+struct ClsEdge { int16_t x0, y0, x1, y1; uint16_t e; uint8_t cls; };
+static ClsEdge *by_cls;
+static bool build_classes() {
+  by_cls = ps<ClsEdge>(MAP_EDGES);
+  if (!by_cls) return false;
+  int n = 0;
+  for (int cls = 4; cls >= 0; cls--)
+    for (int i = 0; i < MAP_EDGES; i++) {
+      const MapEdge &e = map_edges[i];
+      if (e.cls == cls) by_cls[n++] = {e.x0, e.y0, e.x1, e.y1, (uint16_t)i, (uint8_t)cls};
+    }
+  return n == MAP_EDGES;
+}
+
 // the map itself — areas, then roads — inside the world rect (map units)
 static void build_static(int16_t qx0, int16_t qy0, int16_t qx1, int16_t qy1) {
   auto vis = [&](int16_t x0, int16_t y0, int16_t x1, int16_t y1) { return x1 >= qx0 && x0 <= qx1 && y1 >= qy0 && y0 <= qy1; };
@@ -812,8 +890,8 @@ static void build_static(int16_t qx0, int16_t qy0, int16_t qx1, int16_t qy1) {
     const MapPoly &p = map_water[i];
     if (vis(p.x0, p.y0, p.x1, p.y1)) add_poly(map_water_pts + p.off * 2, p.n, S_WATER);
   }
-  if (C->v_z > 0.45f) {  // the cells in view and one around (a building sits in the cell of its centre)
-    const int gx0 = gcell(qx0) - 1, gx1 = gcell(qx1) + 1, gy0 = gcell(qy0) - 1, gy1 = gcell(qy1) + 1;
+  if (C->v_z > 0.45f) {  // the cells in view and g_pad around (a building sits in the cell of its centre)
+    const int gx0 = gcell(qx0) - g_pad, gx1 = gcell(qx1) + g_pad, gy0 = gcell(qy0) - g_pad, gy1 = gcell(qy1) + g_pad;
     for (int gy = gy0 < 0 ? 0 : gy0; gy <= gy1 && gy < GM_GN; gy++)
       for (int gx = gx0 < 0 ? 0 : gx0; gx <= gx1 && gx < GM_GN; gx++)
         for (uint32_t k = g_at[gy * GM_GN + gx]; k < g_at[gy * GM_GN + gx + 1]; k++) {
@@ -824,11 +902,13 @@ static void build_static(int16_t qx0, int16_t qy0, int16_t qx1, int16_t qy1) {
   // roads, small classes first
   float zw = sqrtf(C->v_z);
   zw = zw < 0.75f ? 0.75f : zw > 1.25f ? 1.25f : zw;
-  for (int cls = 4; cls >= 0; cls--) {
-    const float rc = WID[cls] * zw * 0.5f, rg = (WID[cls] * 2.6f + 4) * zw * 0.5f;
-    for (int i = 0; i < MAP_EDGES; i++) {
-      const MapEdge &e = map_edges[i];
-      if (e.cls != cls || !vis(e.x0, e.y0, e.x1, e.y1)) continue;
+  for (int cls = 4, at = 0; cls >= 0; cls--) {
+    const float wd = WID[cls] * wid_k;  // (Tilt: wide asphalt, a thin soft edge instead of the neon's glow)
+    const float rc = wd * zw * 0.5f, rg = (wid_k > 1 ? wd + 6 : wd * 2.6f + 4) * zw * 0.5f;
+    for (; at < MAP_EDGES && by_cls[at].cls == cls; at++) {
+      const ClsEdge &b = by_cls[at];
+      if (!vis(b.x0, b.y0, b.x1, b.y1)) continue;
+      const MapEdge &e = map_edges[b.e];
       const int16_t *p = map_epts + e.off * 2;
       float ax, ay, bx, by;
       to_screen(p[0] * INV_U, p[1] * INV_U, ax, ay);
@@ -846,7 +926,30 @@ static void build_live() {
   Ctx &X = *C;
   float zw = sqrtf(X.v_z);
   zw = zw < 0.75f ? 0.75f : zw > 1.25f ? 1.25f : zw;
-  if (!opt_noroute && !roam) {  // the route ahead (2.4 km)
+  if (!opt_noroute && !roam && look == LK_TILT) {  // Tilt: the route laid on the leaning map, thinner with the distance
+    const float rc = 5 * zw, rg = 11 * zw;
+    float x, y, fx0, fy0, fx1, fy1, ax = 0, ay = 0, ak = 1, bx, by, bk;
+    rat(v_s, x, y), to_screen(x, y, fx0, fy0);
+    bool have = tilt_pt(fx0, fy0, ax, ay, ak);
+    const int i0 = ridx(v_s), i1 = ridx(v_s + 1800) + 1, last = i1 < rt.n - 1 ? i1 : rt.n - 1;
+    for (int i = i0 + 1; i <= last; i++) {
+      to_screen(rt.x[i], rt.y[i], fx1, fy1);
+      if (fy0 < GM_TL_CARY - tl_dmax - 200 && fy1 < GM_TL_CARY - tl_dmax - 200) { fx0 = fx1, fy0 = fy1, have = false; continue; }  // (both far beyond)
+      const float L = sqrtf((fx1 - fx0) * (fx1 - fx0) + (fy1 - fy0) * (fy1 - fy0));
+      int n = (int)(L * (1.0f / 48)) + 1;  // (a long stretch in pieces: its width follows the distance)
+      n = n > 16 ? 16 : n;
+      for (int j = 1; j <= n; j++) {
+        const float t = (float)j / n;
+        if (!tilt_pt(fx0 + (fx1 - fx0) * t, fy0 + (fy1 - fy0) * t, bx, by, bk)) { have = false; continue; }
+        if (!have) { ax = bx, ay = by, ak = bk, have = true; continue; }
+        if (!(i == last && j == n) && (bx - ax) * (bx - ax) + (by - ay) * (by - ay) < 64) continue;
+        const float k = (ak + bk) * 0.5f, r = rc * k;
+        add_cap(ax, ay, bx, by, r < 1 ? 1 : r, rg * k, L_ROUTE);
+        ax = bx, ay = by, ak = bk;
+      }
+      fx0 = fx1, fy0 = fy1;
+    }
+  } else if (!opt_noroute && !roam) {  // the route ahead (2.4 km)
     const float rc = 2.5f * zw, rg = 8 * zw;
     float x, y, ax, ay, bx, by;
     // (NFS, the user: "it must not eat the route — the route stays behind the arrow": from 900 m back, more than the
@@ -876,6 +979,11 @@ static void build_live() {
     const float *px = PX[pass], *py = PY[pass];
     float sx[4], sy[4];
     for (int i = 0; i < 4; i++) sx[i] = X.v_ox + c * px[i] - s * py[i], sy[i] = X.v_cary + s * px[i] + c * py[i];
+    if (look == LK_TILT)  // (a plain triangle lying on the ground: bigger, no notch, squashed as the ground is)
+      for (int i = 0; i < 4; i++) {
+        const float qx = px[i] * 1.9f, qy = (i == 2 ? py[1] : py[i]) * 1.9f;
+        sx[i] = X.v_ox + c * qx - s * qy, sy[i] = X.v_cary + (s * qx + c * qy) * 0.74f;
+      }
     if (pass) X.ncar_o = X.ncar;
     for (int i = 0; i < 4; i++) {
       float ax = sx[i], ay = sy[i], bx = sx[(i + 1) & 3], by = sy[(i + 1) & 3];
@@ -1178,7 +1286,8 @@ static void GM_HOT __attribute__((optimize("O2"))) draw_row(int y) {
                      // the circle, 236, and a third more — a ring is read at up to × 1.36 while the zoom is on its way)
 static const float GM_RZ[GM_NR] = {0.6f, 1, 1.6f};  // (the layer's zooms: GM_ZOOMS below)
 #define GM_OVS 704   // the overview: the whole district at ~0.3 px a metre
-#define GM_GOFF 2000.0f  // m: the world's grid starts this far west/north of the centre (every g ≥ 0)
+#define GM_GOFF 2400.0f  // m: the world's grid starts this far west/north of the centre (every g ≥ 0: the map's edge, the
+                         // look whose middle is 235 m ahead of the rider, half a ring at × 0.6 — 2000 was 50 m short)
 static Pic pic_r[GM_NR], pic_ov;
 static Pic *volatile front = &pic_r[1];      // the wanted zoom's ring
 static const Pic *shown = &pic_r[1];         // what this frame's bands read (a ring — at rest the front; or the overview)
@@ -1209,7 +1318,7 @@ static inline int floor32(float v) { const int i = (int)(v + 65536) - 65536; ret
 static int fv_u0, fv_u1, fv_v0, fv_v1;
 static volatile uint32_t fv_seq = 0;
 static uint16_t *cv_strip;  // one piece with a pixel of margin all round, drawn as the screen is, then smoothed in
-static bool cv_ok = false, ov_ok = false;
+static bool cv_ok = false, ov_ok = false, cv_had = false;  // (cv_had: a picture was shown since the start)
 static uint16_t cv_bg;
 // The job: a whole picture (the overview; a new zoom's ring — its middle first when quick): rows jb_ra..jb_rb,
 // columns jb_ua..jb_ub of its grid
@@ -1497,11 +1606,12 @@ static void canvas_start(Pic *P, float cx, float cy, float z, bool quick, float 
 // The first picture, at once: drawn by the job on core 0 while the frame waits (~1 s, as when it was drawn here). Drawn
 // here, in the frame task, it came out wrong in ~800 of its 1024 cells, every time (15 Dec 2026: `gmap first` +
 // `gmap check`; the user saw blurred, sheared blocks round home after each start); the job draws the same cells right
-static void canvas_now(Pic *P, float cx, float cy, float z) {
+// quick (20 Dec 2026: a theme's change) — only what the circle needs: the standstill 0.65 s → ~0.3; the strips grow the rest
+static void canvas_now(Pic *P, float cx, float cy, float z, bool quick = false, float qx = 0, float qy = 0) {
   canvas_stop();
 #ifndef __EMSCRIPTEN__
   if (jb_task) {
-    canvas_start(P, cx, cy, z, false), job_go();
+    canvas_start(P, cx, cy, z, quick, qx, qy), job_go();
     while (jb_state == 1) vTaskDelay(1);
     if (jb_state == 2) canvas_take();
     return;
@@ -1509,7 +1619,7 @@ static void canvas_now(Pic *P, float cx, float cy, float z) {
 #endif
   Ctx *was = C;
   C = &ctx_job;  // (the job's lists: the task is stopped)
-  canvas_start(P, cx, cy, z, false);
+  canvas_start(P, cx, cy, z, quick, qx, qy);
   while (!job_step()) {}
   C = was;
   jb_state = 2, canvas_take();
@@ -1608,6 +1718,75 @@ static void GM_HOT __attribute__((optimize("O2"), noinline)) run_fade(uint16_t *
   }
 static void GM_HOT __attribute__((optimize("O2"))) blit_big(const Pic *P, int ya, int yb) { GM_BLIT_BODY(fr_ro, fr_co, GM_RING - 1) }
 static void GM_HOT __attribute__((optimize("O2"))) blit_ov(const Pic *P, int ya, int yb) { GM_BLIT_BODY(ov_roff, ov_coff, 0xFFFFu) }
+// Tilt's turn: every row its own line of the flat map and its own step; the source — the picture nearest to the row's
+// scale that holds the row whole (tl_src: the overview and the rings, by zoom, as the layout saw them). The same inner
+// runs as the flat turn's
+struct TSrc { const uint16_t *px; const uint32_t *ro; const uint16_t *co; float z, ox, oy; int u0, u1, v0, v1; bool ring; uint8_t id; };
+static TSrc tl_src[GM_NR + 1];
+static int tl_nsrc = 0;
+static uint32_t *t2_ro[GM_NR];  // each ring's cells by g & 1023 (PSRAM: the far rows; the nearest ring's are fr_ro, internal)
+static uint16_t *t2_co[GM_NR];
+static uint32_t tl_rows[GM_NR + 2];  // (measure: rows read from the overview, each ring, nothing)
+static void GM_HOT __attribute__((optimize("O2"))) blit_tilt(int ya, int yb) {
+  const Ctx &X = ctx_frame;
+  const int x0 = hb.x0, x1 = hb.x1;
+  const uint16_t bg = cv_bg;
+  const int ns = tl_nsrc;
+  for (int y = ya; y <= yb; y++) {
+    uint16_t *row = gm_row(y);
+    const int xa = x0 > mp_xa[y] ? x0 : mp_xa[y], xb = x1 < mp_xb[y] ? x1 : mp_xb[y];
+    if (xa > xb) continue;
+    const float inv = tl_inv[y], sx = (xa + 0.5f - X.v_ox) * inv, sy = tl_fy[y];
+    const float fx = X.v_cr * sx + X.v_sr * sy, fy = -X.v_sr * sx + X.v_cr * sy;  // the row's first pixel, flat, from the rider
+    const float need = X.v_z * tl_need[y];
+    const int n = xb - xa, fk = fade_k[y];
+    int first = 0;
+    while (first < ns - 1 && tl_src[first].z < need) first++;
+    bool done = false;
+    int32_t U = 0, V = 0, dU = 0, dV = 0;
+    const TSrc *S = nullptr;
+    for (int t = 0; t < ns && !done; t++) {  // the wanted one, then the finer ones, then the coarser
+      S = &tl_src[first + t < ns ? first + t : ns - 1 - t];
+      const float k = S->z / X.v_z, ki = k * inv;
+      U = (int32_t)((S->z * (X.v_px - S->ox) + k * fx) * 65536), V = (int32_t)((S->z * (X.v_py - S->oy) + k * fy) * 65536);
+      dU = (int32_t)(ki * X.v_cr * 65536), dV = (int32_t)(-ki * X.v_sr * 65536);
+      const int ue = (U + n * dU) >> 16, ve = (V + n * dV) >> 16, us = U >> 16, vs = V >> 16;
+      done = us >= S->u0 && us < S->u1 && vs >= S->v0 && vs < S->v1 && ue >= S->u0 && ue < S->u1 && ve >= S->v0 && ve < S->v1;
+    }
+    if (done) {
+      uint16_t *o = row + xa;
+      if (fk >= 256) {
+        if (S->ring) run_plain<GM_RING - 1>(o, n + 1, U, V, dU, dV, S->px, S->ro, S->co);
+        else run_plain<0xFFFFu>(o, n + 1, U, V, dU, dV, S->px, S->ro, S->co);
+      } else {
+        uint8_t m4[4];
+        for (int i = 0; i < 4; i++) m4[(xa + i) & 3] = (fk + B4[y & 3][(xa + i) & 3]) >> 3;
+        const uint32_t k4 = m4[xa & 3] | m4[(xa + 1) & 3] << 8 | m4[(xa + 2) & 3] << 16 | (uint32_t)m4[(xa + 3) & 3] << 24;
+        if (S->ring) run_fade<GM_RING - 1>(o, n + 1, U, V, dU, dV, S->px, S->ro, S->co, k4);
+        else run_fade<0xFFFFu>(o, n + 1, U, V, dU, dV, S->px, S->ro, S->co, k4);
+      }
+    } else {  // no picture holds the row whole: the coarsest one pixel by pixel, the ground's colour beyond it
+      S = ns ? &tl_src[0] : nullptr;
+      if (S) {
+        const float k = S->z / X.v_z, ki = k * inv;
+        U = (int32_t)((S->z * (X.v_px - S->ox) + k * fx) * 65536), V = (int32_t)((S->z * (X.v_py - S->oy) + k * fy) * 65536);
+        dU = (int32_t)(ki * X.v_cr * 65536), dV = (int32_t)(-ki * X.v_sr * 65536);
+        const uint32_t mk = S->ring ? GM_RING - 1 : 0xFFFFu;
+        for (int x = xa; x <= xb; x++, U += dU, V += dV) {
+          const int ui = U >> 16, vi = V >> 16;
+          row[x] = ui >= S->u0 && ui < S->u1 && vi >= S->v0 && vi < S->v1 ? S->px[S->ro[(uint32_t)vi & mk] + S->co[(uint32_t)ui & mk]] : bg;
+        }
+      } else
+        for (int x = xa; x <= xb; x++) row[x] = bg;
+      for (int x = xa; fk < 256 && x <= xb; x++) {
+        const uint32_t c = HALO_PX(row[x]);
+        uint32_t d = ((c | (c << 16)) & 0x07E0F81F) * (uint32_t)((fk + B4[y & 3][x & 3]) >> 3) >> 5 & 0x07E0F81F;
+        row[x] = HALO_PX((uint16_t)(d | (d >> 16)));
+      }
+    }
+    if (x0 < (int)CX) tl_rows[done ? S->id : GM_NR + 1]++;  // (the left half's core)
+  }
+}
 #ifndef __EMSCRIPTEN__
 // (gmap tb: the turn measured alone — the same loop reading a 64×64 picture in internal RAM: what is the PSRAM's)
 static uint32_t *tb_ro;
@@ -1727,6 +1906,23 @@ static void make_tables() {
   lay_core[L_ROUTE] = spread(rgb565(C_ROUTE)), lay_glow[L_ROUTE] = spread(rgb565(C_ROUTE_GLOW)), lay_ga[L_ROUTE] = 8;
   lay_core[L_CARGLOW] = spread(rgb565(C_CAR_GLOW)), lay_glow[L_CARGLOW] = spread(rgb565(C_CAR_GLOW)), lay_ga[L_CARGLOW] = 11;
   cv_bg = bg_lut[(60 * 60) >> 9];  // (as the screen's background a little off the car)
+  {  // Tilt's rows (the layout's: divisions are fine here)
+    const float t = GM_TL_DEG * PI_F / 180;
+    tl_S = sinf(t), tl_C = cosf(t), tl_P = (GM_TL_CARY - GM_TL_HZ) * tl_S / tl_C;
+    for (int y = 0; y < HALO_H; y++) {
+      const float Y = GM_TL_CARY - (y < GM_TL_Y0 ? GM_TL_Y0 : y) - 0.5f;
+      const float d = Y * tl_P / (tl_P * tl_C - Y * tl_S);
+      tl_fy[y] = -d, tl_inv[y] = (tl_P + d * tl_S) / tl_P;
+      // The picture a row asks for: near the rider one up to 1.25 × too coarse at most (crisp); far away a coarser one
+      // on purpose, down to 2.5 × — a far row is a wide line of the map, rows apart from its neighbours' (each pixel
+      // run a miss of the PSRAM's cache: the far third of the rows cost as much as the rest), and it is dim anyway
+      const float sc = 1 / tl_inv[y];
+      float f = (sc - 0.34f) / 0.46f;
+      f = f < 0 ? 0 : f > 1 ? 1 : f;
+      tl_need[y] = sc * (0.3f + 0.32f * f);
+    }
+    tl_dmax = -tl_fy[GM_TL_Y0] + 12;
+  }
   set_col[S_PARK] = HALO_PX(rgb565(C_PARK)), set_col[S_WATER] = HALO_PX(rgb565(C_WATER));
   set_col[S_BLD] = HALO_PX(rgb565(C_BLD)), set_col[S_CAR] = HALO_PX(rgb565(C_CAR));
 }
@@ -1739,6 +1935,9 @@ static void apply_look() {
     float a = 0;  // darkness 0..1
     if (t < 0.20f && D.fade_top) a = 0.58f * ss(1 - t / 0.20f);
     else if (t > 0.67f && D.fade_bot) a = 0.86f * ss((t - 0.67f) / 0.30f);
+    if (look == LK_TILT) {  // the far end melts into black (every faded row costs the turn: no more of them than it takes)
+      a = y < GM_TL_Y0 ? 1 : y < GM_TL_Y0 + 54 ? 1 - ss((y - GM_TL_Y0 + 10) / 64.0f) : 0;
+    }
     fade_k[y] = fade_b[y] = (uint16_t)(256 * (1 - a) + 0.5f);
     const int w = circ_w[y];
     int xa = (int)CX - w, xb = (int)CX + w;
@@ -1803,6 +2002,22 @@ static void set_roam(bool on, bool keep) {
   }
 #endif
 }
+// The commands' wishes that make a route (gmap roam, gmap demo): done by the frame's own task — made in loop()'s, the
+// frame could read the route half built
+static volatile int8_t rq_roam = -1;
+static volatile bool rq_demo = false;
+static void requests() {
+  if (rq_roam >= 0) {
+    const bool on = rq_roam;
+    rq_roam = -1, set_roam(on, true);
+  }
+  if (rq_demo) {
+    rq_demo = false;
+    float cx, cy;
+    rat(sim_s, cx, cy);
+    nv_mode = NV_DEMO, nv_did = 0, next_route(nearest_node(cx, cy)), gps.reset = true, nav_tell(0);
+  }
+}
 static void set_racers(bool on, bool keep) {
   if (on == rc_on) return;
   rc_on = on, rc_reset = true;
@@ -1811,6 +2026,17 @@ static void set_racers(bool on, bool keep) {
   if (keep) {
     Preferences pf;
     if (pf.begin("gmap", false)) pf.putBool("racers", rc_on), pf.end();
+  }
+#endif
+}
+static void set_home_mark(bool on, bool keep) {
+  if (on == home_on) return;
+  home_on = on;
+  halo_damage_all();
+#ifndef __EMSCRIPTEN__
+  if (keep) {
+    Preferences pf;
+    if (pf.begin("gmap", false)) pf.putBool("homemk", home_on), pf.end();
   }
 #endif
 }
@@ -1846,12 +2072,12 @@ static void release() {
   ctx_free(ctx_frame), ctx_free(ctx_job);
   for (Pic *p : {&pic_r[0], &pic_r[1], &pic_r[2], &pic_ov}) heap_caps_free(p->px), p->px = nullptr;
   free(cv_roff), free(cv_coff), cv_roff = nullptr, cv_coff = nullptr;
-  free(cv_strip), free(icaps), free(icb), free(adj), free(elen), free(rw), free(bld), free(bld_pts), free(g_at), free(g_list);
+  free(cv_strip), free(icaps), free(icb), free(adj), free(elen), free(rw), free(bld), free(bld_pts), free(g_at), free(g_list), free(by_cls), by_cls = nullptr;
   free(inner), free(rt.x), free(rt.y), free(rt.d), free(rt.vl), free(rt.e), free(kd_keep), free(kd_add);
   kd_keep = nullptr, kd_add = nullptr, kd_a = -1;
   cv_strip = nullptr, icaps = nullptr, icb = nullptr, adj = nullptr, elen = nullptr, rw = nullptr, bld = nullptr;
   bld_pts = nullptr, g_at = nullptr, g_list = nullptr, inner = nullptr, rt.x = rt.y = rt.d = rt.vl = nullptr, rt.e = nullptr;
-  front = &pic_r[1], shown = &pic_r[1], cv_ok = ov_ok = false, ready = false;
+  front = &pic_r[1], shown = &pic_r[1], cv_ok = ov_ok = cv_had = false, ready = false;
   for (int i = 0; i < GM_NR; i++) rg_ok[i] = false, rg_urgent[i] = false;
 }
 static bool init() {
@@ -1861,12 +2087,12 @@ static bool init() {
     if (pf.begin("gmap", true)) theme_want = pf.getUChar("theme", 0) ? 1 : 0, pf.end();
   }
 #endif
-  theme = theme_want, apply_theme();
+  theme = theme_want, pal = theme ? 1 : 0, tilt_on = false, wid_k = 1, apply_theme();
   make_tables();
 #ifndef __EMSCRIPTEN__
   {
     Preferences pf;
-    if (pf.begin("gmap", true)) nfs = pf.getBool("nfs", false), roam = pf.getBool("roam", false), rc_on = pf.getBool("racers", true), pf.end();
+    if (pf.begin("gmap", true)) nfs = pf.getBool("nfs", false), roam = pf.getBool("roam", false), rc_on = pf.getBool("racers", true), home_on = pf.getBool("homemk", true), pf.end();
   }
 #endif
   look = nfs ? LK_NFS : look_pick;
@@ -1877,7 +2103,7 @@ static bool init() {
   rt.x = ps<float>(GM_RMAX), rt.y = ps<float>(GM_RMAX), rt.d = ps<float>(GM_RMAX), rt.vl = ps<float>(GM_RMAX), rt.e = ps<uint16_t>(GM_RMAX);
   if (!rw || !inner || !bld || !bld_pts || !rt.x || !rt.y || !rt.d || !rt.vl || !rt.e) return false;
   memcpy(bld, map_bld, sizeof map_bld), memcpy(bld_pts, map_bld_pts, sizeof map_bld_pts);
-  if (!build_graph() || !build_grid()) return false;
+  if (!build_graph() || !build_grid() || !build_classes()) return false;
   cv_roff = ps<uint32_t>(GM_CVS), cv_coff = ps<uint16_t>(GM_CVS);
   if (!cv_roff || !cv_coff) return false;
   for (int i = 0; i < GM_NR; i++) {
@@ -1912,6 +2138,7 @@ static bool init() {
 #else
   home_node = inner[0];
 #endif
+  keep_round_trips();
   trips = 0, sim_s = sim_v = sim_t = sim_a = 0, gps.reset = true;
   rc_reset = true;
   // 18 Dec 2026, the user: "the pairing with the phone doesn't work — for now just the demo trip: it drives somewhere
@@ -1922,7 +2149,7 @@ static bool init() {
   nav_tell(0);
   cam_h = rhead(0), cam_z = opt_zoom, last_ms = 0;
 #ifndef __EMSCRIPTEN__
-  if (!jb_task) xTaskCreatePinnedToCore(job_task, "gmap_job", 6144, nullptr, 1, &jb_task, 0);
+  if (!jb_task && xTaskCreatePinnedToCore(job_task, "gmap_job", 6144, nullptr, 1, &jb_task, 0) != pdPASS) return false;
 #endif
   return true;
 }
@@ -1955,6 +2182,7 @@ struct Racer {
 };
 static Racer rcr[GM_RACERS];
 static bool rc_show = false;
+static float rc_k[GM_RACERS], mk_k = 1;  // (Tilt: each one's scale on the leaning map; the finish's)
 static const uint32_t C_RACER[GM_RACERS] = {0xFFD84A, 0xFF5AD0, 0xFF8E4A, 0xB98AFF, 0xFF5A6E, 0x4AFFD8};
 static const uint32_t C_RACER_T[GM_RACERS] = {0xFF3B2E, 0xFF8A7E, 0xE02C20, 0xFFB0A6, 0xFF5E50, 0xC4261C};  // (Roadster: reds)
 static void racer_at(const Racer &r, float &x, float &y) {
@@ -2113,12 +2341,14 @@ static uint64_t fr_cyc[4];  // (measure: the layout — the drive, the camera an
 static uint32_t fr_caps, fr_ps;  // (capsules, frames whose capsules stayed in PSRAM)
 static void frame(float dt) {
   uint32_t fc0 = GM_CC0();
-  if (theme != theme_want) {  // a new theme: its colours, then the map's pictures anew (the first one at once — ~1 s)
-    theme = theme_want, apply_theme(), make_tables(), apply_look();
+  if (theme != theme_want || tilt_on != (look == LK_TILT)) {  // a new theme (or Tilt, its own colours and widths, coming or going): its colours, then the map's pictures anew (the first one at once — ~1 s)
+    theme = theme_want, tilt_on = look == LK_TILT, pal = theme ? 1 : tilt_on ? 2 : 0, wid_k = tilt_on ? 2 : 1;
+    apply_theme(), make_tables(), apply_look();
     kd_a = -1, cv_ok = ov_ok = false;
     halo_damage_all();
   }
   const float sdt = opt_pause ? 0 : dt * opt_speed;
+  requests();
   nav_poll();
   if (nv_mode == NV_LIVE) {  // the phone's fixes move the screen (real time: the pace is the demo's)
     step_live(dt);
@@ -2182,6 +2412,7 @@ static void frame(float dt) {
   F0.v_px = px, F0.v_py = py, F0.v_z = cam_z * gm_vs, v_s = s, v_h = view == 2 || parked ? hd : cam_h;
   v_rot = -(cam_h + PI_F / 2), F0.v_cr = cosf(v_rot), F0.v_sr = sinf(v_rot);
   F0.v_cary = CY + gm_vy + (LK[look].car_y - CY) * gm_vs, F0.v_ox = CX + (LK[look].car_x - CX) * gm_vs;  // (Classic: CAR_DY below)
+  if (look == LK_TILT) F0.v_z = cam_z, F0.v_cary = GM_TL_CARY, F0.v_ox = CX;  // (its rows' tables are for this very place)
   if (square) {  // (exactly: cosf(π/2) is 4e-8, not 0 — the turn's 16.16 steps must be whole)
     const int q = ((int)roundf(v_rot / (PI_F / 2)) % 4 + 4) % 4;
     F0.v_cr = q == 0 ? 1 : q == 2 ? -1 : 0, F0.v_sr = q == 1 ? 1 : q == 3 ? -1 : 0;
@@ -2220,10 +2451,21 @@ static void frame(float dt) {
     }
   }
   racers_step(sdt, px, py);
+  mk_k = 1;
+  if (look == LK_TILT)  // the racers onto the leaning map, smaller with the distance
+    for (int i = 0; i < GM_RACERS; i++) {
+      Racer &r = rcr[i];
+      rc_k[i] = 1;
+      if (!r.on) continue;
+      r.vis = tilt_pt(r.sx, r.sy, r.sx, r.sy, rc_k[i]) && r.sy > GM_TL_Y0 + 24 && (r.sx - CX) * (r.sx - CX) + (r.sy - CY) * (r.sy - CY) < 250 * 250;
+    }
+  else
+    for (int i = 0; i < GM_RACERS; i++) rc_k[i] = 1;
   {  // marks
     float x, y;
     rat(rt.len, x, y), to_screen(x, y, dest_sx, dest_sy);
     dest_vis = !roam && !rt.home && dest_sx > -20 && dest_sx < HALO_W + 20 && dest_sy > -20 && dest_sy < HALO_H + 20;
+    if (look == LK_TILT) dest_vis = !roam && !rt.home && tilt_pt(dest_sx, dest_sy, dest_sx, dest_sy, mk_k) && dest_sy > GM_TL_Y0 + 30;
 #ifdef MAP_HOME_X
     // off the circle: held on the rim in its direction, like the N; near the N it steps inward, out of the letter's way
     to_screen(MAP_HOME_X * INV_U, MAP_HOME_Y * INV_U, home_sx, home_sy);
@@ -2233,25 +2475,40 @@ static void frame(float dt) {
       const float near_n = 1 - fabsf(dn) / 0.24f, rp = CX - 26 - (near_n > 0 ? 38 * near_n : 0);
       if (d > rp) home_sx = CX + dx * rp / d, home_sy = CY + dy * rp / d;
     } else {  // a look: off the map's part of the screen — held on its edge, on the line from the rider to home
-      auto ok = [](float x0, float y0) {
-        for (int dy = -22; dy <= 22; dy += 22) {
-          const int r = (int)y0 + dy;
-          if (r < 0 || r >= HALO_H || x0 < mp_xa[r] + 22 || x0 > mp_xb[r] - 22) return false;
+      // Its room: the glass's circle and the look's straight sides, each 24 px in — exact numbers, not the rows'
+      // tables (19 Dec 2026, the user: "on the edge it moves as if on a square grid, not along the circle — it must
+      // glide along the arc": the search went in 3 px steps over whole rows — steps of several pixels where the
+      // circle is steep). The room is convex and the rider is inside it: the way out along the line is the nearest
+      // of the sides' crossings — one sqrt a frame, no loop
+      {
+        const LookDef &D = LK[look];
+        const float ax = F0.v_ox, ay = F0.v_cary, dx = home_sx - ax, dy = home_sy - ay;
+        const float HM = 24, rr = CX - HM;
+        float t = 1;  // (the line's part from the rider, 0..1: 1 — home itself)
+        auto side = [&](float p, float dp, float lim, bool above) {  // p + t·dp ≥ lim (above) or ≤ lim
+          if (above ? p + dp < lim : p + dp > lim) {
+            const float k = dp != 0 ? (lim - p) / dp : 0;
+            if (k < t) t = k;
+          }
+        };
+        if (D.x0 > 0) side(ax, dx, D.x0 + HM, true);
+        if (D.y0 > 0) side(ay, dy, D.y0 + HM, true);
+        if (D.y1 < HALO_H) side(ay, dy, D.y1 - HM, false);
+        const float hx = home_sx - CX, hy = home_sy - CY;
+        if (hx * hx + hy * hy > rr * rr) {  // |a + t·d − c| = rr, the root ahead
+          const float fx = ax - CX, fy = ay - CY, qa = dx * dx + dy * dy, qb = fx * dx + fy * dy, qc = fx * fx + fy * fy - rr * rr;
+          const float disc = qb * qb - qa * qc;
+          const float k = qa > 1e-6f && disc > 0 ? (-qb + sqrtf(disc)) / qa : 0;
+          if (k < t) t = k;
         }
-        return true;
-      };
-      if (!ok(home_sx, home_sy)) {
-        const float dx = home_sx - F0.v_ox, dy = home_sy - F0.v_cary, d = sqrtf(dx * dx + dy * dy) + 1e-3f;
-        const float ux = dx / d, uy = dy / d;
-        float t = 0;
-        while (t < d && ok(F0.v_ox + ux * (t + 3), F0.v_cary + uy * (t + 3))) t += 3;
-        home_sx = F0.v_ox + ux * t, home_sy = F0.v_cary + uy * t;
+        if (t < 0) t = 0;
+        if (t < 1) home_sx = ax + dx * t, home_sy = ay + dy * t;
       }
       if (LK[look].card && v_man >= 0 && home_sy < 126 && fabsf(home_sx - CX) < 112) home_sy = 126;  // (out from under the card)
       const float hx = MAP_HOME_X * INV_U - px, hy = MAP_HOME_Y * INV_U - py, hm = sqrtf(hx * hx + hy * hy);
       fmt_dist(s_hdist, sizeof s_hdist, hm), fmt_split(s_hnum, sizeof s_hnum, s_hunit, sizeof s_hunit, hm);
     }
-    home_vis = look != LK_NFS;  // (NFS: no marks but the route's end)
+    home_vis = home_on && look != LK_NFS && look != LK_TILT;  // (NFS, Tilt: no marks but the route's end; off — the shade's button Home)
 #endif
   }
   // The pictures: a ring a zoom, each following a point on the route ahead of where the screen's middle is at its zoom
@@ -2277,7 +2534,7 @@ static void frame(float dt) {
     const float twx = F0.v_px + mx / wz, twy = F0.v_py + my / wz;
     float ncx = twx + cosf(hd) * ahead, ncy = twy + sinf(hd) * ahead;
     if (view != 2) {
-      const float sa = s + ahead + (CY - F0.v_cary) / wz;
+      const float sa = s + ahead + (F0.v_cary - CY) / wz;  // (the rider below the middle: the middle is that much ahead)
       rat(sa < rt.len ? sa : rt.len, ncx, ncy);
       const float dx = ncx - twx, dy = ncy - twy, d = sqrtf(dx * dx + dy * dy);
       if (d > ahead) ncx = twx + dx * ahead / d, ncy = twy + dy * ahead / d;
@@ -2297,7 +2554,10 @@ static void frame(float dt) {
   if (!cv_ok) {  // the first one: the wanted zoom's, at once; the others and the overview in the background
     for (int i = 0; i < GM_NR; i++) rg_ok[i] = false;
     ov_ok = false;
-    canvas_now(&pic_r[wi], aim_x[wi], aim_y[wi], GM_RZ[wi]);
+    // (a zoom on its way and Tilt read more than the circle at 1 : 1 — the open shade, the map behind it a little smaller, still fits; the first picture after a start — whole, as it was)
+    const bool quick = cv_had && look != LK_TILT && fabsf(cam_z - GM_RZ[wi]) < 0.02f * GM_RZ[wi] && 236 * GM_RZ[wi] <= 268 * F0.v_z;
+    cv_had = true;
+    canvas_now(&pic_r[wi], aim_x[wi], aim_y[wi], GM_RZ[wi], quick, mid_x[wi], mid_y[wi]);
   }
   if (jb_state == 2) canvas_take();
   {
@@ -2383,6 +2643,37 @@ static void frame(float dt) {
     shown = &pic_ov;
     fv_u0 = fv_v0 = 0, fv_u1 = fv_v1 = GM_OVS;
   } else shown = front, fv_u0 = fv_u1 = fv_v0 = fv_v1 = 0;  // (nothing yet: the ground's colour)
+  if (look == LK_TILT) {  // Tilt: every picture there is, by zoom — each row takes its own (blit_tilt)
+    if (!t2_ro[0])
+      for (int i = 0; i < GM_NR; i++) t2_ro[i] = ps<uint32_t>(GM_RING), t2_co[i] = ps<uint16_t>(GM_RING);  // (in internal RAM the turn was no faster: 7.1–7.5 against 7.3–7.7 ms a core)
+    int ns = 0;
+    if (ov_ok) tl_src[ns++] = {pic_ov.px, ov_roff, ov_coff, pic_ov.z, pic_ov.ox, pic_ov.oy, 0, GM_OVS, 0, GM_OVS, false, 0};
+    static int q_u0[GM_NR], q_u1[GM_NR], q_v0[GM_NR], q_v1[GM_NR];
+    for (int i = 0; i < GM_NR; i++) {
+      const Pic &P = pic_r[i];
+      if (!rg_ok[i] || !t2_ro[i] || !t2_co[i]) continue;
+      const int u0 = i == pick ? pu0 : (int)P.vu0, u1 = i == pick ? pu1 : (int)P.vu1, v0 = i == pick ? pv0 : (int)P.vv0, v1 = i == pick ? pv1 : (int)P.vv1;
+      if (u1 <= u0 || v1 <= v0) continue;
+      if (u0 != q_u0[i] || u1 != q_u1[i]) {
+        q_u0[i] = u0, q_u1[i] = u1;
+        int m = u0 % GM_CVS;
+        for (int g = u0; g < u1; g++) {
+          t2_co[i][g & (GM_RING - 1)] = cv_coff[m];
+          if (++m == GM_CVS) m = 0;
+        }
+      }
+      if (v0 != q_v0[i] || v1 != q_v1[i]) {
+        q_v0[i] = v0, q_v1[i] = v1;
+        int m = v0 % GM_CVS;
+        for (int g = v0; g < v1; g++) {
+          t2_ro[i][g & (GM_RING - 1)] = cv_roff[m];
+          if (++m == GM_CVS) m = 0;
+        }
+      }
+      tl_src[ns++] = {P.px, i == pick ? fr_ro : t2_ro[i], i == pick ? fr_co : t2_co[i], P.z, P.ox, P.oy, u0, u1, v0, v1, true, (uint8_t)(1 + i)};
+    }
+    tl_nsrc = ns;
+  }
   __sync_synchronize();
   fv_seq = fv_seq + 1;
   jb_pace = opt_pace && pick == wi && t_front > 3;
@@ -2512,7 +2803,8 @@ static inline uint16_t dim_px(uint32_t rgb, float A) {
 static void GM_HOT __attribute__((optimize("O2"))) panel_band(int ya, int yb, float A) {
   const LookDef &D = LK[look];
   if (D.x0 <= 0 && D.y0 <= 0 && D.y1 >= HALO_H) return;
-  const uint16_t pp = dim_px(C_PANEL, A), lp = dim_px(C_LINE, A);  // (the accent at 0.55 over the panel)
+  const bool tl = look == LK_TILT;  // (Tilt: plain black above the map — what its far end fades into; no line, no dots)
+  const uint16_t pp = tl ? 0 : dim_px(C_PANEL, A), lp = dim_px(C_LINE, A);  // (the accent at 0.55 over the panel)
   const uint16_t dp = dim_px(C_DOT, A);
   for (int y = ya; y <= yb; y++) {
     const int w = circ_w[y];
@@ -2520,7 +2812,7 @@ static void GM_HOT __attribute__((optimize("O2"))) panel_band(int ya, int yb, fl
     const int cl = hb.x0 > (int)CX - w ? hb.x0 : (int)CX - w, cr = hb.x1 < (int)CX + w ? hb.x1 : (int)CX + w;
     uint16_t *row = gm_row(y);
     const int a = mp_xa[y], b = mp_xb[y];
-    const bool hl = (D.y1 < HALO_H && (y == D.y1 || y == D.y1 + 1)) || (D.y0 > 0 && (y == D.y0 - 1 || y == D.y0 - 2));
+    const bool hl = !tl && ((D.y1 < HALO_H && (y == D.y1 || y == D.y1 + 1)) || (D.y0 > 0 && (y == D.y0 - 1 || y == D.y0 - 2)));
     if (a > b) {
       const uint16_t c = hl ? lp : pp;
       for (uint16_t *o = row + cl, *e = row + cr; o <= e; o++) *o = c;
@@ -2530,7 +2822,7 @@ static void GM_HOT __attribute__((optimize("O2"))) panel_band(int ya, int yb, fl
       for (int x = a - 2 > cl ? a - 2 : cl; x <= cr && x < a; x++) row[x] = lp;
       for (uint16_t *o = row + (b + 1 > cl ? b + 1 : cl), *e = row + cr; o <= e; o++) *o = pp;
     }
-    if (theme && (y & 15) == 8 && !hl)  // (Roadster: the panel's dotted ground)
+    if (theme && !tl && (y & 15) == 8 && !hl)  // (Roadster: the panel's dotted ground)
       for (int x = (cl & ~15) + 8; x <= cr; x += 16)
         if (x >= cl && (a > b || x < a - 3 || x > b)) row[x] = dp;
   }
@@ -2548,7 +2840,7 @@ static void hud_look(int ya, int yb, float A) {
   const bool man = v_man >= 0;
   const HaloMask *tic = man ? turn_icon(rt.man[v_man]) : nullptr;
   // The turn's icon by its height on the glass: the arrows, the flag and the house are drawn in different sizes
-  auto turn = [&](float cx, float cy, int h) { ico(tic == &gm_ic_home ? gm_ic_homeb : *tic, cx, cy, h * (1.0f / 84), C_ROUTE); };  // (h: the icon's cell; the arrow fills about two thirds of it)
+  auto turn = [&](float cx, float cy, int h, uint32_t col = 0x1000000) { ico(tic == &gm_ic_home ? gm_ic_homeb : *tic, cx, cy, h * (1.0f / 84), col > 0xFFFFFF ? C_ROUTE : col); };  // (h: the icon's cell; the arrow fills about two thirds of it)
   switch (look) {
     case LK_CHIP:  // all over the map: the speed at the bottom
       txt(gm_n88, s_speed, CX + 34, 442, C_INK, 2, -1);
@@ -2588,6 +2880,17 @@ static void hud_look(int ya, int yb, float A) {
       ico(gm_ic_home, 96, 342, 0.9f, C_HOME);
       txt(gm_n26, s_hdist, 102, 386, C_HOME, 1, pbg);
       break;
+    case LK_TILT: {  // the turn's arrow on the left, the metres to it and the street in the middle (no speed: the user)
+      const int32_t kbg = A >= 0.999f ? 0 : -1;  // (on the black above the map)
+      if (man && in(70, 190)) {
+        turn(100, 128, 124, C_INK);
+        const float wn = halo_text_width(gm_d56, s_dnum), wu = halo_text_width(gm_n26, s_dunit), xl = 252 - (wn + 8 + wu) / 2;
+        txt(gm_d56, s_dnum, xl, 144, C_INK, 0, kbg);
+        txt(gm_n26, s_dunit, xl + wn + 8, 144, C_INK, 0, kbg);
+      }
+      if (s_sign[0]) txt(gm_t22, s_sign, man ? 252 : CX, man ? 178 : 146, C_DIM, 1, kbg);
+      break;
+    }
     case LK_WIDE:  // a wide strip: the speed huge
       if (man) turn(72, 132, 82), txt(gm_n26, s_dist, 106, 144, C_INK, 0, pbg);
       txt(gm_c132, s_speed, 104, 292, C_INK, 1, pbg);
@@ -2596,7 +2899,7 @@ static void hud_look(int ya, int yb, float A) {
       txt(gm_n26, s_hdist, 92, 372, C_HOME, 0, pbg);
       break;
   }
-  if (D.sign_w && sign_w && in(D.sign_y - 19, D.sign_y + 19)) {  // the street's sign
+  if (D.sign_w && sign_w && look != LK_TILT && in(D.sign_y - 19, D.sign_y + 19)) {  // the street's sign (Tilt: plain letters, above)
     if (theme) {  // (Roadster: a dark plate in a thin red outline, the street in red)
       halo_rrect(D.sign_x - sign_w / 2.0f, D.sign_y - 18, D.sign_x + sign_w / 2.0f, D.sign_y + 18, 3, C_ACCENT, A);
       halo_rrect(D.sign_x - sign_w / 2.0f + 1.5f, D.sign_y - 16.5f, D.sign_x + sign_w / 2.0f - 1.5f, D.sign_y + 16.5f, 1.5f, C_DARK, A);
@@ -2613,7 +2916,8 @@ static void draw_band() {
   uint32_t c0 = GM_CC();
   Ctx *was = C;
   C = &ctx_frame;
-  if (shown->S == GM_OVS) blit_ov(shown, ya, yb);
+  if (look == LK_TILT) blit_tilt(ya, yb);
+  else if (shown->S == GM_OVS) blit_ov(shown, ya, yb);
   else blit_big(shown, ya, yb);
   uint32_t c1 = GM_CC();
   pf_cyc[core][0] += c1 - c0;
@@ -2630,16 +2934,17 @@ static void draw_band() {
     for (int i = 0; i < GM_RACERS; i++) {
       const Racer &r = rcr[i];
       // (the user: "a bit bigger — about my arrow's size")
-      if (r.vis && in(r.sy - 15, r.sy + 15)) halo_circle(r.sx, r.sy, 14, C_RIM, A), halo_circle(r.sx, r.sy, 11, (theme ? C_RACER_T : C_RACER)[i], A);
+      if (r.vis && in(r.sy - 15, r.sy + 15)) halo_circle(r.sx, r.sy, 14 * rc_k[i], C_RIM, A), halo_circle(r.sx, r.sy, 11 * rc_k[i], (theme ? C_RACER_T : C_RACER)[i], A);
     }
   if (dest_vis && in(dest_sy - 10, dest_sy + 10)) {
     if (theme) halo_rrect(dest_sx - 9, dest_sy - 9, dest_sx + 9, dest_sy + 9, 2, C_ROUTE, A), halo_rrect(dest_sx - 5, dest_sy - 5, dest_sx + 5, dest_sy + 5, 1, C_BG1, A);
-    else halo_circle(dest_sx, dest_sy, 9, C_ROUTE, A), halo_circle(dest_sx, dest_sy, 4, C_BG1, A);
+    else halo_circle(dest_sx, dest_sy, 9 * (mk_k < 0.6f ? 0.6f : mk_k), C_ROUTE, A), halo_circle(dest_sx, dest_sy, 4 * (mk_k < 0.6f ? 0.6f : mk_k), C_BG1, A);
   }
   if (home_vis && in(home_sy - 20, home_sy + 20)) {
     if (look == LK_CLASSIC) {
       halo_circle(home_sx, home_sy, 17, C_DARK, 0.85f * A);
-      halo_mask(gm_ic_home, home_sx - gm_ic_home.w / 2.0f, home_sy - gm_ic_home.h / 2.0f, C_ACCENT, A);
+      // (0.997: the scaled path — the house at fractions of a pixel, with its disc; at 1 it snaps to whole pixels and shakes on the rim)
+      halo_mask(gm_ic_home, home_sx - gm_ic_home.w * 0.4985f, home_sy - gm_ic_home.h * 0.4985f, C_ACCENT, A, 0.997f);
     } else {  // (a look: home is orange everywhere — the mark and its distance)
       if (theme) {  // (Roadster: a dark square in a red outline, the house white-hot)
         halo_rrect(home_sx - 19, home_sy - 19, home_sx + 19, home_sy + 19, 3, C_ACCENT, A);
@@ -2711,11 +3016,11 @@ static void command(const char *a) {
   else if (!strcmp(w, "roam")) {  // gmap roam [0 | 1]: the free ride, as the shade's button (none — the other one)
     int on = -1;
     sscanf(a, "%*s %d", &on);
-    set_roam(on < 0 ? !roam : on != 0, true);
-    LOG("gmap roam: %d\n", roam);
+    rq_roam = on < 0 ? !roam : on != 0;
+    LOG("gmap roam: %d\n", rq_roam);
   }
   else if (!strcmp(w, "rc")) {  // (debug) the racers: each one's speed, its turn's, whom it follows
-    for (int i = 0; i < GM_RACERS; i++) {
+    for (int i = 0; i < GM_RACERS && ready; i++) {
       const Racer &r = rcr[i];
       LOG("gmap rc %d: %s%s, %.0f km/h (cruise %.0f x %.2f), turn at %.0f km/h in %.0f m, follows %d\n", i, r.on ? "on" : "off",
           r.vis ? " seen" : "", r.v * 3.6f, r.cruise * 3.6f, r.mood, r.vcorn > 90 ? 0.0f : r.vcorn * 3.6f, elen[r.e] - r.t, r.lead);
@@ -2726,6 +3031,12 @@ static void command(const char *a) {
     sscanf(a, "%*s %d", &on);
     set_theme(on < 0 ? !theme_want : on, true);
     LOG("gmap theme: %d\n", theme_want);
+  }
+  else if (!strcmp(w, "mark")) {  // gmap mark [0 | 1]: home's mark on the map, as the shade's button
+    int on = -1;
+    sscanf(a, "%*s %d", &on);
+    set_home_mark(on < 0 ? !home_on : on != 0, true);
+    LOG("gmap mark: %d, at %.1f %.1f\n", home_on, home_sx, home_sy);
   }
   else if (!strcmp(w, "racers")) {  // gmap racers [0 | 1]: the dots, as the shade's button
     int on = -1;
@@ -2747,9 +3058,7 @@ static void command(const char *a) {
     chk_req = true, job_go();
 #endif
   } else if (!strcmp(w, "demo")) {  // the random trips from home, as before
-    float cx, cy;
-    rat(sim_s, cx, cy);
-    nv_mode = NV_DEMO, nv_did = 0, next_route(nearest_node(cx, cy)), gps.reset = true, nav_tell(0);
+    rq_demo = true;
   }
   else if (!strcmp(w, "car")) opt_view = 0;
   else if (!strcmp(w, "gps")) opt_view = 1;
@@ -2781,6 +3090,14 @@ static void command(const char *a) {
         nv_fix ? "on the map" : "none", nv_fx, nv_fy, nv_fv, nv_mode == NV_LIVE ? gps.s_disp : sim_s, rt.len);
     LOG("gmap pictures: %u drawn, last %u ms, max %u ms; the overview shown %u frames of %u; scaled %u; rings %d%d%d\n", (unsigned)st_pics,
         (unsigned)st_last, (unsigned)st_max, (unsigned)st_ovf, (unsigned)st_frames, (unsigned)st_soft, rg_ok[0], rg_ok[1], rg_ok[2]);
+    if (look == LK_TILT)
+      LOG("gmap tilt rows: overview %u, rings %u %u %u, none %u\n", (unsigned)tl_rows[0], (unsigned)tl_rows[1], (unsigned)tl_rows[2],
+          (unsigned)tl_rows[3], (unsigned)tl_rows[4]), memset(tl_rows, 0, sizeof tl_rows);
+    if (look == LK_TILT)
+      for (int i = 0; i < tl_nsrc; i++)
+        LOG("gmap tilt src %d: id %d z %.2f, V %d..%d x %d..%d; camera z %.2f, need at rows 240/300/372/440: %.2f %.2f %.2f %.2f\n", i, tl_src[i].id,
+            tl_src[i].z, tl_src[i].u0, tl_src[i].u1, tl_src[i].v0, tl_src[i].v1, ctx_frame.v_z, ctx_frame.v_z * tl_need[240],
+            ctx_frame.v_z * tl_need[300], ctx_frame.v_z * tl_need[372], ctx_frame.v_z * tl_need[440]);
     for (int t = 0; t < 2; t++)
       for (int g = 0; g < 3; g++)
         LOG("gmap frames %s, angle %s: job off %u (missed %u), job on %u (missed %u)\n", t ? "turning" : "straight",
@@ -2817,7 +3134,7 @@ static const float GM_ZOOMS[3] = {0.6f, 1, 1.6f};
 static void gm_layer_free(FaceRun &R) {
   if (!R.gm) return;
   R.gm = false;
-  if (--gm::users <= 0) gm::users = 0, gm::release();
+  if (--gm::users <= 0) gm::users = 0, gm::failed = false, gm::release();  // (no memory once — tried again the next time)
 }
 static void gm_layer_build(const FaceScreen &S, int i) {
   FaceRun &R = S.run[i];
@@ -2841,6 +3158,11 @@ static void gm_nfs_set(bool on) {
 static bool gm_racers_is_on() { return gm::rc_on; }
 static void gm_racers_toggle() {
   if (gm::ready) gm::set_racers(!gm::rc_on, true);
+}
+// The shade's button Home (SI_MAPHOME): home's mark on the map on / off
+static bool gm_homemark_is_on() { return gm::home_on; }
+static void gm_homemark_toggle() {
+  if (gm::ready) gm::set_home_mark(!gm::home_on, true);
 }
 // The shade's button Roadster (SI_MAPTH): the red theme on / off
 static bool gm_theme_is_on() { return gm::theme_want != 0; }

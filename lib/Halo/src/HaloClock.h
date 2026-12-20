@@ -56,6 +56,10 @@ static volatile uint16_t hclk_syncs, hclk_nonet;  // syncs done, of them without
 // The access point and channel that answered last (ARDUINO_EVENT_WIFI_STA_CONNECTED): the next join goes straight there
 static uint8_t hclk_bssid[6];
 static volatile uint8_t hclk_chan;
+// A join refused (a router turns down the first one after a start now and then, and ESP-IDF tries no more: "no network"
+// after 15 s, the weather 10 minutes later — the C6, 30 Nov 2026; the 1.75 G, 20 Dec): asked again. Not on the 2.06
+static volatile uint32_t hclk_refused_ms;  // 0 — not
+static volatile uint8_t hclk_refused_why;
 #ifdef HALO_WIFI_KEEP
 #define HCLK_JOIN_MS 60000  // (the P4: Wi-Fi through the C6 — its own pace; as before)
 #else
@@ -135,25 +139,44 @@ static void hclk_sync(bool forced = false) {
   bool direct = false;
   if (WiFi.status() != WL_CONNECTED)  // (begin on a connected station drops it first: a stream would stop)
     direct = halo_clock_join();
-  if (ntp) {
+  // SNTP asked before the network is there gets no answer and asks again only 15 s later (lwIP's retry), Wi-Fi on all the
+  // while: asked once joined (20 Dec 2026, the 1.75 G: 15–17 s a sync became 2–5). The 2.06 — as it was
+#ifdef HALO_BOARD_AMOLED206
+  const bool early = true;
+#else
+  const bool early = false;
+#endif
+  bool asked = !ntp;
+  const auto ask = [&]() {
+    asked = true;
     sntp_set_time_sync_notification_cb(hclk_on_sync);
     configTzTime(hclk_tz, "pool.ntp.org", "time.google.com");  // SNTP сам дождётся сети
-  }
+  };
+  if (early && !asked) ask();
   const uint32_t t0 = millis();
+  hclk_refused_ms = 0;
   bool joined = false;
   while (!hclk_synced && !hclk_scan_req && millis() - t0 < 60000) {
     vTaskDelay(pdMS_TO_TICKS(ntp ? 250 : 50));
     joined |= WiFi.status() == WL_CONNECTED;
     if (joined && !ntp) break;  // (no time asked for: joined is all)
+    if (joined && !asked) ask();
     if (joined) continue;
     if (direct && millis() - t0 > HCLK_DIRECT_MS) direct = false, halo_clock_join(false);  // (that access point: silent)
+#if !defined(HALO_WIFI_KEEP) && !defined(HALO_BOARD_AMOLED206)
+    const uint32_t ref = hclk_refused_ms;
+    if (ref && (int32_t)(millis() - ref) > 1200) {
+      LOG("clock: refused (reason %u), joining again\n", hclk_refused_why);
+      hclk_refused_ms = 0, direct = false, halo_clock_join(false);
+    }
+#endif
     if (millis() - t0 > HCLK_JOIN_MS) break;  // no network here: the radio off, try later
   }
   const bool ok = ntp ? hclk_synced : joined;
   if (ntp && hclk_synced) hclk_ntp_us = esp_timer_get_time();
   if (hclk_online && !hclk_scan_req && WiFi.status() == WL_CONNECTED) hclk_online();  // (погода и т. п.)
   // Попытки подключения занимают ядро 0 — выключаем сразу, как только время есть (или сети нет минуту)
-  if (ntp) esp_sntp_stop();
+  if (ntp && asked) esp_sntp_stop();
 #ifdef HALO_WIFI_KEEP
   if (!hclk_holds) WiFi.disconnect(false);  // (the board's port: its Wi-Fi driver can't be started twice — board.h)
 #else
@@ -235,7 +258,14 @@ static inline void halo_clock_begin(const char *tz, const char *ssid = WIFI_SSID
   WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t info) {  // (where it joined: the next join goes straight there)
     memcpy(hclk_bssid, info.wifi_sta_connected.bssid, 6);
     hclk_chan = info.wifi_sta_connected.channel;
+    hclk_refused_ms = 0;
   }, ARDUINO_EVENT_WIFI_STA_CONNECTED);
+#if !defined(HALO_WIFI_KEEP) && !defined(HALO_BOARD_AMOLED206)
+  WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t info) {
+    if (info.wifi_sta_disconnected.reason == WIFI_REASON_ASSOC_LEAVE) return;  // (our own: a new begin drops the old one)
+    hclk_refused_why = info.wifi_sta_disconnected.reason, hclk_refused_ms = millis() | 1;
+  }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+#endif
   halo_command("wifi", [](const char *a) {
     if (strncmp(a, "scan", 4)) return hclk_status();
     hclk_scan_req = true;

@@ -2692,7 +2692,7 @@ static void fw_build(FwRun &M, const FaceLayer &L, const FwScreen &sc, FwBuild &
   b.M = &M, b.L = &L, b.n = 0, b.dry = dry, b.part = -1;
   struct tm tm;
   fw_now(tm);
-  snprintf(fw_hm, sizeof fw_hm, "%02d:%02d", tm.tm_hour, tm.tm_min);
+  snprintf(fw_hm, sizeof fw_hm, "%02d:%02d", M.face == FW_LUMA ? tm.tm_hour : fc_shown_hour(tm.tm_hour), tm.tm_min);  // (the project's 12 hours; Luma has its own)
   snprintf(fw_ss, sizeof fw_ss, "%02d", tm.tm_sec);
   strlcpy(fw_day, TR(FL_FLOW, FW_DAYS[tm.tm_wday % 7], RU_WD2[tm.tm_wday % 7]), sizeof fw_day);
   snprintf(fw_date, sizeof fw_date, "%d", tm.tm_mday);
@@ -3341,7 +3341,12 @@ static void fw_apply(FwRun &M, FwBuild &b, const FwOpt &o) {
     for (int q = 0; q < M.ncur && !old; q++) old = M.cur[q] == g;
     if (old) continue;
     bool done_slot = false;  // (another new group of this slot was matched with it already)
-    for (int w2 = 0; w2 < w && !done_slot; w2++) done_slot = b.out[w2]->slot == g->slot && b.out[w2] != g;
+    for (int w2 = 0; w2 < w && !done_slot; w2++) {
+      if (b.out[w2]->slot != g->slot || b.out[w2] == g) continue;
+      bool held = false;  // (one kept from before was matched with nothing: a second part of a kind had no dots)
+      for (int q = 0; q < M.ncur && !held; q++) held = M.cur[q] == b.out[w2];
+      done_slot = !held;
+    }
     if (done_slot) continue;
     int nt = 0;
     for (int w2 = w; w2 < b.n; w2++) {
@@ -3517,8 +3522,13 @@ static inline __attribute__((always_inline)) void fw_step(FwRun &M, int id, floa
        fabsf(R - tr) < 0.03f) || (sk && fabsf(L.x - X) < 1 && fabsf(L.y - Y) < 1) || (!p.to && A < 0.012f) || (p.ghost && A < 0.012f && M.t - p.t > 0.1f) ||
       (p.to && !p.leave && fw_moving_kind(p.to->kind) && fabsf(L.x - X) < 26 && fabsf(L.y - Y) < 26))
     return fw_land(M, id, p);  // (a light gone out: hidden, riding the bell's dot it flew to)
-  p.x = fw_q(X, FW_XS), p.y = fw_q(Y, FW_XS), p.vx = fw_q(VX, FW_VS), p.vy = fw_q(VY, FW_VS);
-  p.a = fw_q8(A, 255), p.r = fw_q8(R, FW_RS);
+  const int16_t nx = fw_q(X, FW_XS), ny = fw_q(Y, FW_XS), nvx = fw_q(VX, FW_VS), nvy = fw_q(VY, FW_VS);
+  const uint8_t na = fw_q8(A, 255), nr = fw_q8(R, FW_RS);
+  // (a step smaller than its numbers hold: it would stand there "flying" for ever — at a slow Motion, or at an even 60 a
+  // second; "Confirmed" stayed till it was swiped away)
+  if (dt > 0.004f && !p.ghost && p.fa != 1 && nx == p.x && ny == p.y && nvx == p.vx && nvy == p.vy && na == p.a && nr == p.r)
+    return fw_land(M, id, p);
+  p.x = nx, p.y = ny, p.vx = nvx, p.vy = nvy, p.a = na, p.r = nr;
 }
 
 // ================= The screens =================
@@ -3556,7 +3566,7 @@ static void fw_job_apply(FwRun &M, const FaceLayer &L, uint32_t budget) {
   if (M.pend) M.pend = M.pend_local = false, fw_show_now(M, L, M.scr, M.pend_o);
   else if (M.pend_local) {
     M.pend_local = false;
-    if (M.scr.s == FS_FACE) {
+    if (M.scr.s == FS_FACE || M.scr.s == FS_PANEL || M.scr.s == FS_LUMA) {  // (the panel: a tap on Mute during its own flight)
       const FwOpt lo = {true, false, 0};
       fw_show_now(M, L, M.scr, lo);
     }
@@ -3695,7 +3705,7 @@ static void fw_press(FwRun &M, const FaceLayer &L, int pill) {  // a button: a t
   M.after = 1, M.after_wait = 1.0f, M.after_at = -1;
 }
 static void fw_side(FwRun &M, const FaceLayer &L, int delta) {  // −1 left to right, +1 right to left
-  M.after = 0;
+  if (M.scr.s != FS_DONE) M.after = 0;  // (the tick goes by itself: without this it stayed)
   if (M.scr.s == FS_FACE) return fw_open_notes(M, L, delta);
   if (M.scr.s != FS_NOTE) return;
   if (delta > 0) return fw_delete(M, L, delta);
@@ -4363,9 +4373,9 @@ static void fw_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
   if (!fc_calm) M.t += dt;
   else fw_land_all(M);  // (Always On: time stands still — a flight would freeze half-way; its dots land at once)
   if (M.t > 7200) {  // (rebased now and then, when nothing flies: a float's seconds lose their fractions over hours)
-    bool busy = M.after != 0;
+    bool busy = M.after != 0 || M.home_at > 0 || M.ring_at > 0 || M.ademo_t > 0;
     for (int k = 0; k < M.hi && !busy; k++) busy = M.p[k].fl;
-    if (!busy) M.t -= 7200, M.last_t -= 7200;
+    if (!busy) M.t -= 7200, M.last_t -= 7200, M.at0 -= 7200, M.abt0 -= 7200, M.bell_t0 -= 7200;
   }
 #ifdef HALO_ROUND
   M.sc = L.k * (HALO_W / 560.0f);

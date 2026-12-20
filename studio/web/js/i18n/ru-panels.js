@@ -21,6 +21,8 @@ export default {
   'Your saved faces and the layers for a watch face': 'Ваши сохранённые циферблаты и слои для циферблата',
   'How the watch works: {0}': 'Как работают часы: {0}',
   'Built-in': 'Встроенные',
+  'My shade': 'Моя шторка',
+  'Imported': 'Из файла',
   'Saved': 'Сохранённые',
   'Presets': 'Заготовки',
   'Clock': 'Часы',
@@ -165,6 +167,8 @@ export default {
   'Quick settings': 'Шторка',
   'Delete the quick settings': 'Удалить шторку',
   'The screen is empty — add elements from above or drag them onto it.': 'Экран пуст — добавьте элементы сверху или перетащите их на него.',
+  'No code': 'Нет кода',
+  'Its code is not in this PopkaStudio. The layer stays in the project and works again when the code is back.': 'Кода этого слоя нет в этой PopkaStudio. Слой остаётся в проекте и заработает, когда код вернётся.',
   'A tap opens {0}': 'Касание открывает «{0}»',
   'Delete': 'Удалить',
 
@@ -345,8 +349,8 @@ export default {
   'Zone': 'Часовой пояс',
   '12 h': '12 ч',
   '24 h': '24 ч',
-  'Up': 'Выше',
-  'Down': 'Ниже',
+  'Move up': 'Выше',
+  'Move down': 'Ниже',
   // links and the swipe
   'Go to': 'Переход',
   'Nothing': 'Ничего',
@@ -482,6 +486,17 @@ export default {
   'Far': 'Далеко',
   'Near': 'Близко',
   'Pace': 'Скорость',
+  'Piece': 'Наработка',
+  'Made in the folder development': 'Сделано в папке development',
+  'New piece': 'Новая наработка',
+  '{0}{1}. Click: onto the active screen': '{0}{1}. Щелчок: на открытый экран',
+  'A new one of your own: a folder in {0} with its code': 'Новая, своя: папка с кодом в {0}',
+  'My piece': 'Моя наработка',
+  'Not made: {0}': 'Не получилось: {0}',
+  'Open its folder': 'Открыть папку',
+  'Make my own copy': 'Сделать свою копию',
+  '{0} — mine': '{0} — моя',
+  'Building the new code…': 'Собираю новый код…',
 };
 
 export const patterns = [];
