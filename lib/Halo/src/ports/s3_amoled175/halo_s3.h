@@ -187,6 +187,13 @@
 #if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183)
 #define HALO_AUDIO_PARK 1
 #endif
+// The 1.75 G can park it too, but only a firmware that asks — halo_audio_keep(false): the GPS map with the phone link
+// (21 Dec 2026: after the Agent's first question the bus held 16 KB of internal memory, and the link's Bluetooth had no
+// room for its next visit). Any other project of this board keeps the bus up, as ever (HALO_AUDIO_PARK_ASKED)
+#ifdef HALO_BOARD_AMOLED175G
+#define HALO_AUDIO_PARK 1
+#define HALO_AUDIO_PARK_ASKED 1
+#endif
 
 #ifdef HALO_XIO_ADDR
 // ---------- The 1.8's I/O expander (halo_touch.cpp) ----------

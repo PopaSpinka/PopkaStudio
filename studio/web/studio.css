@@ -1262,6 +1262,7 @@ div.start-howto:hover { color: var(--faint); }
 .ytp-title { font-size: 28px; line-height: 1.1; font-weight: 680; letter-spacing: -0.01em; }
 .ytp-tag { margin-top: 6px; color: var(--dim); font-size: 13.5px; }
 .ytp-boards { width: fit-content; margin-top: 18px; }
+.ytp-boards[hidden] { display: none; }  /* (a project for one board: no switch) */
 .ytp-boards button, .ytp-boards button:hover:not(:disabled) { height: 28px; padding: 0 12px; font-size: 12.5px; }
 .ytp-steps { position: relative; display: grid; gap: 18px; margin: 26px 0 0; padding: 0; list-style: none; }
 .ytp-steps::before { content: ""; position: absolute; left: 14px; top: 14px; bottom: 14px; width: 2px; background: var(--line-2); }
@@ -1356,3 +1357,4 @@ body.whole .right .whole-props { display: block; padding-bottom: 4px; }
 .whole-row[hidden], .group[hidden] { display: none; }
 .whole-row b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-weight: 500; }
 .grp #flash.held { opacity: 0.45; }  /* (a mistake in its code; a click says which) */
+.gone-parts { display: flex; flex-wrap: wrap; gap: 6px; }  /* the map's deleted layers: a click brings one back */

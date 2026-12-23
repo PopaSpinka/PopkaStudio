@@ -67,6 +67,7 @@ struct WatchReport: Codable, Equatable {
   var linkState: Int?     // 'L': 0 open, 1 paired, 2 pairing now, 3 goodbye (nil — a watch without the Phone screen)
   var linkPhone: UInt32?  // … and the phone it keeps (0 — none)
   var vacuum: Vacuum?     // 'X': the robot vacuum as the watch has it (nil — a watch without the Vacuum screen)
+  var lying: Bool?        // 'M': lies still, its screen dark (nil — a watch that does not say)
   // The watch is another phone's: paired, and not with this one
   var othersWatch: Bool { linkState == 1 && (linkPhone ?? 0) != 0 && linkPhone != Link.phoneID }
 
@@ -133,6 +134,8 @@ struct WatchReport: Codable, Equatable {
       case UInt8(ascii: "L") where len >= 5:
         rep.linkState = Int(try block.u8())
         rep.linkPhone = try block.u32()
+      case UInt8(ascii: "M") where len >= 1:
+        rep.lying = try block.u8() == 2
       case UInt8(ascii: "X") where len >= 9:
         let st = Int(try block.u8()), mode = Int(try block.u8()), seq = Int(try block.u16())
         let bat = Int(try block.u8()), area = Int(try block.u8()), mins = Int(try block.u8()), age = Int(try block.u16())

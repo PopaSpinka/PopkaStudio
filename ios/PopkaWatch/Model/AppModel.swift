@@ -78,6 +78,7 @@ final class AppModel {
   var weatherFailed = false
   var hint: String?          // a short note at the bottom of the screen, gone in 3 s (HintToast)
   var foreground = false     // the app is in front (the notification permission is asked only then)
+  @ObservationIgnored var heard: ((WatchReport) -> Void)?  // each report as it comes (for an app that keeps this model inside)
   @ObservationIgnored private var loading = true
   @ObservationIgnored private var hintTask: Task<Void, Never>?
   @ObservationIgnored private var fetching: Task<Void, Never>?  // the forecast on its way
@@ -97,8 +98,11 @@ final class AppModel {
   // the watch keeps visiting: seen within its longest interval (and a little)
   func recent(_ now: Date) -> Bool { lastSeen.map { now.timeIntervalSince($0) < visitStill + 10 * 60 } ?? false }
 
-  init() {
-    if let d = UserDefaults.standard.data(forKey: Self.key), let s = try? JSONDecoder().decode(Saved.self, from: d) {
+  // (an app with two watches keeps two models: each its own key and its files' own prefix)
+  init(key: String = "PopkaWatch.state.v1", files: String = "") {
+    self.key = key
+    self.files = files
+    if let d = UserDefaults.standard.data(forKey: key), let s = try? JSONDecoder().decode(Saved.self, from: d) {
       onboarded = s.onboarded; demo = s.demo; cities = s.cities; useLocation = s.useLocation; here = s.here
       fahrenheit = s.fahrenheit; setTime = s.setTime; report = s.report; lastSeen = s.lastSeen
       lastExchange = s.lastExchange; weatherSent = s.weatherSent; pairedID = s.pairedID; watchName = s.watchName
@@ -166,9 +170,10 @@ final class AppModel {
     if let d = r.dev {
       devText = d
       devAt = lastSeen
-      DevFiles.addReport(d, at: lastSeen ?? Date(), pct: r.percent, mv: r.millivolts)
+      DevFiles.addReport(d, at: lastSeen ?? Date(), pct: r.percent, mv: r.millivolts, prefix: files)
     }
     if !r.cities.isEmpty && r.cities != cities { cities = r.cities }  // (the watch's cities — the studio's: they win)
+    heard?(r)
     if weatherIsFresh() { return (answer(for: r), false) }
     return (Answer.make(status: .fetching, now: setTime ? Date() : nil, weatherAt: nil, cities: [], fahrenheit: r.fahrenheit,
                         dev: dev), true)
@@ -204,7 +209,7 @@ final class AppModel {
     guard let r = report, let t = lastSeen else { return }
     let v = Visit(t: t, pct: r.percent, mv: r.millivolts, charging: r.charging, usb: r.onUSB, seconds: seconds, rssi: rssi)
     visits = Array((visits + [v]).suffix(Self.visitsKept))
-    DevFiles.addVisit(v)
+    DevFiles.addVisit(v, prefix: files)
   }
 
   // 20 % and 10 %: a notification (not while it charges; once a threshold — Alerts.swift)
@@ -415,7 +420,8 @@ final class AppModel {
 
   // ---- keeping ----
 
-  private static let key = "PopkaWatch.state.v1"
+  @ObservationIgnored private let key: String
+  @ObservationIgnored private let files: String
   private struct Saved: Codable {
     var onboarded: Bool
     var demo: Bool
@@ -446,6 +452,6 @@ final class AppModel {
                   weatherSent: weatherSent, pairedID: pairedID, watchName: watchName, weather: weather,
                   batteryLog: batteryLog, dev: dev, devText: devText, devAt: devAt, visits: visits,
                   lowTold: lowTold)
-    if let d = try? JSONEncoder().encode(s) { UserDefaults.standard.set(d, forKey: Self.key) }
+    if let d = try? JSONEncoder().encode(s) { UserDefaults.standard.set(d, forKey: key) }
   }
 }

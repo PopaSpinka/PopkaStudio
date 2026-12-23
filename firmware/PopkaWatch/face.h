@@ -124,7 +124,12 @@ enum : uint8_t {
                 // corners and colors — the screen's Timer draws it (timer.h TP_*); itself it draws nothing
   FL_UPDSET,    // Settings › Update: the slider into Update mode, a screen of its own (settings.h, updset.h; the 2.06)
   FL_GPSMAP,    // GPS map: the district, a car on its routes, the HUD (gpsmap.h; the round 1.75 G)
-  FL_PIECE      // a piece: what lives in a folder of its own, development/<name>/ (piece.h); which — icon (its id)
+  FL_PIECE,     // a piece: what lives in a folder of its own, development/<name>/ (piece.h); which — icon (its id)
+  FL_KPART,     // a part of the Agent's screens (the light, the question, the answer…): where it stands, its size, its
+                // colors — the screen's Agent draws it (talk.h TKP_*); itself it draws nothing
+  FL_MPART,     // a part of the GPS map (the arrow, the route, the panel, the speed…; gpsmap.h GMP_*): the studio's page
+                // only — its frame in the editor; the board gets what the parts say as one string (config.h GPSMAP_PARTS)
+  FL_MAPPICK    // the GPS map's picker, a screen of its own: Interface or Theme — p2 (mappick.h)
 };
 static inline bool fl_wxw(uint8_t k) {  // a weather widget (wxwidgets.h)
   return k >= FL_WXDIGITS && k <= FL_WXWEEK;
@@ -164,6 +169,12 @@ static inline bool fl_rpart(uint8_t k) {  // a part of the Radio's main screen
 #ifndef HAS_GPSMAP
 #define HAS_GPSMAP 0
 #endif
+// Its look and theme picked on the board (mappick.h): ten pictures, only where a screen has it
+#if HAS_GPSMAP && (defined(__EMSCRIPTEN__) || (defined(FN_MAPPICK) && FN_MAPPICK))
+#define HAS_MAPPICK 1
+#else
+#define HAS_MAPPICK 0
+#endif
 // Pieces (piece.h): what lives in folders of their own, development/<name>/ — in a firmware whose project has one
 // (FN_PIECES, config.h), always in the editor's page
 #if defined(__EMSCRIPTEN__) || (defined(FN_PIECES) && FN_PIECES)
@@ -181,7 +192,10 @@ static inline bool fl_rpart(uint8_t k) {  // a part of the Radio's main screen
 // Agent (talk.h): in a firmware whose project has it (FN_TALK, config.h), always in a rectangular watch's page (its
 // fonts are the watch's: WATCH_APP_FONTS)
 // (and the square 4B on the wall since 7 Dec 2026 — the watch's look one to one; over Wi-Fi: agentnet.h)
+// (the round boards' page draws it too since 21 Dec 2026: the Agent's screens and their parts in the editor)
 #if (defined(HALO_WATCH) || defined(HALO_WATCH_WIDE) || defined(HALO_SQUARE)) && (defined(__EMSCRIPTEN__) || (defined(FN_TALK) && FN_TALK))
+#define HAS_TALK 1
+#elif defined(__EMSCRIPTEN__) && defined(HALO_ROUND)
 #define HAS_TALK 1
 #else
 #define HAS_TALK 0
@@ -191,6 +205,12 @@ static inline bool fl_rpart(uint8_t k) {  // a part of the Radio's main screen
 #define HAS_AGENT_NET 1
 #else
 #define HAS_AGENT_NET 0
+#endif
+#ifndef HAS_TALK_MAP
+#define HAS_TALK_MAP 0
+#endif
+#ifndef HAS_AGENT_USB
+#define HAS_AGENT_USB 0
 #endif
 // Dot morph (morph.h): in a firmware whose project has it (FN_MORPH, config.h), always in the editor's page
 #if defined(__EMSCRIPTEN__) || (defined(FN_MORPH) && FN_MORPH)
@@ -779,6 +799,12 @@ static void face_layer_build(const FaceScreen &S, int i) {
 #if HAS_TIMER
   if (L.kind == FL_TPART) return;  // (Timer's part: Timer draws it, timer.h)
 #endif
+#if HAS_TALK
+  if (L.kind == FL_KPART) return;  // (the Agent's part: the Agent draws it, talk.h)
+#endif
+#if HAS_GPSMAP
+  if (L.kind == FL_MPART || L.kind == FL_MAPPICK) return;  // (the map's part: the map draws it, gpsmap.h; its picker: mappick.h)
+#endif
 #if HAS_STARS
   if (L.kind == FL_STARS) return stars_layer_build(S, i);
 #endif
@@ -852,6 +878,12 @@ static bool face_layer_rebuild(const FaceLayer &was, const FaceLayer &L) {
 #endif
 #if HAS_TIMER
   if (L.kind == FL_TPART) return was.kind != L.kind;  // (Timer reads it every frame, timer.h)
+#endif
+#if HAS_TALK
+  if (L.kind == FL_KPART) return was.kind != L.kind;  // (the Agent reads it every frame, talk.h)
+#endif
+#if HAS_GPSMAP
+  if (L.kind == FL_MPART || L.kind == FL_MAPPICK) return was.kind != L.kind;
 #endif
 #if HAS_PIECES
   if (L.kind == FL_PIECE) return was.kind != L.kind;  // (a piece reads its numbers every frame; another one — studio_set)
@@ -1057,6 +1089,12 @@ static void screen_layout(int s, const HaloView &v) {
 #if HAS_TIMER
     if (L.kind == FL_TPART) continue;  // (Timer's part: its box — Timer's, timer.h)
 #endif
+#if HAS_TALK
+    if (L.kind == FL_KPART) continue;  // (the Agent's part: its box — the Agent's, talk.h)
+#endif
+#if HAS_GPSMAP
+    if (L.kind == FL_MPART) continue;  // (the map's part: its box — the map's, gpsmap.h)
+#endif
     if (fl_dev(L.kind)) {
       if (!L.hidden) dv_layout(S, i, v);
       continue;
@@ -1100,6 +1138,12 @@ static void screen_layout(int s, const HaloView &v) {
       gm_layout(S, i, L.hidden ? 0 : 1, v);
       continue;
     }
+#if HAS_MAPPICK
+    if (L.kind == FL_MAPPICK) {
+      mp_layout(S, i, L.hidden ? 0 : 1, v);
+      continue;
+    }
+#endif
 #endif
 #if HAS_WFACE
     if (L.kind == FL_WFACE) {
@@ -1308,6 +1352,12 @@ static void screen_draw(int s) {
 #if HAS_TIMER
     } else if (L.kind == FL_TPART) {  // (Timer draws it)
 #endif
+#if HAS_TALK
+    } else if (L.kind == FL_KPART) {  // (the Agent draws it)
+#endif
+#if HAS_GPSMAP
+    } else if (L.kind == FL_MPART) {  // (the map draws it)
+#endif
 #if HAS_SCLOCK
     } else if (L.kind == FL_SCLOCK) {
       sc_draw(S, i);
@@ -1327,6 +1377,10 @@ static void screen_draw(int s) {
 #if HAS_GPSMAP
     } else if (L.kind == FL_GPSMAP) {
       gm_draw(S, i);
+#if HAS_MAPPICK
+    } else if (L.kind == FL_MAPPICK) {
+      mp_draw(S, i);
+#endif
 #endif
 #if HAS_WFACE
     } else if (L.kind == FL_WFACE) {
@@ -1420,6 +1474,9 @@ static void screen_enter(int s) {
   settings_enter(S);
   dv_enter(S);
   if (screen_steps(S)) ss_enter();
+#if HAS_MAPPICK
+  mp_enter(S);
+#endif
 }
 // Still and on top: paging, if it has pages; the list, if it has one (depth — in lib/Halo's stack, -1 — over the face)
 static void screen_update(int s, float dt, int depth) {
@@ -1428,6 +1485,9 @@ static void screen_update(int s, float dt, int depth) {
   if (screen_paged(S) || screen_pages(S) > 1) wx_pager_update(S, dt, screen_pages(S));
   gal_update(S, dt, depth);
   settings_update(S, dt);
+#if HAS_MAPPICK
+  mp_update(S, dt);
+#endif
 #ifndef HALO_ROUND
   dv_rect_update(S, dt);
 #endif
@@ -1573,18 +1633,14 @@ static void gallery_begin() {
 // opens a card's screen (open_req: from the gallery only once it is in place). A screen already in the stack is not
 // opened twice; the face and the gallery are not opened by a card
 static void gallery_tick() {
+#if HAS_MAPPICK
+  mp_tick();  // (a look or a theme of the map picked: to it)
+#endif
   const FaceLayer *L = gl_req;
   gl_req = nullptr;
   if (!L) return;
   const int d = halo_nav_depth();
   if (gl_req_depth == 0 ? !halo_nav_at_home() : d != gl_req_depth) return;
-#if HAS_GPSMAP
-  if (L->kind == FL_CARD && L->p2 >= 10) {  // (a card that picks the map's look — gpsmap.h: back to the map)
-    gm_pick_look((int)L->p2 - 10);
-    halo_nav_to_face(true);
-    return;
-  }
-#endif
   if (d + 1 >= NAV_LEVELS) return;
   const int to = L->tap > 0 && L->tap < face_scr_n ? L->tap : -1;
   for (int k = 0; k <= d; k++)

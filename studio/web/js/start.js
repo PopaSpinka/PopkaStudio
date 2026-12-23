@@ -172,7 +172,8 @@ const SVG = {
   leaf: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15"/><path d="M5 19 13 11"/></svg>',
   apple: '<svg class="f" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 8.5c0-1.6 1.3-2.4 1.4-2.4-.8-1.1-2-1.3-2.4-1.3-1-.1-2 .6-2.5.6s-1.3-.6-2.2-.6C4.4 4.8 3.3 5.5 2.7 6.6c-1.2 2.1-.3 5.2.9 6.9.6.8 1.2 1.7 2.1 1.7.8 0 1.2-.5 2.2-.5s1.3.5 2.2.5c.9 0 1.5-.8 2-1.7.6-.9.9-1.8.9-1.9 0 0-1.8-.7-1.8-3.1zM9.6 3.6c.5-.6.8-1.4.7-2.2-.7 0-1.5.5-2 1.1-.4.5-.8 1.3-.7 2.1.8.1 1.5-.4 2-1z"/></svg>',
 };
-const IPHONE_APP = 'https://github.com/PopaSpinka/PopkaStudio#the-iphone-app';
+// (its own page since 3.12; the studios before it open the README's "The iPhone app" — that heading stays there)
+const IPHONE_APP = `https://github.com/PopaSpinka/PopkaStudio/blob/main/docs/iphone-app${RU ? '.ru' : ''}.md`;
 const SUBSCRIBE = 'https://www.youtube.com/@PopaSpinka?sub_confirmation=1';
 
 function ytLink(text, url, cls = '') {
@@ -216,7 +217,7 @@ function ytPage(p) {
     steps.push(li);
   };
   // a part's line: "Case · Wall stand (IKEA SKÅDIS)"
-  const named = (list) => list.map((m) => m.note ? `${m.name} (${m.note})` : m.name).join(' · ');
+  const named = (list) => list.map((m) => m.note ? `${T(m.name)} (${T(m.note)})` : T(m.name)).join(' · ');
   if (p.buy) step(p.more.length ? T('Buy the parts') : 'Buy the board', [`${b.maker || ''} ${b.title || b.name}`.trim(), ...(p.more.length ? [named(p.more)] : [])].join(' · '),
     [ytLink((p.more.length ? T('Board') : T('Buy')) + ' ' + SVG.out, p.buy), ...p.more.map((m) => ytLink(`${m.name} ${SVG.out}`, m.url))], false, true);
   if (p.models.length) step('Print the case', p.models.some((m) => m.note) ? named(p.models) : p.models.length === 1 ? 'A 3D model' : RU ? T('{0} 3D models', p.models.length) : `${['', '', 'Two', 'Three', 'Four'][p.models.length] || p.models.length} 3D models`, p.models.map((m) => {

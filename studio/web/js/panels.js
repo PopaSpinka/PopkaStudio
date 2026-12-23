@@ -13,7 +13,7 @@ import {
   roomFor, relayClock, relaySizes, WXW, wxLooksOf, FACE_PRESETS, FOUR_SIDES, CURVES, INFOS, PIXEL_ART, SHADE_LOOKS, CLOCK_LOOKS, clockLook,
   RADIO_PARTS, isRadio, allowedOn, RADIO_LINKED, radioTarget, AGENT_LOOKS, AGENT_MOODS, PRESENCE_LOOKS, WFACE_PARTS, WFACE_FACES, vpartOf, VACUUM_ORDERS, orderName,
   MORPH_PICS, MORPH_WX, MORPH_FLY, MORPH_PALS, MORPH_DENS, MORPH_LANGS, FLOW_FACES, FLOW_BGS, FLOW_PAIRS, FLOW_PARTS, FLOW_PFONTS, FLOW_PDOTS, FLOW_PBIG, FLOW_WVIEWS, FLOW_WSKIES, FLOW_PLOOKS, FLOW_PTOPS, FLOW_AVARS, FLOW_ATEXTS, FLOW_AVOICES, FLOW_ASIZES, setFlowParts, SHIFT_LOOKS, SHIFT_TEMPOS,
-  newTalkScreen, talkValue, tpartOf, tpartCorners, timerPaged, removeApart,
+  stuck, MAP_ZOOMS, MAP_THEMES, mapTheme, setMapTheme, hasMapPicks, addMapPicks, mapPartOf, mapPartHas, mapPartSet, mapPartReset, mapPartsGone, newTalkScreen, talkValue, talkPaged, kpartOf, kpartColors, tpartOf, tpartCorners, timerPaged, removeApart,
 } from './state.js';
 import { thumb } from './previews.js';
 import {
@@ -29,7 +29,7 @@ import { T, RU } from './i18n.js';
 // A layer's icon: its kind's (a part of Dot flow's face — its part's)
 const PART_ICON = { clock: 'clock', date: 'date', weather: 'weather', battery: 'battery', steps: 'steps', heart: 'flow', next: 'date', run: 'battery' };
 const iconOf = (l) => ICON[l.type === 'fpart' ? PART_ICON[l.part] || 'flow' : l.type === 'vpart' ? (vpartOf(l)[3] ? 'title' : 'vacuum')
-  : l.type === 'tpart' ? (tpartOf(l)[3] === 'text' ? 'title' : 'timer') : l.type] || ICON.vacuum;
+  : l.type === 'tpart' ? (tpartOf(l)[3] === 'text' ? 'title' : 'timer') : l.type === 'kpart' ? (kpartOf(l)[3] === 'text' ? 'title' : 'talk') : l.type === 'mpart' ? (MAP_TEXTS.has(l.part) ? 'title' : 'gpsmap') : l.type] || ICON.vacuum;
 
 // What a tile adds, made apart from the project (for its picture): layers on a screen of their own
 const apart = (parts) => () => {
@@ -82,6 +82,7 @@ const ICON = {
   dateframe: '<svg viewBox="0 0 16 16"><path d="M4 4.5h8M4 11.5h8M6 2.5h4M6 13.5h4"/></svg>',
   dotclock: '<svg viewBox="0 0 16 16"><path d="M3 5h.01M3 8h.01M3 11h.01M6 5h.01M6 11h.01M8 6.5h.01M8 9.5h.01M10 5h.01M10 8h.01M10 11h.01M13 5h.01M13 8h.01M13 11h.01"/></svg>',
   wface: '<svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="3.5"/><path d="M5 8h2.2M9 8h2M5 10.5h6"/></svg>',  // (Watch faces: the watch held wide, its lines)
+  mappick: '<svg viewBox="0 0 16 16"><circle cx="8" cy="7" r="3.8"/><path d="M1.6 4.5v5M14.4 4.5v5M6 13.5h.01M8 13.5h.01M10 13.5h.01"/></svg>',  // (the map's pickers)
   gpsmap: '<svg viewBox="0 0 16 16"><path d="M2.5 4 6 2.5l4 1.5 3.5-1.5v9.5L10 13.5 6 12l-3.5 1.5z"/><path d="M6 2.5V12M10 4v9.5"/></svg>',  // (Maps: a folded map)
   presence: '<svg viewBox="0 0 16 16"><path d="M2.5 7.5 8 3l5.5 4.5V13h-11z"/><circle cx="6.2" cy="9.6" r="1.1"/><circle cx="9.8" cy="9.6" r="1.1"/></svg>',  // (Presence: a house, two people)
   agent: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.8 7h.01M10.2 7h.01M5.9 10c1.2 1 3 1 4.2 0"/></svg>',
@@ -865,9 +866,11 @@ const PRESENCE_NOTE = {
   1: 'Always visible to room trackers (ESPresense): 4 signals a second while you move, 1 lying still. The phone still syncs by visits. About 2 hours less on a full charge.',
 };
 const isApp = () => BOARD.wxble === 'client';
+// (the phone's app; in Russian "App" is the tile of the watch's own apps, «Сервисы»)
+const APP_LINK = RU ? 'Приложение' : 'App';
 const fnRowOf = (id) => (id === 'boot' || id === 'pwr' ? 'buttons' : id);
 const fnRow = (id) => (id === 'buttons' ? { name: 'Buttons', on: fnOf('boot').on || (fnOf('pwr').on && !lacks('pwr')) }
-  : id === 'wx' && isApp() ? { ...fnOf(id), name: 'App' } : fnOf(id));
+  : id === 'wx' && isApp() ? { ...fnOf(id), name: APP_LINK } : fnOf(id));
 function setRow(id, on) {
   if (id !== 'buttons') return setFn(id, { on }, { structure: true });
   change((p) => {
@@ -1187,12 +1190,17 @@ function apartRow(s, a) {
     h('button', { class: 'icon-btn', title: 'Delete', html: ICON.trash, onclick: () => removeApart(s, a) }));
 }
 
+// The parts of an app or of the map: a layer each, one of each, hidden and never deleted (it would come back)
+const PARTS = new Set(['tpart', 'kpart', 'mpart']);
 export function renderLayers() {
   const list = $('layers'), s = activeScreen();
   $('layers-title').textContent = s.name;
   // (Timer's screen: its parts on the page being looked at — 31 of them in all, 8 pages; timer.h TV_*)
   const page = timerPaged(s) ? (s.id === state.screen ? state.page : 0) : -1;
-  const shown = s.layers.filter((l) => l.type !== 'shade' && (page < 0 || l.type !== 'tpart' || tpartOf(l)[2].includes(page)))
+  const kpage = talkPaged(s) ? (s.id === state.screen ? state.page : 0) : -1;  // (the Agent's parts: the same)
+  const shown = s.layers.filter((l) => l.type !== 'shade' && (page < 0 || l.type !== 'tpart' || tpartOf(l)[2].includes(page))
+    && (kpage < 0 || l.type !== 'kpart' || kpartOf(l)[2].includes(kpage))
+    && (l.type !== 'mpart' || (mapPartHas(l) && !l.gone)))  // (the map's parts: those its look has, not the deleted)
     .reverse();  // (the top row — drawn last, in front; the shade — in Screens)
   const apart = (s.apart || []).map((a) => apartRow(s, a)).reverse();
   if (!shown.length && !apart.length) {
@@ -1209,7 +1217,7 @@ export function renderLayers() {
         class: 'icon-btn eye', title: l.hidden ? 'Show' : 'Hide', html: l.hidden ? ICON.eyeOff : ICON.eye,
         onclick: (e) => { e.stopPropagation(); toggleHidden(l.id); },
       }),
-      l.type === 'tpart' ? null : h('button', {  // (a part of Timer's screens: hidden, never deleted — it would come back)
+      PARTS.has(l.type) && l.type !== 'mpart' ? null : h('button', {  // (a part of Timer's or the Agent's: hidden, never deleted — it would come back)
         class: 'icon-btn', title: 'Delete', html: ICON.trash,
         onclick: (e) => { e.stopPropagation(); remove(l.id); },
       }));
@@ -1442,7 +1450,12 @@ export function toggleHidden(id) {
 
 export function remove(id) {
   const s = screenOf(id), l = layerById(id);
-  if (l?.type === 'tpart') return l.hidden || toggleHidden(id);  // (a part of Timer's screens: Delete hides it — it is drawn by Timer)
+  if (l?.type === 'mpart') {  // (the map's part: gone from this look; the map's own panel opens — it has it back)
+    change(() => { l.gone = true; }, { structure: true });
+    const map = s.layers.find((q) => q.type === 'gpsmap');
+    return map && select({ type: 'layer', id: map.id });
+  }
+  if (l && PARTS.has(l.type)) return l.hidden || toggleHidden(id);  // (a part of Timer's screens: Delete hides it — it is drawn by Timer)
   // A card or the button goes with its own screen if that is still empty (or a single-app section screen) and nothing else opens it
   const own = l && TAPS.has(l.type) && l.tap && screenById(l.tap.to);
   const sectionOnly = own && own.layers.length > 0 && own.layers.every((v) => KINDS[v.type]?.group === 'section');
@@ -1457,7 +1470,7 @@ export function remove(id) {
 
 export function duplicate(id) {
   const l = layerById(id), s = screenOf(id);
-  if (!l || l.type === 'tpart' || fromYoutube()) return;  // (Timer's parts: one of each)
+  if (!l || PARTS.has(l.type) || fromYoutube()) return;  // (Timer's parts: one of each)
   const copy = JSON.parse(JSON.stringify(l));
   const used = new Set(screens().flatMap((q) => q.layers.map((v) => v.id)));
   let n = 1;
@@ -1520,7 +1533,7 @@ function setClip(v) {
 }
 const COPY_SVG = '<svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2V3a1 1 0 0 0-1-1H3.5a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.3"/></svg>';
 const PASTE_SVG = '<svg viewBox="0 0 16 16"><path d="M5.6 2.6H4a1.4 1.4 0 0 0-1.4 1.4v8.6A1.4 1.4 0 0 0 4 14h8a1.4 1.4 0 0 0 1.4-1.4V4A1.4 1.4 0 0 0 12 2.6h-1.6"/><rect x="5.6" y="1.6" width="4.8" height="2.4" rx="1"/></svg>';
-const PLAIN_SCREENS = new Set(['timer', 'phone', 'wlink', 'aodset', 'themeset', 'updset']);  // (a whole screen of the watch: nothing to set)
+const PLAIN_SCREENS = new Set(['timer', 'phone', 'wlink', 'aodset', 'themeset', 'updset', 'mappick']);  // (a whole screen of the watch: nothing to set)
 function color(label, read, set, key) {
   const get = () => read() || '#FFFFFF';  // (a layer without this colour: never a broken panel)
   const pick = h('input', { type: 'color' });
@@ -1628,6 +1641,9 @@ export function renderProps(stage, force = false) {
   show([]);  // nothing selected: the head alone
 }
 
+const MAP_TEXTS = new Set(['homedist', 'speed', 'kmh', 'dist', 'street']);
+// The GPS map's zoom: five of them; a tap on the board — the next one (gpsmap.h GM_ZOOMS)
+const mapZoom = (l) => choice('Zoom', l.zoom, MAP_ZOOMS, (v) => change(() => { l.zoom = v; }, { structure: true }));
 function layerProps(stage, l) {
   if (l.type === 'shade' && SHADE_OWN) return propsStage = stage, shadeProps(stage, l);  // (the watch's own panel)
   const d = KINDS[l.type], scr = screenOf(l.id);
@@ -1637,11 +1653,11 @@ function layerProps(stage, l) {
   // (an app someone sent: "Community · by <name>", the name — a link to their GitHub, as a community board's mark)
   const kindLine = d.by ? h('div', { class: 'props-kind' }, 'Community · by ', h('a', { href: d.by.url, target: '_blank', rel: 'noopener' }, d.by.name))
     : T`${d.name} · ${scr.name}`;
-  const groups = [head(iconOf(l), title, kindLine, l.type === 'tpart' ? null : { title: 'Delete', fn: () => remove(l.id) })];  // (Timer's parts: hidden only)
+  const groups = [head(iconOf(l), title, kindLine, PARTS.has(l.type) && l.type !== 'mpart' ? null : { title: 'Delete', fn: () => remove(l.id) })];  // (Timer's parts: hidden only)
   if (canLink(l) && !RADIO_LINKED.has(l.type)) groups.push(onTap(stage, l));  // (the Radio's: set by what it opens)
   if (LISTED.has(l.type)) {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Position', listOrder(l, scr))));
-  } else if (!d.fixed) {
+  } else if (!stuck(l)) {
     const base = () => stage.base(l);  // (asked each time: a turn moves it)
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Position'), h('div', { class: 'row' },
       num('X', () => base()[0] + l.dx, (v, k) => upd('dx')(v - base()[0], k), { key: 'x' }),
@@ -1749,9 +1765,36 @@ function layerProps(stage, l) {
       cols.includes('a') ? color('Accent', () => l.color3, upd('color3'), 'color3') : null));
   } else if (l.type === 'gpsmap') {  // the GPS map (gpsmap.h): its zoom, the car's pace; a tap on the board — the next zoom
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'GPS map'),
-      segmented('Zoom', () => l.zoom, [['far', 'Far'], ['normal', 'Normal'], ['near', 'Near']], (v) => change(() => { l.zoom = v; })),
+      mapZoom(l),
       segmented('Pace', () => l.pace, [['normal', '× 1'], ['fast', '× 3']], (v) => change(() => { l.pace = v; })),
-      choice('Look', l.look || 'classic', [['cells', 'Cells'], ['top', 'Top'], ['side', 'Side'], ['wide', 'Wide'], ['tilt', 'Tilt']], (v) => change(() => { l.look = v; }, { structure: true }))));
+      choice('Look', l.look || 'road', [['road', 'Road'], ['tilt', 'Tilt'], ['wide', 'Wide']], (v) => change(() => { l.look = v; }, { structure: true })),
+      choice('Theme', mapTheme(l), MAP_THEMES, (v) => change(() => setMapTheme(l, v), { structure: true })),
+      // (Interface and Theme on the board: two carousels behind two cards of the gallery — mappick.h)
+      hasMapPicks(state.project) ? null : h('button', { class: 'btn', onclick: () => {
+        const g = galleryFor(activeScreen()) || addScreen(stage, null, 'gallery', { card: false });
+        change((p) => addMapPicks(p, g), { structure: true });
+      } }, 'Pick them on the board')));
+    const gone = mapPartsGone(scr);
+    if (gone.length)  // (what was deleted from this look: a click — back, as it was)
+      groups.push(h('div', { class: 'group' }, h('h3', {}, 'Deleted layers'), h('div', { class: 'gone-parts' }, ...gone.map((q) =>
+        h('button', { class: 'ghost small', onclick: () => { change(() => { q.gone = false; }, { structure: true }); select({ type: 'layer', id: q.id }); } }, '+ ', h('span', {}, q.name))))));
+  } else if (l.type === 'mpart') {  // a part of the GPS map, in the look it has now: its place (dragged), size, colours (21 Dec 2026, the user's word)
+    const [part, name] = mapPartOf(l), q = mapPartSet(l), map = scr.layers.find((k) => k.type === 'gpsmap');
+    const metres = part === 'home' && l.look === 'road' && scr.layers.find((k) => k.type === 'mpart' && k.part === 'homedist');
+    requestAnimationFrame(() => requestAnimationFrame(() => refreshers.forEach((f) => f())));  // (its place: once the map has drawn it so)
+    const reset = h('button', { class: 'ghost small', title: 'Back to how a new map has it', onclick: () => change(() => { mapPartReset(l); }) }, 'Reset');
+    const [vl, own, lo, hi, unit] = q.v || [];
+    groups.push(h('div', { class: 'group' }, h('h3', {}, name, reset),
+      part === 'map' && map ? mapZoom(map) : null,
+      q.size ? slider(q.size, () => Math.round(l.scale * 100), (v, k) => upd('scale')(Math.round(v) / 100, k), { min: 20, max: q.max || 300, unit: '%', key: 'scale' }) : null,
+      q.v ? slider(vl, () => (l.v >= 0 ? l.v : own), (v, k) => upd('v')(Math.round(v) === own ? -1 : Math.round(v), k), { min: lo, max: hi, unit, key: 'v' }) : null,
+      ...(q.cols || []).map((c, i) => {
+        const key = ['color', 'color2'][i];
+        return c && color(c[0], () => l[key] || c[1], (v, k) => upd(key)(v === c[1] ? '' : v, k), key);
+      }),
+      // (Road's mark: with the metres or the icon alone — the layer Way home, shown or not: 22 Dec 2026, the user's word)
+      metres ? h('div', { class: 'switch-row' }, h('label', {}, 'Metres to home'),
+        toggle(!metres.hidden && !metres.gone, (on) => change(() => { metres.hidden = !on; if (on) metres.gone = false; }, { structure: true }), 'Metres to home')) : null));
   } else if (l.type === 'piece') {  // a piece of development/: its fields as its piece.json has them, its folder
     groups.push(...pieceGroups(stage, l, scale));
   } else if (l.type === 'presence') {  // who is home (presence.h): its look, the two people, the demo
@@ -1975,10 +2018,25 @@ function layerProps(stage, l) {
   } else if (l.type === 'talk') {  // (talk.h TkCfg: the sizes — its fonts, the rest its numbers; -1 — its own, shown as it is)
     const px = (label, key, min, max) => slider(label, () => talkValue(l, key), (v, k) => upd(key)(Math.round(v), k), { min, max, unit: 'px', key, wide: true });
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Question'),
-      px('Size', 'tk_qsize', 16, 60), px('Sides', 'tk_qside', 0, 160)),
+      px('Size', 'tk_qsize', 16, 60), ROUND ? px('Edge', 'tk_edge', 0, 80) : px('Sides', 'tk_qside', 0, 160)),
     h('div', { class: 'group' }, h('h3', {}, 'Answer'),
       px('Question size', 'tk_tsize', 10, 40), px('Size', 'tk_asize', 14, 48),
-      px('Left', 'tk_left', 0, 160), px('Right', 'tk_right', 0, 160), px('Top', 'tk_top', 0, 160), px('Bottom', 'tk_bottom', 0, 200)));
+      ...(ROUND ? [px('Top', 'tk_top', 0, 160), px('Gap', 'tk_gap', 0, 160)]  // (a round screen: the text follows the glass — talk.h TK_FIT)
+        : [px('Left', 'tk_left', 0, 160), px('Right', 'tk_right', 0, 160), px('Top', 'tk_top', 0, 160)]), px('Bottom', 'tk_bottom', 0, 200)));
+  } else if (l.type === 'kpart') {  // a part of the Agent's screens: its place (dragged), its size, its colors (21 Dec 2026, the user's word)
+    const [part, name, , shape, cols] = kpartOf(l);
+    const ag = scr.layers.find((q) => q.type === 'talk');  // (a text's size and margins are the Agent's: its fonts, its numbers)
+    const px = (label, key, min, max) => (ag ? slider(label, () => talkValue(ag, key), (v) => change(() => { ag[key] = Math.round(v); }, { key: ag.id + key }), { min, max, unit: 'px', key, wide: true }) : null);
+    const reset = h('button', { class: 'ghost small', title: 'Back to the Agent’s own look', onclick: () => change(() => {
+      Object.assign(l, { dx: 0, dy: 0, scale: 1 }, kpartColors(part));
+    }) }, 'Reset');
+    groups.push(h('div', { class: 'group' }, h('h3', {}, name, reset),
+      ...(shape === 'glow' ? [scale('Size')]
+        : part === 'question' ? [px('Size', 'tk_qsize', 16, 60), ROUND ? px('Edge', 'tk_edge', 0, 80) : px('Sides', 'tk_qside', 0, 160)]
+          : part === 'topq' ? [px('Size', 'tk_tsize', 10, 40), px('Top', 'tk_top', 0, 160), ...(ROUND ? [px('Edge', 'tk_edge', 0, 80)] : [])]
+            : ROUND ? [px('Size', 'tk_asize', 14, 48), px('Gap', 'tk_gap', 0, 160), px('Bottom', 'tk_bottom', 0, 200), px('Edge', 'tk_edge', 0, 80)]
+              : [px('Size', 'tk_asize', 14, 48), px('Left', 'tk_left', 0, 160), px('Right', 'tk_right', 0, 160), px('Bottom', 'tk_bottom', 0, 200)]),
+      ...cols.map(([label, def], i) => { const key = ['color', 'color2'][i]; return color(label, () => l[key] || def, upd(key), key); })));
   } else if (l.type === 'pomodoro') {  // the watch's starting settings (pomodoro.h: its Settings change them there)
     const mins = (label, prop, max) => slider(label, () => l[prop], (v, k) => upd(prop)(Math.round(v), k), { min: 1, max, unit: 'min', key: prop, wide: true });
     const sw = (label, prop) => h('div', { class: 'switch-row' }, h('label', {}, label),
@@ -2325,7 +2383,7 @@ function fnProps(id) {
     };
     if (!station) {  // a watch: the app on the iPhone
       const line = (k, v) => h('li', { class: 'app-row' }, h('span', {}, k), h('span', { class: 'tag' }, v));
-      return [head(ICON.app, 'App', 'Function', toggle(f.on, turn, 'App')),
+      return [head(ICON.app, APP_LINK, 'Function', toggle(f.on, turn, APP_LINK)),
         h('div', { class: 'group' + (f.on ? '' : ' dim-off') },
           h('div', { class: 'wifi-note' }, 'The PopkaWatch app on your iPhone is the watch\'s link to the phone, over Bluetooth: the weather of your cities and the time come to the watch, its battery and steps go to the app. Wi-Fi stays off.'),
           segmented('Visits', () => (fnOf('wx').every ? 15 : 0), APP_VISITS, (v) => set({ every: v })),
@@ -2585,7 +2643,7 @@ function qsText(label, get, set) {
 const qsGroup = (title, ...kids) => h('div', { class: 'group' }, h('h3', {}, title), ...kids);
 // What a tap or a hold may do: the actions, and opening a screen of the project (not the home, not the gallery)
 // (the map's own actions — with the GPS map in the project)
-const QS_MAP = new Set(['nfs', 'mapc', 'roam', 'racers', 'mapth', 'maphome']);
+const QS_MAP = new Set(['nfs', 'mapc', 'roam', 'maphome', 'mapdemo', 'mapgps']);
 const qsHasMap = () => screens().some((s) => s.layers.some((l) => l.type === 'gpsmap'));
 const qsActions = () => [...QS_ACTIONS.filter(([v]) => !QS_MAP.has(v) || qsHasMap()), ...screens().slice(1).filter((s) => s.id !== state.project.main).map((s) => ['s:' + s.id, T('Open: {0}', s.name)])];
 // The vacuum's bar in the shade: the Vacuum app's slider, its size fixed (shade_watch.h QV_BAR)

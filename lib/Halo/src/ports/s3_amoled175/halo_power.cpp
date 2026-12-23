@@ -583,7 +583,7 @@ static void cpu_pd_apply() {
   LOG("sleep: the CPU %s in sleep%s (internal %u KB free)\n", cpu_pd_on ? "off" : "on", e == ESP_OK ? "" : " — not changed: no memory",
       (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
 }
-#ifdef HALO_BOARD_AMOLED206
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED175G)  // (the round G with the map: 21 Dec 2026)
 // The CPU's copy for its sleep (~13 KB of internal memory, measured 1 Dec 2026: 101 -> 88 KB) let go for a visit to the
 // phone: Bluetooth needs ~74 KB and with the copy held it was left 8 KB — "BLE_INIT: Malloc failed" mid-exchange, no
 // visit on battery at all (on USB the board never really sleeps: the copy was never taken there). The two never meet —
@@ -599,7 +599,7 @@ void hp_cpu_pd(bool off) {  // (the command sleepcpu, halo_touch.cpp) applied at
 #else
 static void cpu_pd_apply() {}
 void hp_cpu_pd(bool) {}
-#ifdef HALO_BOARD_AMOLED206
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED175G)
 void hp_cpu_pd_release() {}
 #endif
 #endif

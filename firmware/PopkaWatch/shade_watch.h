@@ -101,7 +101,7 @@
 #define QS_CHIP_MIN 96.0f
 #endif
 // What a button does (a tap, a hold); power.h's shade_power takes SI_*
-enum : uint8_t { SI_WIFI, SI_MUTE, SI_AOD, SI_OFF, SI_LOCK, SI_VOL, SI_STUDIO, SI_THEME, SI_NFS, SI_MAPC, SI_ROAM, SI_RACERS, SI_MAPTH, SI_MAPHOME, SI_N };  // (SI_THEME: theme.h — one colour on / off)
+enum : uint8_t { SI_WIFI, SI_MUTE, SI_AOD, SI_OFF, SI_LOCK, SI_VOL, SI_STUDIO, SI_THEME, SI_NFS, SI_MAPC, SI_ROAM, SI_MAPHOME, SI_MAPDEMO, SI_MAPGPS, SI_N };  // (SI_THEME: theme.h — one colour on / off)
 enum : uint8_t { QA_NONE = 0xFF, QA_SCREEN = 100 };  // (QA_SCREEN + N — open screen N)
 enum : uint8_t { QP_TIME, QP_DATE, QP_BAT, QP_PCT, QP_WIFI, QP_BT, QP_STEPS, QP_WX, QP_MUTE, QP_CHG, QP_AOD, QP_N };
 static const char *const QP_NAME[QP_N] = {"time", "date", "bat", "pct", "wifi", "bt", "steps", "wx", "mute", "chg", "aod"};
@@ -366,7 +366,7 @@ static const char *qs_word(const char *p, char *w, int n) {  // the next word (u
 }
 static int32_t qs_color(const char *w) { return w[0] == '-' || !w[0] ? -1 : (int32_t)(strtoul(w, nullptr, 16) & 0xFFFFFF); }
 static uint8_t qs_action(const char *w) {
-  static const char *const A[SI_N] = {"wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme", "nfs", "mapc", "roam", "racers", "mapth", "maphome"};
+  static const char *const A[SI_N] = {"wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme", "nfs", "mapc", "roam", "maphome", "mapdemo", "mapgps"};
   if (w[0] == 's' && w[1] >= '0' && w[1] <= '9') return QA_SCREEN + constrain(atoi(w + 1), 0, 100);
   for (int i = 0; i < SI_N; i++)
     if (!strcmp(w, A[i])) return i;
@@ -583,7 +583,7 @@ template <class F> static void qs_write(const QsSpec &S, F put) {
   }
   if (S.unlock_s != QS_UNLOCK_S) snprintf(line, sizeof line, "lk %d", S.unlock_s), put(line);
   if (S.fade) put("mo f");
-  static const char *const ACT[SI_N] = {"wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme", "nfs", "mapc", "roam", "racers", "mapth", "maphome"};
+  static const char *const ACT[SI_N] = {"wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme", "nfs", "mapc", "roam", "maphome", "mapdemo", "mapgps"};
   auto act = [&](uint8_t x, char *out) {
     if (x == QA_NONE) strcpy(out, "-");
     else if (x >= QA_SCREEN) sprintf(out, "s%d", x - QA_SCREEN);
@@ -766,9 +766,9 @@ static bool sh_state(const QsItem &q) {  // a button on: its tap's state
     case SI_NFS: return gm_nfs_is_on();  // (the map's mode, gpsmap.h: NFS or the classic one — one of the two is lit)
     case SI_MAPC: return !gm_nfs_is_on();
     case SI_ROAM: return gm_roam_is_on();  // (the map's free ride: no route)
-    case SI_RACERS: return gm_racers_is_on();
     case SI_MAPHOME: return gm_homemark_is_on();  // (home's mark on the map)
-    case SI_MAPTH: return gm_theme_is_on();  // (the map's red theme)
+    case SI_MAPDEMO: return gm_demo_is_on();  // (the map drives by itself)
+    case SI_MAPGPS: return gm_gps_is_on();    // (the phone's own position leads)
 #endif
   }
   return false;
@@ -2001,9 +2001,9 @@ static void sh_act(uint8_t what, const QsItem &q) {
 #if HAS_GPSMAP
     case SI_NFS: gm_nfs_set(!gm_nfs_is_on()); break;  // (one button: NFS ⇄ the classic mode — its name tells which)
     case SI_ROAM: gm_roam_toggle(); break;
-    case SI_RACERS: gm_racers_toggle(); break;
     case SI_MAPHOME: gm_homemark_toggle(); break;
-    case SI_MAPTH: gm_theme_toggle(); break;
+    case SI_MAPDEMO: gm_demo_toggle(); break;
+    case SI_MAPGPS: gm_gps_toggle(); break;
     case SI_MAPC: gm_nfs_set(false); break;
 #endif
   }

@@ -63,7 +63,7 @@ bake() {  # bake DIR [CONF-FLAG] (none — its halo.conf.new is there already)
   mkdir -p "$1/assets"
   [ -z "${2:-}" ] || "$PY" "$ROOT/studio/studio.py" "$2" "$1/assets/halo.conf.new" ${K:+"$K"}
   if [ -f "$1/src/halo_assets.cpp" ] && cmp -s "$1/assets/halo.conf.new" "$1/assets/halo.conf" \
-     && [ -z "$(find "$ROOT/tools/halo_assets.py" "$ROOT/tools/fonts" -newer "$1/src/halo_assets.cpp" -print -quit)" ]; then
+     && [ -z "$(find "$ROOT/tools/halo_assets.py" "$ROOT/tools/fonts" "$SKETCH/mappick" -newer "$1/src/halo_assets.cpp" -print -quit)" ]; then
     rm -f "$1/assets/halo.conf.new"
   else
     mv -f "$1/assets/halo.conf.new" "$1/assets/halo.conf"

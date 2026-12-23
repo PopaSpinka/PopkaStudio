@@ -30,14 +30,14 @@ enum DevFiles {
     (try? FileManager.default.attributesOfItem(atPath: url(name).path))?[.size] as? Int
   }
 
-  static func addReport(_ text: String, at t: Date, pct: Int?, mv: Int) {
-    append("=== \(stamp(t)) · \(pct.map(String.init) ?? "?")% \(mv) mV ===\n\(text)\n\n", to: reports)
+  static func addReport(_ text: String, at t: Date, pct: Int?, mv: Int, prefix: String = "") {
+    append("=== \(stamp(t)) · \(pct.map(String.init) ?? "?")% \(mv) mV ===\n\(text)\n\n", to: prefix + reports)
   }
 
-  static func addVisit(_ v: Visit) {
+  static func addVisit(_ v: Visit, prefix: String = "") {
     let row = [stamp(v.t), v.pct.map(String.init) ?? "", String(v.mv), v.charging ? "1" : "0", v.usb ? "1" : "0",
                v.seconds.map { String(format: "%.2f", $0) } ?? "", v.rssi.map(String.init) ?? ""]
-    append(row.joined(separator: ",") + "\n", to: visits, header: "time,percent,mv,charging,usb,exchange_s,rssi\n")
+    append(row.joined(separator: ",") + "\n", to: prefix + visits, header: "time,percent,mv,charging,usb,exchange_s,rssi\n")
   }
 
   static func addText(_ s: String, to name: String) { append(s, to: name) }

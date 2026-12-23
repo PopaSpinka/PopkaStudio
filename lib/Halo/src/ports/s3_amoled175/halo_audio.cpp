@@ -57,7 +57,11 @@ static volatile float mic_level = -90, mic_level1 = -90, mic_level2 = -90;  // �
 // halo_audio_keep(true) — the bus stays up as before (the drain test's "as at night"); halo_audio_park() — off now
 static SemaphoreHandle_t bus_mx;           // the pair is made, used and freed under it (the task, mic begin / end)
 static bool task_up, ever_up;              // the audio task is there (it goes when the bus is off and no sound waits)
+#ifdef HALO_AUDIO_PARK_ASKED  // (the 1.75 G: up when idle unless the firmware asks — halo_audio_keep(false))
+static volatile bool park_keep = true, park_now;
+#else
 static volatile bool park_keep, park_now;  // keep the bus up; park at once (when nothing plays)
+#endif
 static void bus_park();
 static bool audio_start(HaloAudioFill fill, int sample_rate, bool with_rx);
 static void mic_codec_off();
@@ -286,6 +290,10 @@ static bool audio_start(HaloAudioFill fill, int sample_rate, bool with_rx) {
   // only 11–17 KB are left, and the bus at full size failed ("allocate DMA buffer failed", "no microphones")
   if (with_rx && !fill && !fill_cb) cc.dma_desc_num = 4, cc.dma_frame_num = 128;
 #endif
+#ifdef HALO_AUDIO_PARK_ASKED  // (the 1.75 G with the map and the phone link: the same small bus for the microphone alone —
+                              // with the link's Bluetooth on, ~27 KB of internal memory are left; the full bus took 16)
+  if (with_rx && !fill && !fill_cb && !park_keep) cc.dma_desc_num = 4, cc.dma_frame_num = 128;
+#endif
   i2s_chan_handle_t t = nullptr, r = nullptr;
   if (i2s_new_channel(&cc, &t, &r) != ESP_OK) return LOG("audio: I2S FAILED\n"), false;
 #ifdef HALO_AUDIO_PARK
@@ -328,6 +336,14 @@ static bool audio_start(HaloAudioFill fill, int sample_rate, bool with_rx) {
   static TaskHandle_t at;
   if (at) xTaskNotifyGive(at);
   else if (xTaskCreatePinnedToCoreWithCaps(audio_task, "halo_audio", 3072, nullptr, 5, &at, 0, MALLOC_CAP_SPIRAM) != pdPASS)
+    at = nullptr, task_up = false, LOG("audio: no room for its task\n");
+#elif defined(HALO_AUDIO_PARK_ASKED)
+  // (the 1.75 G: made once, parked and woken as the 2.06's — a parked task is never deleted, a second one never made;
+  // its stack in PSRAM only in a firmware that parks the bus: the others' sound keeps its internal stack)
+  static TaskHandle_t at;
+  if (at) xTaskNotifyGive(at);
+  else if ((park_keep ? xTaskCreatePinnedToCore(audio_task, "halo_audio", 3072, nullptr, 5, &at, 0)
+                      : xTaskCreatePinnedToCoreWithCaps(audio_task, "halo_audio", 3072, nullptr, 5, &at, 0, MALLOC_CAP_SPIRAM)) != pdPASS)
     at = nullptr, task_up = false, LOG("audio: no room for its task\n");
 #else
   xTaskCreatePinnedToCore(audio_task, "halo_audio", 3072, nullptr, 5, nullptr, 0);

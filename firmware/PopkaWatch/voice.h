@@ -21,7 +21,8 @@
 //   'Q' [final bytes u16] [UTF-8] — the question as heard so far (the final part, then the words still guessed)
 //   'F'                           — the question is final (Soniox's stream ended)
 //   'A' [UTF-8]                   — more of the answer (appended)
-//   'Z'                           — the answer is whole
+//   'Z' [seconds u8, optional]    — the answer is whole (and stays this long once typed out: a route is under it —
+//                                   the round G with the map, 21 Dec 2026; none — talk.h's 16)
 //   'X' [UTF-8]                   — it failed (no key, no network…): the reason, shown as the answer
 // Faster (7 Dec 2026, the user: "do A and B"): A — the press arms it (wxv_arm at 0.12 s: the microphones on, the
 // phone told 'P'), the hold commits it (wxv_start at 0.45 s: 'S' and the voice); B — while the Agent is on the screen
@@ -36,12 +37,31 @@
 #define PL_VOICE "8b3c0104-7a1e-4b5d-9c2f-504f504b5354"  // the watch notifies the voice
 #define PL_TEXT "8b3c0105-7a1e-4b5d-9c2f-504f504b5354"   // the phone writes the words
 #define WXV_RATE 16000
+#if WXB_CALL_S  // (22 Dec 2026, the user: "to dictate at any moment" — the app swiped away: called as an iBeacon, it comes
+                // in 9–15 s; what is said meanwhile is kept whole)
+#define WXV_RING (1 << 19)     // samples kept (32 s at 16 kHz, 1 MB of PSRAM)
+#define WXV_TAIL_S 50
+#else
 #define WXV_RING (1 << 18)     // samples kept (16 s at 16 kHz, 512 KB of PSRAM): the voice while the phone comes
-#define WXV_WINDOW_S 8         // its visit's advertising
 #define WXV_TAIL_S 30          // after letting go: the words and the answer, at most this long
+#endif
+#if WXB_CALL_S
+#define WXV_WINDOW_S 3         // its visit's advertising (a phone in the background: 0.03–2.4 s), then the call — wxble.h
+// A question waits (the finger pressed): called as soon as the visit has been on the air this long, not after the whole
+// window — at once, if the visit began with the screen's waking. 23 Dec 2026: 1.2 s of the 3.5 till the phone was this
+// wait. 100 visits of that night: half the phones came within 0.5 s, 85 % within 2 s — the rest lose nothing: the call
+// is on the air as often as the usual packet and takes the same connection (wxb_call_on)
+#define WXV_CALL_MS 500
+#else
+#define WXV_WINDOW_S 8         // its visit's advertising
+#endif
 #define WXV_Q_MAX 640          // the question's bytes (UTF-8)
 #define WXV_A_MAX 1400         // the answer's
+#if WXB_CALL_S
+#define WXV_NOPHONE_S 30       // (the call's time in it)
+#else
 #define WXV_NOPHONE_S 8        // no phone on the voice by then (from the press): said on the screen — open the app
+#endif
 #define WXV_MIN_FREE 2048     // DMA-capable bytes kept free while the voice goes (the controller's room)
 
 static volatile bool wxv_want;   // a session: from the hold till the answer (or it was left)
@@ -55,6 +75,7 @@ static uint32_t wxv_sb_next;
 static volatile bool wxv_pending;  // a visit was going on: the voice's own starts right after it (wxv_tick)  // the standing link: no new visit for it before this (millis)
 static volatile bool wxv_go;     // the phone's answer is in: the voice may take the air (else its packets crowd it out)
 static volatile uint32_t wxv_rep_ms;  // the visit's report went out then (no answer in 1.5 s — the voice goes anyway)
+static volatile uint8_t wxv_stay_s = 16;  // the answer stays this long ('Z')
 static volatile int8_t wxv_fail; // 0, 1 — no phone came, 2 — the link was lost, 3 — no room for Bluetooth, 4 — no microphones
 static volatile int wxv_rate;
 static int16_t *wxv_ring;
@@ -127,7 +148,10 @@ static void wxv_took(const uint8_t *m, int n) {  // a whole message from the pho
       if (!wxv_answer_ms) wxv_answer_ms = ms;
       break;
     }
-    case 'Z': T.adone = true, T.aseq++; break;
+    case 'Z':
+      T.adone = true, T.aseq++;
+      if (n >= 2 && m[1] >= 1 && m[1] <= 60) wxv_stay_s = m[1];
+      break;
     case 'X': {
       const int k = min(n - 1, (int)sizeof T.err - 1);
       memcpy(T.err, m + 1, k), T.err[k] = 0, T.adone = T.qdone = true, T.aseq++, T.qseq++;
@@ -324,7 +348,7 @@ static bool wxv_arm() {
   wxv_w = wxv_r = 0, wxv_fail = 0, wxv_t0 = millis(), wxv_up_ms = 0, wxv_in_n = 0;
   wxv_rate = 0;
   wxv_sent = wxv_bytes = wxv_busy_n = wxv_link_ms = wxv_first_word_ms = wxv_final_ms = wxv_answer_ms = wxv_lost = 0;
-  wxv_commit_ms = 0, wxv_answered = false, wxv_commit = false;
+  wxv_commit_ms = 0, wxv_answered = false, wxv_commit = false, wxv_stay_s = 16;
   wxv_mic = true, wxv_want = true;  // (wxv_go: the visit's — a standing link has had its answer already)
   // (a visit going on: a voice one with its link up — ours at once; else ours right after it — wxv_tick)
   if (wxb_busy) wxv_pending = true;
@@ -374,6 +398,7 @@ static void wxv_stop() {  // the Agent left (a tap, Always On): no more of it
   wxv_mic = false, wxv_want = false, wxv_pending = false;
 }
 static int wxv_failed() { return wxv_fail; }
+static float wxv_stay() { return wxv_stay_s; }
 static bool wxv_linked() { return wxv_link_ms != 0; }
 // The words heard and the answer, when they changed (the sequence numbers): copied out under the lock
 static bool wxv_read(uint16_t &qseq, char *q, int &qn, bool &qdone, uint16_t &aseq, char *a, int &an, bool &adone) {

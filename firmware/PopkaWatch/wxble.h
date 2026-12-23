@@ -26,8 +26,11 @@
 //   screen never goes out then): the same, every WXB_AOD_MIN;
 // - dark (lying still, the screen off): every WXB_DARK_MIN minutes — a timer wakes the board for it (pw_sleep);
 // - events: plugged in or unplugged, the battery down to 20 % and 10 %, today's steps up to 10 000;
+// - the 2.06 (22 Dec 2026, WXB_LYING): laid down — the screen just went dark, lying still — a visit at once, once: its
+//   report says so ('M'); plugged in and unplugged — at once even inside the wait after failures;
 // - the studio's Every: Never (FN_WX_EVERY 0) — no visits by time, only woken and the events;
 // - the phone's developer settings ('C') replace the 15 and the 60 minutes (every N; "also while dark" — dark too);
+// - no phone came (the 2.06): the watch calls it as an iBeacon for WXB_CALL_S — an app swiped away starts (WXB_CALL_S);
 // - no phone came or no answer: again after 2, 5, 15, then every 45 minutes (the same moments only).
 // - room first (1 Dec 2026: the agent's microphone at night took ~15 KB of internal memory for good, the morning's
 //   exchange hung in BLEDevice::init — NimBLE waits for its host with no time limit — and held the board awake): a
@@ -82,6 +85,23 @@
 // controller); with 11 KB in one piece a visit is whole, with 8 "Bluetooth did not start" (softly). It was 30 by guess,
 // above the 28 KB the board always has — after 4 h on the wrist no visit started any more (boards/amoled206/beacon.md)
 #define WXB_NEED_BLOCK_KB 12
+// The call (22 Dec 2026, the user: "an iBeacon for a few seconds, then quiet again — the app would wake by itself").
+// An app swiped away gets no more of the watch's visits: iOS keeps
+// no pending connection for it. But iOS itself watches for an iBeacon the app asked for, and starts the app when it
+// APPEARS. So only when no phone came to a usual visit, the same advertising goes on WXB_CALL_S more as an iBeacon (still
+// connectable: the app, started, takes the pending connection and the visit goes on as ever); then silent again — the
+// next one appears anew (iOS: "gone" after ~30 s without it). Its number is the phone's own id: nobody else's phone
+// wakes. A visit that the phone came to never calls. Cost: the board held awake WXB_CALL_S more per failed visit, and
+// those stand apart 2, 5, 15, 45 min. The app has to ask iOS for that iBeacon; ios/PopkaWatch does not (it needs the
+// place "Always"), so in the public copy the call is off: it would only cost the battery
+#ifndef WXB_CALL_S
+#define WXB_CALL_S 0
+#endif
+#ifdef HALO_BOARD_AMOLED206
+#define WXB_LYING 1  // laid down, plugged, unplugged — the phone told at once (the round ones: as before)
+#else
+#define WXB_LYING 0
+#endif
 #define WXB_STUCK_S 40        // a visit still busy this long after its window: Bluetooth stuck — the watch restarts
 #define WXB_DEV_MAX 8000      // the developer's text: the energy, memory, this link and the log since the last report
 #define WXB_REP_MAX (ST_REQ_MAX + 2 + 84 + 2 + 16 + 3 + 16 + 11 + WXB_DEV_MAX + (WXB_DEV_MAX / 250 + 1) * 2)
@@ -94,7 +114,13 @@ extern int halo_log_since(uint32_t mark, char *out, int n, uint32_t *next, uint3
 static uint32_t wxb_log_mark, wxb_log_next;
 #ifdef HALO_BOARD_AMOLED206
 extern int halo_audio_state();     // (the 2.06's port: 0 — never started, 1 — on, 2 — off)
-extern void hp_cpu_pd_release();  // (the 2.06's port: the CPU's sleep copy, ~13 KB, let go — taken again at the next sleep)
+#endif
+// (the round G with the map since 21 Dec 2026: the map left Bluetooth ~10 KB over its need — the copy would end the visits)
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED175G)
+#define WXB_CPU_COPY 1
+extern void hp_cpu_pd_release();  // (the port: the CPU's sleep copy, ~13 KB, let go — taken again at the next sleep)
+#else
+#define WXB_CPU_COPY 0
 #endif
 
 // old weather: asked for again when woken (and in Always On); the phone's 'C' or the command wxble every N — seconds
@@ -152,7 +178,7 @@ static volatile uint16_t wxb_conn, wxb_mtu;
 static volatile uint32_t wxb_link_ms, wxb_sub_ms;
 static bool wxb_pair_want;  // Pair tapped while another visit was going: the pairing starts right after it (wxb_tick)
 static bool wxb_task_caps;  // the visit's task has its stack in the RTC memory (wxb_task_make)
-#if HAS_TALK
+#if HAS_TALK && !HAS_AGENT_USB  // (the Agent on the cable — agentusb.h, a project without the phone link — has its own voice)
 #define HAS_VOICE 1
 #include "voice.h"  // the Agent's question by voice: the microphones to the phone, the words back
 #else
@@ -252,6 +278,10 @@ static int wxb_dev_text(char *out, int n) {  // the developer's: its lines go to
   return k;
 }
 
+#if WXB_LYING
+static volatile bool wxb_lying;     // dark since it lies still (power.h: wxb_laid, wxb_lifted)
+static volatile bool wxb_lay_tell;  // … and the phone is not told yet
+#endif
 static int wxb_report(uint8_t *buf) {
   uint8_t *p = buf;
   const HaloBattery b = halo_battery();
@@ -300,6 +330,10 @@ static int wxb_report(uint8_t *buf) {
   st_put8(p, 'X'), st_put8(p, 9), st_put8(p, vs.st), st_put8(p, vs.mode), st_put16(p, vs.seq);
   st_put8(p, (int)vs.bat), st_put8(p, (int)min(255.0f, vs.area)), st_put8(p, (int)min(255.0f, vs.mins));
   st_put16(p, (int)min(65535.0f, vs.t));
+#endif
+#if WXB_LYING
+  // 'M': 1 — moving (worn), 2 — lying still, the screen dark
+  st_put8(p, 'M'), st_put8(p, 1), st_put8(p, wxb_lying ? 2 : 1);
 #endif
   // 'L': the link's state on the watch's side (0 — open, 1 — paired, 2 — pairing now, 3 — goodbye) and its phone's id
   st_put8(p, 'L'), st_put8(p, 5);
@@ -474,6 +508,45 @@ static void wxb_notify(const uint8_t *buf, int len) {  // the report in pieces o
   }
 }
 
+#if WXB_CALL_S
+static bool wxb_call_now;                      // (wxble call — a trial: this visit calls at once)
+static uint32_t wxb_calls, wxb_calls_ok;       // calls made; those the phone came to
+static bool wxb_call_on() {  // the visit's advertising becomes an iBeacon: 8B3C01BE-…, major and minor — the phone's id
+  static const uint8_t ID[16] = {0x8b, 0x3c, 0x01, 0xbe, 0x7a, 0x1e, 0x4b, 0x5d, 0x9c, 0x2f, 0x50, 0x4f, 0x50, 0x4b, 0x53, 0x54};
+  uint8_t m[25] = {0x4c, 0x00, 0x02, 0x15};
+  memcpy(m + 4, ID, 16);
+  m[20] = wxb_pid >> 24, m[21] = wxb_pid >> 16, m[22] = wxb_pid >> 8, m[23] = wxb_pid;
+  m[24] = (uint8_t)-59;  // (the level at 1 m: nominal — only "near" matters)
+  BLEAdvertisementData ad, more;
+  ad.setFlags(0x06);
+  ad.setManufacturerData(String((const char *)m, sizeof m));
+  more.setCompleteServices(BLEUUID(PL_SERVICE));
+  BLEAdvertising *adv = BLEDevice::getAdvertising();
+  adv->stop();
+  if (wxb_linked) return false;  // (the phone came just now)
+  if (!adv->setAdvertisementData(ad) || !adv->setScanResponseData(more)) return LOG("wxble: the call's packet was refused\n"), false;
+#if HAS_VOICE
+  // (a question waits: the visit's own 20–30 ms stay — a phone with the app alive finds this packet as fast as the usual
+  // one, so calling early costs it nothing)
+  if (!(wxb_mode == WXB_VOICE && wxv_want))
+#endif
+  adv->setMinInterval(0xA0), adv->setMaxInterval(0xA0);  // 100 ms: an iBeacon's
+  return adv->start();
+}
+static bool wxb_call_wanted() {  // (a visit of a paired watch; nobody waits for the air)
+#if HAS_VOICE
+  // The Agent's own visit calls too: while the finger's question waits, or the Agent is on the screen
+  if (wxb_mode == WXB_VOICE)
+    return wxb_pst == WXB_PAIRED && wxb_pid && !wxb_cancel && !wxb_pair_want && !wxb_linked && (wxv_want || wxv_standby());
+#endif
+  if (wxb_mode != WXB_USUAL || wxb_pst != WXB_PAIRED || !wxb_pid || wxb_cancel || wxb_pair_want || wxb_linked) return false;
+#if HAS_VOICE
+  if (wxv_pending) return false;
+#endif
+  return true;
+}
+#endif
+
 // One visit: advertise, the phone connects and subscribes, the report, the answer (a second one if the phone was
 // fetching the weather — up to 15 s), apart. True — the weather came
 static bool wxb_visit() {
@@ -485,16 +558,50 @@ static bool wxb_visit() {
   wxv_go = false, wxv_rep_ms = 0;  // (this visit's own answer first: then the voice may take the air)
 #endif
   xSemaphoreTake(wxb_sig, 0);
-#ifdef HALO_BOARD_AMOLED206
+#if WXB_CPU_COPY
   hp_cpu_pd_release();  // (the board is held up: no sleep till the visit ends — its ~13 KB to Bluetooth)
 #endif
-  if (!wxb_ble_on()) return false;
+  if (wxb_srv) BLEDevice::startAdvertising();  // (on since the visit before: nav_call_again)
+  else if (!wxb_ble_on()) return false;
   step(0, millis());
   LOG("wxble: Bluetooth on — internal %u KB free (largest %u KB); waiting for the phone %d s\n",
       (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
       (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024), wxb_window_s);
   const uint32_t t0 = millis();
-  while (!(wxb_linked && wxb_sub) && !wxb_cancel && millis() - t0 < (uint32_t)wxb_window_s * 1000) vTaskDelay(pdMS_TO_TICKS(10));
+  while (!(wxb_linked && wxb_sub) && !wxb_cancel && millis() - t0 < (uint32_t)wxb_window_s * 1000) {
+#if WXB_CALL_S
+    if (wxb_call_now) break;
+#if HAS_VOICE
+    if (!wxb_linked && wxv_want) {
+      if (wxb_mode == WXB_VOICE && millis() - t0 >= WXV_CALL_MS) break;  // (the finger's question: called now — voice.h)
+      // (a usual visit has no voice in it: nobody here yet — it makes way at once, not after its 5 s; wxv_tick starts ours)
+      if (wxb_mode == WXB_USUAL && wxv_pending) break;
+    }
+#endif
+#endif
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+#if WXB_CALL_S
+  wxb_call_now = false;
+  // (the phone is here: its usual 5 s to subscribe, ~1 s of them iOS studies the watch — also when it came at the very
+  // end of the window or while the packet was being changed: before 23 Dec 2026 such a phone was hung up on)
+  auto subscribes = [] {
+    for (const uint32_t c1 = millis(); wxb_linked && !wxb_sub && !wxb_cancel && millis() - c1 < 5000;) vTaskDelay(pdMS_TO_TICKS(10));
+  };
+  if (!wxb_linked && wxb_call_wanted() && wxb_call_on()) {
+    const uint32_t c0 = millis();
+    wxb_busy_us = esp_timer_get_time();  // (on purpose: the stuck-visit guard counts from now)
+    wxb_calls++;
+    // (called off by a hold on the Agent or by Pair; once the phone is here — the usual 5 s to subscribe)
+    while (!(wxb_linked && wxb_sub) && millis() - c0 < WXB_CALL_S * 1000u && (wxb_linked || wxb_call_wanted()))
+      vTaskDelay(pdMS_TO_TICKS(10));
+    subscribes();
+    if (wxb_linked && wxb_sub) wxb_calls_ok++;
+    LOG("wxble: called the phone as an iBeacon — %s in %lu ms (%lu of %lu calls answered)\n",
+        wxb_linked && wxb_sub ? "it came" : "nobody", (unsigned long)(millis() - c0), (unsigned long)wxb_calls_ok, (unsigned long)wxb_calls);
+  }
+  subscribes();
+#endif
   int status = -1, cities = 0;
   if (wxb_linked && wxb_sub) {
     step(1, wxb_link_ms), step(2, wxb_sub_ms);
@@ -634,7 +741,7 @@ static void wxb_run() {
     halo_stay_awake(false);
     return;
   }
-  const bool ok = wxb_visit();
+  bool ok = wxb_visit();
   const uint32_t t5 = millis();
   LOG("wxble: memory in the visit — internal %u KB free, %u KB in one piece, lowest ever %u\n",
       (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
@@ -712,7 +819,7 @@ static void wxb_start(const char *why, int window_s = WXB_WINDOW_S, bool force =
                : !strcmp(why, "voice") || !strcmp(why, "standby") ? WXB_VOICE : WXB_USUAL;
   if (mode == WXB_USUAL && wxb_stands()) mode = WXB_VOICE;  // (the Agent or the map on the screen: this visit's link stands)
   if (wxb_pst == WXB_UNPAIRED && (mode == WXB_USUAL || mode == WXB_VOICE)) return;  // (unpaired: nobody to visit)
-#ifdef HALO_BOARD_AMOLED206
+#if WXB_CPU_COPY
   hp_cpu_pd_release();  // (the CPU's sleep copy — not needed while awake; counted free by the check below)
 #endif
   const unsigned fr = heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024 + bcn_kb(),  // (the beacon's comes back)
@@ -776,6 +883,21 @@ static bool wxb_old(int64_t now, int s) {
 static void wxb_woke(int64_t now, bool own = false) {
   if (wxb_old(now, WXB_WOKE_S)) wxb_start("woke", WXB_WINDOW_S, own && now - wxb_busy_us >= WXB_WOKE_S * 1000000ll);
 }
+#if WXB_LYING
+// Laid down: power.h turned the screen off just now. Not one more for each bump of the table: while nobody answers —
+// not more often than WXB_WOKE_S. A visit going on — after it (wxb_tick)
+static void wxb_laid(int64_t now) {
+  wxb_lying = wxb_lay_tell = true;
+  if (wxb_fails && now - wxb_busy_us < WXB_WOKE_S * 1000000ll) return (void)(wxb_lay_tell = false);
+  if (wxb_busy) return;
+  wxb_start("lying", WXB_WINDOW_S, true);
+  wxb_lay_tell = false;
+}
+static void wxb_lifted() { wxb_lying = wxb_lay_tell = false; }
+#else
+static inline void wxb_laid(int64_t) {}
+static inline void wxb_lifted() {}
+#endif
 // Always On's minute (worn): every WXB_AOD_MIN
 static void wxb_minute(int64_t now) {
   if ((WXB_TIMED || wxb_every_min) && wxb_old(now, wxb_every_s)) wxb_start("always on");
@@ -817,6 +939,9 @@ static void wxb_begin() {
   halo_command("wxble", [](const char *a) {
     if (!strcmp(a, "sync")) return (void)wxb_start("command", WXB_WINDOW_S, true);
     if (!strcmp(a, "pair")) return (void)wxb_pair();
+#if WXB_CALL_S
+    if (!strcmp(a, "call")) return (void)(wxb_call_now = !wxb_busy, wxb_start("call", WXB_WINDOW_S, true));
+#endif
     if (!strcmp(a, "unpair")) return (void)wxb_unpair();
     if (!strcmp(a, "open")) return (void)(wxb_pst = WXB_OPEN, wxb_pid = 0, wxb_keep_phone(), LOG("wxble: open — any phone\n"));
     if (!strncmp(a, "block", 5)) return (void)(wxb_block_kb = max(4, atoi(a + 5)), LOG("wxble: a visit needs %d KB in one piece\n", wxb_block_kb));
@@ -871,7 +996,18 @@ static void wxb_tick() {  // loop() — not while the board really sleeps
   static int8_t usb = -1;  // (plugged in or unplugged: a visit at once — once the run has its time)
   const HaloBattery b = halo_battery();
   if (b.ok) {
+#if WXB_LYING
+    // (told even inside the wait after failures; a visit going on — after it)
+    static bool tell;
+    if (usb >= 0 && (int8_t)b.usb != usb && time(nullptr) >= 1735689600) tell = true;
+    if (tell && !wxb_busy && esp_timer_get_time() >= wxb_refused_us) {
+      wxb_start(b.usb ? "plugged in" : "unplugged", WXB_WINDOW_S, true);
+      if (wxb_busy) tell = false;
+    }
+    if (wxb_lay_tell && !wxb_busy) wxb_lay_tell = false, wxb_start("lying", WXB_WINDOW_S, true);
+#else
     if (usb >= 0 && (int8_t)b.usb != usb && time(nullptr) >= 1735689600) wxb_start(b.usb ? "plugged in" : "unplugged");
+#endif
     usb = b.usb;
   }
   if (wxb_ok_us < 0 && wxb_fails && wxb_fails < 5 && !wxb_busy && esp_timer_get_time() >= wxb_next_us) wxb_start("retry");
@@ -925,6 +1061,8 @@ static inline void wxb_begin() {}
 static inline void wxb_tick() {}
 static inline void wxb_woke(int64_t, bool = false) {}
 static inline void wxb_minute(int64_t) {}
+static inline void wxb_laid(int64_t) {}
+static inline void wxb_lifted() {}
 static inline void wxb_awake(int64_t) {}
 static inline uint32_t wxb_dark_ms() { return 0; }
 static inline bool wxb_dark(int64_t) { return false; }

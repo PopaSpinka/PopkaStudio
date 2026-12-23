@@ -13,7 +13,7 @@ import { BOARD, WAY, TW, TH, ROUND, WATCH, lacks } from './screen.js';
 import WORDS_RU from './words-ru.json' with { type: 'json' };
 import { SHADE_OWN, shadeLines, pagesOf, editPage } from './shade.js';
 import { pieceNumbers, engineHas } from './pieces.js';
-import { state, KIND_INDEX, FX, KINDS, ICONS, TAPS, RADIO_LINKED, WFACE_PARTS, fnOf, timeOf, zoneShift, citiesOf, weatherOf, CLOCK_LOOKS, clockLook, WXLOOKS, swipeSide, AGENT_MOODS, galLook, wxLook, PAGED, morphNumbers, flowNumbers, shiftNumbers, FLOW_PARTS, VACUUM_PARTS, VACUUM_ORDERS, vpartOf, vpartFontScale, talkNumbers, tpartFonts, tpartFontScale, tpartNumbers, langBits } from './state.js';
+import { state, MAP_LOOKS, MAP_THEMES, MAP_ZOOMS, MAP_PARTS, mapPartsText, KIND_INDEX, FX, KINDS, ICONS, TAPS, RADIO_LINKED, WFACE_PARTS, fnOf, timeOf, zoneShift, citiesOf, weatherOf, CLOCK_LOOKS, clockLook, WXLOOKS, swipeSide, AGENT_MOODS, galLook, wxLook, PAGED, morphNumbers, flowNumbers, shiftNumbers, FLOW_PARTS, VACUUM_PARTS, VACUUM_ORDERS, vpartOf, vpartFontScale, talkNumbers, kpartNumber, tpartFonts, tpartFontScale, tpartNumbers, langBits } from './state.js';
 
 const PERIOD = 1000 / 60;
 // Pictures put on the page since it opened (all copies): the overlay draws again only after one (a layer's box may have
@@ -35,8 +35,8 @@ function fetchBlob(kind, key, body) {
 // A layer's font (null — it has none: the icon, the dots, the Steps chart — its letters are the board's own) and icons
 // (the face's pill, the big icon, the hourly pill's)
 const PILLS = new Set(['weather', 'hourly', 'steps']), WX_ICONS = new Set(['weather', 'wxicon', 'hourly']);
-const NO_FONT = new Set(['wxicon', 'dots', 'parrot', 'stchart', 'stepring', 'batring', 'dotclock', 'rline', 'fpart', 'presence', 'agent', 'wface']);  // (Dot flow's parts: its fonts; the Agent has no font)
-NO_FONT.add('gpsmap');  // (the GPS map: its own fonts)
+const NO_FONT = new Set(['kpart', 'wxicon', 'dots', 'parrot', 'stchart', 'stepring', 'batring', 'dotclock', 'rline', 'fpart', 'presence', 'agent', 'wface']);  // (Dot flow's parts: its fonts; the Agent has no font)
+NO_FONT.add('gpsmap'), NO_FONT.add('mpart');  // (the GPS map: its own fonts)
 NO_FONT.add('piece');  // (a piece of development/: its fonts are in the engine with it)
 // A clock of sclock.h: font n of its look (studio.py SC_LOOKS), at its size
 const scKey = (l, n) => (clockLook(l)[4] > n ? `font${n + 1}|sclock|${l.look}|${l.scale}` : null);
@@ -68,13 +68,16 @@ const P2 = { curve: (l) => CURVE_I.indexOf(l.what), stepring: (l) => l.radius, i
   presence: (l) => Math.max(0, ['list', 'rails', 'table'].indexOf(l.look)),  // (presence.h: its look)
   agent: (l) => (l.look === 'orb' ? 1 : 0),  // (agent.h: its look)
   vacuum: (l) => (l.look === 'popka' ? 0 : 1),  // (vacuum.h: its look)
-  vpart: (l) => Math.max(0, VACUUM_PARTS.findIndex(([k]) => k === l.part)) };  // (Vacuum's part: which — vacuum.h VP_*)
-P2.gpsmap = (l) => Math.max(0, ['far', 'normal', 'near'].indexOf(l.zoom));  // (gpsmap.h: the zoom)
+  vpart: (l) => Math.max(0, VACUUM_PARTS.findIndex(([k]) => k === l.part)),
+  kpart: (l) => kpartNumber(l) };  // (the Agent's part: which + 256 hidden — talk.h TKP_*)  // (Vacuum's part: which — vacuum.h VP_*)
+P2.gpsmap = (l) => Math.max(0, MAP_ZOOMS.findIndex(([z]) => z === l.zoom));  // (gpsmap.h: the zoom)
+P2.mpart = (l) => Math.max(0, MAP_PARTS.findIndex(([k]) => k === l.part));  // (the map's part: which — gpsmap.h GMP_*)
 const P3 = { vacuum: (l) => Math.max(0, VACUUM_ORDERS.indexOf(l.order)), presence: (l) => (l.demo === false ? 0 : 1), curve: (l) => l.angle, weekarc: (l) => l.angle ?? 0, forecast: (l) => l.angle ?? 0,
   agent: (l) => (l.mood === 'all' ? 12 : Math.max(0, (AGENT_MOODS[l.look] || []).findIndex(([m]) => m === l.mood))) };  // (agent.h: its mood, 12 — all in turn)
-const GPSMAP_LOOKS = ['classic', 'chip', 'panel', 'top', 'cells', 'side', 'wide', 'tilt'];  // (gpsmap.h LK_*)
-P3.gpsmap = (l) => (l.pace === 'fast' ? 3 : 1) + 10 * Math.max(0, GPSMAP_LOOKS.indexOf(l.look));  // (gpsmap.h: the car's pace, the look)
-{ const live = P2.card; P2.card = (l) => (GPSMAP_LOOKS.includes(l.maplook) ? 10 + GPSMAP_LOOKS.indexOf(l.maplook) : live(l)); }  // (a card that picks the map's look)
+P3.gpsmap = (l) => (l.pace === 'fast' ? 3 : 1) + 10 * Math.max(0, MAP_LOOKS.indexOf(l.look))  // (gpsmap.h: the car's pace, the look, each look's theme)
+  + MAP_LOOKS.reduce((n, k, i) => n + Math.max(0, MAP_THEMES.findIndex(([t]) => t === l[`th_${k}`])) * 100 * 10 ** i, 0);
+P2.mappick = (l) => (l.pick === 'look' ? 0 : 1);  // (mappick.h)
+NO_FONT.add('mappick');
 for (const k of Object.keys(WXLOOKS)) P3[k] = (l) => Math.max(0, WXLOOKS[k].findIndex(([v]) => v === l.look));  // (wxwidgets.h: the layout)
 
 // The network the board's Wi-Fi joins (studio.py: the one picked in the Wi-Fi window) — for the quick settings panel's
@@ -405,6 +408,10 @@ export class Engine extends Copy {
         ...(l.type === 'flow' ? flowNumbers(l) : {}),  // (Dot flow's)
         ...(l.type === 'shift' ? shiftNumbers(l) : {}),  // (Liquid's and Focus')
         ...(l.type === 'talk' ? { ...talkNumbers(l), tf } : {}),
+        ...(l.type === 'gpsmap' ? {  // (the GPS map: what its parts say, each one's letters at their size — gpsmap.h set_parts; the part picked)
+          mp: mapPartsText(s, (part, look, scale, n) => (mine ? this.slot('font', `font${n}|mpart|${part}|${look}|${scale}`, { type: 'mpart', part, look, scale, n }) : undefined) ?? -1),
+          mps: state.mode === 'edit' && state.sel?.type === 'layer' ? MAP_PARTS.findIndex(([k]) => k === s.layers.find((q) => q.type === 'mpart' && q.id === state.sel.id)?.part) : -1,
+        } : {}),
         ...(l.type === 'piece' ? pieceNumbers(l) : {}),  // (a piece: which, its fields — js/pieces.js)
         ...(l.type === 'tpart' ? tpartNumbers(l) : {}),  // (Timer's part: which, its stretch, its corners — timer.h)  // (the Agent's: its margins; its seven fonts — talk.h tk_f)
       };

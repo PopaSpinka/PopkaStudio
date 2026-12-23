@@ -19,6 +19,7 @@ halo.conf — по строке на ресурс (# — комментарий;
   icon  ИМЯ  ФАЙЛ.ttf  РАЗМЕР_PX  0xКОД         # значок из шрифта (Font Awesome) → маска, красится при рисовании
   mask  ИМЯ  ФАЙЛ.png  [ШИРИНА]                 # одноцветный значок из картинки (берётся прозрачность)
   image ИМЯ  ФАЙЛ.png  [ШИРИНА]                 # цветная картинка
+  pal   ИМЯ  ФАЙЛ.png  [ШИРИНА]                 # картинка в 256 цветов (байт на пиксель + палитра)
 
 Почему так (а не SVG на плате): разбирать кривые и сглаживать их в каждом кадре дорого. На Mac FreeType и Pillow
 рисуют букву или значок ровно нужного размера со сглаживанием; на плате остаётся скопировать готовые пиксели.
@@ -90,11 +91,11 @@ class Out:
     def __init__(self):
         self.h, self.c = [], []
 
-    def arr(self, ctype, name, data, per_line=24):
+    def arr(self, ctype, name, data, per_line=24, own="static "):
         lines = []
         for i in range(0, len(data), per_line):
             lines.append("  " + ", ".join(str(v) for v in data[i:i + per_line]) + ",")
-        self.c.append(f"static const {ctype} {name}[] = {{\n" + "\n".join(lines) + "\n};")
+        self.c.append(f"{own}const {ctype} {name}[] = {{\n" + "\n".join(lines) + "\n};")
 
 
 # Шрифты не хранятся в git (tools/fonts/ — в .gitignore): нет файла — скачать из первоисточника (все — лицензия OFL)
@@ -396,6 +397,22 @@ def do_image(out, name, path, width, preview):
     return w * h * 2 + len(bits) + len(ext)
 
 
+def do_pal(out, name, path, width, preview):
+    """Картинка в 256 цветов: байт на пиксель и палитра RGB565 (обычный порядок байтов) — вдвое с лишним легче image."""
+    im = Image.open(path).convert("RGB")
+    if width:
+        im = im.resize((width, max(1, round(im.height * width / im.width))), Image.LANCZOS)
+    q = im.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    p = (q.getpalette() + [0] * 768)[:768]
+    pal = [(p[3 * i] >> 3) << 11 | (p[3 * i + 1] >> 2) << 5 | p[3 * i + 2] >> 3 for i in range(256)]
+    px = np.array(q, np.uint8)
+    out.arr("uint8_t", f"{name}_px", px.flatten(), 48, "")
+    out.arr("uint16_t", f"{name}_pal", pal, 16, "")
+    out.h.append(f"extern const uint8_t {name}_px[];  // {os.path.basename(path)}, {im.width}×{im.height}\nextern const uint16_t {name}_pal[256];")
+    q.convert("RGB").save(os.path.join(preview, f"image_{name}.png"))
+    return px.size + 512
+
+
 def do_line(out, sketch, raw, preview):
     """Одна строка halo.conf → в out. Возвращает байты во флеше (None — пустая строка или комментарий).
     Отдельно от main(): так же строку разбирает PopkaStudio (шрифты для браузера — тем же кодом, что и для платы)."""
@@ -422,6 +439,8 @@ def do_line(out, sketch, raw, preview):
         return mask_out(out, name, a, preview, os.path.basename(p[2]))
     if kind == "image":
         return do_image(out, name, os.path.join(sketch, p[2]), int(p[3]) if len(p) > 3 else 0, preview)
+    if kind == "pal":
+        return do_pal(out, name, os.path.join(sketch, p[2]), int(p[3]) if len(p) > 3 else 0, preview)
     sys.exit(f"cannot read the line: {raw}")
 
 

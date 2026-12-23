@@ -19,11 +19,11 @@ const YT_HAS = {
   'Wireless updates': 'Обновление по Wi-Fi',
   'Self-driving demo': 'Машина едет сама',
   'Turn arrows': 'Стрелки поворотов',
-  '4 map looks': '4 вида карты',
+  '3 map looks': '3 вида карты',
   'NFS mode': 'Режим NFS',
   'Racers': 'Гонщики',
   'Free ride': 'Свободная езда',
-  'Roadster theme': 'Тема Roadster',
+  'Eight themes': 'Восемь тем',
   'Manhattan map': 'Карта Манхэттена',
 };
 // (studio/youtube/popkawatch/info.json — its list as the page joins it; a new project's list: add its line here)

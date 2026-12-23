@@ -1,7 +1,7 @@
 // main.js — PopkaStudio's page: the project, the map of screens drawn by the board's code, the panels around it.
 import {
   fromYoutube, state, on, load, screens, home, selected, select, change, doUndo, doRedo, canUndo, canRedo, resetToDefault, emit,
-  sync as saved, activeScreen, layerById, screenOf, KINDS, LISTED, listed, moveInList, refreshWeather, sortApart,
+  sync as saved, activeScreen, layerById, screenOf, KINDS, LISTED, listed, moveInList, refreshWeather, sortApart, stuck,
 } from './state.js';
 import { engines, runAll, renewCode } from './engine.js';
 import { onPieces, engineAsked } from './pieces.js';
@@ -52,6 +52,7 @@ async function start() {
     if (what === 'project') ytCopy(), stage.sync(), renderFunctions(), renderProps(stage), history(), refreshWeather();
     if (what === 'weather') stage.sync();  // (the cities' numbers came)
     if (what === 'structure') renderScreens(stage), renderLayers(), renderProps(stage, true), refreshShelf();
+    if (what === 'select' && screens().some((s) => s.layers.some((l) => l.type === 'mpart'))) stage.sync();  // (the map's part picked: engine.js mps)
     if (what === 'select') renderFunctions(), renderScreens(stage), renderLayers(), renderProps(stage), stage.reveal(), stage.ensureTiles();  // (the page picked: its frame, its row)
     if (what === 'screen') stage.screenChanged(), stage.ensureTiles(), renderScreens(stage), renderLayers(), state.mode === 'edit' && stage.focus(activeScreen());
     if (what === 'view' && !wholeOpen()) $('zoom-val').textContent = Math.round(stage.zoom() * 100) + '%';
@@ -235,7 +236,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-  if (arrows[e.key] && l && !KINDS[l.type].fixed) {
+  if (arrows[e.key] && l && !stuck(l)) {
     e.preventDefault();
     const [x, y] = arrows[e.key], k = e.shiftKey ? 10 : 1;
     change(() => { l.dx += x * k, l.dy += y * k; }, { key: l.id + 'nudge' });

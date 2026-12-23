@@ -135,24 +135,37 @@ PIECE(TeaTimer)
 
 **What it knows:** `ms()`, `now()` (the date and the time), `clock()` (`"08:28"`), `battery()`, `charging()`, `weather()`,
 `steps()`, `screen_w()`, `screen_h()`, `russian()`, `width(font, "words")`, `mix(color, color, 0…1)`, and `still()` —
-Always On: one picture a minute, nothing should move. On its charger the AMOLED 2.06 can turn the whole face one color (the
-Dock): your colors turn with it by themselves, pictures keep theirs.
+Always On: one picture a minute, nothing should move. `preview()` — the studio is drawing the picture for its tile: show the
+moment that tells best what it is. On its charger the AMOLED 2.06 can turn the whole face one color (the Dock): your colors
+turn with it by themselves, pictures keep theirs.
 
 **What it feels:** `tap(x, y)`; a drag — `bool grabs()` that says `true`, and then `void drag(float x, float y, bool
-down)` follows the finger; `void command(const char *words)` — the line `piece tea-timer words` from the cable.
+down)` follows the finger; `void command(const char *words)` — the line `piece tea-timer words` from the cable. A drag from
+the screen's very bottom stays the watch's own swipe up, unless `bool grabs_bottom()` says `true`.
 
 **Drawing by itself:** `void paint()` with any `halo_…` call: places through `px(x)` and `py(y)`, lengths times `scale()`,
 colors through `tinted(color)` (the Dock).
-In `frame()` say where it changed: `changed(x0, y0, x1, y1)`. `paint()` is called on two cores at once, many times a frame:
-it only draws, it changes nothing.
+In `frame()` say where it changed: `changed(x0, y0, x1, y1)`. A finger finds your piece where it changed; to be found where
+nothing changed now — `covers(x0, y0, x1, y1)`. `paint()` is called on two cores at once, many times a frame: it only draws, it
+changes nothing.
+
+**Heavy work** — when a frame takes too long. Most boards have two cores, and `frame()` runs on one of them:
+
+| | |
+| --- | --- |
+| `share(n, [&](int i, int side) { … });` | in `frame()`: `i` from 0 to n − 1, the two cores taking them one by one (`side` — which of them, 0 or 1). It is back when all are done. An `i` must not touch what another one writes |
+| `later([](Piece &p) { … });` | in `frame()`: the other core does it beneath everything else while your frames go on — for what takes longer than one, 16 ms. `static_cast<TeaTimer &>(p)` is you. One at a time |
+| `waits()`, `finish()` | it is not done yet; wait until it is. Until then leave alone what it writes |
+
+In the studio's page, and on a board with one core, all of it is simply done at once.
 
 Good to know:
 
 - Say what is there **now**, every frame. What you don't mention any more goes away by itself.
 - Up to 32 things at once; for more — `static constexpr int items = 64;` in your struct.
 - More files: other `.h` in the folder, `#include "more.h"`. No `.cpp` in a layer.
-- `frame()` runs 60 times a second on 6 KB of stack: no big arrays inside functions, `float` and not `double` (`1.5f`,
-  `sinf`), no `delay()`.
+- `frame()` runs 60 times a second on 6 KB of stack: no big arrays inside functions — make them fields of your struct, it
+  lives in the board's large memory (PSRAM) —, `float` and not `double` (`1.5f`, `sinf`), no `delay()`.
 - What moves all the time empties the battery. Move when there is a reason.
 
 ## A whole screen: &lt;name&gt;.ino

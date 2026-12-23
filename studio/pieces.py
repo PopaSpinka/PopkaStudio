@@ -31,8 +31,9 @@ TEXT_ROOM = (191, 39)  # (bytes: engine/studio_api.h st_long, st_text)
 BIGGEST = 400  # px, a font — the passport's, and baked at a layer's size
 # Names a field, a font or a picture can't have: Piece's own words (piece.h: inside a piece they would mean something
 # else; tools/test_studio.py checks this list against it) and C++'s
-TAKEN = set("""start frame paint tap grabs drag command items color number on choice words ms still now clock battery charging
-weather steps russian screen_w screen_h size mix circle pill ring arc text roll image width px py scale shown tinted changed fw make
+TAKEN = set("""start frame paint tap grabs grabs_bottom drag command items color number on choice words ms still now clock battery
+charging weather steps russian preview screen_w screen_h size mix circle pill ring arc text roll image width px py scale shown tinted
+changed covers share later waits finish fw make
 int float bool char void short long double signed unsigned auto const static struct class enum union if else for while do
 switch case default break continue return new delete this true false nullptr template typename using namespace virtual
 override final public private protected friend operator sizeof inline extern volatile register goto try catch throw and or not
@@ -465,7 +466,11 @@ def header(pieces, shares, at):
         for m in macros:
             h += [f'#pragma push_macro("{m}")', f"#undef {m}"]
         h += [f"extern const HaloFont {ns}_{k};" for k in p["fonts"]] + [f"extern const HaloImage {ns}_{k};" for k in p["images"]]
-        h += [f"namespace {ns} {{"]
+        # (the unnamed one inside: its code is this file's own. Without it a function written in a class is the linker's to
+        # merge, GCC keeps the copies it makes of its helpers in their caller's group, and a group has one pool of constants:
+        # in a big firmware — PopkaWatch with two pieces, 22 Dec 2026 — the pool lay by the first of them, further from the
+        # last than the 256 KB an l32r reaches: "dangerous relocation: l32r: literal target out of range")
+        h += [f"namespace {ns} {{", "namespace {"]
         h += [f"static constexpr const HaloFont &{k} = {ns}_{k};" for k in p["fonts"]]
         h += [f"static constexpr const HaloImage &{k} = {ns}_{k};" for k in p["images"]]
         for f in p["fields"]:
@@ -476,7 +481,7 @@ def header(pieces, shares, at):
                       "choice": f"static constexpr PieceChoice {f['key']}{at_}, {f.get('bits')}}};",
                       "number": f"static constexpr PieceNumber {f['key']}{at_}, {f.get('bits')}, "
                                 f"{_float(f.get('min', 0))}, {_float(f.get('step', 0))}}};"}[kind])
-        h += [f'#include "{at}/{p["id"]}/{LAYER}"', f"}}  // namespace {ns}"]
+        h += [f'#include "{at}/{p["id"]}/{LAYER}"', "}", f"}}  // namespace {ns}"]
         h += [f'#pragma pop_macro("{m}")' for m in macros]
     h += ["", "static const PieceDef PIECES[] = {"]
     h += [f'    {{"{p["id"]}", {c_name(p["id"])}::make, {_float(shares.get(p["id"], 1))}}},' for p in pieces] or ["    {nullptr, nullptr, 1},"]

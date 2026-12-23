@@ -67,28 +67,41 @@ static const char *tk_qa(int k, int i) { return TR(FL_TALK, TK_QA[k][i], TK_QA_R
 // studio's Agent screen sets the margins and the top question's size (the layer's numbers, px; -1 — these defaults):
 // p — the question's sides (Question page), p2, p3 — the answer's left and right, dx, dy — the top and the bottom,
 // k — the question at the top (Answer page). The two big sizes come with the fonts
-struct TkCfg { float qside, left, right, top, bottom, tsz; };
-static TkCfg tk_c = {-1, -1, -1, -1, -1, -1};
+struct TkCfg { float qside, left, right, top, bottom, tsz, edge, gap; };
+static TkCfg tk_c = {-1, -1, -1, -1, -1, -1, -1, -1};
+// A round screen (21 Dec 2026, the user's pick: web/mockups/round-agent-fit.html layout 8, "the answer from the
+// middle"): every line is as wide as the circle is at its rows, a margin kept to the glass (TK_EDGE; the layer's
+// color + 1); the question — centred lines in the middle, then small at the top; the answer — in the middle of the room
+// between the question and its bottom line, but not farther from the question than TK_GAP (color2 + 1). An answer
+// longer than the room goes up a line at a time as its letters come (its lines are the screen's: a line that moves
+// is another width, so the words are laid again). His numbers are the defaults
+#ifdef HALO_ROUND
+#define TK_FIT 1
+#else
+#define TK_FIT 0
+#endif
+#define TK_EDGE (tk_c.edge >= 0 ? tk_c.edge : 10.0f)
+#define TK_GAP (tk_c.gap >= 0 ? tk_c.gap : 30.0f)
 #define TK_K (HALO_W / 502.0f)
 #define TK_KH (HALO_H / 410.0f)
 #define TK_QSZ ((float)TK_QF.size)  // the question while listening: its size, its lines (39 for 31)
 #define TK_QLH (TK_QSZ * (39.0f / 31))
 #define TK_QW_MAX (tk_c.qside >= 0 ? HALO_W - 2 * tk_c.qside : 400.0f * TK_K)
 #define TK_QMID (CY - 27 * TK_KH)  // its block's middle (the mockup: 178 of 410)
-#define TK_TSZ (tk_c.tsz > 0 ? tk_c.tsz : 20.0f)  // the question at the top, after letting go (26 lines for 20)
+#define TK_TSZ (tk_c.tsz > 0 ? tk_c.tsz : TK_FIT ? 18.0f : 20.0f)  // the question at the top, after letting go (26 lines for 20)
 #define TK_TLH (TK_TSZ * 1.3f)
-#define TK_TTOP (tk_c.top >= 0 ? tk_c.top : 30.0f * TK_KH)  // its first line's top of the em (baseline − size)
+#define TK_TTOP (tk_c.top >= 0 ? tk_c.top : TK_FIT ? 23.0f : 30.0f * TK_KH)  // its first line's top of the em (baseline − size)
 #define TK_ASZ ((float)TK_AF.size)  // the answer: its letters, its lines (35 for 26), left at TK_AX, not lower than TK_ALIM
 #define TK_ALH (TK_ASZ * (35.0f / 26))
 #define TK_AX (tk_c.left >= 0 ? tk_c.left : CX - 195 * TK_K)
 #define TK_AW_MAX (HALO_W - TK_AX - (tk_c.right >= 0 ? tk_c.right : HALO_W - (CX - 195 * TK_K) - 392 * TK_K))
 #define TK_TW_MAX (TK_AW_MAX * (360.0f / 392))
-#define TK_ALIM (HALO_H - (tk_c.bottom >= 0 ? tk_c.bottom : 88.0f * TK_KH))
+#define TK_ALIM (HALO_H - (tk_c.bottom >= 0 ? tk_c.bottom : TK_FIT ? 85.0f : 88.0f * TK_KH))
 #define TK_QWORDS 40
 #define TK_AWORDS 160
 #define TK_ACHARS 1400  // the answer's bytes (UTF-8: a Cyrillic letter is two)
 #define TK_QBUF 640
-#if (FN_WXBLE || HAS_AGENT_NET) && !defined(__EMSCRIPTEN__)
+#if (FN_WXBLE || HAS_AGENT_NET || HAS_AGENT_USB) && !defined(__EMSCRIPTEN__)
 #define TK_VOICE 1  // the question by voice through the phone (voice.h — included later, from wxble.h)
 static bool wxv_start();
 static bool wxv_arm();
@@ -138,6 +151,8 @@ struct TkRun {
   float ct[TK_ACHARS];        // when each letter was revealed
   float done_t;
   int8_t pose_was;            // the studio's pose laid out (tk_pose)
+  int16_t astart, astart_was, atotal_was;  // a round screen: the answer's first word shown (a long one went up); what was laid
+  float adim_y;               // its first line's baseline when words above it are gone (drawn dim); 0 — none
   // light: per row of the screen its ellipse term, and the gradient tables (natural 565, brightness applied)
   int32_t e1[HALO_H], e2[HALO_H];
   int16_t x1a[HALO_H], x1b[HALO_H], x2a[HALO_H], x2b[HALO_H];
@@ -179,7 +194,7 @@ static inline void tk_note(int what, uint32_t us) {
 
 static int tk_layer = -1;              // its index on its screen
 static const FaceScreen *tk_scr;       // its screen: the home (as it was first), or the studio's Agent screen — over the home all the same
-static int8_t tk_pose = -1;            // the studio's Agent screen pinned: its page, still (0 — the question heard, 1 — the answer given)
+static int8_t tk_pose = -1;            // the studio's Agent screen pinned: its page, still (0 — the question heard, 1 — thinking, 2 — the answer given)
 // Its layer is there and shown (a project changed in the studio: it may have gone)
 static bool tk_alive() {
   if (!tk || tk_layer < 0 || !tk_scr || tk_scr < face_scr || tk_scr >= face_scr + face_scr_n || tk_layer >= tk_scr->n) return false;
@@ -190,10 +205,57 @@ static bool tk_alive() {
 static bool tk_away() { return tk_alive() && tk_scr != &face_scr[0]; }
 // This screen draws it: the home (the hold over the face), or the Agent screen in the studio (still, on a page)
 static bool tk_here(const FaceScreen &S) { return &S == &face_scr[0] || (tk_pose >= 0 && &S == tk_scr); }
+// Its parts (21 Dec 2026, the user's word: every element of every Agent screen his to move, size and color): a layer
+// of its own each on the Agent's screen (FL_KPART; studio.py TALK_KPARTS, state.js TALK_KPARTS — the same order; its
+// p2, + 256 — hidden): moved (dx, dy), the light and the spot sized (k), its colors. None on the screen — each at its
+// place, in its colors (the talk as it was). The texts' sizes stay the Agent layer's (its fonts)
+enum : uint8_t { TKP_LIGHT, TKP_Q, TKP_TOPQ, TKP_SPOT, TKP_A, TKP_N };
+#define TK_C_LIGHT 0x5AD2FF  // the light's and the spot's own colors: the gradients as they were drawn
+#define TK_C_SPOT 0x6ED7FF
+#define TK_C_FLASH 0x6ED7FF  // a new letter's flash
+static const uint32_t TKP_COL[TKP_N][2] = {{TK_C_LIGHT, 0}, {TK_WARM, 0}, {TK_GREY, 0}, {TK_C_SPOT, 0}, {TK_WARM, TK_C_FLASH}};
+struct TkPart {
+  float dx, dy, k;
+  uint32_t c[2];
+  bool on;
+  int8_t layer;
+};
+static TkPart tkp[TKP_N];
+static uint32_t tk_parts_sig = 1;  // what the parts say, folded: another — everything is drawn again
+static void tk_parts_read() {
+  for (int q = 0; q < TKP_N; q++) tkp[q] = {0, 0, 1, {TKP_COL[q][0], TKP_COL[q][1]}, true, -1};
+  uint32_t sig = 2166136261u;
+  for (int j = 0; j < tk_scr->n; j++) {
+    const FaceLayer &Q = tk_scr->layers[j];
+    if (Q.kind != FL_KPART) continue;
+    const int code = (int)(Q.p2 + 0.5f), q = code & 255;
+    if (q < 0 || q >= TKP_N) continue;
+    TkPart &p = tkp[q];
+    p.dx = Q.dx, p.dy = Q.dy, p.k = Q.k > 0.05f ? Q.k : 1, p.c[0] = Q.color, p.c[1] = Q.color2;
+    p.on = !Q.hidden && code < 256, p.layer = (int8_t)j;
+    const uint32_t v[6] = {(uint32_t)(int32_t)(p.dx * 8), (uint32_t)(int32_t)(p.dy * 8), (uint32_t)(p.k * 256), p.c[0], p.c[1],
+                           (uint32_t)(q * 2 + p.on)};
+    for (int i = 0; i < 6; i++) sig = (sig ^ v[i]) * 16777619u;
+  }
+  if (sig != tk_parts_sig) tk_parts_sig = sig, halo_damage_all();
+}
+// A part's box into its layer's run: the studio's editor picks and drags it by that (none — not on this page)
+static void tk_part_box(int q, float x0, float y0, float x1, float y1) {
+  const TkPart &p = tkp[q];
+  if (p.layer < 0 || p.layer >= tk_scr->n) return;
+  FaceRun &R = tk_scr->run[p.layer];
+  if (x1 < x0 || !p.on) {  // (its place all the same: the editor counts from it)
+    R.box[0] = R.box[1] = 0, R.box[2] = R.box[3] = -1, R.ax = CX + p.dx, R.ay = CY + p.dy;
+    return;
+  }
+  x0 = fmaxf(x0, 0), y0 = fmaxf(y0, 0), x1 = fminf(x1, HALO_W - 1), y1 = fminf(y1, HALO_H - 1);
+  R.box[0] = x0, R.box[1] = y0, R.box[2] = x1, R.box[3] = y1, R.ax = (x0 + x1) * 0.5f, R.ay = (y0 + y1) * 0.5f;
+}
 static void tk_cfg_read() {
   if (!tk_alive()) return;
   const FaceLayer &L = tk_scr->layers[tk_layer];
-  tk_c = {L.p, L.p2, L.p3, L.dx, L.dy, L.k};
+  tk_c = {L.p, L.p2, L.p3, L.dx, L.dy, L.k, L.color ? (float)L.color - 1 : -1, L.color2 ? (float)L.color2 - 1 : -1};
+  tk_parts_read();
 }
 
 static inline float tk_eout(float x) { x = halo_clamp01(x); const float u = 1 - x; return 1 - u * u * u; }
@@ -204,6 +266,12 @@ static inline uint32_t tk_rand() {
 #else
   return esp_random();
 #endif
+}
+static inline uint32_t tk_mix(uint32_t a, uint32_t b, float k) {
+  const int ra = a >> 16 & 255, ga = a >> 8 & 255, ba = a & 255;
+  const int r = ra + (int)(((int)(b >> 16 & 255) - ra) * k), g = ga + (int)(((int)(b >> 8 & 255) - ga) * k),
+            bb = ba + (int)(((int)(b & 255) - ba) * k);
+  return (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)bb;
 }
 static inline float tk_frand() { return (tk_rand() & 0xFFFF) / 65536.0f; }
 
@@ -344,7 +412,7 @@ static void tk_pose_frame(TkRun &M) {
     M.nqs = M.nq = M.qheard_to = n;
     for (int j = 0; j < n; j++) M.qw[j] = M.qall[j], M.qw[j].born = t - 10, M.qw[j].placed = false;
     M.na = M.a_total = 0, M.crev = 0, M.scroll = 0;
-    if (tk_pose == 1) {
+    if (tk_pose == 2) {
       tk_words(M.a, M.aall, M.a_total, TK_AWORDS);
       for (int j = 0; j < M.a_total; j++) M.aw[j] = M.aall[j], M.aw[j].born = t - 10;
       M.na = M.a_total;
@@ -353,8 +421,8 @@ static void tk_pose_frame(TkRun &M) {
     }
     halo_damage_all();
   }
-  M.ph = tk_pose == 1 ? TP_DONE : TP_LISTEN, M.done_t = t, M.v = 1, M.press = 0, M.qm = tk_pose == 1 ? 1 : 0;
-  M.th = 0, M.lv = tk_pose == 1 ? 0 : 0.5f, M.G = tk_pose == 1 ? 0.2f : 0.69f, M.bump = 0;
+  M.ph = tk_pose == 2 ? TP_DONE : tk_pose == 1 ? TP_THINK : TP_LISTEN, M.done_t = t, M.v = 1, M.press = 0, M.qm = tk_pose ? 1 : 0;
+  M.th = tk_pose == 1 ? 1 : 0, M.lv = tk_pose ? 0 : 0.5f, M.G = tk_pose == 2 ? 0.2f : tk_pose == 1 ? 0.5f : 0.69f, M.bump = 0;
   M.held = M.auto_up = M.demo = false, M.cmd = 0;
 }
 
@@ -463,6 +531,31 @@ static void tk_input() {
 }
 
 #if TK_VOICE
+// The agent's text made fit for the screen, in place (never longer). 21 Dec 2026, the user: the chat said "20–21,
+// 22–23 degrees" and the watch showed "2021, 2223" — a sign the font has not was just left out. So: a sign the answer's
+// font has stays (the fonts carry the dashes, the degree, the quotes — studio.py talk_font); every kind of dash without
+// one — a hyphen, of quote — a plain one, the ellipsis — three dots, odd spaces and line ends — a space; the markdown's
+// marks (* ` and # before a heading) go; the rest the font has not (emoji) goes too
+static void tk_tidy(char *s) {
+  char *o = s;
+  for (const char *p = s; *p;) {
+    const char *a = p;
+    const uint32_t c = halo_utf8_next(p);
+    if (!c || p <= a) break;
+    if (c == '\n' || c == '\r' || c == '\t' || c == 0xA0 || (c >= 0x2000 && c <= 0x200A) || c == 0x202F) { *o++ = ' '; continue; }
+    if (c == '*' || c == '`' || (c == '#' && (*p == ' ' || *p == '#'))) continue;
+    if (c < 0x80 || halo_glyph(TK_AF, c)) {
+      while (a < p) *o++ = *a++;
+      continue;
+    }
+    if ((c >= 0x2010 && c <= 0x2015) || c == 0x2212) *o++ = '-';
+    else if (c == 0x201C || c == 0x201D || c == 0x201E || c == 0xAB || c == 0xBB) *o++ = '"';
+    else if (c == 0x2018 || c == 0x2019) *o++ = '\'';
+    else if (c == 0x2026) *o++ = '.', *o++ = '.', *o++ = '.';
+    else if (c == 0xB0) *o++ = ' ';
+  }
+  *o = 0;
+}
 // The phone's words: the question as guessed so far (a word already on the screen keeps its place and its filling —
 // only its letters change), the answer as it streams; no phone, no words — said as the answer
 static void tk_live(TkRun &M) {
@@ -470,6 +563,7 @@ static void tk_live(TkRun &M) {
   int qn = 0, an = 0;
   if (wxv_read(M.qseq, M.qb, qn, M.qdone, M.aseq, M.ab, an, M.adone)) {
     int n;
+    tk_tidy(M.qb), tk_tidy(M.ab);
     tk_words(M.qb, M.qall, n, TK_QWORDS);
     for (int j = 0; j < n; j++)
       if (j < M.nq) M.qw[j].at = M.qall[j].at, M.qw[j].len = M.qall[j].len;
@@ -499,7 +593,10 @@ static void tk_live(TkRun &M) {
                             "Bluetooth сейчас занят. Ещё раз чуть позже.");
     else if (f == 4) TK_WHY("The microphones didn't start.", "Микрофоны не включились.");
     else TK_WHY("The phone went away before the answer.", "Телефон пропал до ответа.");
-  } else if (M.ph == TP_THINK && !M.adone && t - M.up_t > 32) TK_WHY("No answer from the phone.", "Телефон не ответил.");
+#ifndef TK_PHONE_S
+#define TK_PHONE_S 32
+#endif
+  } else if (M.ph == TP_THINK && !M.adone && t - M.up_t > TK_PHONE_S) TK_WHY("No answer from the phone.", "Телефон не ответил.");
 #endif
 #undef TK_WHY
   if (why) {
@@ -643,6 +740,51 @@ static void tk_place(const TkWord *w, int n, const HaloFont &f, float scale, flo
   }
 }
 
+#if TK_FIT
+// Half of the circle's width for the rows y0…y1, the margin kept
+static float tk_half(float y0, float y1) {
+  const float r = HALO_W * 0.5f - TK_EDGE, a = fabsf(y0 - CY), b = fabsf(y1 - CY), d = a > b ? a : b;
+  return d >= r ? 0 : sqrtf(r * r - d * d);
+}
+// Words from start into centred lines from top down, each as wide as the circle there; not below bottom, not more than
+// maxl lines (0 — any). → the first word that found no place (n — all placed); end — under the last line
+static int tk_fit(const TkWord *w, int n, int start, float sp, float scale, float size, float lh, float top, float bottom,
+                  int maxl, float cx, float *xs, float *ys, int &lines, float &end) {
+  int i = start;
+  float y = top;
+  lines = 0;
+  while (i < n) {
+    if (y + lh > bottom + 0.5f || (maxl && lines >= maxl)) break;
+    const float room = 2 * tk_half(y + lh * 0.08f, y + lh * 0.92f);
+    float lw = 0;
+    int j = i;
+    while (j < n) {
+      const float ww = w[j].w * scale + (j > i ? sp : 0);
+      if (lw + ww > room) break;
+      lw += ww, j++;
+    }
+    if (j == i) {  // (too narrow up here for the word: the next rows)
+      y += lh;
+      if (y > HALO_H) break;
+      continue;
+    }
+    float x = cx - lw * 0.5f;
+    for (int k = i; k < j; k++) xs[k] = x, ys[k] = y + size, x += w[k].w * scale + sp;
+    lines++, i = j, y += lh;
+  }
+  end = y;
+  return i;
+}
+// A block centred on mid: as many lines as it takes
+static void tk_fit_mid(const TkWord *w, int n, float sp, float size, float lh, float mid, float cx, float *xs, float *ys, int &lines) {
+  float e;
+  for (int k = 1; k <= 12; k++)
+    if (tk_fit(w, n, 0, sp, 1, size, lh, mid - k * lh * 0.5f, HALO_H, k, cx, xs, ys, lines, e) >= n) return;
+  const int got = tk_fit(w, n, 0, sp, 1, size, lh, mid - 6 * lh, HALO_H, 0, cx, xs, ys, lines, e);
+  for (int k = got; k < n; k++) xs[k] = 0, ys[k] = -1000;
+}
+#endif
+
 static void tk_layout(const FaceScreen &S, int i, float, const HaloView &) {
   if (!tk || !tk_here(S)) return;
   tk_cfg_read();
@@ -667,25 +809,43 @@ static void tk_layout(const FaceScreen &S, int i, float, const HaloView &) {
   M.veil_drawn = M.veil;
   // the light: the big ellipse from under the bottom frame, and while thinking — a bright spot walking along it
   {
-    static const TkStop ST1[5] = {{0, 210, 248, 255, .8f}, {.3f, 90, 210, 255, .48f}, {.6f, 70, 120, 255, .2f},
-                                  {.85f, 120, 90, 255, .06f}, {1, 120, 90, 255, 0}};
-    static const TkStop ST2[3] = {{0, 235, 252, 255, .6f}, {.5f, 110, 215, 255, .24f}, {1, 90, 200, 255, 0}};
-    const float sx = CX + 150 * TK_K * sinf(t * 1.0f);
-    const bool changed = fabsf(M.G - M.G_drawn) > 0.0015f || fabsf(on - M.on_drawn) > 0.002f || M.th > 0 || M.th_drawn > 0;
+    static const TkStop ST1_0[5] = {{0, 210, 248, 255, .8f}, {.3f, 90, 210, 255, .48f}, {.6f, 70, 120, 255, .2f},
+                                    {.85f, 120, 90, 255, .06f}, {1, 120, 90, 255, 0}};
+    static const TkStop ST2_0[3] = {{0, 235, 252, 255, .6f}, {.5f, 110, 215, 255, .24f}, {1, 90, 200, 255, 0}};
+    // (a part's own color: the same gradient of it — its middle nearly white, its edge the color)
+    TkStop ST1[5], ST2[3];
+    memcpy(ST1, ST1_0, sizeof ST1), memcpy(ST2, ST2_0, sizeof ST2);
+    const TkPart &pLi = tkp[TKP_LIGHT], &pSp = tkp[TKP_SPOT];
+    if (pLi.c[0] != TK_C_LIGHT)
+      for (int k = 0; k < 5; k++) {
+        const uint32_t c = k ? pLi.c[0] : tk_mix(pLi.c[0], 0xFFFFFF, 0.7f);
+        ST1[k].r = (uint8_t)(c >> 16), ST1[k].g = (uint8_t)(c >> 8), ST1[k].b = (uint8_t)c;
+      }
+    if (pSp.c[0] != TK_C_SPOT)
+      for (int k = 0; k < 3; k++) {
+        const uint32_t c = k ? pSp.c[0] : tk_mix(pSp.c[0], 0xFFFFFF, 0.7f);
+        ST2[k].r = (uint8_t)(c >> 16), ST2[k].g = (uint8_t)(c >> 8), ST2[k].b = (uint8_t)c;
+      }
+    // (the studio's Thinking page: the spot stands in the middle — picked and dragged there)
+    const float sx = CX + pSp.dx + (tk_pose >= 0 ? 0 : 150 * TK_K * sinf(t * 1.0f));
+    static uint32_t sig_was;
+    const bool changed = fabsf(M.G - M.G_drawn) > 0.0015f || fabsf(on - M.on_drawn) > 0.002f || M.th > 0 || M.th_drawn > 0 ||
+                         sig_was != tk_parts_sig;
+    sig_was = tk_parts_sig;
     if (changed) {
-      M.l1 = on > 0.003f && M.G + on > 0;
+      M.l1 = on > 0.003f && M.G + on > 0 && pLi.on;
       int top = HALO_H;
       if (M.l1) {
         M.n1 = (int16_t)tk_lut(tk_lut1, ST1, 5, on);
         for (int k = 0; k < 256; k++) tk_lut1d[k] = (uint16_t)HALO_PX(tk_lut1[k]);
-        top = tk_rows(CX, HALO_H + 22 * TK_KH, 280 * TK_K, (34 + 160 * M.G) * TK_KH, M.n1, M.e1, M.x1a, M.x1b, M.k1x);
-        M.c1x = (int16_t)CX;
+        top = tk_rows(CX + pLi.dx, HALO_H + 22 * TK_KH + pLi.dy, 280 * TK_K * pLi.k, (34 + 160 * M.G) * TK_KH * pLi.k, M.n1, M.e1, M.x1a, M.x1b, M.k1x);
+        M.c1x = (int16_t)(CX + pLi.dx);
       }
-      M.l2 = M.th > 0.01f && on > 0.003f;
+      M.l2 = M.th > 0.01f && on > 0.003f && pSp.on;
       if (M.l2) {
         M.n2 = (int16_t)tk_lut(tk_lut2, ST2, 3, M.th * on);
         for (int k = 0; k < 256; k++) tk_lut2d[k] = (uint16_t)HALO_PX(tk_lut2[k]);
-        const int t2 = tk_rows(sx, HALO_H + 12 * TK_KH, 120 * TK_K, (60 + 50 * M.G) * TK_KH, M.n2, M.e2, M.x2a, M.x2b, M.k2x);
+        const int t2 = tk_rows(sx, HALO_H + 12 * TK_KH + pSp.dy, 120 * TK_K * pSp.k, (60 + 50 * M.G) * TK_KH * pSp.k, M.n2, M.e2, M.x2a, M.x2b, M.k2x);
         M.c2x = (int16_t)sx;
         if (t2 < top) top = t2;
       }
@@ -694,6 +854,13 @@ static void tk_layout(const FaceScreen &S, int i, float, const HaloView &) {
       if (y0 < HALO_H) halo_damage(0, y0, HALO_W - 1, HALO_H - 1);
       M.glow_top_was = top, M.G_drawn = M.G, M.on_drawn = on, M.th_drawn = M.th, M.sx_drawn = sx;
     }
+    if (tk_pose >= 0) {  // (the studio: the light's and the spot's boxes — what of them is on the screen)
+      const float ry1 = (34 + 160 * M.G) * TK_KH * pLi.k, cy1 = HALO_H + 22 * TK_KH + pLi.dy;
+      const float ry2 = (60 + 50 * M.G) * TK_KH * pSp.k, cy2 = HALO_H + 12 * TK_KH + pSp.dy;
+      tk_part_box(TKP_LIGHT, CX + pLi.dx - 150 * TK_K * pLi.k, cy1 - ry1 * 0.62f, CX + pLi.dx + 150 * TK_K * pLi.k, cy1 + ry1 * 0.62f);
+      if (tk_pose == 1) tk_part_box(TKP_SPOT, sx - 62 * TK_K * pSp.k, cy2 - ry2 * 0.62f, sx + 62 * TK_K * pSp.k, cy2 + ry2 * 0.62f);
+      else tk_part_box(TKP_SPOT, 0, 0, -1, -1);
+    }
   }
   if (M.ph == TP_FACE && M.v <= 0) { M.us_layout = micros() - t0; return; }
   // the question: big in the middle while listening (its words glide to new places), then small and grey at the top
@@ -701,12 +868,22 @@ static void tk_layout(const FaceScreen &S, int i, float, const HaloView &) {
   bool qmove = M.qm > 0 && M.qm < 1;
   for (int j = 0; j < M.nq; j++) M.qw[j].w = tk_wwidth(TK_QF, M.q + M.qw[j].at, M.qw[j].len);
   int nA = 0, nB = 0;
+#if TK_FIT
+  float qEnd = TK_TTOP + tkp[TKP_TOPQ].dy;
   {
-    tk_place(M.qw, M.nq, TK_QF, 1, TK_QW_MAX, 1, CX, 0, QLH, nA, M.ax, M.ay);
-    const float base0 = TK_QMID - nA * QLH / 2 + QSZ;
-    for (int j = 0; j < M.nq; j++) M.ay[j] += base0;
-    tk_place(M.qw, M.nq, TK_QF, sB, TK_TW_MAX, 1, CX, TK_TTOP + TK_TSZ, TK_TLH, nB, M.bx, M.by);
+    const float sp = tk_wwidth(TK_QF, " ", 1);
+    tk_fit_mid(M.qw, M.nq, sp, QSZ, QLH, TK_QMID + tkp[TKP_Q].dy, CX + tkp[TKP_Q].dx, M.ax, M.ay, nA);
+    const int got = tk_fit(M.qw, M.nq, 0, sp * sB, sB, TK_TSZ, TK_TLH, qEnd, HALO_H, 0, CX + tkp[TKP_TOPQ].dx, M.bx, M.by, nB, qEnd);
+    for (int j = got; j < M.nq; j++) M.bx[j] = 0, M.by[j] = -1000;
   }
+#else
+  {
+    tk_place(M.qw, M.nq, TK_QF, 1, TK_QW_MAX, 1, CX + tkp[TKP_Q].dx, 0, QLH, nA, M.ax, M.ay);
+    const float base0 = TK_QMID + tkp[TKP_Q].dy - nA * QLH / 2 + QSZ;
+    for (int j = 0; j < M.nq; j++) M.ay[j] += base0;
+    tk_place(M.qw, M.nq, TK_QF, sB, TK_TW_MAX, 1, CX + tkp[TKP_TOPQ].dx, TK_TTOP + tkp[TKP_TOPQ].dy + TK_TSZ, TK_TLH, nB, M.bx, M.by);
+  }
+#endif
   const float kG = 1 - expf(-1.0f / 60 / 0.14f);
   for (int j = 0; j < M.nq; j++) {
     TkWord &w = M.qw[j];
@@ -719,15 +896,53 @@ static void tk_layout(const FaceScreen &S, int i, float, const HaloView &) {
     if (t - w.born < 0.85f) qmove = true;
   }
   // the answer: under the question, left; its letters' lines scroll up past TK_ALIM
-  const float aTop = TK_TTOP + nB * TK_TLH + 16;
+#if TK_FIT
+  // (a round screen: the whole answer known so far is laid — its place does not move while its letters come)
+  const int nall = M.na ? M.a_total : 0;  // (no word has come: the split may be an older answer's — not measured)
+  for (int j = 0; j < nall; j++) M.aall[j].w = tk_wwidth(TK_AF, M.a + M.aall[j].at, M.aall[j].len);
+  for (int j = 0; j < M.na; j++) M.aw[j].w = M.aall[j].w;
+  {
+    static float xs[TK_AWORDS], ys[TK_AWORDS];  // (not on the frame task's small stack)
+    const float sp = tk_wwidth(TK_AF, " ", 1), gap = TK_GAP, dy = tkp[TKP_A].dy, top0 = qEnd + (gap < 12 ? gap : 12) + dy,
+                top1 = qEnd + gap + dy, bottom = TK_ALIM, cx = CX + tkp[TKP_A].dx, mid = (top0 + bottom) * 0.5f;
+    int nC = 0, got = 0;
+    float e;
+    bool whole = false;
+    if (M.na == 0) M.astart = 0;
+    for (int k = 1; k <= 12 && !whole && M.astart == 0; k++) {  // in the middle of its room, not farther than the gap
+      float top = mid - k * ALH * 0.5f;
+      top = top < top0 ? top0 : top > top1 ? top1 : top;
+      got = tk_fit(M.aall, nall, 0, sp, 1, ASZ, ALH, top, bottom, 0, cx, xs, ys, nC, e);
+      whole = got >= nall && nC <= k;
+    }
+    M.adim_y = 0;
+    if (!whole) {  // longer than the room: from the top of it; the letters reach what has no place — a line up
+      for (int g = 0; g < 12; g++) {
+        got = tk_fit(M.aall, nall, M.astart, sp, 1, ASZ, ALH, top0, bottom, 0, cx, xs, ys, nC, e);
+        if (got >= nall || got <= M.astart || M.na <= got || (int)M.crev < M.aall[got].at) break;
+        int k = M.astart;
+        while (k < got && ys[k] == ys[M.astart]) k++;
+        M.astart = (int16_t)k;
+      }
+      for (int j = 0; j < M.astart; j++) xs[j] = 0, ys[j] = -1000;
+      for (int j = got; j < nall; j++) xs[j] = 0, ys[j] = -1000;
+      if (M.astart > 0 && M.astart < nall) M.adim_y = ys[M.astart];
+    }
+    for (int j = 0; j < M.na; j++) M.aw[j].x = xs[j], M.aw[j].y = ys[j];
+    if (M.astart != M.astart_was || nall != M.atotal_was) M.astart_was = M.astart, M.atotal_was = (int16_t)nall, halo_damage_all();
+  }
+  const float sT = 0;
+#else
+  const float aTop = TK_TTOP + nB * TK_TLH + 16 + tkp[TKP_A].dy;
   for (int j = 0; j < M.na; j++) M.aw[j].w = tk_wwidth(TK_AF, M.a + M.aw[j].at, M.aw[j].len);
   int nC = 0;
   {
     static float xs[TK_AWORDS], ys[TK_AWORDS];  // (not on the frame task's small stack)
-    tk_place(M.aw, M.na, TK_AF, 1, TK_AW_MAX, 0, TK_AX, aTop + ASZ, ALH, nC, xs, ys);
+    tk_place(M.aw, M.na, TK_AF, 1, TK_AW_MAX, 0, TK_AX + tkp[TKP_A].dx, aTop + ASZ, ALH, nC, xs, ys);
     for (int j = 0; j < M.na; j++) M.aw[j].x = xs[j], M.aw[j].y = ys[j];
   }
   const float sT = fmaxf(0, aTop + nC * ALH - TK_ALIM + 8);
+#endif
   const float sc_was = M.scroll;
   M.scroll += (sT - M.scroll) * (1 - expf(-1.0f / 60 / 0.25f));
   if (fabsf(sT - M.scroll) < 0.05f) M.scroll = sT;
@@ -737,6 +952,23 @@ static void tk_layout(const FaceScreen &S, int i, float, const HaloView &) {
     w.x = w.gx + (M.bx[j] - w.gx) * qe, w.y = w.gy + (M.by[j] - w.gy) * qe - sc, w.s = 1 + (sB - 1) * qe;
   }
   for (int j = 0; j < M.na; j++) M.aw[j].y -= sc;
+  if (tk_pose >= 0) {  // (the studio: the texts' boxes)
+    float b[4] = {1e9f, 1e9f, -1e9f, -1e9f};
+    for (int j = 0; j < M.nq; j++) {
+      const TkWord &w = M.qw[j];
+      b[0] = fminf(b[0], w.x), b[1] = fminf(b[1], w.y - QSZ * w.s), b[2] = fmaxf(b[2], w.x + w.w * w.s), b[3] = fmaxf(b[3], w.y + QSZ * 0.3f * w.s);
+    }
+    const bool q = M.nq > 0;
+    tk_part_box(TKP_Q, q && tk_pose == 0 ? b[0] : 0, b[1], q && tk_pose == 0 ? b[2] : -1, b[3]);
+    tk_part_box(TKP_TOPQ, q && tk_pose > 0 ? b[0] : 0, b[1], q && tk_pose > 0 ? b[2] : -1, b[3]);
+    b[0] = b[1] = 1e9f, b[2] = b[3] = -1e9f;
+    for (int j = 0; j < M.na; j++) {
+      const TkWord &w = M.aw[j];
+      if (w.y < -500) continue;  // (a round screen: a word with no place now)
+      b[0] = fminf(b[0], w.x), b[1] = fminf(b[1], w.y - ASZ), b[2] = fmaxf(b[2], w.x + w.w), b[3] = fmaxf(b[3], w.y + ASZ * 0.3f);
+    }
+    tk_part_box(TKP_A, M.na ? b[0] : 0, b[1], M.na ? b[2] : -1, b[3]);
+  }
   // what to draw again
   // (the question going up: only the rows it passes — the light's rows are its own damage, above)
   if (fabsf(sc_was - M.scroll) > 0.01f) halo_damage_all();
@@ -850,13 +1082,11 @@ static void HALO_HOT tk_veil(float k) {
       if (px[x]) px[x] = k5 ? tk_dim(px[x], k5, bias[x & 3]) : 0;
   }
 }
-static inline uint32_t tk_mix(uint32_t a, uint32_t b, float k) {
-  const int ra = a >> 16 & 255, ga = a >> 8 & 255, ba = a & 255;
-  const int r = ra + (int)(((int)(b >> 16 & 255) - ra) * k), g = ga + (int)(((int)(b >> 8 & 255) - ga) * k),
-            bb = ba + (int)(((int)(b & 255) - ba) * k);
-  return (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)bb;
-}
-static inline float tk_fade_top(float y) { return halo_clamp01((y - TK_TTOP - 4) / 22); }  // (scrolled past the top margin)
+#if TK_FIT
+static inline float tk_fade_top(float y, float) { return y < -500 ? 0 : 1; }  // (a round screen: nothing scrolls; no place — not drawn)
+#else
+static inline float tk_fade_top(float y, float top) { return halo_clamp01((y - top - 4) / 22); }  // (scrolled past the top margin)
+#endif
 
 // Over the face's layers: its veil, its light, its words. covered — the face is gone: nothing else was drawn
 static bool tk_covers() { return tk && tk_layer >= 0 && tk->veil <= 0; }
@@ -880,11 +1110,16 @@ static void tk_draw(const FaceScreen &S, int) {
   const float ve = tk_ease(M.v), qe = tk_ease(M.qm), t = M.t;
   if (ve > 0.003f) {
     // the question
-    const uint32_t qcol = tk_mix(TK_WARM, TK_GREY, qe);
-    const float qa = ve * (1 - 0.6f * sinf(3.14159265f * qe));
+    // (the question: the Question part in the middle, the Question at the top part there — its place, color and show
+    // go from one to the other with it)
+    const TkPart &pQu = tkp[TKP_Q], &pTo = tkp[TKP_TOPQ], &pAn = tkp[TKP_A];
+    const uint32_t qcol = tk_mix(pQu.c[0], pTo.c[0], qe);
+    const float qa = ve * (1 - 0.6f * sinf(3.14159265f * qe)) * ((pQu.on ? 1 - qe : 0) + (pTo.on ? qe : 0));
+    const float qtop = TK_TTOP + pQu.dy * (1 - qe) + pTo.dy * qe, atop = TK_TTOP + pAn.dy;
+    const uint32_t acol = pAn.c[0], aglow = pAn.c[1], ahot = aglow == TK_C_FLASH ? 0xAAEBFF : tk_mix(aglow, 0xFFFFFF, 0.4f);
     for (int j = 0; j < M.nq; j++) {
       const TkWord &w = M.qw[j];
-      const float A = qa * tk_fade_top(w.y);
+      const float A = qa * tk_fade_top(w.y, qtop);
       if (A <= 0.003f || !halo_hits(w.x - 4, w.y - TK_QSZ * w.s - 4, w.x + w.w * w.s + 4, w.y + TK_QSZ * 0.4f * w.s)) continue;
       const char *s = M.q + w.at;
       const float k = tk_eout((t - w.born) / 0.8f), a0 = A * halo_clamp01(k * 2.5f);
@@ -915,7 +1150,7 @@ static void tk_draw(const FaceScreen &S, int) {
     // the answer: letter by letter, each new one flashing blue (its glow baked in gl_tk_ag) and cooling to white
     for (int j = 0; j < M.na; j++) {
       const TkWord &w = M.aw[j];
-      const float A = ve * tk_fade_top(w.y);
+      const float A = (pAn.on ? ve * tk_fade_top(w.y, atop) : 0) * (TK_FIT && M.adim_y > 0 && fabsf(w.y - M.adim_y) < 0.5f ? 0.35f : 1);
       if (A <= 0.003f || !halo_hits(w.x - 12, w.y - TK_ASZ * 1.54f, w.x + w.w + 12, w.y + TK_ASZ * 0.62f)) continue;
       const int n = (int)M.crev - w.at;
       if (n <= 0) continue;
@@ -928,7 +1163,7 @@ static void tk_draw(const FaceScreen &S, int) {
         char buf[72];
         const int m = w.len < 71 ? w.len : 71;
         memcpy(buf, s, m), buf[m] = 0;
-        halo_text(TK_AF, buf, w.x, top, TK_WARM, A);
+        halo_text(TK_AF, buf, w.x, top, acol, A);
         continue;
       }
       float pen = w.x;
@@ -942,9 +1177,9 @@ static void tk_draw(const FaceScreen &S, int) {
                     a = A * tk_eout(age / 0.12f);
         if (fl > 0.003f) {
           const HaloMask *gg = halo_glyph(TK_AG, code);
-          if (gg) halo_mask(*gg, pen + gg->ox, top + gg->oy, 0x6ED7FF, a * fl * 0.9f);
+          if (gg) halo_mask(*gg, pen + gg->ox, top + gg->oy, aglow, a * fl * 0.9f);
         }
-        halo_mask(*g, pen + g->ox, top + g->oy, tk_mix(TK_WARM, 0xAAEBFF, fl), a);
+        halo_mask(*g, pen + g->ox, top + g->oy, tk_mix(acol, ahot, fl), a);
         pen += g->adv;
       }
     }

@@ -1,6 +1,6 @@
 // agentnet.h — the Agent on a board on Wi-Fi (the square 4B on the wall). 7 Dec 2026, the user: "the 4B is not a
 // watch, it hangs on the wall — over Wi-Fi, the same experiment as the watch's Agent: ask, get the answer, and the
-// answer spoken in NaomiOS's voice, live as it is generated". The look is the watch's, one to one (talk.h).
+// answer spoken in the agent's voice, live as it is generated". The look is the watch's, one to one (talk.h).
 //
 // The other end: tools/agent_relay.py on the Mac (the same Wi-Fi) — Soniox's ear, the model (Ollama), Soniox's voice.
 // The board finds it by its call (UDP 8791, "POPKA-AGENT <port>" every 2 s) or the command `agent host <ip> [port]`.

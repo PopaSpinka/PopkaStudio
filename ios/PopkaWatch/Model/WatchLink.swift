@@ -38,8 +38,10 @@ final class WatchLink: NSObject {
   private var bgTask: UIBackgroundTaskIdentifier = .invalid
   private var safety: Task<Void, Never>?
 
-  init(model: AppModel) {
+  private let restoreID: String  // iOS hands a link back by it: each link of an app its own
+  init(model: AppModel, restoreID: String = "PopkaWatch.central") {
     self.model = model
+    self.restoreID = restoreID
     super.init()
     if model.pairedID != nil { start() }  // (at launch: also how iOS hands back a link it kept while the app was gone)
   }
@@ -48,7 +50,7 @@ final class WatchLink: NSObject {
   func start() {
     guard central == nil else { return }
     central = CBCentralManager(delegate: self, queue: nil, options: [
-      CBCentralManagerOptionRestoreIdentifierKey: "PopkaWatch.central",
+      CBCentralManagerOptionRestoreIdentifierKey: restoreID,
       CBCentralManagerOptionShowPowerAlertKey: false,
     ])
   }
@@ -264,6 +266,12 @@ final class WatchLink: NSObject {
     if relinking {
       guard watch === p else { return }
       guard r.linkState == 1, r.linkPhone == Link.phoneID else {  // (not ours: left alone from now on)
+        strangers.insert(p.identifier)
+        askNext(p)
+        return
+      }
+      // (an app with two watches: both keep this phone's id — the board tells which one is this link's)
+      if let mine = model.report?.board, let its = r.board, mine != its {
         strangers.insert(p.identifier)
         askNext(p)
         return

@@ -25,7 +25,7 @@ import {
   state, screens, screenById, layerById, screenOf, selected, select, change, beginGesture, emit, newLayer, links,
   activeScreen, mainScreen, KINDS, KIND_INDEX, LISTED, listed, moveInList, listIndex, wayTo, home,
   roomFor, PAGES, PAGE_STEP, GAP, paged, span, citiesOf, isGallery, pagesOf, pageName, on, listPlace, allowedOn,
-  talkPaged, timerPaged, TIMER_PAGES,
+  talkPaged, timerPaged, TIMER_PAGES, stuck, mapPartSet,
 } from './state.js';
 import { Engine, engines, paints } from './engine.js';
 import { T } from './i18n.js';
@@ -947,7 +947,7 @@ export class Stage {
         // (a part of the gallery: the list places it — selected, not moved; a title or a card — to another place in it,
         // the list still till it is let go)
         this.drag = LISTED.has(l.type) ? { kind: 'list', id: l.id, x0: mx, y0: my, box: this.boxes(s, page)[s.layers.indexOf(l)], moved: false }
-          : KINDS[l.type].fixed ? { kind: 'still', moved: false }
+          : stuck(l) ? { kind: 'still', moved: false }
             : { kind: 'move', id: l.id, x0: mx, y0: my, dx0: l.dx, dy0: l.dy, moved: false };
       } else {
         select({ type: 'screen', id: s.id, page });
@@ -989,7 +989,7 @@ export class Stage {
     else if (qh) this.hover = { type: 'qs', id: qh.id, i: qh.i, part: qh.part }, (cursor = qh.corner ? 'nwse-resize' : qh.i >= 0 || qh.part === 'dots' || qh.part === 'name' ? 'move' : 'default');
     else {
       const s = this.tileAt(mx, my), l = s && state.mode !== 'map' && this.hitLayer(s, ...this.inScreen(s, mx, my));
-      if (l) this.hover = { type: 'layer', id: l.id }, (cursor = LISTED.has(l.type) ? 'grab' : KINDS[l.type].fixed ? 'pointer' : 'move');
+      if (l) this.hover = { type: 'layer', id: l.id }, (cursor = LISTED.has(l.type) ? 'grab' : stuck(l) ? 'pointer' : 'move');
       else if (s && state.mode === 'map') cursor = 'grab';
       else if (!s) {
         const a = this.arcAt(sx, sy);
@@ -1286,7 +1286,7 @@ export class Stage {
       d.moved = true, beginGesture();
     }
     change(() => {
-      if ('scale' in l) l.scale = Math.max(0.3, Math.min(3, Math.round(d.scale0 * f * 100) / 100));
+      if ('scale' in l) l.scale = Math.max(0.3, Math.min((l.type === 'mpart' && mapPartSet(l).max || 300) / 100, Math.round(d.scale0 * f * 100) / 100));
       else l.size = Math.max(8, Math.min(300, Math.round(d.size0 * f)));
     }, { history: false });
   }
@@ -1501,7 +1501,7 @@ function offArc(it, px, py) {
 }
 
 // A layer with a size: a font size or a scale (the dots have neither)
-const resizable = (l) => !KINDS[l.type].fixed && ('size' in l || 'scale' in l);
+const resizable = (l) => (l.type === 'mpart' ? !!mapPartSet(l).size : !stuck(l)) && ('size' in l || 'scale' in l);
 
 // A screen's name above its bezel (top: the screen's top in the window; the bezel is 10 board px — thicker at a bigger
 // zoom) with a gap, centered at cx; the home — a house before it. Where it is: [x, y, w, h]

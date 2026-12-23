@@ -51,6 +51,12 @@ static inline uint32_t pc_tint(uint32_t rgb) {
 #endif
 }
 
+#ifdef __EMSCRIPTEN__
+extern "C" {
+extern bool halo_web_demo;  // (halo_web.cpp: this copy of the engine draws the palette's pictures; as studio_api.h has it)
+}
+#endif
+
 // The firmware's side of a piece: its layer, its place, what it showed this frame and the one before
 struct PieceFw {
   const FaceLayer *L = nullptr;
@@ -58,7 +64,7 @@ struct PieceFw {
   HaloView v;
   float ax = 0, ay = 0, a = 0, dt = 0;
   float fs = 1;  // its fonts and pictures are baked at this share of their sizes (studio.py: sharp at the layer's size)
-  float box[4] = {0, 0, -1, -1};  // (what paint() covers: changed())
+  float box[4] = {0, 0, -1, -1};  // (what paint() covers: changed(), covers())
   HaloItem *it = nullptr;
   char *chars = nullptr;
   int cap = 0, n = 0, was = 0;
@@ -69,6 +75,8 @@ struct PieceFw {
   const HaloFont *mid_font[6] = {};
   float mid_of[6] = {};
   uint8_t mid_n = 0;
+  void (*work)(Piece &) = nullptr;  // later(): what the other core does for it
+  volatile bool busy = false;       // it is not done yet
 
   uint32_t bits(uint8_t word, uint8_t shift, uint8_t n) const {
     const float f = word == 0 ? L->p : word == 1 ? L->p2 : L->p3;
@@ -95,6 +103,45 @@ struct PieceFw {
   }
 };
 
+// A piece's heavy work (share(), later()) on the other core — it is idle while a frame is worked out. Two tasks, made when
+// first asked for and kept: one above everything but Halo's own drawing (its share of a frame), one beneath all the rest.
+// Their stacks are in PSRAM: the phone's visits need the internal memory. One core, the page — it is simply done at once
+#if !defined(__EMSCRIPTEN__) && !CONFIG_FREERTOS_UNICORE
+struct PieceShare {
+  void (*one)(const void *, int, int);
+  const void *of;
+  int n;
+  volatile int next, started, done;  // the next of them; the other core: 1 — it takes part, 2 — too late; it is through
+};
+static PieceShare pc_sh;
+static TaskHandle_t pc_sh_task, pc_late_task;
+static Piece *volatile pc_late[8];  // whose work waits: one puts it in (the frame's task), one takes it out
+static volatile uint8_t pc_late_in, pc_late_out;
+static inline void pc_task(void (*f)(void *), const char *name, int stack, int prio, TaskHandle_t &h) {
+  if (!h && xTaskCreatePinnedToCoreWithCaps(f, name, stack, nullptr, prio, &h, 0, MALLOC_CAP_SPIRAM) != pdPASS) h = nullptr;
+}
+static inline void pc_sh_loop(void *) {
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    int none = 0;
+    if (!__atomic_compare_exchange_n(&pc_sh.started, &none, 1, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) continue;
+    for (int i; (i = __atomic_fetch_add(&pc_sh.next, 1, __ATOMIC_SEQ_CST)) < pc_sh.n;) pc_sh.one(pc_sh.of, i, 1);
+    __atomic_store_n(&pc_sh.done, 1, __ATOMIC_SEQ_CST);
+  }
+}
+static inline void pc_share(int n, void (*one)(const void *, int, int), const void *of) {
+  if (n > 1) pc_task(pc_sh_loop, "piece_share", 6144, 9, pc_sh_task);
+  const bool other = n > 1 && pc_sh_task;
+  pc_sh.one = one, pc_sh.of = of, pc_sh.n = n, pc_sh.next = 0, pc_sh.done = 0;
+  if (other) __atomic_store_n(&pc_sh.started, 0, __ATOMIC_SEQ_CST), xTaskNotifyGive(pc_sh_task);
+  for (int i; (i = __atomic_fetch_add(&pc_sh.next, 1, __ATOMIC_SEQ_CST)) < n;) one(of, i, 0);
+  int none = 0;  // (the radio held it up and it never began: nothing to wait for)
+  if (other && !__atomic_compare_exchange_n(&pc_sh.started, &none, 2, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+    while (!__atomic_load_n(&pc_sh.done, __ATOMIC_SEQ_CST)) {}
+}
+static inline void pc_late_loop(void *);
+#endif
+
 struct Piece {
   // ---------- What a piece writes ----------
   virtual ~Piece() {}
@@ -104,6 +151,8 @@ struct Piece {
                                      // changed — changed() in frame()
   virtual bool tap(float, float) { return false; }  // a finger tapped it there (from its middle); true — it was for it
   virtual bool grabs() { return false; }            // true — it takes a drag that began on it: drag(x, y, the finger is down)
+  virtual bool grabs_bottom() { return false; }     // true — one that began at the screen's very bottom too (else it is the
+                                                    // watch's own swipe up)
   virtual void drag(float, float, bool) {}
   virtual void command(const char *) {}             // "piece <its name> <words>" from the cable (and the page)
   static constexpr int items = PIECE_ITEMS;
@@ -137,6 +186,13 @@ struct Piece {
 #endif
   }
   bool russian() const { return lang_ru(LANG_SYS); }  // System → Language of the project is Russian
+  bool preview() const {  // it is drawn for its tile in the studio: the moment that tells best what it is
+#ifdef __EMSCRIPTEN__
+    return halo_web_demo;
+#else
+    return false;
+#endif
+  }
   float screen_w() const { return HALO_W / size(); }  // the screen in the piece's own px (at 100 % — the board's)
   float screen_h() const { return HALO_H / size(); }
   float size() const { return fw.L->k > 0.05f ? fw.L->k : 1; }
@@ -213,25 +269,74 @@ struct Piece {
   float shown() const { return fw.a * fw.v.a; }                     // how much of it is seen: 0..1
   uint32_t tinted(uint32_t rgb) const { return pc_tint(rgb); }      // a color as the screen has it now (the Dock: its own)
   void changed(float x0, float y0, float x1, float y1) {            // (in frame()) what paint() draws changed there
-    const float b[4] = {px(x0), py(y0), px(x1), py(y1)};
-    halo_damage_f(b[0] - 1, b[1] - 1, b[2] + 1, b[3] + 1);
+    halo_damage_f(px(x0) - 1, py(y0) - 1, px(x1) + 1, py(y1) + 1);
+    covers(x0, y0, x1, y1);
+  }
+  void covers(float x0, float y0, float x1, float y1) {             // (in frame()) what paint() draws is there, changed or not:
+    const float b[4] = {px(x0), py(y0), px(x1), py(y1)};            // a finger there is on the piece
     if (fw.box[2] < fw.box[0]) memcpy(fw.box, b, sizeof(b));
     fw.box[0] = fminf(fw.box[0], b[0]), fw.box[1] = fminf(fw.box[1], b[1]);
     fw.box[2] = fmaxf(fw.box[2], b[2]), fw.box[3] = fmaxf(fw.box[3], b[3]);
   }
 
+  // ---------- For heavy work: the board has two cores ----------
+  // (in frame()) f(i, side) for every i from 0 to n − 1, the two cores taking them one by one; side — which of them, 0 or
+  // 1. It is back when all are done. An i must not touch what another one writes
+  template <class F> static void share(int n, const F &f) {
+#if !defined(__EMSCRIPTEN__) && !CONFIG_FREERTOS_UNICORE
+    pc_share(n, [](const void *of, int i, int side) { (*(const F *)of)(i, side); }, &f);
+#else
+    for (int i = 0; i < n; i++) f(i, 0);
+#endif
+  }
+  // (in frame()) f(*this) by the other core, beneath everything else, while the frames go on: what takes longer than one.
+  // waits() — it is not done yet; finish() — wait for it. One at a time
+  void later(void (*f)(Piece &)) {
+#if !defined(__EMSCRIPTEN__) && !CONFIG_FREERTOS_UNICORE
+    finish(), pc_task(pc_late_loop, "piece_later", 6144, 1, pc_late_task);
+    if (pc_late_task) {
+      while ((uint8_t)(pc_late_in - pc_late_out) >= 8) vTaskDelay(1);
+      fw.work = f, fw.busy = true, pc_late[pc_late_in & 7] = this;
+      __sync_synchronize();
+      pc_late_in = pc_late_in + 1, xTaskNotifyGive(pc_late_task);
+      return;
+    }
+#endif
+    f(*this);
+  }
+  bool waits() const { return fw.busy; }
+  void finish() const {
+#if !defined(__EMSCRIPTEN__) && !CONFIG_FREERTOS_UNICORE
+    while (fw.busy) vTaskDelay(1);
+#endif
+  }
+
   PieceFw fw;  // (the firmware's: not for a piece to touch)
 };
+#if !defined(__EMSCRIPTEN__) && !CONFIG_FREERTOS_UNICORE
+static inline void pc_late_loop(void *) {
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    while (pc_late_out != pc_late_in) {
+      Piece *p = pc_late[pc_late_out & 7];
+      p->fw.work(*p);
+      __sync_synchronize();
+      pc_late_out = pc_late_out + 1, p->fw.busy = false;  // (after this it may be gone)
+    }
+  }
+}
+#endif
 
 // A piece of type T with its room, in PSRAM (PIECE(T) at the end of its piece.h)
 template <class T> static Piece *piece_new(float share) {
   const size_t own = (sizeof(T) + 15) & ~(size_t)15, room = (sizeof(HaloItem) * T::items + 15) & ~(size_t)15;
   const size_t all = own + room + T::items * PIECE_CHARS;
-#ifdef __EMSCRIPTEN__
-  uint8_t *m = (uint8_t *)calloc(1, all);
+#ifdef __EMSCRIPTEN__  // (from a line of the cache on — 32 bytes: a heavy piece minds which of its numbers lie in one)
+  uint8_t *m = (uint8_t *)aligned_alloc(32, (all + 31) & ~(size_t)31);
+  if (m) memset(m, 0, all);
 #else
-  uint8_t *m = (uint8_t *)heap_caps_calloc(1, all, MALLOC_CAP_SPIRAM);
-  if (!m) m = (uint8_t *)calloc(1, all);
+  uint8_t *m = (uint8_t *)heap_caps_aligned_calloc(32, 1, all, MALLOC_CAP_SPIRAM);
+  if (!m) m = (uint8_t *)heap_caps_aligned_calloc(32, 1, all, MALLOC_CAP_DEFAULT);
 #endif
   if (!m) return nullptr;
   T *p = new (m) T();
@@ -278,6 +383,7 @@ static void pc_layer_free(FaceRun &R) {
   R.pc = nullptr;
   if (!p) return;
   if (pc_held == p) pc_held = nullptr;
+  p->finish();
   void *mem = p->fw.mem;
   p->~Piece();
   free(mem);
@@ -367,7 +473,7 @@ static bool pc_finger(const FaceScreen &S) {
   return false;
 }
 // Before Halo's navigation (face_tick): the drag on a piece that takes one — not from the very edge, where the gestures
-// of the watch begin
+// of the watch begin (from the bottom one — a piece that asks for it: a screen of its own is left by a swipe up)
 static const FaceScreen *pc_top();  // (face.h: the screen on top, at rest — nullptr while one moves)
 static void pc_tick() {
   if (pc_cmd_on) {
@@ -383,7 +489,9 @@ static void pc_tick() {
   if (f.pressed) {
     const FaceScreen *S = pc_top();
     int i = S ? S->n - 1 : -1;
-    pc_held = S && f.edge == HALO_EDGE_NONE ? pc_under(*S, f.x, f.y, true, i) : nullptr;
+    const bool low = f.edge == HALO_EDGE_BOTTOM;
+    pc_held = S && (low || f.edge == HALO_EDGE_NONE) ? pc_under(*S, f.x, f.y, true, i) : nullptr;
+    if (low && pc_held && !pc_held->grabs_bottom()) pc_held = nullptr;
   }
   if (!pc_held) return;
   if (f.dragging && !halo_finger_claim(pc_held)) return void(pc_held = nullptr);

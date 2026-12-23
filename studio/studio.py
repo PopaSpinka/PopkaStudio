@@ -231,7 +231,7 @@ def join_projects(old, new):
         shutil.rmtree(old)
 
 
-VERSION = "3.11"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.12"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -283,6 +283,9 @@ KINDS = {"date": 0, "clock": 1, "weather": 2,                                   
          "talk": 74, "wlink": 75, "themeset": 76, "timer": 77, "tpart": 78, "updset": 79}
 KINDS["gpsmap"] = 80  # (gpsmap.h FL_GPSMAP: the GPS map — the round 1.75 G's, PopkaMaps)
 KINDS["piece"] = 81  # (piece.h FL_PIECE: a piece of development/<name>/ — the layer's "piece" says which, pieces.py)
+KINDS["kpart"] = 82  # (talk.h FL_KPART: a part of the Agent's screens — TALK_KPARTS)
+KINDS["mappick"] = 84  # (mappick.h FL_MAPPICK: the GPS map's picker on the board — "pick": the look or the theme)
+KINDS["mpart"] = 83  # (gpsmap.h GMP_*: a part of the GPS map — GPSMAP_PARTS; it never reaches the board as a layer: map_parts)
 # The weather widgets (wxwidgets.h; web/mockups/weather-widgets.html, the variants the user kept on 14 Nov 2026): the
 # round board's; only those a project has go into its firmware (FN_WXW: a bit a widget, from wxdigits)
 WXW = ("wxdigits", "wxcurve", "wxbaro", "wxwear", "wxbuddy", "wxpixel", "wxweek")
@@ -378,15 +381,32 @@ LOOKS["agent"] = AGENT_LOOKS
 PRESENCE_LOOKS = ("list", "rails", "table")
 LOOKS["presence"] = PRESENCE_LOOKS
 # The GPS map (gpsmap.h; Layers → Maps, the round AMOLED boards — the project PopkaMaps, 14 Dec 2026): its zoom (p2:
-# 0.6, 1, 1.6 px a metre) and the car's pace (p3: × 1, × 3). Its data — gpsmap_data.h: the centre of Manhattan
+# 0.6, 1, 1.6, 2.4, 3.6 px a metre) and the car's pace (p3: × 1, × 3). Its data — gpsmap_data.h: the centre of Manhattan
 # (OpenStreetMap, ODbL — docs/credits.md), the same for everyone since 18 Dec 2026 (the YouTube project)
-GPSMAP_ZOOMS = ("far", "normal", "near")
+GPSMAP_ZOOMS = ("far", "normal", "near", "closer", "closest")
 GPSMAP_PACES = ("normal", "fast")
-# Its looks (gpsmap.h LK_*: the bicycle, 18 Dec 2026 — web/mockups/bikemap2.html): the layer's "look" (p3's tens); a
-# gallery card with "maplook" picks one on the board (its p2: 10 + the look — face.h gallery_tick)
-GPSMAP_LOOKS = ("classic", "chip", "panel", "top", "cells", "side", "wide", "tilt")
+# Its looks (gpsmap.h LK_*: the bicycle, 18 Dec 2026 — web/mockups/bikemap2.html): the layer's "look" (p3's tens); the
+# screen Interface picks one on the board (mappick.h)
+GPSMAP_LOOKS = ("road", "tilt", "wide")
 LOOKS["gpsmap"] = GPSMAP_LOOKS  # (clean_layer keeps a look only its kind has)
-GPSMAP_FILES = ("gpsmap.h", "gpsmap_data.h")
+# Its parts (kind "mpart", gpsmap.h GMP_* — the same order; state.js MAP_PARTS; 21 Dec 2026, the user's word: every element
+# of the map, in every look, his to move, size and colour). A layer a part: what it holds itself is the look "look"'s, the
+# other looks' — in "looks". A colour "" and a number -1 — the look's own. The letters — at their size: the base font
+# (gm_*: ROUND_APP_FONTS) × the part's, by the look ("": any)
+GPSMAP_PARTS = ("map", "car", "route", "end", "home", "panel", "homeicon", "homedist", "speed", "kmh", "turn", "dist",
+                "street", "road", "neardist", "outline", "note")
+GPSMAP_PART_FONTS = {"homedist": {"road": ("gm_t22",), "": ("gm_n26",)},
+                     "speed": {"road": ("gm_d66",), "": ("gm_c132",)},
+                     "kmh": {"road": ("gm_t18",), "": ("gm_t15",)}, "neardist": {"": ("gm_d54", "gm_n26")}, "note": {"": ("gm_t28",)},
+                     "dist": {"tilt": ("gm_d56", "gm_n26"), "road": ("gm_d54", "gm_n26"), "": ("gm_n26",)},
+                     "street": {"road": ("gm_t28", "gm_t22"), "": ("gm_t22",)}}
+GPSMAP_PART_OWN = {"dx": 0, "dy": 0, "scale": 1, "color": "", "color2": "", "v": -1, "hidden": False, "gone": False}  # (as the look has it; gone — deleted from this look)
+LOOKS["mpart"] = GPSMAP_LOOKS
+GPSMAP_FILES = ("gpsmap.h", "gpsmap_data.h", "mappick.h")
+# Its themes (gpsmap.h TH_* — the same order; 22 Dec 2026, web/mockups/navthemes.html): each look has its own (the layer's
+# "th_road", "th_tilt", "th_wide" — p3's hundreds and up); a project from before them — what it looked like
+GPSMAP_THEMES = ("standard", "day", "neon", "roadster", "fallout", "cyber", "gtanight", "gtaday")
+GPSMAP_THEMES_WERE = {"th_road": "neon", "th_tilt": "standard", "th_wide": "neon"}
 # Our own project PopkaMaps ("fixed") goes to the board with our own district instead (make_map.py's file, not in git)
 # Watch face parts (wface.h WF_* — the same order; web/mockups/watch206-faces-wide10.html, the user's picks of 4 Dec
 # 2026 from faces 1, 2, 3, 4 and 8): which part — p2
@@ -416,6 +436,9 @@ VACUUM_PARTS = {"robot": ("Robot", 0, None, None), "title": ("Status", 0, (32, 6
                 "block2": ("Rooms block", 2, None, None),
                 "info": ("Info", 0, None, None)}  # (the status, its line, area and time together)
 VACUUM_PART_KEYS = tuple(VACUUM_PARTS)
+# The Agent's parts (kind "kpart", talk.h TKP_* — the same order; state.js TALK_KPARTS; 21 Dec 2026, the user's word:
+# every element of the Agent's screens his to move, size and colour)
+TALK_KPARTS = ("light", "question", "topq", "spot", "answer")
 # Timer's parts (kind "tpart", timer.h TP_* — the same order; state.js TIMER_PARTS; 12 Dec 2026, the user's word: every
 # element of every Timer screen his to move, size, stretch, round and colour). Each: its name, its fonts — gl_tm_* of
 # WATCH_APP_FONTS["timer"] at its size × the part's (None — none; at 100 % none either: the built-in one). The tiles'
@@ -701,8 +724,13 @@ DEFAULTS = {
     # Its screen (the studio's Agent screen, pages Question and Answer): the question's and the answer's sizes (their
     # fonts), the top question's size, the margins — px; -1 — talk.h's own (the 2.06 wide's mockup, in proportion)
     "talk": {"name": "Agent", "tk_qsize": 31, "tk_asize": 26, "tk_tsize": -1, "tk_qside": -1, "tk_left": -1, "tk_right": -1,
-             "tk_top": -1, "tk_bottom": -1},
-    "gpsmap": {"name": "GPS map", "zoom": "normal", "pace": "normal", "look": "classic"},  # (gpsmap.h: Layers → Maps)
+             "tk_top": -1, "tk_bottom": -1, "tk_edge": -1, "tk_gap": -1},  # (a round screen: the margin to the glass, the
+    # largest gap between the question and the answer — talk.h TK_FIT)
+    "gpsmap": {"name": "GPS map", "zoom": "closer", "pace": "normal", "look": "road",  # (gpsmap.h: Layers → Maps)
+               "th_road": "standard", "th_tilt": "standard", "th_wide": "standard"},
+    "mappick": {"name": "Map picker", "pick": "theme"},  # (mappick.h)
+    # The map's part (gpsmap.h GMP_*): which, the look it is set for, its size, its colours, one more number, the other looks
+    "mpart": {"name": "Map part", "part": "map", "look": "road", "scale": 1, "color": "", "color2": "", "v": -1, "looks": {}},
     # Who is home (presence.h; Layers → Presence, the square's): its look, the two people's names and colors, the demo
     "presence": {"name": "Presence", "look": "list", "text": "Slava", "subtitle": "Nastya", "color": "#7CC4FF",
                  "color2": "#FF9EC4", "demo": True, "scale": 1},
@@ -712,13 +740,15 @@ DEFAULTS = {
     "vpart": {"name": "Vacuum part", "part": "title", "scale": 1, "color": "#FFF8EE", "color2": "#6B6E74", "color3": "#D9C7A6"},
     # Timer's part (timer.h TP_*): which, its size, its stretch (a plate's width and height, a ring's thickness, a tick's
     # length — ×), its corners (px; -1 — the mockup's), its colors
+    # The Agent's part (talk.h TKP_*): which, its size (the light, the spot), its colors
+    "kpart": {"name": "Agent part", "part": "light", "scale": 1, "color": "#FFF8EE", "color2": "#6ED7FF"},
     "tpart": {"name": "Timer part", "part": "tiles", "scale": 1, "sw": 1, "sh": 1, "ri": -1, "ro": -1,
               "color": "#FFF8EE", "color2": "#9A9A9F", "color3": "#000000"},
     "video": {"name": "Video"},  # tiles and a player, clips from the microSD card (video.h): a board with a passport listing it
     # The Radio (radio.h, the round board's): the favourites — the tuner's scale at first — and Browse's folders of the
     # Radio Browser catalog. The defaults are only stations whose broadcasters publish these links for other players
     # (radioparadise.com/listen/stream-links; SRG's links for internet radios), MP3 over plain http (checked 13 Nov 2026).
-    # Not here on purpose: SomaFM (no third-party apps), Radio France, the BBC (permission needed) — release/README.md
+    # Not here on purpose: SomaFM (no third-party apps), Radio France, the BBC (permission needed) — release/docs/credits.md
     "radio": {"name": "Radio", "stations": [
         {"name": "Radio Paradise", "url": "http://stream.radioparadise.com/mp3-192", "cc": "US", "tag": "eclectic", "kbps": 192, "col": "#FF8A65"},
         {"name": "RP Mellow Mix", "url": "http://stream.radioparadise.com/mellow-192", "cc": "US", "tag": "chillout", "kbps": 192, "col": "#7CC47F"},
@@ -1076,7 +1106,7 @@ def cyj(lines):
     return "\n".join(cyrillic(line) if line.startswith("font") else line for line in lines)
 
 
-WORDS_OWNER = {"tpart": "timer", "vpart": "vacuum", "fpart": "flow"}  # (a part's words: its app's — lang.h)
+WORDS_OWNER = {"tpart": "timer", "vpart": "vacuum", "fpart": "flow", "kpart": "talk", "mpart": "gpsmap"}  # (a part's words: its app's — lang.h)
 RU_FIRST = {"shift"}  # (Liquid / Focus spoke Russian before Language came: Russian unless their layer says EN)
 
 
@@ -1226,7 +1256,7 @@ WATCH_SHADE_FONTS = [
     "font  gl_qs_n18   GoogleSansFlex.ttf  18  digits \":%°- \" @wght=660,ROND=100   # Shade: the status line's numbers",
     "font  gl_qs_n24   GoogleSansFlex.ttf  24  digits \":%°- \" @wght=660,ROND=100   # Shade: the big numbers",
 ]
-QS_ACTIONS = ("wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme", "nfs", "mapc", "roam", "racers", "mapth", "maphome")  # (the GPS map, gpsmap.h: nfs — NFS ⇄ classic, mapc — classic, roam — the free ride, racers — the other drivers' dots, mapth — the red Roadster theme)
+QS_ACTIONS = ("wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme", "nfs", "mapc", "roam", "maphome", "mapdemo", "mapgps")  # (the GPS map, gpsmap.h: nfs — NFS ⇄ classic, mapc — classic, roam — the free ride)
 QS_PIECES = ("time", "date", "bat", "pct", "wifi", "bt", "steps", "wx", "mute", "chg", "aod")
 
 
@@ -1388,16 +1418,15 @@ ROUND_APP_FONTS["vacuum"] = WATCH_APP_FONTS["vacuum"]
 # The GPS map (gpsmap.h): the HUD — the speed, the turn's distance, the street, the N; the turns' icons and home
 # (Material Symbols Rounded: turn left / right, slight, sharp, straight, flag, home)
 ROUND_APP_FONTS["gpsmap"] = [
-    "font  gm_n58   GoogleSansFlex.ttf  58  digits  @wght=660,ROND=100 +skew=7   # GPS map: the speed",
     "font  gm_n26   GoogleSansFlex.ttf  26  digits latin punct  @wght=660,ROND=100   # GPS map: the turn's distance",
     "font  gm_t15   GoogleSansFlex.ttf  15  latin digits punct \"…·\"  @wght=620,wdth=104,ROND=100   # GPS map: the street, km/h",
-    "font  gm_n17   GoogleSansFlex.ttf  17  \"NESW\"  @wght=700,wdth=104,ROND=100   # GPS map: the N on the rim",
-    "font  gm_n88   GoogleSansFlex.ttf  88  digits  @wght=660,ROND=100   # GPS map, the looks: the speed",
-    "font  gm_n40   GoogleSansFlex.ttf  40  digits punct  @wght=660,ROND=100   # GPS map, the looks: a cell's number",
     "font  gm_t22   GoogleSansFlex.ttf  22  latin digits punct \"…·\"  @wght=660,wdth=104,ROND=100   # GPS map, the looks: the street's sign",
-    "font  gm_c88   GoogleSansFlex.ttf  88  digits  @wght=660,wdth=62,ROND=100   # GPS map, the looks: the speed in the strip",
     "font  gm_c132  GoogleSansFlex.ttf  132  digits  @wght=660,wdth=62,ROND=100   # GPS map, the looks: the speed in the wide strip",
     "font  gm_d56   GoogleSansFlex.ttf  56  digits punct  @wght=660,ROND=100   # GPS map, Tilt: the metres to the turn",
+    "font  gm_d66   GoogleSansFlex.ttf  66  digits \"–\"  @wght=660,ROND=100   # GPS map, Road: the speed",
+    "font  gm_d54   GoogleSansFlex.ttf  54  digits punct \"NowHere\"  @wght=660,ROND=100   # GPS map, Road: the metres to the turn, Now, Here",
+    "font  gm_t28   GoogleSansFlex.ttf  28  latin digits punct \"…·\"  @wght=660,wdth=104,ROND=100   # GPS map, Road: the street along the rim, the message",
+    "font  gm_t18   GoogleSansFlex.ttf  18  \"km/h\"  @wght=620,wdth=104,ROND=100   # GPS map, Road: km/h",
     "icon  gm_ic_left      MaterialSymbolsRounded.ttf  84  0xeba6",
     "icon  gm_ic_right     MaterialSymbolsRounded.ttf  84  0xebab",
     "icon  gm_ic_sleft     MaterialSymbolsRounded.ttf  84  0xeba4",
@@ -1408,6 +1437,10 @@ ROUND_APP_FONTS["gpsmap"] = [
     "icon  gm_ic_finish    MaterialSymbolsRounded.ttf  75  0xf06e",
     "icon  gm_ic_home      MaterialSymbolsRounded.ttf  30  0xe88a",
     "icon  gm_ic_homeb     MaterialSymbolsRounded.ttf  84  0xe88a"]
+# (mappick.h: the pictures of the themes and the looks — tools/map_pictures.py; ~0.8 MB)
+ROUND_APP_FONTS["mappick"] = [
+    f"pal   mp_{n:9} {shlex.quote(os.path.join(FIRMWARE, 'mappick', n + '.png').replace(chr(92), '/'))}"
+    for n in ("night", "day", "neon", "roadster", "fallout", "cyber", "gtanight", "gtaday", "wide", "tilt")]
 SQUARE_APP_FONTS["vacuum"] = WATCH_APP_FONTS["vacuum"]  # (the square 4B's since 3 Dec 2026 — VC_SQ: the same fonts)
 # Phone (phone.h): the button's and the paired line's words, Font Awesome's check for the steps and the big one — the
 # 2.06's and the round boards', the same
@@ -1427,15 +1460,20 @@ WATCH_APP_FONTS[("aodset", "themeset")] = ["font  gl_ao_ic22  fa-solid-900.ttf  
 TALK_PARTS = ("q0", "q1", "q2", "q3", "q4", "a", "ag")
 
 
+# The signs an agent's answer carries beyond letters (21 Dec 2026: "20–21" came out as "2021" — the dash was not in the
+# font, talk.h tk_tidy): the dashes, the degree, the quotes, the ellipsis, the number sign, money
+TALK_SIGNS = 'punct "“”‘’„№€£₽×±≈•"'
+
+
 def talk_font(part, qsize=31, asize=26):
     """One of the Agent's fonts as a halo.conf line without the name (part: TALK_PARTS)."""
     # (Google Sans Flex has no Cyrillic — 7 Dec 2026, the Agent heard Russian and drew empty boxes: its letters come from
     # Nunito, as the Radio's and the shade's do, each weight by its own)
     if part in TALK_PARTS[:5]:
         k = int(part[1])
-        return (f"GoogleSansFlex.ttf  {qsize}  latin cyrillic @wght={(110, 240, 370, 495, 620)[k]},wdth=104,ROND=100"
+        return (f"GoogleSansFlex.ttf  {qsize}  latin cyrillic {TALK_SIGNS} @wght={(110, 240, 370, 495, 620)[k]},wdth=104,ROND=100"
                 f" +else=Nunito.ttf:{(200, 300, 450, 600, 700)[k]}")
-    return (f"GoogleSansFlex.ttf  {asize}  latin cyrillic @wght=620,wdth=104,ROND=100 +else=Nunito.ttf:700"
+    return (f"GoogleSansFlex.ttf  {asize}  latin cyrillic {TALK_SIGNS} @wght=620,wdth=104,ROND=100 +else=Nunito.ttf:700"
             + (" +glow=1.5:5" if part == "ag" else ""))
 
 
@@ -1449,6 +1487,7 @@ WATCH_APP_FONTS["talk"] = talk_fonts()
 # same at its size (timer_font)
 TIMER_FONT_BASE = {m.group(1): (m.group(2), int(m.group(3)), m.group(4)) for m in
                    (re.match(r"font\s+gl_tm_(\w+)\s+(\S+)\s+(\d+)\s+(.*?)\s+#", line) for line in WATCH_APP_FONTS["timer"]) if m}
+ROUND_APP_FONTS["talk"] = WATCH_APP_FONTS["talk"]  # (the round boards' page draws the Agent's screens: its engine's fonts)
 SQUARE_APP_FONTS["talk"] = WATCH_APP_FONTS["talk"]  # (the 4B's Agent since 7 Dec 2026 — the watch's look one to one)
 # Watch (wlink.h, the 4B's room receiver — 9 Dec 2026): the kept watch's name and the button, the pills' words, the
 # small lines (the battery, "heard 2 s ago"), Font Awesome's magnifying-glass
@@ -1516,7 +1555,8 @@ LIMITS = {"size": (8, 300, int), "weight": (1, 1000, int), "width": (25, 151, in
           "pm_focus": (1, 90, int), "pm_short": (1, 30, int), "pm_long": (1, 60, int), "pm_after": (2, 8, int),  # (pomodoro.h PM_ROWS)
           # the Agent (talk.h): its sizes, its margins (-1 — its own)
           "tk_qsize": (16, 60, int), "tk_asize": (14, 48, int), "tk_tsize": (-1, 40, int), "tk_qside": (-1, 160, int),
-          "tk_left": (-1, 160, int), "tk_right": (-1, 160, int), "tk_top": (-1, 160, int), "tk_bottom": (-1, 200, int)}
+          "tk_left": (-1, 160, int), "tk_right": (-1, 160, int), "tk_top": (-1, 160, int), "tk_bottom": (-1, 200, int),
+          "tk_edge": (-1, 80, int), "tk_gap": (-1, 160, int)}
 
 
 SPARKLES = {"off": 0, "around": 1, "screen": 2}  # what is around a pixel art picture (pixelart.h: p2)
@@ -1617,16 +1657,40 @@ def clean_layer(raw):
         layer["color3"] = raw["color3"]
     if raw.get("words") in ("en", "ru"):  # (the layer's own Language — lang.h; none — the project's)
         layer["words"] = raw["words"]
+    if kind == "mpart":
+        def own(d):  # (what a look has of it: checked, only what is there)
+            q = {}
+            for key, was in GPSMAP_PART_OWN.items():
+                v = d.get(key, was) if isinstance(d, dict) else was
+                if key in ("hidden", "gone"):
+                    q[key] = bool(v)
+                elif key in ("color", "color2"):
+                    q[key] = v if re.fullmatch(r"#[0-9a-fA-F]{6}", str(v)) else ""
+                else:
+                    lo, hi = (-1, 500) if key == "v" else LIMITS[key][:2]
+                    try:
+                        v = min(max(float(v), lo), hi)
+                    except (TypeError, ValueError):
+                        v = was
+                    q[key] = v if key == "scale" else int(round(v)) if v == v else was
+            return q
+        layer.update({k: v for k, v in own(raw).items() if k != "hidden"})
+        if layer["part"] not in GPSMAP_PARTS:
+            return None  # (a part there is no more: Road's street band, 22 Dec 2026)
+        looks = layer["looks"] if isinstance(layer["looks"], dict) else {}
+        layer["looks"] = {k: own(looks[k]) for k in GPSMAP_LOOKS if k in looks}
     if kind == "presence":  # (its names: Latin or Russian, up to 12 letters — the square's fonts gl_pr_*)
         for key in ("text", "subtitle"):
             name = "".join(c for c in str(layer[key]) if " " <= c <= "~" or "\u0400" <= c <= "\u04ff").strip()[:12]
             layer[key] = name or DEFAULTS["presence"][key]
         layer["demo"] = bool(layer["demo"])
-    if kind == "card" and raw.get("maplook") in GPSMAP_LOOKS:  # (it picks the map's look)
-        layer["maplook"] = raw["maplook"]
     if kind == "gpsmap":
         for key, names in (("zoom", GPSMAP_ZOOMS), ("pace", GPSMAP_PACES), ("look", GPSMAP_LOOKS)):
             layer[key] = layer[key] if layer[key] in names else DEFAULTS["gpsmap"][key]
+        for key, was in GPSMAP_THEMES_WERE.items():
+            layer[key] = was if key not in raw else layer[key] if layer[key] in GPSMAP_THEMES else DEFAULTS["gpsmap"][key]
+    if kind == "mappick" and layer["pick"] not in ("look", "theme"):
+        layer["pick"] = "theme"
     if kind == "piece":  # (one that is not here, or is broken, is no layer: the page keeps it apart — state.js setApart)
         p = all_pieces().get(str(layer["piece"]))
         if not p or p["form"] != "layer" or p["error"]:
@@ -1674,6 +1738,8 @@ def clean_layer(raw):
         layer["part"] = "title"
     if kind == "tpart" and layer["part"] not in TIMER_PARTS:
         layer["part"] = "tiles"
+    if kind == "kpart" and layer["part"] not in TALK_KPARTS:
+        layer["part"] = "light"
     if kind == "shift":
         for key, names in (("look", SHIFT_LOOKS), ("tempo", SHIFT_TEMPOS)):
             if layer[key] not in names:
@@ -2414,6 +2480,7 @@ class LiveLink:
         """For the board's layers: their lines ((screen, layer) -> line: its numbers, or "-" — hide it: gone or hidden
         here) and what only a Load brings (the names: a new layer, one changed beyond its numbers, the order)."""
         screens = localize(project, clean_screens(project))
+        map_parts(screens)
         part_scales(screens)
         by_id = {scr["id"]: scr for scr in screens}
         lines, needs, have = {}, [], set()
@@ -2799,6 +2866,45 @@ def timer_font(layer, n):
     return f"{m[0]}  {max(8, int(m[1] * k + 0.5))}  {m[2]}"
 
 
+def map_part_font(part, look, scale, n):
+    """The map's part's font n (0, 1) in a look as a halo.conf line without the name: its base (GPSMAP_PART_FONTS) at the
+    part's size; None — it has none, or at 100 %: the look's own."""
+    of = GPSMAP_PART_FONTS.get(part, {})
+    names = of.get(look) or of.get("", ())
+    if n >= len(names) or abs(scale - 1) < 0.005:
+        return None
+    m = next(re.match(r"font\s+\w+\s+(\S+)\s+(\d+)\s+(.*?)\s+#", line) for line in ROUND_APP_FONTS["gpsmap"] if line.split()[1] == names[n])
+    return f"{m[1]}  {min(300, max(8, int(int(m[2]) * scale + 0.5)))}  {m[3]}"
+
+
+def map_parts(screens):
+    """The GPS map's parts (kind "mpart") off the screens and into their map's own layer: "_mp" — what they say, as
+    gpsmap.h set_parts reads it (state.js mapPartsText writes the same for the page), "_mpf" — the fonts it counts."""
+    for scr in screens:
+        parts = [layer for layer in scr["layers"] if layer["type"] == "mpart"]
+        if not parts:
+            continue
+        scr["layers"] = [layer for layer in scr["layers"] if layer["type"] != "mpart"]
+        mine = next((layer for layer in scr["layers"] if layer["type"] == "gpsmap"), None)
+        if not mine:
+            continue
+        said, specs = [], []
+        for layer in sorted(parts, key=lambda q: GPSMAP_PARTS.index(q["part"])):
+            for li, look in enumerate(GPSMAP_LOOKS):
+                q = layer if look == layer["look"] else layer["looks"].get(look)
+                if not q or all(q[k] == v for k, v in GPSMAP_PART_OWN.items()):
+                    continue
+                nums = [GPSMAP_PARTS.index(layer["part"]), li, int(round(q["dx"])), int(round(q["dy"])), int(round(q["scale"] * 100)),
+                        *(int(q[c][1:], 16) if q[c] else -1 for c in ("color", "color2")), int(q["v"]), 0 if q["hidden"] or q["gone"] else 1]
+                for n in (0, 1):
+                    spec = map_part_font(layer["part"], look, float(q["scale"]), n)
+                    if spec and spec not in specs:
+                        specs.append(spec)
+                    nums.append(specs.index(spec) if spec else -1)
+                said.append(",".join(map(str, nums)) + ";")
+        mine["_mp"], mine["_mpf"] = "".join(said), specs
+
+
 def font2_spec(layer, rect=False):
     """A layer's second font (the Steps pill's shoe) as a halo.conf line without the name; None — it has none."""
     if layer["type"] == "sclock":
@@ -2979,8 +3085,6 @@ def layer_numbers(layer):
     elif kind == "card":  # (a rectangle's live weather card: gallery_rect.h; the watch held wide's look — gallery_wide.h)
         p2 = 1 if layer.get("live") else 0
         p3 = GAL_LOOKS.index(layer["glook"]) if layer.get("glook") in GAL_LOOKS else GAL_OWN
-        if layer.get("maplook"):
-            p2 = 10 + GPSMAP_LOOKS.index(layer["maplook"])
     elif kind in WX_PAGED:  # the Weather screen's look (0 — the pill)
         p3 = WX_SCREEN_LOOKS.index(layer["wlook"]) if layer.get("wlook") in WX_SCREEN_LOOKS else 0
     elif kind == "curve":  # what it says, where (degrees from 12 o'clock); the radius goes in p
@@ -3006,6 +3110,9 @@ def layer_numbers(layer):
     elif kind == "gpsmap":  # the GPS map (gpsmap.h): the zoom, the car's pace (× 1, × 3)
         p2, p3 = GPSMAP_ZOOMS.index(layer["zoom"]), (1, 3)[GPSMAP_PACES.index(layer["pace"])]
         p3 += 10 * GPSMAP_LOOKS.index(layer["look"])
+        p3 += sum(GPSMAP_THEMES.index(layer[f"th_{look}"]) * 100 * 10 ** i for i, look in enumerate(GPSMAP_LOOKS))
+    elif kind == "mappick":  # the map's picker (mappick.h): Interface or Theme
+        p2 = 1 if layer["pick"] == "theme" else 0
     elif kind == "presence":  # who is home (presence.h): its look; p3 1 — the demo
         p2, p3 = PRESENCE_LOOKS.index(layer["look"]), 1 if layer.get("demo") else 0
     elif kind == "agent":  # the agent (agent.h): its look, its mood (12 — all in turn)
@@ -3030,6 +3137,8 @@ def layer_numbers(layer):
         p3 = 1 if layer.get("hidden") else 0
     elif kind == "tpart":  # Timer's part (timer.h TP_*): which + 256 hidden; its stretch; its corners — tpart_numbers
         p2, p3 = tpart_numbers(layer)[:2]
+    elif kind == "kpart":  # the Agent's part (talk.h TKP_*): which + 256 hidden
+        p2 = TALK_KPARTS.index(layer["part"]) + (256 if layer.get("hidden") else 0)
     elif kind == "shift":  # Liquid / Focus / Glow / Landing (shift.h): p2 — the look + 4 × the tempo; p3 — "bring the
         p2 = SHIFT_LOOKS.index(layer["look"]) + 8 * SHIFT_TEMPOS.index(layer["tempo"])  # notifications back" + 16 × (Glow's grain + 1)
         p3 = int(layer["refill"]) % 16 + 16 * (int(layer.get("grain", 35)) + 1)
@@ -3063,7 +3172,7 @@ def layer_numbers(layer):
     if kind == "talk":  # (talk.h TkCfg: the question's sides in p, the answer's left and right in p2, p3, the top and the
         # bottom in dx, dy, the top question's size in k; -1 — its own)
         g = lambda key: layer.get(key, -1)
-        return {"dx": g("tk_top"), "dy": g("tk_bottom"), "k": g("tk_tsize"), "c": 0, "c2": 0, "sp": 0,
+        return {"dx": g("tk_top"), "dy": g("tk_bottom"), "k": g("tk_tsize"), "c": g("tk_edge") + 1, "c2": g("tk_gap") + 1, "sp": 0,
                 "p": g("tk_qside"), "c3": 0, "p2": g("tk_left"), "p3": g("tk_right")}
     if kind == "morph":  # (the palette in p, life in the spacing, the speed in color3)
         return {"dx": layer["dx"], "dy": layer["dy"], "k": layer.get("scale", 1), "c": color("color"), "c2": color("color2"),
@@ -3095,6 +3204,8 @@ def live_key(layer, home, rect=False):
              layer.get("subtitle"), layer.get("icon"), tap, uses_steps(layer, rect)] + ([1] if layer.get("_ru") else [])
     if kind == "talk":  # (the Agent's fonts: its two sizes)
         items.append([layer.get("tk_qsize", 31), layer.get("tk_asize", 26)])
+    if kind == "gpsmap" and layer.get("_mp"):  # (what its parts say, their fonts)
+        items.append([layer["_mp"], layer["_mpf"]])
     if kind == "piece":  # (its code, its fonts, its pictures; its words)
         n = layer_numbers(layer)
         items.append([layer["piece"], all_pieces()[layer["piece"]]["stamp"], n["t"], n["u"]])
@@ -3139,9 +3250,10 @@ def write_sketch(project, folder, meta=None):
     """firmware/PopkaWatch with the project's screens into folder: layers.h, assets/halo.conf, icons, src/. meta — the
     project's id and revision (a Load): into config.h, for the board's hello (hello.h)."""
     screens = localize(project, clean_screens(project))
+    map_parts(screens)  # (before the hidden ones go: a part of the map hidden is said too)
     lacks = set(passport(project.get("board")).get("without", []))  # (the round board: no Video — it needs the P4)
     for scr in screens:
-        scr["layers"] = [layer for layer in scr["layers"] if (not layer["hidden"] or layer["type"] in ("vpart", "tpart")) and layer["type"] not in lacks]
+        scr["layers"] = [layer for layer in scr["layers"] if (not layer["hidden"] or layer["type"] in ("vpart", "tpart", "kpart")) and layer["type"] not in lacks]
     if not any(layer["type"] == "flow" for scr in screens for layer in scr["layers"]):  # (Dot flow's parts: only with it,
         for scr in screens:                                                            # face.h HAS_FLOW)
             scr["layers"] = [layer for layer in scr["layers"] if layer["type"] != "fpart"]
@@ -3151,6 +3263,12 @@ def write_sketch(project, folder, meta=None):
     if not any(layer["type"] == "timer" for scr in screens for layer in scr["layers"]):  # (Timer's parts: only with it)
         for scr in screens:
             scr["layers"] = [layer for layer in scr["layers"] if layer["type"] != "tpart"]
+    if not any(layer["type"] == "talk" for scr in screens for layer in scr["layers"]):  # (the Agent's parts: only with it)
+        for scr in screens:
+            scr["layers"] = [layer for layer in scr["layers"] if layer["type"] != "kpart"]
+    if not any(layer["type"] == "gpsmap" for scr in screens for layer in scr["layers"]):  # (the map's pickers: only with it)
+        for scr in screens:
+            scr["layers"] = [layer for layer in scr["layers"] if layer["type"] != "mappick"]
     part_scales(screens)
     index = {scr["id"]: i for i, scr in enumerate(screens)}
     main = main_index(project, screens)
@@ -3188,12 +3306,16 @@ def write_sketch(project, folder, meta=None):
                 fonts.setdefault(spec, f"font{len(fonts)}")
         if icon_set(layer, rect):
             icons.setdefault(icon_set(layer, rect), f"icons{len(icons)}")
+    map_said = next((layer for layer in all_layers if layer.get("_mp")), None)  # (the GPS map's parts: map_parts)
+    for spec in map_said["_mpf"] if map_said else []:
+        fonts.setdefault(spec, f"font{len(fonts)}")
     conf = ["# Generated by PopkaStudio (studio.py) from the editor's project — do not edit by hand.",
             "# The fonts and icons of the screens' layers (face.h, wxscreen.h), at the sizes picked in the editor; the",
             "# gallery's (gallery.h) — HaloWatch's, always."]
     for spec, name in fonts.items():
         used = ", ".join(sorted({layer["name"] for layer in all_layers
                                  if spec in (font_spec(layer, rect), font2_spec(layer, rect), *more_fonts(layer, rect))}))
+        used = used or "GPS map: a part's letters at their size"
         conf.append(f"font  {name}  {spec}   # {used}")
     ui_at = len(conf)  # (from here the interface's own fonts: a small watch's at its share — below; the layers' are theirs)
     conf += GALLERY_FONTS
@@ -3225,7 +3347,7 @@ def write_sketch(project, folder, meta=None):
                          else COMPACT_APP_FONTS[key] if small and key in COMPACT_APP_FONTS else fit(lines))
     else:  # (the round board's own: only with their layer; not in the template — the page's engine builds them itself)
         for kind, lines in ROUND_APP_FONTS.items():
-            if any(layer["type"] == kind or (kind == "radio" and (layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS))) for layer in all_layers):
+            if kind != "talk" and any(layer["type"] == kind or (kind == "radio" and (layer["type"] in RADIO_PARTS or layer["type"] in dict(RADIO_SCREENS))) for layer in all_layers):
                 conf += lines
     for kinds, lines in SETTINGS_FONTS.items():
         kinds = kinds if isinstance(kinds, tuple) else (kinds,)
@@ -3339,8 +3461,9 @@ def write_sketch(project, folder, meta=None):
            "// The Functions that decide what is built at all (included first): Wi-Fi (HaloClock: the time from the internet,",
            "// the networks the board sees), Bluetooth (bt.h); the time zone and the clock's 12 or 24 hours.",
            "#pragma once", f"#define FN_WIFI {1 if wifi else 0}",
-           "// The networks scan for the editor's Wi-Fi window (wifiscan.h): never in a PopkaWatch project (no Wi-Fi there)",
-           f"#define FN_WIFISCAN {0 if pw_kind else 1}",
+           "// The networks scan for the editor's Wi-Fi window (wifiscan.h): never in a PopkaWatch project (no Wi-Fi there),",
+           "// nor with the GPS map and the phone link together (21 Dec 2026: the map left the link's Bluetooth no room)",
+           f"#define FN_WIFISCAN {0 if pw_kind or (wxble and any(layer['type'] == 'gpsmap' for layer in all_layers)) else 1}",
            "// Update mode (updmode.h): a PopkaWatch project loads over Wi-Fi through the updater in the other app slot",
            f"#define FN_UPDATER {1 if updater_in(project) else 0}",
            f"#define FN_BT {1 if fn['bt']['on'] and not radio and not (wxble or station) else 0}",
@@ -3366,6 +3489,12 @@ def write_sketch(project, folder, meta=None):
            "// Who is home (presence.h): the project has it",
            f"#define FN_PRESENCE {int(any(layer['type'] == 'presence' for layer in all_layers))}",
            f"#define FN_GPSMAP {int(any(layer['type'] == 'gpsmap' for layer in all_layers))}",
+           f"#define FN_MAPPICK {int(any(layer['type'] == 'mappick' for layer in all_layers))}",
+           *(["// Its parts as the studio has them (gpsmap.h set_parts), their letters' fonts",
+              f"#define GPSMAP_PARTS {c_string(map_said['_mp'])}",
+              "#define GPSMAP_PART_FONTS " + "".join(f"&{fonts[spec]}, " for spec in map_said["_mpf"])] if map_said else []),
+           "// The map's Demo button is in the shade (gpsmap.h): the car drives by itself only when it is on; none — always",
+           f"#define FN_MAPDEMO {int(any(it.get('tap') == 'mapdemo' for layer in all_layers for it in (layer.get('items') or []) if isinstance(it, dict)))}",
            "// Pieces (piece.h): what lives in development/<name>/ — the project has one",
            f"#define FN_PIECES {1 if made else 0}",
            "// Watch face parts (wface.h): the project has one",
@@ -6052,6 +6181,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return restart_soon()
             if url.path == "/api/font":  # {"type", sizes…; "part": "icon" — its second font}
                 rect = is_rect(data.get("board"), data.get("way"))  # (its side: a board's sides may differ)
+                if data.get("type") == "mpart":  # (a part of the GPS map: its look, its size, which of its fonts)
+                    try:
+                        spec = map_part_font(data.get("part"), data.get("look"), min(max(float(data.get("scale", 1)), 0.2), 3), int(data.get("n", 0)))
+                    except (TypeError, ValueError):
+                        spec = None
+                    if not spec:
+                        return self.send(400, {"error": "no font"})
+                    return self.send(200, cached(("font", spec), lambda: font_blob(spec)), "application/octet-stream")
                 layer, part = clean_layer(data | ({"part": data["vpart"]} if data.get("type") in ("vpart", "tpart") and data.get("vpart") else {})), data.get("part")
                 if layer and layer["type"] in ("vpart", "tpart") and part not in ("icon", "font3", "font4"):
                     part = None  # (its "part" is which part of Vacuum or Timer it is, not which of its fonts)

@@ -231,6 +231,7 @@ static void pw_wake(uint8_t w) {  // the screen where it was: back along the sam
   pw_still = false;
 #endif
   pw_mode = PW_ACTIVE, pw_amb.target = 0, pw_active_us = pw_woke_us = esp_timer_get_time();
+  wxb_lifted();
   wxb_woke(pw_woke_us, w != HALO_WAKE_MOTION && w != HALO_WAKE_TIMER);  // (the phone, if its visit is old; a tap or a button — even inside the wait after failures: wxble.h)
   halo_wake();  // woken by a button the chip reads or a command — lib/Halo would still take the next touch for a wake-up
   face_still(false);
@@ -314,6 +315,7 @@ static void pw_still_off(int64_t now) {  // lying still: the screen off — the 
   pw_mode = PW_DARK, pw_still = true;
   halo_display_on(false);
   halo_motion_listen(true);
+  wxb_laid(now);  // (the phone learns it lies — wxble.h; before the sleep: the visit holds the board up)
   pw_sleep();
 }
 static void pw_still_back(int64_t now) {  // moved: Always On again (its minute's digits at once — fc_check)
@@ -323,6 +325,7 @@ static void pw_still_back(int64_t now) {  // moved: Always On again (its minute'
   pw_moved_us = now - (pw_still_s > 60 ? (pw_still_s - 60) * 1000000ll : 0);
   halo_display_on(true);
   fc_check = true;
+  wxb_lifted();
   wxb_woke(now);  // (picked up after lying still: the weather, if it is old — wxble.h)
   pw_sleep(pw_ms_to_minute());
 }

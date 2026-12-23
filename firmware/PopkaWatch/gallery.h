@@ -113,10 +113,21 @@ static void dc_draw(const FaceScreen &S, int i);
 // A tap opened something: this layer's link, from the screen at this depth of lib/Halo's stack (face.h opens it in
 // the next frame, as HaloWatch does: open_req)
 static const FaceLayer *gl_req;
+#if HAS_MAPPICK
+static const char *mp_card_sub(const FaceLayer &L);  // (mappick.h: what its screen has picked)
+static void mp_card_draw(const FaceLayer &L, const HaloItem &c);
+#endif
+
 static int gl_req_depth;
 
 static const char *gl_str(const char *s) {
   return s ? s : "";
+}
+static const char *gl_card_sub(const FaceLayer &L) {
+#if HAS_MAPPICK
+  if (const char *t = mp_card_sub(L)) return t;
+#endif
+  return gl_str(L.sub);
 }
 
 // Text by the middle of its letters (mid — halo_text_mid) at (x, y), as WearKit places text; on — what it lies on
@@ -322,7 +333,7 @@ static void gal_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       dc.on_black = true;
       gl_text_mid(it[2], gl_ic24, gl_str(L.icon), gl_mid_icon, ix, iy, s, 0x1B1B1F, ac, &dc);
       gl_text_base(it[3], gl_t24, gl_str(L.text), x0 + 104 * s, y0 + 46 * s, s, GL_TEXT, ac, &bg);
-      gl_text_base(it[4], gl_t20, gl_str(L.sub), x0 + 104 * s, y0 + 80 * s, s, GL_DIM, ac, &bg);
+      gl_text_base(it[4], gl_t20, gl_card_sub(L), x0 + 104 * s, y0 + 80 * s, s, GL_DIM, ac, &bg);
       for (int j = 0; j < 5; j++) halo_view_commit(it[j], v);
       R.ax = CX, R.ay = y0 + h / 2;
       break;
@@ -372,6 +383,9 @@ static void gal_draw(const FaceScreen &S, int i) {
   const int n = S.layers[i].kind == FL_CARD ? 5 : S.layers[i].kind == FL_SCROLL ? 3 : S.layers[i].kind == FL_EDGE ? 2 : 1;
 #endif
   for (int j = 0; j < n; j++) halo_item_draw(it[j]);
+#if HAS_MAPPICK
+  if (S.layers[i].kind == FL_CARD) mp_card_draw(S.layers[i], it[1]);  // (the map's pickers: a picture for the icon)
+#endif
 #ifndef HALO_ROUND
   if (S.run[i].txt) halo_roll_draw(S.run[i].roll);  // (the live card: its temperature)
   if (S.layers[i].kind == FL_CARD) rg_game_draw(S, i);  // (a game's card: the game, alive)

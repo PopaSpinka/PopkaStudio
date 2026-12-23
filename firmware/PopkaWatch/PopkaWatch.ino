@@ -77,7 +77,8 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #include "station.h"  // the weather station: the watch's weather over Bluetooth, its screen (System → Weather on the C6)
 #include "receiver.h" // a room's receiver: hears the watch's beacon — who is home (System → Receiver; the square 4B)
 #include "live.h"     // Live: the layers' looks from the editor over USB, at once (no Load)
-#if defined(HALO_BOARD_AMOLED206) && !defined(__EMSCRIPTEN__)
+// (the 1.75 G with the phone's map too: 22 Dec 2026, it crashed once on the first ride and nothing told why)
+#if (defined(HALO_BOARD_AMOLED206) || (defined(HALO_BOARD_AMOLED175G) && HAS_GPSMAP && FN_WXBLE)) && !defined(__EMSCRIPTEN__)
 #include "boots.h"    // the journal of starts: why the chip was reset, what the run before left (the command boots)
 #define HAS_BOOTS 1
 #else
@@ -126,6 +127,9 @@ static void draw() {  // both cores, each its part of a band
 #endif
 }
 
+#if HAS_GPSMAP && FN_WXBLE && defined(HALO_BOARD_AMOLED175G) && !defined(__EMSCRIPTEN__)
+extern void halo_audio_keep(bool keep);  // (the 1.75 G's port: the audio bus kept up when idle, or parked)
+#endif
 void setup() {
   um_begin();  // (first: a start that keeps failing goes into the updater before anything else can fail)
 #if !defined(HALO_ROUND) && !defined(__EMSCRIPTEN__)
@@ -148,7 +152,15 @@ void setup() {
   cfg.buffers = 2;  // (the square with the Radio: Wi-Fi, the stream and the speaker left 5 KB of internal memory with three
                     // band buffers of 15 KB — boards/lcd4b/hardware.md; as the 7″'s hf_tiles(2))
 #endif
+#if HAS_GPSMAP && FN_WXBLE && !defined(__EMSCRIPTEN__)
+  cfg.buffers = 2;  // (the GPS map with the phone link, 21 Dec 2026: the map's own tables and code take ~75 KB of internal
+                    // memory, and the link's Bluetooth needs 92 free — the third band buffer is 15 KB of it; measured on
+                    // the 1.75 G: 59 frames of 59 with two, driving and turning — boards/amoled175g/hardware.md)
+#endif
   halo_begin(update, draw, cfg);
+#if HAS_GPSMAP && FN_WXBLE && defined(HALO_BOARD_AMOLED175G) && !defined(__EMSCRIPTEN__)
+  halo_audio_keep(false);  // (the microphones' bus off when idle: its 16 KB back to the phone link after the Agent's question)
+#endif
   power_build();         // the motion sensor (it wakes the board when picked up) and the commands aod, idle, sleep
 #if HAS_THEME
   theme_build();         // the theme's table, what the watch kept of it, the command theme

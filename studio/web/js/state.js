@@ -68,7 +68,7 @@ export const KINDS = {
   // Since 7 Dec 2026 on a screen of its own (Agent: pages Question and Answer, still — talkPaged); the watch draws it over
   // the home all the same. Its sizes and margins, px; -1 — talk.h's own (talkDefault)
   talk: { group: 'talk', fixed: true, name: 'Agent', sub: 'Hold a finger on the watch face: ask the agent, the answer comes (a demo)',
-    tk_qsize: 31, tk_asize: 26, tk_tsize: -1, tk_qside: -1, tk_left: -1, tk_right: -1, tk_top: -1, tk_bottom: -1 },
+    tk_qsize: 31, tk_asize: 26, tk_tsize: -1, tk_qside: -1, tk_left: -1, tk_right: -1, tk_top: -1, tk_bottom: -1, tk_edge: -1, tk_gap: -1 },
   // Vacuum (vacuum.h; web/mockups/watch206-vacuum2.html 6A and 9A, 30 Nov 2026): the 2.06's — wide, and upright since 2 Dec
   // (watch206-vacuum-tall.html layout 4; Pages only); the round boards' since 2 Dec (round-vacuum.html layout 3)
   vacuum: { group: 'section', fixed: true, name: 'Vacuum', sub: 'A robot vacuum: its status and a slider Mop · Dock · Vacuum', look: 'pages',
@@ -79,6 +79,10 @@ export const KINDS = {
   // look, not on the shelf (VACUUM_PARTS below; vacuum.h VP_*)
   vpart: { group: 'section', name: 'Vacuum part', sub: 'A part of Vacuum’s screen', part: 'title', scale: 1,
     color: '#FFF8EE', color2: '#6B6E74', color3: '#D9C7A6' },
+  // A part of the Agent's screens (21 Dec 2026, the user's word: every element of the Agent's screens his to move, size
+  // and color): a layer of its own, made with the Agent (TALK_KPARTS below; talk.h TKP_*)
+  kpart: { group: 'section', name: 'Agent part', sub: 'A part of the Agent’s screens', part: 'light', scale: 1,
+    color: '#FFF8EE', color2: '#6ED7FF' },
   // A part of Timer's screens (12 Dec 2026, the user's word: every element of every Timer screen his to move, size,
   // stretch, round and color): a layer of its own, made with Timer (TIMER_PARTS below; timer.h TP_*)
   tpart: { group: 'section', name: 'Timer part', sub: 'A part of Timer’s screens', part: 'tiles', scale: 1, sw: 1, sh: 1, ri: -1, ro: -1,
@@ -525,10 +529,12 @@ const lookSizes = (type, look) => { const { name, ...sizes } = BOARD.wxlooks?.[t
 // the HUD; its zoom (studio.py GPSMAP_ZOOMS — the same order: 0.6, 1, 1.6 px a metre) and the car's pace (× 1, × 3)
 KIND_INDEX.gpsmap = 80;
 KIND_INDEX.piece = 81;
+KIND_INDEX.kpart = 82;  // (talk.h FL_KPART: a part of the Agent's screens)
 // What people make (piece.h; js/pieces.js): one kind for all of them — `piece` says which folder of development/, `vals` —
 // what its fields are set to
 KINDS.piece = { group: 'piece', name: 'Piece', sub: 'Made in the folder development', scale: 1 };
-KINDS.gpsmap = { group: 'gpsmap', name: 'GPS map', sub: 'The district\'s map: a car drives its routes, turns, speed, home on the rim', zoom: 'normal', pace: 'normal', look: 'classic' };
+KINDS.gpsmap = { group: 'gpsmap', name: 'GPS map', sub: 'The district\'s map: a car drives its routes, turns, speed, home on the rim', zoom: 'closer', pace: 'normal', look: 'road',
+  th_road: 'standard', th_tilt: 'standard', th_wide: 'standard' };
 // The pixel art layers (pixelart.h): what is around the picture, its trail
 export const PIXEL_ART = ['parrot'];
 export const CURVES = [['weekday', 'Weekday'], ['shortdate', 'Day and date'], ['daymonth', 'Date'], ['weather', 'Weather'], ['steps', 'Steps'], ['datesteps', 'Date and steps'], ['battery', 'Battery']];
@@ -655,13 +661,258 @@ export const FOUR_SIDES = ROUND ? [
   ['curve', { own: true, name: 'Weather line', what: 'weather', angle: -100, size: FS.text, spacing: FS.gap, color: BLUE }],
   ['curve', { own: true, name: 'City line', what: 'city', angle: 100, size: FS.text, spacing: FS.gap, color: CORAL }],
 ];
+// The GPS map's parts (gpsmap.h GMP_*, studio.py GPSMAP_PARTS — the same order; 21 Dec 2026, the user: "each layer of the map
+// mine to set, in every look"): each element a layer of its own, made with the map; hidden or deleted (its layer stays, "gone" in that
+// look — the map's panel has it back). What a part's
+// layer holds is for the look on show ("look"), the other looks' are in its "looks"; a colour '' and v -1 — the look's own.
+// The board gets them as one string of the map's layer (mapPartsText; studio.py map_parts)
+KIND_INDEX.mpart = 83;
+KIND_INDEX.mappick = 84;
+KINDS.mappick = { group: 'gpsmap', fixed: true, name: 'Map picker', sub: 'On the board: the map\'s interface or its theme, a carousel', pick: 'theme' };
+KINDS.mpart = { group: 'gpsmap', name: 'Map part', sub: 'A part of the GPS map', part: 'map', look: 'road', scale: 1, color: '', color2: '', v: -1 };
+export const MAP_LOOKS = ['road', 'tilt', 'wide'];  // (gpsmap.h LK_*; the six others went on 22 Dec 2026, the user's word)
+export const MAP_ZOOMS = [['far', 'Far'], ['normal', 'Normal'], ['near', 'Near'], ['closer', 'Closer'], ['closest', 'Closest']];
+// The map's themes (gpsmap.h THEME, studio.py GPSMAP_THEMES — the same order; 22 Dec 2026, web/mockups/navthemes.html):
+// each look has its own (the map's th_road, th_tilt, th_wide). Here — the colours a part has in it until its own is set
+const themeInk = (t) => {
+  const [ink, dim, street, near, out, route, glow, home, house, car, carout, arrow, arrowout, accent, sign, panel, line, ground] = t.split(' ').map((c) => '#' + c);
+  return { ink, dim, street, near, out, route, glow, home, house, car, carout, arrow, arrowout, accent, sign, panel, line, ground };
+};
+export const MAP_THEMES = [
+  ['standard', 'Standard', themeInk('FFFFFF A9B1BD CFD6E0 7DB8FF 0B0D11 4A9BFF 1C5FB8 FFB020 291400 FFFFFF 262626 FFFFFF 0B2A52 4A9BFF FFFFFF 101216 3A404C 1B1E25')],
+  ['day', 'Standard Day', themeInk('17191D 4D5560 1F4F9C 1A5FD0 FFFFFF 1A73E8 0B4FB0 F29900 FFFFFF 1A73E8 FFFFFF FFFFFF 0B3F91 1A73E8 FFFFFF F6F7F9 C3C8D0 E9EBEE')],
+  ['neon', 'Neon Blue', themeInk('EAF6FF 7FA6D6 62C2FF A6FF3D 03101F A6FF3D 96FF3C FFB020 291400 FFFFFF 262626 FFFFFF 03101F 62C2FF 021226 010611 36709A 01040C')],
+  ['roadster', 'Roadster', themeInk('FF4636 C0392C FF3B2E FFE2DA 0C0101 FFE2DA FF3A28 FFE2DA 1A0000 FFFFFF 200000 FFFFFF 5A0A06 FF3B2E FF4636 0B0101 C8261C 040000')],
+  ['fallout', 'Fallout', themeInk('6BFFAE 3FE088 4DFF9A D6FFE6 001006 7DFFB0 1AFF80 1AFF80 00180A D6FFE6 003315 D6FFE6 00401B 1AFF80 00180A 010A05 1A8A44 010C06')],
+  ['cyber', 'Cyberpunk', themeInk('00F0FF FF5A70 FCEE0A FCEE0A 07060D FCEE0A FCEE0A 00F0FF 04222A FCEE0A 1A1700 FFFFFF A01030 FCEE0A 07060D 07060D 0F6F7D 07060D')],
+  ['gtanight', 'GTA 6 Night', { ...themeInk('FFFFFF C9C8D4 FFFFFF FF8FCB 0C0C12 F277BB FFE3F2 F277BB 1A0610 FFFFFF 0A0A0C FFFFFF 8E2F66 F277BB 1A0610 17171D 454651 454651'), north: true }],
+  ['gtaday', 'GTA 6 Day', { ...themeInk('FFFFFF FFFFFF FFFFFF FF9AD0 15151A F05FAE FFFFFF F05FAE 22000F FFFFFF 0A0A0C FFFFFF 99296A F05FAE 22000F 33343C 8C919D B4B2AD'), north: true }],
+];
+const MAP_TILT_STANDARD = themeInk('FFFFFF 8E8E93 8E8E93 FFFFFF 000000 2F8FFF 2F8FFF FFB020 1A0D00 FFFFFF 000000 FFFFFF 000000 2F8FFF FFFFFF 000000 2C2C30 0D0D10');  // (Tilt's own graphite: THEME_TILT)
+export const mapTheme = (map) => map[`th_${map.look}`] || 'standard';
+function mapInk(l) {  // (a part's: the theme its map has in the look on show)
+  const map = state.project?.screens.find((s) => s.layers.includes(l))?.layers.find((q) => q.type === 'gpsmap');
+  const th = map ? map[`th_${l.look}`] || 'standard' : 'standard';
+  const c = (MAP_THEMES.find(([k]) => k === th) || MAP_THEMES[0])[2];
+  if (l.look !== 'tilt') return c;
+  return th === 'standard' ? MAP_TILT_STANDARD : th === 'day' ? { ...c, ink: '#FFFFFF', dim: '#A9B1BD', carout: '#0B3F91' } : c;
+}
+// A look's theme: the colours set by hand for the one before it go (they are that theme's; Undo has them back)
+export function setMapTheme(map, theme) {
+  map[`th_${map.look}`] = theme;
+  const s = state.project.screens.find((q) => q.layers.includes(map));
+  for (const l of s?.layers || []) if (l.type === 'mpart' && l.look === map.look) l.color = l.color2 = '';
+}
+const NEARING = (c) => [['Color', c.ink], ['Close to the turn', c.near]];  // (Road: from 80 m)
+// key, name, its looks (none — every one), what it has there: size (its slider's name; none — no size), max (%), drag,
+// cols — its colours [label, the look's own], v — one more number [label, the look's own, from, to, unit]
+export const MAP_PARTS = [
+  ['map', 'Map', null, () => ({ drag: true })],
+  ['car', 'Arrow', null, (k, c) => ({ size: 'Size', drag: true, cols: [['Color', c.car], ['Outline', c.carout]] })],
+  ['route', 'Route', null, (k, c) => ({ size: 'Width', cols: [['Color', c.route], ['Glow', c.glow]], v: ['Glow', 100, 0, 200, '%'] })],
+  ['end', 'Finish', null, (k, c) => ({ size: 'Size', cols: [['Color', c.route], ['Middle', k === 'road' ? c.route : c.ground]] })],
+  ['home', 'Home mark', ['wide', 'road'], (k, c) => ({ size: 'Size', v: k === 'road' && c.north ? null : ['Edge', k === 'road' ? 30 : 24, 0, 120, 'px'],  // (GTA: on the circle N rolls on)
+    cols: [['Color', c.home], ['House', c.house]] })],
+  ['panel', 'Panel', ['wide', 'tilt'], (k, c) => ({ drag: true, cols: k === 'tilt' ? [] : [['Color', c.panel], ['Line', c.line]],
+    v: k === 'tilt' ? ['Height', 244, 225, 312, 'px'] : ['Width', 196, 0, 400, 'px'] })],
+  ['homeicon', 'Home icon', ['wide'], (k, c) => ({ size: 'Size', drag: true, cols: [['Color', c.home]] })],
+  ['homedist', 'Way home', ['wide', 'road'], (k, c) => ({ size: 'Size', drag: true, cols: [['Color', c.home]] })],
+  ['speed', 'Speed', ['wide', 'road'], (k, c) => ({ size: 'Size', max: k === 'wide' ? 220 : 300, drag: true, cols: [['Color', c.ink]] })],
+  ['kmh', 'km/h', ['wide', 'road'], (k, c) => ({ size: 'Size', drag: true, cols: [['Color', c.dim]] })],
+  ['turn', 'Turn arrow', ['wide', 'tilt', 'road'], (k, c) => ({ size: 'Size', drag: true, cols: k === 'road' ? NEARING(c) : [['Color', k === 'tilt' ? c.ink : c.route]] })],
+  ['dist', 'Way to the turn', ['wide', 'tilt', 'road'], (k, c) => ({ size: 'Size', drag: true, cols: k === 'road' ? NEARING(c) : [['Color', c.ink], ...(k === 'tilt' ? [['Unit', c.ink]] : [])] })],
+  ['street', 'Street', ['wide', 'tilt', 'road'], (k, c) => ({ size: 'Size', drag: true, cols: [...(k === 'tilt' || k === 'road' ? [null] : [['Plate', c.accent]]), ['Text', k === 'tilt' ? c.dim : k === 'road' ? c.street : c.sign]],
+    v: ['Longest', { wide: 210, tilt: 268, road: 296 }[k], 60, 440, 'px'] })],
+  // (the look Road's own: the white arrow on the road and the metres beside it, the dark outline round all the letters, "No GPS" / "New route")
+  ['road', 'Arrow on the road', ['road'], (k, c) => ({ size: 'Size', cols: [['Color', c.arrow], ['Outline', c.arrowout]], v: ['Length', 60, 20, 160, 'px'] })],
+  ['neardist', 'Metres by the arrow', ['road'], (k, c) => ({ size: 'Size', max: 250, drag: true, cols: NEARING(c) })],
+  ['outline', 'Outline', ['road'], (k, c) => ({ cols: [['Color', c.out]], v: ['Thickness', 4, 1, 10, 'px'] })],
+  ['note', 'Message', ['road'], (k, c) => ({ size: 'Size', drag: true, cols: [['Color', c.home], ['Plate', c.panel]] })],
+];
+const MAP_OWN = { dx: 0, dy: 0, scale: 1, color: '', color2: '', v: -1, hidden: false, gone: false };  // (gone: deleted from this look — the map's panel gives it back)
+// How a new map stands (22 Dec 2026: the user's own arrangement in the studio, "leave it so by default") — over what
+// gpsmap.h draws with nothing said; Reset brings a part back to it
+const MAP_DEF = {
+  road: {
+    map: { dx: 45, dy: 16 },
+    car: { scale: 1.6 },
+    route: { scale: 2.13, v: 0 },
+    homedist: { hidden: true },
+    speed: { dx: -159, dy: -208, scale: 1.43 },
+    kmh: { dx: -188, dy: -192, scale: 1.33 },
+    turn: { dx: -9, dy: -27, scale: 1.92 },
+    dist: { dx: -9, dy: -44, scale: 0.82 },
+    street: { dx: -140, dy: 359, scale: 1.28, v: 282 },
+    neardist: { scale: 0.92 },
+    home: { v: 10 },
+  },
+  tilt: {
+    map: { dy: -106 },
+    car: { scale: 0.98 },
+    route: { scale: 1.61, v: 51 },
+    panel: { dx: 15, dy: -90, v: 225 },
+    turn: { dx: 37, dy: 41 },
+    dist: { dx: 14, dy: 35 },
+    street: { dy: 40 },
+  },
+};
+const mapDef = (part, look) => ({ ...MAP_OWN, ...MAP_DEF[look]?.[part] });
+// (a part's other looks as a new map has them: only what differs from gpsmap.h's own)
+const mapDefLooks = (part, but) => Object.fromEntries(MAP_LOOKS.filter((k) => k !== but && MAP_DEF[k]?.[part]).map((k) => [k, mapDef(part, k)]));
+export const mapPartOf = (l) => MAP_PARTS.find(([k]) => k === l.part) || MAP_PARTS[0];
+export const mapPartHas = (l, look = l.look) => { const on = mapPartOf(l)[2]; return !on || on.includes(look); };  // (in this look it is)
+export const mapPartSet = (l) => mapPartOf(l)[3](l.look, mapInk(l));
+export const mapPartsGone = (s) => s.layers.filter((l) => l.type === 'mpart' && l.gone && mapPartHas(l));  // (deleted from the look on show)
+export const mapPartReset = (l) => Object.assign(l, mapDef(l.part, l.look), { hidden: l.hidden, gone: l.gone });
+// What the mouse and the arrow keys do not move: a kind that stands where it does; the map itself (its part Map moves it),
+// the route and the marks on it (they are where they are on the map)
+export const stuck = (l) => !!KINDS[l.type].fixed || l.type === 'gpsmap' || (l.type === 'mpart' && !mapPartSet(l).drag);
+// The parts to their map's look: what they held is kept for the look it was for
+function mapPartsLook(s, look) {
+  let n = 0;
+  for (const l of s.layers) {
+    if (l.type !== 'mpart' || l.look === look) continue;
+    const was = Object.fromEntries(Object.keys(MAP_OWN).map((k) => [k, l[k] ?? MAP_OWN[k]]));
+    l.looks ??= {};
+    if (Object.keys(MAP_OWN).some((k) => was[k] !== MAP_OWN[k])) l.looks[l.look] = was;
+    else delete l.looks[l.look];
+    Object.assign(l, MAP_OWN, l.looks[look]), l.look = look, n++;
+    delete l.looks[look];
+  }
+  return n;
+}
+// What went on 22 Dec 2026 (the user's word), out of the projects that had it: six looks (such a map is a Road now, its parts
+// as a new one's), their cards in the gallery (the first of them is Road's) and the shade's button Racers
+// Before the themes (22 Dec 2026, later that day): a gallery with a card a look and the shade's button Roadster — now the two
+// carousels (mappick.h); the colours a new map had by default — the theme's own now
+const MAP_CARDS = { look: { name: 'Interface', text: 'Interface', subtitle: 'how it looks', icon: 'menu', color: '#62C2FF' },
+  theme: { name: 'Theme', text: 'Theme', subtitle: 'its colours', icon: 'drop', color: '#62C2FF' } };
+export const hasMapPicks = (p) => p.screens.some((s) => s.layers.some((l) => l.type === 'mappick'));
+// Both pickers: their screens, their cards in gallery g at place `at` (a project full of screens — nothing)
+export function addMapPicks(p, g, at = g.layers.length) {
+  if (p.screens.length + 2 > MAX_SCREENS) return 0;
+  const cards = [];
+  for (const [i, pick] of ['look', 'theme'].entries()) {
+    const d = MAP_CARDS[pick], ids = new Set(p.screens.map((s) => s.id));
+    let id = `map${pick}`;
+    for (let k = 2; ids.has(id); k++) id = `map${pick}${k}`;
+    const s = { id, name: d.name, x: g.x + (i + 1) * (TW + GAP), y: g.y, layers: [] };
+    while (p.screens.some((q) => Math.abs(q.x - s.x) < TW && Math.abs(q.y - s.y) < TH)) s.y -= TH + GAP;
+    s.layers.push(newLayer('mappick', { pick }, s)), p.screens.push(s);
+    const card = newLayer('card', null, { ...g, layers: [...g.layers, ...cards] });
+    cards.push(Object.assign(card, d, { tap: { to: id, fx: 'a16' } }));
+  }
+  g.layers.splice(at, 0, ...cards);
+  return 1;
+}
+function mapGone(p) {
+  let n = 0;
+  for (const s of p.screens) {
+    for (const l of s.layers) {
+      if (l.type === 'gpsmap' && !MAP_LOOKS.includes(l.look)) l.look = 'road', n++;
+      if (l.type === 'mpart') {
+        const old = Object.keys(l.looks || {}).filter((k) => !MAP_LOOKS.includes(k));
+        for (const k of old) delete l.looks[k], n++;
+        if (!MAP_LOOKS.includes(l.look)) {
+          const looks = { ...mapDefLooks(l.part), ...l.looks };
+          Object.assign(l, MAP_OWN, looks.road), l.look = 'road', delete looks.road, l.looks = looks, n++;
+        }
+      }
+      if (l.type === 'shade' && l.items?.some((q) => q.tap === 'racers')) {
+        for (const q of l.items.filter((v) => v.tap === 'racers')) {  // (its row closes up around the middle it had)
+          const row = l.items.filter((v) => v.y === q.y && v.h === q.h), mid = (r) => (Math.min(...r.map((v) => v.x)) + Math.max(...r.map((v) => v.x + v.w))) / 2;
+          const rest = row.filter((v) => v !== q), by = rest.length ? Math.round(mid(row) - mid(rest)) : 0;
+          if (rest.length === 1) rest[0].x += by;
+        }
+        l.items = l.items.filter((q) => q.tap !== 'racers'), n++;
+      }
+    }
+  }
+  const g = p.screens.find((s) => s.layers.some((l) => l.maplook));
+  let before = !!g;
+  for (const s of p.screens)
+    for (const l of s.layers) {
+      if (l.type === 'gpsmap' && !('th_road' in l)) l.th_road = l.th_wide = 'neon', l.th_tilt = 'standard', before = true, n++;
+      const q = l.type === 'shade' && l.items?.find((v) => v.tap === 'mapth');
+      if (q) {  // (its row closes up around the middle it had)
+        const row = l.items.filter((v) => v !== q && v.y === q.y && v.h === q.h);
+        l.items = l.items.filter((v) => v !== q), before = true, n++;
+        if (row.length === 1) row[0].x = Math.round((Math.min(q.x, row[0].x) + Math.max(q.x + q.w, row[0].x + row[0].w)) / 2 - row[0].w / 2);
+        if (!row.length) for (const v of l.items) if (v.y > q.y) v.y -= q.h + 10;  // (alone in its row: those below come up)
+      }
+    }
+  if (before)
+    for (const l of p.screens.flatMap((s) => s.layers)) {
+      const q = l.type !== 'mpart' ? null : l.look === 'road' ? l : l.looks?.road, was = { car: '#262626', end: '#A6FF3D', home: '#291400' }[l.part];
+      if (q && was && q.color2 === was) q.color2 = '', n++;
+    }
+  if (g) {
+    const at = g.layers.findIndex((l) => l.maplook), title = g.layers.find((l) => l.type === 'title');
+    g.layers = g.layers.filter((l) => !l.maplook), n++;
+    if (title?.text === 'Map look') title.text = 'Map';
+    if (g.name === 'Map look') g.name = 'Map';
+    if (!hasMapPicks(p)) addMapPicks(p, g, at);
+  }
+  return n;
+}
+// Every map has its parts (right after it, in MAP_PARTS' order), at its look; no map — no parts. How many screens changed
+export function mapParts(p) {
+  let n = mapGone(p);
+  for (const s of p.screens) {
+    const map = s.layers.find((l) => l.type === 'gpsmap'), mine = s.layers.filter((l) => l.type === 'mpart');
+    if (!map) {
+      if (mine.length) s.layers = s.layers.filter((l) => l.type !== 'mpart'), n++;
+      continue;
+    }
+    // (a part there is no more — Road's street band, second turn, dark bands and shades, Cells' dividers and clock, 22 Dec 2026)
+    const old = mine.filter((q) => !MAP_PARTS.some(([part]) => part === q.part));
+    if (old.length) s.layers = s.layers.filter((q) => !old.includes(q)), n++;
+    const tmp = { id: '', layers: [...s.layers] }, add = [];
+    for (const [part, name] of MAP_PARTS) {
+      if (mine.some((q) => q.part === part)) continue;
+      const q = newLayer('mpart', { part, name, ...mapDef(part, map.look), look: map.look, looks: mapDefLooks(part, map.look) }, tmp);
+      tmp.layers.push(q), add.push(q);
+    }
+    if (add.length && s.layers.length + add.length <= 32) {  // (studio.py MAX_LAYERS: a full screen — the map as it is)
+      const last = s.layers.reduce((at, q, i) => (q.type === 'mpart' ? i : at), s.layers.indexOf(map));
+      s.layers.splice(last + 1, 0, ...add), n++;
+      // (what lies behind the others stands behind them in the list too: a click takes the letters)
+      const put = (part, by, after) => {
+        const q = add.find((v) => v.part === part);
+        if (!q || !s.layers.some((v) => v.type === 'mpart' && v.part === by)) return;
+        s.layers.splice(s.layers.indexOf(q), 1);
+        s.layers.splice(s.layers.findIndex((v) => v.type === 'mpart' && v.part === by) + after, 0, q);
+      };
+      put('outline', 'map', 1), put('road', 'car', 0);
+    }
+    n += mapPartsLook(s, map.look) ? 1 : 0;
+  }
+  return n;
+}
+// What the parts of screen s say, for the map's own layer (gpsmap.h set_parts; studio.py map_parts writes the same for the
+// board): only what differs from the look. font(part, look, scale, n) — the number of its letters' font at that size
+const MAP_FONTS = { homedist: 1, speed: 1, kmh: 1, dist: 1, street: 1, neardist: 1, note: 1 };
+export function mapPartsText(s, font) {
+  let t = '';
+  const col = (c) => (c ? parseInt(c.slice(1), 16) : -1);
+  for (const l of s.layers.filter((q) => q.type === 'mpart'))
+    MAP_LOOKS.forEach((look, li) => {
+      const q = look === l.look ? l : l.looks?.[look];
+      if (!q || !mapPartHas(l, look) || Object.keys(MAP_OWN).every((k) => (q[k] ?? MAP_OWN[k]) === MAP_OWN[k])) return;
+      const k = q.scale ?? 1, two = (l.part === 'dist' && look !== 'wide') || l.part === 'neardist' || (l.part === 'street' && look === 'road');
+      const f = (n) => (MAP_FONTS[l.part] && Math.abs(k - 1) >= 0.005 && (!n || two) ? font(l.part, look, k, n) : -1);
+      t += [MAP_PARTS.findIndex(([p]) => p === l.part), li, Math.round(q.dx), Math.round(q.dy), Math.round(k * 100), col(q.color), col(q.color2), Math.round(q.v ?? -1), q.hidden || q.gone ? 0 : 1, f(0), f(1)].join() + ';';
+    });
+  return t;
+}
 export const LOOK = ['size', 'weight', 'width', 'scale', 'spacing', 'radius', 'color', 'color2', 'color3', 'goal', 'count', 'twinkle', 'meteors', 'angle', 'sparkles', 'rainbow', 'pill', 'what', 'format', 'gap', 'look', 'span', 'span2', 'sides', 'size2', 'lines', 'clock',
   'pm_focus', 'pm_short', 'pm_long', 'pm_after', 'pm_sound', 'pm_auto',
   'picture', 'weather', 'flight', 'palette', 'life', 'speed', 'density', 'replay', 'lang',  // (Dot morph's)
   'face', 'bg', 'pairing', 'parts', 'refill', 'ease_in', 'ease_out', 'dots', 'part', 'pfont', 'pdot', 'pfill', 'pbig', 'wview', 'wsky', 'plook', 'ptop', 'avar', 'atext', 'avoice', 'aqsize', 'aasize',
   'tempo',  // (Liquid and Focus')
+  'pick', 'zoom', 'pace', 'th_road', 'th_tilt', 'th_wide',  // (the GPS map's)
   'sw', 'sh', 'ri', 'ro',  // (Timer's parts: their stretch and corners)
-  'tk_qsize', 'tk_asize', 'tk_tsize', 'tk_qside', 'tk_left', 'tk_right', 'tk_top', 'tk_bottom'];  // (the Agent's)  // (Dot flow's; speed — Dot morph's too)  // what a layer copies from its kind (Pomodoro's settings too)
+  'tk_qsize', 'tk_asize', 'tk_tsize', 'tk_qside', 'tk_left', 'tk_right', 'tk_top', 'tk_bottom', 'tk_edge', 'tk_gap'];  // (the Agent's)  // (Dot flow's; speed — Dot morph's too)  // what a layer copies from its kind (Pomodoro's settings too)
 export const TEXTS = ['text', 'subtitle', 'icon'];  // and its text (a new layer only: "HaloWatch look" keeps it)
 // The gallery: a screen with any of these is a list, in the order of its layers (gallery.h); a tap on these opens
 export const LISTED = new Set(['title', 'card', 'devcard']);
@@ -717,7 +968,7 @@ export const FUNCTIONS = {
 // The words' language as the firmware takes it (lang.h; studio.py lang_bits — the same): a bit a kind of layer — its
 // words in Russian (any of its layers in Russian: its own Language, else the project's), bit 127 — the project's own
 // (the words of no layer); the parts' words are their app's. -> 32 hex digits
-export const WORDS_OWNER = { tpart: 'timer', vpart: 'vacuum', fpart: 'flow' };
+export const WORDS_OWNER = { tpart: 'timer', vpart: 'vacuum', fpart: 'flow', kpart: 'talk', mpart: 'gpsmap' };
 // Kinds that spoke Russian before Language came (Liquid / Focus): Russian unless their layer says EN
 export const RU_FIRST = new Set(['shift']);
 export function langBits(project) {
@@ -818,8 +1069,34 @@ export const STEPS_PARTS = new Set(['stnum', 'stcap', 'stfoot', 'stchart']);  //
 export const STEPS_SCREEN = ['stchart', 'stnum', 'stcap', 'stfoot', 'dots', 'arc'];  // a new one, bottom to top
 export const stepsPaged = (s) => !!s && s.layers.some((l) => STEPS_PARTS.has(l.type));
 export const vacuumPaged = (s) => !!s && s.layers.some((l) => l.type === 'vacuum' && l.look === 'pages' && !l.hidden);  // (vacuum.h: its own pager)
-// The Agent's screen (talk.h): two pages, each a still moment of the talk — the question heard, the answer given
-export const TALK_PAGES = ['Question', 'Answer'];
+// The Agent's screen (talk.h): three pages, each a still moment of the talk — the question heard, the agent thinking,
+// the answer given (talk.h tk_pose)
+export const TALK_PAGES = ['Question', 'Thinking', 'Answer'];
+// Its parts (talk.h TKP_*, studio.py TALK_KPARTS — the same order): key, name, its pages, what it is (glow — sized;
+// text — its size is the Agent's font: the Agent layer's field), its colors
+export const TALK_KPARTS = [
+  ['light', 'Light', [0, 1, 2], 'glow', [['Color', '#5AD2FF']]],
+  ['question', 'Question', [0], 'text', [['Text', '#FFF8EE']]],
+  ['topq', 'Question at the top', [1, 2], 'text', [['Text', '#9B9EA7']]],
+  ['spot', 'Thinking spot', [1], 'glow', [['Color', '#6ED7FF']]],
+  ['answer', 'Answer', [2], 'text', [['Text', '#FFF8EE'], ['New letter', '#6ED7FF']]],
+];
+export const kpartOf = (l) => TALK_KPARTS.find(([k]) => k === l.part) || TALK_KPARTS[0];
+export const kpartPage = (l, now) => { const pg = kpartOf(l)[2]; return pg.includes(now) ? now : pg[0]; };
+export const kpartNumber = (l) => Math.max(0, TALK_KPARTS.findIndex(([k]) => k === l.part)) + (l.hidden ? 256 : 0);
+export const kpartColors = (part) => { const cols = (TALK_KPARTS.find(([k]) => k === part) || TALK_KPARTS[0])[4]; return { color: cols[0][1], color2: cols[1] ? cols[1][1] : '#000000' }; };
+// The Agent's screen s gets every part it lacks, after the Agent's layer (in TALK_KPARTS' order), each at its place
+export function setTalkParts(s) {
+  const tmp = { id: '', layers: [...s.layers] }, add = [];
+  for (const [part, name] of TALK_KPARTS) {
+    if (s.layers.some((q) => q.type === 'kpart' && q.part === part)) continue;
+    const q = newLayer('kpart', { part, name, scale: 1, ...kpartColors(part) }, tmp);
+    tmp.layers.push(q), add.push(q);
+  }
+  const last = s.layers.reduce((at, q, i) => (q.type === 'kpart' || q.type === 'talk' ? i : at), -1);
+  s.layers.splice(last + 1, 0, ...add);
+  return add.length;
+}
 export const talkPaged = (s) => !!s && s.layers.some((l) => l.type === 'talk');
 export const timerPaged = (s) => !!s && s.layers.some((l) => l.type === 'timer' && !l.hidden);  // (timer.h: its screens, TIMER_PAGES)
 export const paged = (s) => weatherPaged(s) || stepsPaged(s) || vacuumPaged(s) || talkPaged(s) || timerPaged(s);
@@ -827,6 +1104,8 @@ export const pagesOf = (s) => (weatherPaged(s) ? PAGES : stepsPaged(s) ? STEP_PA
 export const pageName = (s, k) => (weatherPaged(s) ? citiesOf()[k]?.name : stepsPaged(s) ? STEP_PAGES[k] : vacuumPaged(s) ? VACUUM_PAGES[vacuumOrder(s)[k]] : talkPaged(s) ? TALK_PAGES[k] : timerPaged(s) ? TIMER_PAGES[k] : '') || `Page ${k + 1}`;
 // talk.h's own margins and top size at this screen's size (TK_K, TK_KH: the 2.06 wide's mockup, 502 × 410, in proportion)
 export function talkDefault(key) {
+  // (a round screen: the text follows the glass — talk.h TK_FIT; the user's numbers of 21 Dec 2026, round-agent-fit.html layout 8)
+  if (ROUND) return { tk_tsize: 18, tk_top: 23, tk_bottom: 85, tk_edge: 10, tk_gap: 30, tk_qside: 0, tk_left: 0, tk_right: 0 }[key];
   const K = TW / 502, KH = TH / 410, left = TW / 2 - 195 * K;
   return { tk_tsize: 20, tk_qside: (TW - 400 * K) / 2, tk_left: left, tk_right: TW - left - 392 * K, tk_top: 30 * KH, tk_bottom: 88 * KH }[key];
 }
@@ -834,13 +1113,14 @@ export const talkValue = (l, key) => (l[key] ?? -1) >= 0 ? l[key] : Math.round(t
 // Its numbers to the engine (studio.py layer_numbers "talk"; talk.h TkCfg)
 export const talkNumbers = (l) => {
   const v = (key) => l[key] ?? -1;
-  return { dx: v('tk_top'), dy: v('tk_bottom'), k: v('tk_tsize'), p: v('tk_qside'), p2: v('tk_left'), p3: v('tk_right'), c: 0, c2: 0, c3: 0, sp: 0 };
+  return { dx: v('tk_top'), dy: v('tk_bottom'), k: v('tk_tsize'), p: v('tk_qside'), p2: v('tk_left'), p3: v('tk_right'), c: v('tk_edge') + 1, c2: v('tk_gap') + 1, c3: 0, sp: 0 };
 };
 // A screen of its own for the Agent, beside the home (its layer: the one given, or a new one)
 export function newTalkScreen(layer = null, p = state.project) {
   const home = p.screens[0], [x, y] = freeSpot(home, p.screens);
   const s = { id: nextId('agent'), name: 'Agent', x, y, layers: [] };
-  s.layers.push(layer || newLayer('talk', null, s));
+  s.layers.push(layer || newLayer('talk', ROUND ? { tk_qsize: 29, tk_asize: 24 } : null, s));
+  setTalkParts(s);
   return s;
 }
 export const span = (s) => (paged(s) ? TW + (pagesOf(s) - 1) * PAGE_STEP : TW);  // how wide a screen is on the map
@@ -862,7 +1142,7 @@ async function fetchKit(p) {
     const r = await fetch(`/api/youtube/project?p=${encodeURIComponent(p.from.slice(8))}`, { cache: 'no-store' });
     if (!r.ok) return;
     const k = await r.json();
-    setApart(k), dropPlaceholders(k), splitSteps(k), headFirst(k), radioParts(k), flowParts(k), vacuumParts(k), timerParts(k), talkScreen(k);
+    setApart(k), dropPlaceholders(k), splitSteps(k), headFirst(k), radioParts(k), flowParts(k), vacuumParts(k), timerParts(k), talkScreen(k), talkParts(k), mapParts(k);
     yt.kit = k;
   } catch (e) { /* no kit: the palette stays as it was without one (nothing offered) */ }
 }
@@ -952,7 +1232,7 @@ export const mainScreen = () => {
 
 // A layer that can open a screen: on the watch face (any of its layers: halo_nav_face_open) or a card or the button
 // of the gallery on any screen (halo_nav_open)
-export const canLink = (l, s = screenOf(l.id)) => s === home() ? !KINDS[l.type].fixed : TAPS.has(l.type) || RADIO_LINKED.has(l.type);
+export const canLink = (l, s = screenOf(l.id)) => s === home() ? !KINDS[l.type].fixed && l.type !== 'mpart' : TAPS.has(l.type) || RADIO_LINKED.has(l.type);
 // Which screens it can open: not the face, not the gallery, not its own
 export const targetsFor = (l) => {
   const s = screenOf(l.id);
@@ -1482,6 +1762,7 @@ export function change(fn, { history = true, key = null, structure = false } = {
     lastKey = key, lastAt = now;
   }
   fn(state.project);
+  if (structure) mapParts(state.project);  // (a map added, deleted, another look of it: its parts)
   save();  // (first: whatever happens in the panels, the change is kept)
   emit('project');
   if (structure) emit('structure');
@@ -1613,6 +1894,7 @@ export function select(sel) {
     const l = layerById(sel.id);
     if (l?.type === 'vpart' && vpartPage(l) >= 0) page = vpartPage(l);
     if (l?.type === 'tpart') page = tpartPage(l, scr && scr.id === state.screen ? state.page : -1);  // (Timer's part: a page it is on)
+    if (l?.type === 'kpart') page = kpartPage(l, scr && scr.id === state.screen ? state.page : -1);  // (the Agent's part: the same)
   }
   if (scr && page === null && scr.id !== state.screen && vacuumPaged(scr)) page = vacuumOrder(scr).indexOf(0);  // (Vacuum: on its status)
   if (scr && scr.id !== state.screen) state.screen = scr.id, state.page = page ?? 0, emit('screen');
@@ -1775,6 +2057,13 @@ function timerParts(p) {
   return n;
 }
 
+// An Agent made before its parts (21 Dec 2026): its parts after it, each a layer — how many screens changed
+function talkParts(p) {
+  let n = 0;
+  for (const s of p.screens) if (talkPaged(s)) n += setTalkParts(s) ? 1 : 0;
+  return n;
+}
+
 // The project pid (false — there is no such project)
 async function fetchProject(pid) {
   const r = await fetch(`/api/project?p=${pid}`, { cache: 'no-store' });
@@ -1792,7 +2081,7 @@ async function fetchProject(pid) {
   }
   state.screen = p.screens[0].id;
   await fetchKit(p);
-  if (dropPlaceholders(p) + splitSteps(p) + headFirst(p) + radioParts(p) + flowParts(p) + vacuumParts(p) + timerParts(p) + talkScreen(p)) save();
+  if (dropPlaceholders(p) + splitSteps(p) + headFirst(p) + radioParts(p) + flowParts(p) + vacuumParts(p) + timerParts(p) + talkScreen(p) + talkParts(p) + mapParts(p)) save();
   state.page = 0;
   state.sel = null;
   try {

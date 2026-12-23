@@ -13,8 +13,9 @@ that your code is published under it too.
 - **Your board** — welcome as a pull request: its Halo port in `lib/Halo/src/ports/<board>/` and its passport in
   `boards/<board>/board.json`. Or open an issue with its name and a link, or write to lastmail.sk@gmail.com.
 - **Not tested by me.** I may take a pull request without trying it on real hardware — often I don't have that
-  board. Such boards are listed in the README as **community boards**: tested by the people who added them, not by
-  me. Questions about one go to its pull request or an issue, and a fix from anyone who has the board is welcome.
+  board. Such boards are listed in [docs/boards.md](docs/boards.md) as **community boards**: tested by the people who
+  added them, not by me. Questions about one go to its pull request or an issue, and a fix from anyone who has the
+  board is welcome.
 
 A pull request I take is closed, not merged: each version here is made anew from the working repository, and what you
 sent goes into it with your name.

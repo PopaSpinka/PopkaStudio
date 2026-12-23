@@ -3,7 +3,8 @@
 // the networks the board sees), Bluetooth (bt.h); the time zone and the clock's 12 or 24 hours.
 #pragma once
 #define FN_WIFI 0
-// The networks scan for the editor's Wi-Fi window (wifiscan.h): never in a PopkaWatch project (no Wi-Fi there)
+// The networks scan for the editor's Wi-Fi window (wifiscan.h): never in a PopkaWatch project (no Wi-Fi there),
+// nor with the GPS map and the phone link together (21 Dec 2026: the map left the link's Bluetooth no room)
 #define FN_WIFISCAN 1
 // Update mode (updmode.h): a PopkaWatch project loads over Wi-Fi through the updater in the other app slot
 #define FN_UPDATER 0
@@ -33,6 +34,9 @@
 // Who is home (presence.h): the project has it
 #define FN_PRESENCE 0
 #define FN_GPSMAP 0
+#define FN_MAPPICK 0
+// The map's Demo button is in the shade (gpsmap.h): the car drives by itself only when it is on; none — always
+#define FN_MAPDEMO 0
 // Pieces (piece.h): what lives in development/<name>/ — the project has one
 #define FN_PIECES 0
 // Watch face parts (wface.h): the project has one
