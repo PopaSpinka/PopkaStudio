@@ -47,6 +47,8 @@ const dict = {
   'A rectangular AMOLED watch with a strap, a clock chip, a microSD slot and a vibration motor.':
     'Прямоугольные AMOLED-часы с ремешком, часами реального времени, слотом microSD и вибромотором.',
   'A tiny 1.47″ screen on the ESP32-C6: Wi-Fi 6 and Bluetooth 5 at the same time.': 'Крошечный экран 1.47″ на ESP32-C6: Wi-Fi 6 и Bluetooth 5 одновременно.',
+  'A USB-dongle ESP32-S3 board with a 1.14″ IPS LCD (ST7789), a microSD slot, Wi-Fi and Bluetooth 5, Wide or Tall.':
+    'Плата-флешка на ESP32-S3 с IPS-LCD 1,14″ (ST7789), слотом microSD, Wi-Fi и Bluetooth 5 — лёжа или стоя.',
   'A square 4″ panel from GUITION — a wall screen on the ESP32-S3.': 'Квадратная панель 4″ от GUITION — настенный экран на ESP32-S3.',
   'A square 4″ panel that fits a wall box.': 'Квадратная панель 4″, встаёт в подрозетник.',
   'A 7″ desk screen on the fast ESP32-P4. Plays video from a microSD card, Wide or Tall.':

@@ -21,7 +21,7 @@
 // The 1.43C has the 1.75C's two chips on its own pins, behind an LDO of their own (HALO_PIN_AUDIO_EN: audio_power), and
 // the 2.06's way with them when idle (HALO_AUDIO_PARK).
 #include <sdkconfig.h>
-#if CONFIG_IDF_TARGET_ESP32S3 && !defined(HALO_BOARD_WT32SC01P) && !defined(HALO_BOARD_LCD4B) && !defined(HALO_BOARD_GUITION4848)  // this board's port: other boards build their own
+#if CONFIG_IDF_TARGET_ESP32S3 && !defined(HALO_BOARD_WT32SC01P) && !defined(HALO_BOARD_LCD4B) && !defined(HALO_BOARD_GUITION4848) && !defined(HALO_BOARD_S3GEEK)  // this board's port: other boards build their own
 #include "halo_s3.h"
 
 #include <driver/gpio.h>

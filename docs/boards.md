@@ -13,6 +13,7 @@ You pick the board when you create a project, and each project is for one board.
 | [AMOLED 1.43C](#waveshare-amoled-143c) | ✓ | ✓ | | | | |
 | [LCD 1.83](#waveshare-lcd-183) | ✓ | ✓ | ✓ | | | |
 | [LCD 1.47](#waveshare-lcd-147) | | | | | | |
+| [ESP32-S3-GEEK](#waveshare-esp32-s3-geek) | | | | | | |
 | [WT32-SC01 Plus](#wireless-tag-wt32-sc01-plus) | | | | | | |
 | [LCD 4B](#waveshare-lcd-4b) | ✓ | ✓ | | | | |
 | [GUITION 4848S040](#guition-esp32-4848s040) | | | | | | |
@@ -88,6 +89,16 @@ A tiny 1.47″ screen, 172 × 320, without touch. The first board here on the ES
 - Shows the big clock, tall or wide.
 - With Wi-Fi and Bluetooth both on it is a bridge: what comes over Wi-Fi goes on over Bluetooth to another board.
 - Not tried yet: the Bluetooth half of the bridge.
+
+## Waveshare ESP32-S3-GEEK
+
+A USB-dongle ESP32-S3 board with a 1.14″ IPS LCD (ST7789, 240 × 135), 16 MB Flash, 2 MB PSRAM and a microSD slot, without touch, speaker, battery or motion sensor. [Waveshare's page](https://www.waveshare.com/esp32-s3-geek.htm)
+
+- Shows watch-face layers, Wide (240 × 135) or Tall (135 × 240): you choose when you create a project.
+- Wi-Fi and Bluetooth 5 (one at a time, as on other ESP32-S3 boards).
+- Single-button navigation on **BOOT** (GPIO 0): single click switches to the next screen, double click runs the screen's action (e.g., next Agent mood, next page) or returns to Home, long press (~700 ms) toggles sleep / Always On. Serial commands: `screen N`, `next`, `action`, `boot [double|long]`.
+- Not used yet: the microSD card slot (SD_MMC pins 33–38).
+- Not verified on real hardware yet (ST7789 orientation/offsets, SPI clock speed, backlight curve, BOOT button, Wi-Fi/BLE).
 
 ## Wireless-Tag WT32-SC01 Plus
 

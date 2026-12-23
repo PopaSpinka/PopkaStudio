@@ -15,6 +15,8 @@
 #include "../s3_wt32sc01p/halo_wt32.h"
 #elif defined(HALO_BOARD_C6LCD147)
 #include "../c6_lcd147/halo_c6.h"
+#elif defined(HALO_BOARD_S3GEEK)
+#include "../s3_geek/halo_s3geek.h"
 #elif defined(HALO_BOARD_LCD4B)
 #include "../s3_lcd4b/halo_lcd4b.h"
 #elif defined(HALO_BOARD_GUITION4848)
