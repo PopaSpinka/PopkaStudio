@@ -56,6 +56,9 @@ static void dots_build() {
 #else
   dot_make(dt_mini, (int)(RG_WIN / 9), (int)(RG_WIN / 9), 9, RG_WIN, RG_WIN, 0.1f, 18, 7, 7, 9);
 #endif
+#elif defined(HALO_BOARD_S3GEEK)  // 240 × 135 or 135 × 240: 12 px dots (20 × 11 or 11 × 20, safely > 8 cols for sn_spawn)
+  dot_make(dt_full, HALO_W / 12, HALO_H / 12, 12, HALO_W, HALO_H, 0.12f, 36, 11, 9, 11);
+  dot_make(dt_mini, 10, 10, 8, 80, 80, 0.1f, 18, 7, 6, 8);
 #elif defined(HALO_COMPACT)  // a small rectangle: dots 24 px apart over the whole screen; in a card — 10 px
   dot_make(dt_full, HALO_W / 24, HALO_H / 24, 24, HALO_W, HALO_H, 0.12f, 40, 11, 18, 21);
   dot_make(dt_mini, (int)(RG_GAME_W / 10), (int)(RG_SCENE_H / 10), 10, RG_GAME_W, RG_SCENE_H, 0.1f, 24, 7, 8, 10);

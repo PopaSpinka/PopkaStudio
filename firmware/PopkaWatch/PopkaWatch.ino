@@ -144,6 +144,9 @@ void setup() {
   halo_nav_over_down(true);  // (a screen opened by a widget on the face — Weather: back by a swipe down from the top too)
 #endif
   halo_nav_face(FACE);  // the home: the board starts on it
+#if PW_LEAN
+  heap_caps_malloc_extmem_enable(512);  // (plain mallocs from 512 bytes on — PSRAM; the core's 4096 left them all inside)
+#endif
   HaloConfig cfg;
   cfg.name = "PopkaWatch";
   settings_load();  // Display's saved brightness, the battery's history (flash)

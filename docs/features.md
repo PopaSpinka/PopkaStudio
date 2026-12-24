@@ -46,7 +46,7 @@ For the AMOLED 1.75 and 1.75C. It is a demo ride so far: a car drives around cen
 - **Three views:** Road, Wide and Tilt, with the speed, the street and the next turn.
 - **NFS mode:** only the streets and the route.
 - **Eight themes:** Standard and Standard Day, Neon Blue, Roadster, Fallout, Cyberpunk, GTA 6 Night and GTA 6 Day. The view and the theme can be changed on the watch.
-- **Five zooms:** tap the map for the next one.
+- **Three zooms:** tap the map for the next one.
 - **Every part is a layer:** the arrow, the route, the speed, the street name.
 
 ## Quick settings

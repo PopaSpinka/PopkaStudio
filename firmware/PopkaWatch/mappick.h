@@ -33,7 +33,7 @@ struct MpRun {
   float a, s, vx, vy;  // the view's
 };
 static MpRun mp_run[2];
-static uint16_t mp_pal[2][3][256];  // (each kind's pictures of this frame: their colours as bright as they are now)
+PW_COLD(uint16_t, mp_pal, [2][3][256]);  // (each kind's pictures of this frame: their colours as bright as they are now)
 static bool mp_go = false;
 
 static int mp_count(int th) { return th ? gm::TH_N : 3; }

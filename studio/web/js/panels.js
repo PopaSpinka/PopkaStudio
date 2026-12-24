@@ -1642,7 +1642,7 @@ export function renderProps(stage, force = false) {
 }
 
 const MAP_TEXTS = new Set(['homedist', 'speed', 'kmh', 'dist', 'street']);
-// The GPS map's zoom: five of them; a tap on the board — the next one (gpsmap.h GM_ZOOMS)
+// The GPS map's zoom: three of them; a tap on the board — the next one (gpsmap.h GM_ZOOMS)
 const mapZoom = (l) => choice('Zoom', l.zoom, MAP_ZOOMS, (v) => change(() => { l.zoom = v; }, { structure: true }));
 function layerProps(stage, l) {
   if (l.type === 'shade' && SHADE_OWN) return propsStage = stage, shadeProps(stage, l);  // (the watch's own panel)
@@ -2309,14 +2309,16 @@ function wakeGroup() {
 // back)
 const PRESS = [['none', 'Nothing'], ['off', 'Screen off'], ['aod', 'Always On'], ['lock', 'Lock']];
 function pressOf(id) {
-  const now = () => (fnOf(id).on ? fnOf(id).act : 'none');
-  const buttons = PRESS.map(([v, t]) => {
+  // (a one-button board, its passport's "one_button": BOOT's click turns the screens, this is its long press — never nothing)
+  const one = id === 'boot' && !!BOARD.one_button, press = one ? PRESS.filter(([v]) => v !== 'none') : PRESS;
+  const now = () => (fnOf(id).on ? fnOf(id).act : one ? 'off' : 'none');
+  const buttons = press.map(([v, t]) => {
     const b = h('button', { role: 'radio' }, t);
     b.addEventListener('click', () => setFn(id, v === 'none' ? { on: false } : { on: true, act: v }, { structure: true }));
     return b;
   });
   const mark = () => buttons.forEach((b, i) => {
-    const on = PRESS[i][0] === now();
+    const on = press[i][0] === now();
     b.classList.toggle('on', on), b.setAttribute('aria-checked', String(on));
   });
   mark();
@@ -2365,7 +2367,7 @@ function fnProps(id) {
     // as on the board (and on Try's bezel): PWR above, BOOT under it
     return [head(ICON.buttons, 'Buttons', 'Function', toggle(f.on, (on) => setRow(id, on), 'Buttons')),
       lacks('pwr') ? null : h('div', { class: 'group' }, h('h3', {}, 'PWR'), pressOf('pwr')),
-      h('div', { class: 'group' }, h('h3', {}, 'BOOT'), pressOf('boot'))];
+      h('div', { class: 'group' }, h('h3', {}, BOARD.one_button ? 'BOOT — long press' : 'BOOT'), pressOf('boot'))];
   }
   const f = fnOf(id), set = (v) => { setFn(id, v, { structure: true }); };
   if (id === 'wx') {  // the weather over Bluetooth: the watch takes it from the station (no Wi-Fi), the station gives it

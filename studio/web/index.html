@@ -259,6 +259,14 @@
           </div>
         </div>
       </div>
+      <!-- A project being opened (start.js: showOpening); the page loaded again for its board — there from the first moment -->
+      <div class="start-opening" id="start-opening" role="status" translate="no" hidden><i></i><b></b><span></span></div>
+      <script>
+        try {
+          const w = JSON.parse(sessionStorage.getItem('popka.wait')), o = document.getElementById('start-opening');
+          if (w) o.hidden = false, o.children[1].textContent = w.name;
+        } catch (e) { /* no storage */ }
+      </script>
     </section>
   </div>
 

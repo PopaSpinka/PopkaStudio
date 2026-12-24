@@ -183,10 +183,15 @@ static uint32_t gm_full[FL_SNKISO - FL_SNKDOTS + 1];     // (the screen itself s
 // Where the worlds stand on this screen (their middle — at this y — and their scale): full size, and in a card of the gallery
 #ifdef HALO_COMPACT  // a small rectangle: the same worlds, smaller
 #define GM_SPACE_CY CX      // Comet: the hole, at (CX, CX) as on the watch
+#ifdef HALO_BOARD_S3GEEK
+#define GM_SPACE_S 0.28f
+#define GM_ISO_S 0.29f
+#else
 #define GM_SPACE_S 0.75f
+#define GM_ISO_S (HALO_W >= HALO_H ? 0.78f : 0.68f)
+#endif
 #define GM_SPACE_MINI 0.33f
 #define GM_ISO_CY 250.0f    // Voxel Snake: the board's middle on the watch
-#define GM_ISO_S (HALO_W >= HALO_H ? 0.78f : 0.68f)
 #define GM_ISO_Y (HALO_H * 0.52f)
 #define GM_ISO_MINI 0.36f
 #if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)  // (a rectangular watch: in a pill's round window, 80–90 px)

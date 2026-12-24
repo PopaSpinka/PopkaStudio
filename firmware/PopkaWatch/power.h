@@ -398,7 +398,36 @@ static void power_tick(float dt) {
   }
   pw_hold_frac = pw_holding && unlock_ms ? halo_clamp01((float)held_ms / unlock_ms) : 0;
   pw_hold_a = pw_holding ? halo_clamp01(((float)held_ms - PW_HOLD_SHOW_MS) / 250.0f) : 0;
+#ifdef HALO_ONE_BUTTON
+#define PW_DBL_MS 300
+  static uint32_t pw_click_at;
+  if (pw_locked) {
+    if (boot || boot_held) pw_click_at = 0, pw_button(1, pw_boot, boot_held, now);
+  } else if (pw_mode == PW_AOD || pw_mode == PW_DARK) {
+    if (boot || boot_held) {
+      pw_click_at = 0;
+      if (pw_wake_btn) pw_wake(0);
+    }
+  } else if (pw_mode == PW_FADING) {
+    if (boot || boot_held) pw_click_at = 0, pw_mode = PW_ACTIVE, pw_amb.target = 0, pw_active_us = now;
+  } else {
+    if (boot_held) {
+      pw_click_at = 0, pw_active_us = now;
+      const int act = pw_boot != FN_NOTHING ? pw_boot : FN_SCREEN_OFF;
+      pw_button(1, act, false, now);
+    } else if (boot) {
+      pw_active_us = now;
+      if (!pw_click_at) pw_click_at = millis() | 1;
+      else {
+        pw_click_at = 0;
+        if (!onebtn_action()) pw_fade(true);
+      }
+    }
+    if (pw_click_at && (uint32_t)(millis() - pw_click_at) >= PW_DBL_MS) pw_click_at = 0, onebtn_next();
+  }
+#else
   if (boot || boot_held) pw_button(1, pw_boot, boot_held, now);
+#endif
   if (pwr) pw_button(2, pw_pwr, pwr & HALO_PWR_LONG, now);
 #if FN_AOD_PALM
   if (halo_touch_palm() && PW_PALM_ON) pw_palm();

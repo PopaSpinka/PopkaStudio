@@ -11,6 +11,7 @@ Made by **[PopaSpinka](https://github.com/PopaSpinka)** together with **Claude**
 - **[khromov](https://github.com/khromov)** — the AMOLED 1.8 V2, AMOLED 1.43C and LCD 1.83 boards.
 - **[dimonmontana](https://github.com/dimonmontana)** — the WT32-SC01 Plus, the first community board, and the start of the gallery that opens from the side.
 - **[megane999](https://github.com/megane999)** — the GUITION ESP32-4848S040 board.
+- **[xandlom](https://github.com/xandlom)** — the ESP32-S3-GEEK board and its one-button navigation.
 - **[YKatrechko](https://github.com/YKatrechko)** — the Pomodoro app, Music from a microSD card on the AMOLED 1.75, and tests of the 1.75 without the “C”.
 - **[wufwufmakc](https://github.com/wufwufmakc)** — PopkaStudio on Windows.
 - **[caseyjkey](https://github.com/caseyjkey)** — Load over Wi-Fi on the round 1.75C.

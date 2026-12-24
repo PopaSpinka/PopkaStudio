@@ -686,7 +686,10 @@ static void tk_tick(float dt) {
 struct TkStop { float p; uint8_t r, g, b; float a; };
 // The tables in internal RAM (every pixel reads one; PSRAM would miss the cache): natural 565, and the first one in
 // the display's byte order too — written as it is where the band is still black
-static uint16_t tk_lut1[256], tk_lut2[256], tk_lut1d[256], tk_lut2d[256];
+PW_COLD(uint16_t, tk_lut1, [256]);
+PW_COLD(uint16_t, tk_lut2, [256]);
+PW_COLD(uint16_t, tk_lut1d, [256]);
+PW_COLD(uint16_t, tk_lut2d, [256]);
 static int tk_lut(uint16_t *lut, const TkStop *st, int n, float bright) {  // → the first index after the last lit one
   int last = 0;
   for (int i = 0; i < 256; i++) {
@@ -902,7 +905,8 @@ static void tk_layout(const FaceScreen &S, int i, float, const HaloView &) {
   for (int j = 0; j < nall; j++) M.aall[j].w = tk_wwidth(TK_AF, M.a + M.aall[j].at, M.aall[j].len);
   for (int j = 0; j < M.na; j++) M.aw[j].w = M.aall[j].w;
   {
-    static float xs[TK_AWORDS], ys[TK_AWORDS];  // (not on the frame task's small stack)
+    PW_COLD(float, xs, [TK_AWORDS]);
+    PW_COLD(float, ys, [TK_AWORDS]);  // (not on the frame task's small stack)
     const float sp = tk_wwidth(TK_AF, " ", 1), gap = TK_GAP, dy = tkp[TKP_A].dy, top0 = qEnd + (gap < 12 ? gap : 12) + dy,
                 top1 = qEnd + gap + dy, bottom = TK_ALIM, cx = CX + tkp[TKP_A].dx, mid = (top0 + bottom) * 0.5f;
     int nC = 0, got = 0;
@@ -937,7 +941,8 @@ static void tk_layout(const FaceScreen &S, int i, float, const HaloView &) {
   for (int j = 0; j < M.na; j++) M.aw[j].w = tk_wwidth(TK_AF, M.a + M.aw[j].at, M.aw[j].len);
   int nC = 0;
   {
-    static float xs[TK_AWORDS], ys[TK_AWORDS];  // (not on the frame task's small stack)
+    PW_COLD(float, xs, [TK_AWORDS]);
+    PW_COLD(float, ys, [TK_AWORDS]);  // (not on the frame task's small stack)
     tk_place(M.aw, M.na, TK_AF, 1, TK_AW_MAX, 0, TK_AX + tkp[TKP_A].dx, aTop + ASZ, ALH, nC, xs, ys);
     for (int j = 0; j < M.na; j++) M.aw[j].x = xs[j], M.aw[j].y = ys[j];
   }

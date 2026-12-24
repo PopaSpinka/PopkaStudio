@@ -340,7 +340,7 @@ static bool make_route(int s, int t) {
 // ---------- the drive ----------
 static int home_node = 0, *inner, ninner = 0, trips = 0;
 static float sim_s = 0, sim_v = 0, sim_t = 0;
-static float opt_zoom = 1, opt_speed = 1;
+static float opt_zoom = 1.6f, opt_speed = 1;
 static bool opt_pause = false, want_home = false;
 static uint8_t opt_view = 0;  // what the screen follows: 0 — the car, 1 — the GPS (dead reckoning), 2 — its raw fixes
 
@@ -1953,19 +1953,18 @@ static void GM_HOT __attribute__((optimize("O2"))) draw_row(int y) {
 #define GM_NR 3
 #define GM_AHEAD 96  // px: how far ahead of the screen's middle a ring is aimed (448 − 96 − 31 the snap = 321 behind:
                      // the circle, 236, and a third more — a ring is read at up to × 1.36 while the zoom is on its way)
-// The zooms, px a metre (21 Dec 2026, the user: "a couple more, closer still": 2.4 and 3.6). Three rings are all the
-// PSRAM holds, so a ring's zoom is not its own for ever: they hold the zoom on the screen and the next two a tap brings
-// (ring_zooms), and the one left behind is drawn anew in the background once the camera has settled
-#define GM_NZ 5
-static const float GM_ZOOMS[GM_NZ] = {0.6f, 1, 1.6f, 2.4f, 3.6f};
-static float GM_RZ[GM_NR] = {0.6f, 1, 1.6f};  // (each ring's zoom now)
+// The zooms, px a metre — three, as many as the rings the PSRAM holds, a ring each for ever (23 Dec 2026, the user: "two or
+// three modes, but always switched ideally smooth"): a tap only changes which ring the frame reads, nothing is drawn for
+// it. (21–23 Dec there were five, 1 and 2.4 too: the rings moved from zoom to zoom, and a fast tap showed a stretched one)
+#define GM_NZ GM_NR
+static const float GM_ZOOMS[GM_NZ] = {0.6f, 1.6f, 3.6f};
+#define GM_RZ GM_ZOOMS  // (each ring's zoom)
 static int zoom_at(float z) {  // the nearest of them
   int b = 0;
   for (int i = 1; i < GM_NZ; i++)
     if (fabsf(GM_ZOOMS[i] - z) < fabsf(GM_ZOOMS[b] - z)) b = i;
   return b;
 }
-static void ring_zooms(bool settled);
 #define GM_OVS 704   // the overview: the whole district at ~0.3 px a metre
 #define GM_GOFF 2400.0f  // m: the world's grid starts this far west/north of the centre (every g ≥ 0: the map's edge, the
                          // look whose middle is 235 m ahead of the rider, half a ring at × 0.6 — 2000 was 50 m short)
@@ -1974,8 +1973,10 @@ static Pic *volatile front = &pic_r[1];      // the wanted zoom's ring
 static const Pic *shown = &pic_r[1];         // what this frame's bands read (a ring — at rest the front; or the overview)
 static volatile bool rg_ok[GM_NR];           // the ring holds a picture (false — to be drawn anew, whole)
 static volatile bool rg_urgent[GM_NR];       // the circle is near its edge
-static uint32_t *cv_roff, ov_roff[GM_OVS];   // (cv_: a ring's cells, PSRAM — the job's; ov_, fr_: the turn's, internal)
-static uint16_t *cv_coff, ov_coff[GM_OVS];
+static uint32_t *cv_roff;
+PW_COLD(uint32_t, ov_roff, [GM_OVS]);   // (cv_: a ring's cells, PSRAM — the job's; ov_, fr_: the turn's, internal)
+static uint16_t *cv_coff;
+PW_COLD(uint16_t, ov_coff, [GM_OVS]);
 static uint32_t fr_ro[GM_RING];              // the shown ring's cells by g & 1023, for what V holds (the layout fills)
 static uint16_t fr_co[GM_RING];
 static const int gm_pad = 2;  // (another one: blk_w's directions go with it)
@@ -2291,6 +2292,8 @@ static bool st_away() {
 }
 
 static uint32_t st_t0 = 0, st_last = 0, st_max = 0, st_pics = 0, st_frames = 0, st_ovf = 0, st_soft = 0;  // (gmap stat: the pictures)
+static uint32_t zm_all = 0, zm_worst = 0, fr_most = 0;  // (the ride log, navlink.h: ms with no map and the longest — since the start; the longest frame — since the last line)
+static uint32_t zm_none = 0, zm_run = 0, zm_most = 0, zm_soft = 0, zm_sharp = 0;  // (gmap zooms: ms with no map on the screen — all, now, the longest; the longest till a zoom is sharp)
 static uint32_t ms_n[2][3][2], ms_miss[2][3][2];  // [turning][angle: 0–7°, –23°, –45°][job drawing]
 static void canvas_take() {  // (the layout, jb_state 2: the job rests)
   if (jb_pic == &pic_ov) ov_ok = true;
@@ -2311,29 +2314,16 @@ static void canvas_stop() {
 #endif
   jb_cancel = false, ts_axis = 0;
 }
-// Which zooms the rings hold: the wanted one and the next two of a tap's circle — Tilt, whose far rows read coarser
-// pictures: the wanted one and the two under it. The wanted one missing (the panel's pick, taps faster than the drawing)
-// — a ring gives way at once, not the one on the screen; the others — when the camera stands still at its zoom
-static void ring_zooms(bool settled) {
-  const int w = zoom_at(opt_zoom);
-  int set[GM_NR];
-  for (int k = 0; k < GM_NR; k++) set[k] = look == LK_TILT ? (w > 2 ? w - 2 : 0) + k : (w + k) % GM_NZ;
-  auto holds = [&](int zi) { for (int i = 0; i < GM_NR; i++) if (GM_RZ[i] == GM_ZOOMS[zi]) return true; return false; };
-  int miss = holds(w) ? -1 : w;
-  for (int k = 0; k < GM_NR && miss < 0 && settled; k++)
-    if (!holds(set[k])) miss = set[k];
-  if (miss < 0) return;
-  int give = -1;
+// Is there a picture that holds the screen's circle at the camera's zoom z (the middle (mx, my) px from the rider)
+static bool zoom_held(float z, float px, float py, float mx, float my) {
+  z *= gm_vs;
   for (int i = 0; i < GM_NR; i++) {
-    bool in = false;
-    for (int k = 0; k < GM_NR; k++) in |= GM_RZ[i] == GM_ZOOMS[set[k]];
-    if (!in && (give < 0 || shown == &pic_r[give])) give = i;
+    const Pic &P = pic_r[i];
+    if (!rg_ok[i]) continue;
+    const float rad = 236 * P.z / z + 2, cu = P.z * (px + mx / z - P.ox), cv = P.z * (py + my / z - P.oy);
+    if (cu - rad >= P.vu0 && cu + rad <= P.vu1 && cv - rad >= P.vv0 && cv + rad <= P.vv1) return true;
   }
-  if (give < 0) return;
-  canvas_stop();
-  Pic &P = pic_r[give];
-  rg_ok[give] = rg_urgent[give] = false;
-  P.vu0 = P.vu1 = P.vv0 = P.vv1 = 0, P.z = GM_RZ[give] = GM_ZOOMS[miss];
+  return false;
 }
 // A ring's target: CVS a side round (cx, cy), on the grid's 32s
 static void pic_target(Pic *P, float cx, float cy) {
@@ -2713,7 +2703,12 @@ static uint16_t *tb_co;
 #undef GM_VRUN_OR
 #define GM_VRUN_SET
 #define GM_VRUN_OR
+#ifndef GM_BENCH
+#define GM_BENCH !PW_LEAN  // (its loop and its table: 2 KB of internal memory for a desk's measurement — 1 to have it)
+#endif
+#if GM_BENCH
 static void GM_HOT __attribute__((optimize("O2"))) blit_tb(const Pic *P, int ya, int yb) { GM_BLIT_BODY(tb_ro, tb_co, GM_RING - 1) }
+#endif
 #if GM_SIMD
 // (gmap simd: the vector run against the plain one — random runs over what the front ring holds, the pixels compared;
 // then the cycles a pixel of each, the picture's lines in the cache)
@@ -2757,6 +2752,7 @@ static void simd_check() {
   free(ro), free(co);
 }
 #endif
+#if GM_BENCH
 static void turn_bench() {
   canvas_stop();
   const UBaseType_t s_prio = uxTaskPriorityGet(nullptr);
@@ -2819,6 +2815,9 @@ static void turn_bench() {
   fv_u0 = s_f[0], fv_u1 = s_f[1], fv_v0 = s_f[2], fv_v1 = s_f[3];
   vTaskPrioritySet(nullptr, s_prio);
 }
+#else
+static void turn_bench() { LOG("gmap tb: not in this firmware (GM_BENCH)\n"); }
+#endif
 #endif
 
 // ---------- the HUD ----------
@@ -3985,6 +3984,10 @@ static bool init() {
 #ifndef __EMSCRIPTEN__
 #if FN_WXBLE  // (the phone link: the job's stack in the RTC memory — internal, but nothing the DMA or Bluetooth can use,
               // ~7 KB of it lay free; the task is never deleted. 21 Dec 2026: 6 KB back for the link's Bluetooth)
+#if PW_LEAN  // (23 Dec 2026: that place is the link's own task's now — wxb_task_make, 6 KB of internal memory; the job
+             // writes no flash, so its stack may be in PSRAM)
+  if (!jb_task && xTaskCreatePinnedToCoreWithCaps(job_task, "gmap_job", 6144, nullptr, 1, &jb_task, 0, MALLOC_CAP_SPIRAM) != pdPASS) jb_task = nullptr;
+#endif
   if (!jb_task && xTaskCreatePinnedToCoreWithCaps(job_task, "gmap_job", 6144, nullptr, 1, &jb_task, 0, MALLOC_CAP_RTCRAM) != pdPASS) jb_task = nullptr;
 #endif
   if (!jb_task && xTaskCreatePinnedToCore(job_task, "gmap_job", 6144, nullptr, 1, &jb_task, 0) != pdPASS) return false;
@@ -4072,8 +4075,19 @@ static __attribute__((optimize("O2"))) void frame(float dt) {
   // The screen's zoom is the picture's, exactly: one picture pixel to one screen pixel (a zoom with the speed read the
   // picture at 0.8–1.25 a step — a fine grid crawling over the roads)
   const float zt = opt_zoom;
-  cam_z += (zt - cam_z) * (dt * 4 < 1 ? dt * 4 : 1);
-  if (fabsf(zt - cam_z) < 0.002f) cam_z = zt;
+  static float mid_mx = 0, mid_my = 0;  // (the last frame's: the screen's middle from the rider, px)
+  static float zv = 0;  // (its pace, of the zoom's logarithm: the same look near and far)
+  float nz = zt;
+  if (cam_z != zt) {  // (a spring without a swing, there in ~0.5 s; a tap on the way bends it, no stop. Was 1.7 s)
+    const float x = logf(cam_z / zt), u = (zv + 16 * x) * dt, e = expf(-16 * dt);
+    const float nx = (x + u) * e;
+    zv = (zv - 16 * u) * e;
+    if (fabsf(nx) < 0.002f && fabsf(zv) < 0.1f) zv = 0;
+    else nz = zt * expf(nx);
+  }
+  // (out, and nothing drawn reaches that far yet — the far ring itself being drawn: the camera waits for it where it is)
+  if (nz >= cam_z || !cv_ok || ov_ok || zt < GM_ZOOMS[0] || zoom_held(nz, px, py, mid_mx, mid_my)) cam_z = nz;
+  else zv = 0;
   {  // the layer's alpha on the map itself (the turn fades by fade_k: the HUD's rows, now every row as the screen fades)
     const float fa = gm_a < 0 ? 0 : gm_a > 1 ? 1 : gm_a;
     if (fa != fa_was) {
@@ -4199,13 +4213,13 @@ static __attribute__((optimize("O2"))) void frame(float dt) {
   // will be in ~10 s, at most GM_AHEAD px off. The frame reads the ring nearest to the camera's zoom that holds the
   // whole circle: at rest the wanted one, 1 : 1; while the zoom is on its way — the next one as soon as it covers
   const float want = opt_zoom;
-  ring_zooms(cam_z == zt);
   int wi = 0;
   for (int i = 1; i < GM_NR; i++)
     if (fabsf(GM_RZ[i] - want) < fabsf(GM_RZ[wi] - want)) wi = i;
   front = &pic_r[wi];
   // (the world under the screen's middle: to_screen turned round)
   const float mx = F0.v_cr * (CX - F0.v_ox) + F0.v_sr * (CY - F0.v_cary), my = -F0.v_sr * (CX - F0.v_ox) + F0.v_cr * (CY - F0.v_cary);
+  mid_mx = mx, mid_my = my;
   const float wcx = F0.v_px + mx / F0.v_z, wcy = F0.v_py + my / F0.v_z;
   // (the wanted one's aim every frame; the others' in turn, one a frame of four — theirs may be 0.1 s old)
   static float aim_x[GM_NR], aim_y[GM_NR], mid_x[GM_NR], mid_y[GM_NR], q_x[GM_NR], q_y[GM_NR];
@@ -4251,11 +4265,15 @@ static __attribute__((optimize("O2"))) void frame(float dt) {
     canvas_now(&pic_r[wi], aim_x[wi], aim_y[wi], GM_RZ[wi], quick, mid_x[wi], mid_y[wi]);
   }
   if (jb_state == 2) canvas_take();
+  if (!rg_ok[wi] && jb_state == 1 && jb_pic != front) canvas_stop();  // (another ring's picture: the wanted one goes first)
   {
     int need = -1;
     bool moved = false;
-    for (int n = 0; n < GM_NR; n++) {  // (the wanted one first)
-      const int i = n == 0 ? wi : wi >= n ? n - 1 : n;
+    int far = 0;
+    for (int i = 1; i < GM_NR; i++)
+      if (GM_RZ[i] < GM_RZ[far]) far = i;
+    for (int n = 0; n < GM_NR; n++) {  // (the wanted one first, then the farthest)
+      const int i = n == 0 ? wi : far == wi ? (wi >= n ? n - 1 : n) : n == 1 ? far : GM_NR - wi - far;
       Pic &R = pic_r[i];
       if (rg_ok[i]) {
         const int ou = R.tu0, ov = R.tv0;
@@ -4376,6 +4394,14 @@ static __attribute__((optimize("O2"))) void frame(float dt) {
   jb_pace = opt_pace && pick == wi && t_front > 3;
   st_soft += pick >= 0 && pcost > 1.02f;
   st_frames++, st_ovf += shown == &pic_ov;
+  {
+    const uint32_t ms = (uint32_t)(dt * 1000 + 0.5f);
+    fr_most = ms > fr_most ? ms : fr_most;
+    if (pick < 0 && !ov_ok) zm_all += ms, zm_none += ms, zm_run += ms, zm_most = zm_run > zm_most ? zm_run : zm_most, zm_worst = zm_run > zm_worst ? zm_run : zm_worst;
+    else zm_run = 0;
+    if (pick == wi && cam_z == zt) zm_soft = 0;
+    else zm_soft += ms, zm_sharp = zm_soft > zm_sharp ? zm_soft : zm_sharp;
+  }
   {  // (measure: frames shown twice, by turning / the angle / the job)
     static float last_rot = 0;
     const float w = dt > 0 ? fabsf(wrap(v_rot - last_rot)) / dt : 0;
@@ -4782,6 +4808,11 @@ static void command(const char *a) {
   else if (!strcmp(w, "tb") && strchr(a + 3, ' ')) tl_hand(w, a);  // (gmap tb alone: the turn's bench, below)
   else if (!strcmp(w, "td")) tl_hand(w, a);
 #endif
+  else if (!strcmp(w, "zooms")) {  // (since the last asking: was the map ever gone while the zoom changed)
+    LOG("gmap zooms: no map %u ms, the longest %u ms; sharp again in %u ms at most; zoom %.1f, rings %.1f%s %.1f%s %.1f%s\n", (unsigned)zm_none, (unsigned)zm_most,
+        (unsigned)zm_sharp, opt_zoom, GM_RZ[0], rg_ok[0] ? "" : "-", GM_RZ[1], rg_ok[1] ? "" : "-", GM_RZ[2], rg_ok[2] ? "" : "-");
+    zm_none = zm_most = zm_run = zm_sharp = zm_soft = 0;
+  }
   else if (!strcmp(w, "car")) opt_view = 0;
   else if (!strcmp(w, "gps")) opt_view = 1;
   else if (!strcmp(w, "raw")) opt_view = 2;

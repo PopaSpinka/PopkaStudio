@@ -231,7 +231,7 @@ def join_projects(old, new):
         shutil.rmtree(old)
 
 
-VERSION = "3.12"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.13"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -381,9 +381,9 @@ LOOKS["agent"] = AGENT_LOOKS
 PRESENCE_LOOKS = ("list", "rails", "table")
 LOOKS["presence"] = PRESENCE_LOOKS
 # The GPS map (gpsmap.h; Layers → Maps, the round AMOLED boards — the project PopkaMaps, 14 Dec 2026): its zoom (p2:
-# 0.6, 1, 1.6, 2.4, 3.6 px a metre) and the car's pace (p3: × 1, × 3). Its data — gpsmap_data.h: the centre of Manhattan
+# 0.6, 1.6, 3.6 px a metre) and the car's pace (p3: × 1, × 3). Its data — gpsmap_data.h: the centre of Manhattan
 # (OpenStreetMap, ODbL — docs/credits.md), the same for everyone since 18 Dec 2026 (the YouTube project)
-GPSMAP_ZOOMS = ("far", "normal", "near", "closer", "closest")
+GPSMAP_ZOOMS = ("far", "near", "closest")  # (five till 23 Dec 2026: "normal" and "closer" open as the default, "near")
 GPSMAP_PACES = ("normal", "fast")
 # Its looks (gpsmap.h LK_*: the bicycle, 18 Dec 2026 — web/mockups/bikemap2.html): the layer's "look" (p3's tens); the
 # screen Interface picks one on the board (mappick.h)
@@ -726,7 +726,7 @@ DEFAULTS = {
     "talk": {"name": "Agent", "tk_qsize": 31, "tk_asize": 26, "tk_tsize": -1, "tk_qside": -1, "tk_left": -1, "tk_right": -1,
              "tk_top": -1, "tk_bottom": -1, "tk_edge": -1, "tk_gap": -1},  # (a round screen: the margin to the glass, the
     # largest gap between the question and the answer — talk.h TK_FIT)
-    "gpsmap": {"name": "GPS map", "zoom": "closer", "pace": "normal", "look": "road",  # (gpsmap.h: Layers → Maps)
+    "gpsmap": {"name": "GPS map", "zoom": "near", "pace": "normal", "look": "road",  # (gpsmap.h: Layers → Maps)
                "th_road": "standard", "th_tilt": "standard", "th_wide": "standard"},
     "mappick": {"name": "Map picker", "pick": "theme"},  # (mappick.h)
     # The map's part (gpsmap.h GMP_*): which, the look it is set for, its size, its colours, one more number, the other looks

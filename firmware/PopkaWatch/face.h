@@ -169,6 +169,21 @@ static inline bool fl_rpart(uint8_t k) {  // a part of the Radio's main screen
 #ifndef HAS_GPSMAP
 #define HAS_GPSMAP 0
 #endif
+// The round G with the map and the phone (23 Dec 2026): the map, its Bluetooth and the Agent's microphones left ~6 KB of
+// internal memory, 5 KB in one piece. What is not read in a riding frame (menus, the shade, the Agent's words, the
+// hours' history) lives in PSRAM there: PW_COLD(type, name, [size]…). Everywhere else it is the plain static as before
+#if HAS_GPSMAP && FN_WXBLE && defined(HALO_BOARD_AMOLED175G) && !defined(__EMSCRIPTEN__)
+#define PW_LEAN 1
+#include <esp_heap_caps.h>
+template <class T> static T &pw_cold() {  // (zeros; before setup() too: this core has PSRAM in the heap at the very start)
+  void *p = heap_caps_calloc(1, sizeof(T), MALLOC_CAP_SPIRAM);
+  return *(T *)(p ? p : heap_caps_calloc(1, sizeof(T), MALLOC_CAP_INTERNAL));
+}
+#define PW_COLD(T, name, ...) typedef T name##_t __VA_ARGS__; static name##_t &name = pw_cold<name##_t>()
+#else
+#define PW_LEAN 0
+#define PW_COLD(T, name, ...) static T name __VA_ARGS__
+#endif
 // Its look and theme picked on the board (mappick.h): ten pictures, only where a screen has it
 #if HAS_GPSMAP && (defined(__EMSCRIPTEN__) || (defined(FN_MAPPICK) && FN_MAPPICK))
 #define HAS_MAPPICK 1
@@ -892,6 +907,12 @@ static bool face_layer_rebuild(const FaceLayer &was, const FaceLayer &L) {
          was.k != L.k || was.p != L.p || (L.kind == FL_CURVE && was.p3 != L.p3);
 }
 
+#ifdef HALO_ONE_BUTTON
+static volatile int onebtn_scr_req = -1;
+static volatile bool onebtn_next_req, onebtn_act_req;
+static void onebtn_tick();
+#endif
+
 static void face_build() {
   K_ICON = halo_spring(0.5f, 0.7f);  // the icon pops with a visible overshoot
   K_PAGER = halo_spring(HALO_M3_PAGER);
@@ -936,6 +957,14 @@ static void face_build() {
   halo_command("demo", [](const char *) { fc_cmd_demo = true; });
   halo_command("tick", [](const char *a) { fc_cmd_shift = 60 * (*a ? atoi(a) : 1); });
   halo_command("day", [](const char *) { fc_cmd_shift = 86400; });
+#ifdef HALO_ONE_BUTTON
+  halo_command("screen", [](const char *a) {
+    int n = -1;
+    if (sscanf(a, "%d", &n) == 1 && n >= 0) onebtn_scr_req = n;
+  });
+  halo_command("next", [](const char *) { onebtn_next_req = true; });
+  halo_command("action", [](const char *) { onebtn_act_req = true; });
+#endif
 }
 
 // Every frame, whatever is on screen: the clock and the date, the rolls and the icon spring
@@ -1633,6 +1662,9 @@ static void gallery_begin() {
 // opens a card's screen (open_req: from the gallery only once it is in place). A screen already in the stack is not
 // opened twice; the face and the gallery are not opened by a card
 static void gallery_tick() {
+#ifdef HALO_ONE_BUTTON
+  onebtn_tick();
+#endif
 #if HAS_MAPPICK
   mp_tick();  // (a look or a theme of the map picked: to it)
 #endif
@@ -1658,6 +1690,90 @@ static void gallery_tick() {
 #endif
   halo_nav_open(lv);
 }
+
+#ifdef HALO_ONE_BUTTON
+// Skip touch-list gallery screens (e.g., auto-created Games gallery) so BOOT cycles straight between usable screens
+static bool onebtn_skip(int s) {
+  if (s <= 0 || s >= face_scr_n) return false;
+  const FaceScreen &S = face_scr[s];
+  for (int i = 0; i < S.n; i++)
+    if (S.layers[i].kind == FL_CARD) return true;
+  return false;
+}
+
+static int onebtn_cur() {
+  return halo_nav_over() && face_over > 0 && face_over < face_scr_n ? face_over : 0;
+}
+
+static void onebtn_go(int target) {
+  if (target < 0 || target >= face_scr_n) return;
+  if (target == 0) {
+    if (halo_nav_over()) halo_nav_back();
+  } else {
+    if (halo_nav_over()) halo_nav_home_now();
+    face_over = target;
+    halo_nav_face_open(OVER, HALO_FX_FADE, CX, CY, W, HALO_H);
+  }
+  LOG("onebtn: screen %d (%s)\n", target, face_scr[target].name ? face_scr[target].name : "");
+}
+
+// Double click: primary action on the current screen, else return to Home, else false (power.h toggles Always On)
+static bool onebtn_action() {
+  const int cur = onebtn_cur();
+  if (cur < 0 || cur >= face_scr_n) return false;
+  FaceScreen &S = face_scr[cur];
+#if HAS_AGENT
+  bool acted = false;
+  for (int i = 0; i < S.n; i++) {
+    if (S.layers[i].kind == FL_AGENT && !S.layers[i].hidden && S.run[i].ag) {
+      ag_next(*S.run[i].ag);
+      acted = true;
+    }
+  }
+  if (acted) return true;
+#endif
+  if (screen_paged(S) && screen_pages(S) > 1) {
+    const int next_p = ((int)lroundf(S.pager.target) + 1) % screen_pages(S);
+    S.pager.target = (float)next_p;
+    return true;
+  }
+  if (cur != 0) {
+    onebtn_go(0);
+    return true;
+  }
+  return false;
+}
+
+// Single click: next non-skipped screen in the carousel; single-screen projects run the screen's action
+static void onebtn_next() {
+  if (face_scr_n <= 0) return;
+  const int cur = onebtn_cur();
+  for (int step = 1; step < face_scr_n; step++) {
+    const int n = (cur + step) % face_scr_n;
+    if (!onebtn_skip(n)) {
+      onebtn_go(n);
+      return;
+    }
+  }
+  onebtn_action();
+}
+
+static void onebtn_tick() {
+  if (onebtn_scr_req >= 0) {
+    const int target = onebtn_scr_req;
+    onebtn_scr_req = -1;
+    onebtn_go(target);
+  }
+  if (onebtn_next_req) {
+    onebtn_next_req = false;
+    onebtn_next();
+  }
+  if (onebtn_act_req) {
+    onebtn_act_req = false;
+    onebtn_action();
+  }
+}
+#endif
 
 #if HAS_SHADE
 #if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE) || defined(HALO_ROUND)

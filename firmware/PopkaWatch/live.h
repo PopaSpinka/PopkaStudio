@@ -27,7 +27,8 @@ struct LiveSet {
   bool hidden;
 };
 #define LIVE_Q 24  // layers waiting for the next frame (a layer sent again before it — one place, the newest)
-static LiveSet live_q[LIVE_Q], live_take[LIVE_Q];
+PW_COLD(LiveSet, live_q, [LIVE_Q]);
+PW_COLD(LiveSet, live_take, [LIVE_Q]);
 static int live_n;
 #if HAS_MORPH
 static struct {

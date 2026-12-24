@@ -1156,6 +1156,19 @@ html[lang=ru] .seg.grid3 { grid-template-columns: 1fr 1fr; }  /* (three Russian 
 .ptile.bad .th { box-shadow: 0 0 0 1px rgba(255, 107, 107, 0.6); }
 .ptile.bad .when { color: #ff9c9c; }
 .ptile.busy { opacity: 0.6; pointer-events: none; }
+/* A project being opened: a bar at the window's bottom, over any tab and step */
+.start-opening {
+  position: absolute; left: 50%; bottom: 22px; z-index: 3; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+  max-width: calc(100% - 44px); padding: 11px 18px 11px 14px; border: 1px solid var(--line-2); border-radius: 999px;
+  background: #26282d; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.5); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.start-opening[hidden] { display: none; }
+.start-opening i { flex: none; width: 16px; height: 16px; border: 2px solid rgba(143, 182, 255, 0.22); border-top-color: #8fb6ff; border-radius: 50%; animation: load-spin 0.8s linear infinite; }
+.start-opening b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--text); }
+.start-opening span { color: #8fb6ff; }
+.start-opening.bad { white-space: normal; }
+.start-opening.bad i { display: none; }
+.start-opening.bad span { color: #ff9c9c; }
 .start-bad { max-width: 420px; margin-top: 12px; color: #ff9c9c; font-size: 12.5px; text-align: center; }
 .start-bad[hidden] { display: none; }
 /* A new PopkaWatch: the ring in the watch's shape (2.06: tall, its glass's corners) */

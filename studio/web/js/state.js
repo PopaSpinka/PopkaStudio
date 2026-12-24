@@ -526,14 +526,14 @@ export const wxLooksOf = (type) => {
 };
 const lookSizes = (type, look) => { const { name, ...sizes } = BOARD.wxlooks?.[type]?.[look] || {}; return sizes; };
 // The GPS map (gpsmap.h; Layers → Maps, the round AMOLED boards — PopkaMaps, 14 Dec 2026): the district, a car on its routes,
-// the HUD; its zoom (studio.py GPSMAP_ZOOMS — the same order: 0.6, 1, 1.6 px a metre) and the car's pace (× 1, × 3)
+// the HUD; its zoom (studio.py GPSMAP_ZOOMS — the same order: 0.6, 1.6, 3.6 px a metre) and the car's pace (× 1, × 3)
 KIND_INDEX.gpsmap = 80;
 KIND_INDEX.piece = 81;
 KIND_INDEX.kpart = 82;  // (talk.h FL_KPART: a part of the Agent's screens)
 // What people make (piece.h; js/pieces.js): one kind for all of them — `piece` says which folder of development/, `vals` —
 // what its fields are set to
 KINDS.piece = { group: 'piece', name: 'Piece', sub: 'Made in the folder development', scale: 1 };
-KINDS.gpsmap = { group: 'gpsmap', name: 'GPS map', sub: 'The district\'s map: a car drives its routes, turns, speed, home on the rim', zoom: 'closer', pace: 'normal', look: 'road',
+KINDS.gpsmap = { group: 'gpsmap', name: 'GPS map', sub: 'The district\'s map: a car drives its routes, turns, speed, home on the rim', zoom: 'near', pace: 'normal', look: 'road',
   th_road: 'standard', th_tilt: 'standard', th_wide: 'standard' };
 // The pixel art layers (pixelart.h): what is around the picture, its trail
 export const PIXEL_ART = ['parrot'];
@@ -671,7 +671,7 @@ KIND_INDEX.mappick = 84;
 KINDS.mappick = { group: 'gpsmap', fixed: true, name: 'Map picker', sub: 'On the board: the map\'s interface or its theme, a carousel', pick: 'theme' };
 KINDS.mpart = { group: 'gpsmap', name: 'Map part', sub: 'A part of the GPS map', part: 'map', look: 'road', scale: 1, color: '', color2: '', v: -1 };
 export const MAP_LOOKS = ['road', 'tilt', 'wide'];  // (gpsmap.h LK_*; the six others went on 22 Dec 2026, the user's word)
-export const MAP_ZOOMS = [['far', 'Far'], ['normal', 'Normal'], ['near', 'Near'], ['closer', 'Closer'], ['closest', 'Closest']];
+export const MAP_ZOOMS = [['far', 'Far'], ['near', 'Near'], ['closest', 'Closest']];
 // The map's themes (gpsmap.h THEME, studio.py GPSMAP_THEMES — the same order; 22 Dec 2026, web/mockups/navthemes.html):
 // each look has its own (the map's th_road, th_tilt, th_wide). Here — the colours a part has in it until its own is set
 const themeInk = (t) => {
@@ -805,7 +805,7 @@ export function addMapPicks(p, g, at = g.layers.length) {
   g.layers.splice(at, 0, ...cards);
   return 1;
 }
-function mapGone(p) {
+export function mapGone(p) {
   let n = 0;
   for (const s of p.screens) {
     for (const l of s.layers) {
@@ -832,6 +832,7 @@ function mapGone(p) {
   let before = !!g;
   for (const s of p.screens)
     for (const l of s.layers) {
+      if (l.type === 'gpsmap' && !MAP_ZOOMS.some(([z]) => z === l.zoom)) l.zoom = 'near', n++;  // (five zooms till 23 Dec 2026)
       if (l.type === 'gpsmap' && !('th_road' in l)) l.th_road = l.th_wide = 'neon', l.th_tilt = 'standard', before = true, n++;
       const q = l.type === 'shade' && l.items?.find((v) => v.tap === 'mapth');
       if (q) {  // (its row closes up around the middle it had)

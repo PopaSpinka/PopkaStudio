@@ -695,7 +695,7 @@ static void wxb_task(void *) {
   }
 }
 static bool wxb_task_make() {
-#ifdef HALO_BOARD_AMOLED206
+#if defined(HALO_BOARD_AMOLED206) || PW_LEAN
   if (wxb_th) return xTaskNotifyGive(wxb_th), true;
   wxb_task_caps = xTaskCreatePinnedToCoreWithCaps(wxb_task, "wxble", 6144, nullptr, 2, &wxb_th, 0, MALLOC_CAP_RTCRAM) == pdPASS;
   if (wxb_task_caps) return true;

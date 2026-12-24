@@ -232,7 +232,7 @@ struct ShHit {
   float x0, y0, x1, y1;
   uint8_t item, part;  // part: 0 — the item, 1 — a slider's "−", 2 — its "+"
 };
-static ShHit sh_hits[QS_MAX * 3 + 8];  // (edited on the watch an item takes three; Done comes last: with 11 on a page it had no room)
+PW_COLD(ShHit, sh_hits, [QS_MAX * 3 + 8]);  // (edited on the watch an item takes three; Done comes last: with 11 on a page it had no room)
 static int sh_hit_n;
 
 // Brightness: Display's steps when the firmware has Display, else the panel's own (the same table and flash key)
@@ -1003,7 +1003,8 @@ static const char *qs_fit(const HaloFont &f, float s, const char *src, float max
   return dst;
 }
 static void sh_music(int i, const QsItem &q, const QsPal &P, bool live) {
-  static char title[QS_MAX][40], line2[QS_MAX][40];
+  PW_COLD(char, title, [QS_MAX][40]);
+  PW_COLD(char, line2, [QS_MAX][40]);
   const uint32_t box_c = qs_c(q.color, P.box), acc = qs_c(q.on, P.acc), ink = qs_c(q.ink, P.ink), deep = sh_on_accent(acc);
   const float x = q.x, y = q.y, w = q.w, h = q.h, r = fminf(34, fminf(w, h) * 0.3f);
   HaloItem *b = sh_rrect(x, y, w, h, r, box_c);
@@ -1178,7 +1179,7 @@ struct QsArcBit {
   const HaloFont *f;
   char s[16];
 };
-static QsArcBit qs_arcs[QS_PIECES * 4];
+PW_COLD(QsArcBit, qs_arcs, [QS_PIECES * 4]);
 static int qs_arc_n;
 static void qs_arc_put(const HaloFont &f, const char *s, float rad, float ang, uint32_t c) {
   if (!s || !*s || qs_arc_n >= (int)(sizeof(qs_arcs) / sizeof(qs_arcs[0]))) return;

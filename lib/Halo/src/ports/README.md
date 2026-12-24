@@ -24,6 +24,7 @@ Halo состоит из двух половин.
 | `s3_lcd4b` | ESP32-S3-Touch-LCD-4B, 480×480 (`-DHALO_BOARD_LCD4B`) | здесь |
 | `s3_guition4848` | GUITION ESP32-4848S040, 480×480 ST7701 + GT911, USB через CH340, без кодека и батареи (`-DHALO_BOARD_GUITION4848`, плата сообщества) | здесь: дисплей — как у 4B, панель и пины свои |
 | `c6_lcd147` | Waveshare ESP32-C6-LCD-1.47, 172 × 320 ST7789 по SPI, без тача; ESP32-C6 — одно ядро RISC-V, без PSRAM (`-DHALO_BOARD_C6LCD147`) | здесь: движок кадров WT32 на одно ядро, кадры по таймеру (TE нет), `HALO_TLS` пустой (`board.h`) |
+| `s3_geek` | Waveshare ESP32-S3-GEEK, 240 × 135 ST7789 по SPI, без тача, 2 MB PSRAM, кнопка BOOT на GPIO0 (`-DHALO_BOARD_S3GEEK`, плата сообщества) | здесь: дисплей ST7789 как у C6-LCD-1.47 (подсветка ШИМ 13 бит, кадры по таймеру), двухъядерный движок кадров WT32 |
 | браузер | превью в PopkaStudio | `studio/engine/halo_web.cpp` |
 
 `esp32_common/` — не порт, а то, что одинаково у всех ESP32 и от платы не зависит: журнал, команды, трасса (`halo_core.cpp`).

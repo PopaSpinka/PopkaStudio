@@ -360,7 +360,6 @@ const D = {
   'Opacity': 'Непрозрачность',
   'Deleted layers': 'Удалённые слои',
   'Longest': 'Макс. ширина',
-  'Closer': 'Ещё ближе',
   'Closest': 'Ближе всего',
   'Back to the look’s own': 'Вернуть как в этом виде',
   // (Timer's parts and screens — state.js TIMER_PARTS, TIMER_PAGES)

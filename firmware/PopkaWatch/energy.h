@@ -77,7 +77,7 @@ struct EnHour {
 };
 #define EN_HOURS 48
 #define EN_HOUR_US (3600 * 1000000ll)
-static EnHour en_hist[EN_HOURS];
+PW_COLD(EnHour, en_hist, [EN_HOURS]);
 static uint8_t en_hist_n, en_hist_head;  // (how many; the next to write)
 static bool en_hist_dirty;
 static int64_t en_hour_us = -1;          // the hour's start

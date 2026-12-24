@@ -28,6 +28,8 @@
 #define POPKA_BOARD "amoled143c"
 #elif defined(HALO_BOARD_LCD183)
 #define POPKA_BOARD "lcd183"
+#elif defined(HALO_BOARD_S3GEEK)
+#define POPKA_BOARD "s3geek"
 #elif CONFIG_IDF_TARGET_ESP32P4
 #define POPKA_BOARD "p4lcd7"
 #else

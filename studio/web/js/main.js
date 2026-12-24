@@ -11,7 +11,7 @@ import { Stage } from './stage.js';
 import { renderPalette, renderFunctions, refreshShelf, initSplit, renderScreens, renderLayers, renderProps, remove, duplicate, addScreen, toGallery } from './panels.js';
 import { initBoard } from './board.js';
 import { initLive } from './live.js';
-import { initStart, startOpen, thumbSoon } from './start.js';
+import { initStart, startOpen, thumbSoon, openingFailed } from './start.js';
 import { wholeOpen, zoomWhole, fitWhole } from './whole.js';
 import { initAbout } from './about.js';
 import { initUpdate } from './update.js';
@@ -249,5 +249,6 @@ window.popka = { state, get stage() { return stage; }, engines };  // for the co
 start().catch((e) => {
   noteUntil = Infinity;
   $('status').textContent = T('Could not start: {0} — is studio.py running?', e.message);
+  openingFailed($('status').textContent, true);
   console.error(e);
 });

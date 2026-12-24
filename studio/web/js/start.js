@@ -340,14 +340,54 @@ function fill(grid, b, k, tiles) {
   grid.replaceChildren(add, ...tiles);
 }
 
-// A project being opened after the page reloaded for its board (pick → reload): the start window is filled at once and
-// its tile spins until the editor is ready — that board's engine may be built first (studio.py, ~15–45 s once after
-// the firmware changed); before, the window stayed empty all that time (13 Dec 2026)
-let opening = null, openingSlow = false;
+// ---------- A project being opened ----------
+// From the click till the editor shows it, the window says so: a bar at its bottom (whatever tab or step is there) and a
+// ring round the project's tile. It may take long: the preview's engine is built first when the firmware is newer
+// (studio.py, ~15–45 s, once) — after 3 s the bar says that, with the seconds. Another board's project loads the page
+// again: the bar is there from its first moment (index.html), the seconds go on. Before 24 Dec 2026 the click waited for
+// the editor without a word; only the reloaded page had the ring.
+let opening = null, openingTick = 0, picking = 0;  // (picking — the number of the last pick: an earlier one still waiting gives way)
+const WAIT = 'popka.wait';  // (sessionStorage: {name, at} over the reload)
+
+function showOpening(pid, name, at = Date.now()) {
+  opening = pid;
+  clearInterval(openingTick);
+  const bar = $('start-opening'), say = () => {
+    const s = Math.floor((Date.now() - at) / 1000);
+    bar.children[2].textContent = s < 3 ? T('Opening…') : T('Preparing the preview… {0} s', s);
+  };
+  bar.classList.remove('bad'), (bar.hidden = false);
+  bar.children[1].textContent = name || '';
+  say(), (openingTick = setInterval(say, 250));
+  markOpening();
+}
+function endOpening() {
+  opening = null;
+  clearInterval(openingTick);
+  $('start-opening').hidden = true;
+  markOpening();
+}
+// It did not open: why, in the bar
+let dead = '';  // (the editor itself did not start: any project picked later says it at once)
+export function openingFailed(text, all = false) {
+  if (all) dead = text;
+  if (!opening) return;
+  endOpening();
+  const bar = $('start-opening');
+  bar.classList.add('bad'), (bar.hidden = false);
+  bar.children[2].textContent = text;
+}
+function markOpening() {  // (in place: a name being written stays)
+  for (const el of document.querySelectorAll('.ptile[data-pid]')) {
+    const on = el.dataset.pid === opening;
+    el.classList.toggle('opening', on);
+    el.querySelector('.when').textContent = on ? T('Opening…') : ago(Number(el.dataset.edited));
+  }
+}
 
 // A project: a click opens it; kept for good (PopkaMaps: studio.py "fixed") — no new name, no bin
 const projectTile = (p) => tile({
-  name: p.name, edited: p.edited, pic: p.pic || (p.thumb && thumbUrl(p)), way: p.orientation, cur: opened && !wholeOpen() && p.id === state.pid, opening: p.id === opening,
+  pid: p.id, name: p.name, edited: p.edited, pic: p.pic || (p.thumb && thumbUrl(p)), way: p.orientation, cur: opened && !wholeOpen() && p.id === state.pid,
   open: () => pick(p.id), ...(!p.fixed && { rename: (name) => rename(p, name), remove: () => remove(p) }),
 });
 // What is in Development: a whole screen — its page; a ready project — the project itself, its author's, or one's own copy
@@ -367,10 +407,11 @@ function madeTile(p) {
   return el;
 }
 
-// t: {name, edited, pic — its picture's address, way — up, cur — the open one, opening, open(), rename(name), remove()}
+// t: {name, edited, pic — its picture's address, way — up, cur — the open one, pid — a project's, open(), rename(name), remove()}
 function tile(t) {
   const el = document.createElement('div');
-  el.className = 'ptile' + (t.cur ? ' cur' : '') + (t.opening ? ' opening' : '');
+  el.className = 'ptile' + (t.cur ? ' cur' : '') + (t.pid && t.pid === opening ? ' opening' : '');
+  if (t.pid) el.dataset.pid = t.pid, el.dataset.edited = t.edited;
   // A rectangular board's picture in its own shape (a board used either way up: in this project's)
   const b = current(), pw = b?.orientations?.[t.way];
   if (b?.shape === 'rect') el.style.setProperty('--th-ratio', `${pw?.w || b.w} / ${pw?.h || b.h}`), el.classList.add('shaped');
@@ -379,7 +420,7 @@ function tile(t) {
   el.innerHTML = `<span class="ring">${t.pic ? `<img class="th" alt="" draggable="false" src="${t.pic}">` : '<span class="th ini"></span>'}
     ${!t.rename ? '' : `<button class="pen" title="Rename" aria-label="Rename">${ICON.pen}</button>
     <button class="trash" title="Delete" aria-label="Delete">${ICON.trash}</button>`}</span>
-    <span class="nm" translate="no"></span><span class="when">${t.opening ? T(openingSlow ? 'Preparing the preview…' : 'Opening…') : ago(t.edited)}</span>`;
+    <span class="nm" translate="no"></span><span class="when">${t.pid && t.pid === opening ? T('Opening…') : ago(t.edited)}</span>`;
   const nm = el.querySelector('.nm');
   nm.textContent = t.name;
   const ini = el.querySelector('.ini');  // (no picture yet — made when it is opened: its first letter)
@@ -564,16 +605,28 @@ async function piece(done) {
 
 // fresh — a project just made: the editor opens it in Edit (its watch face in the middle), whatever mode was on
 async function pick(pid, fresh = false) {
-  const that = projects.find((p) => p.id === pid), other_board = that?.board;
+  const that = projects.find((p) => p.id === pid), other_board = that?.board, turn = ++picking;
+  if (pid !== opening) showOpening(pid, that?.name);
   // the page serves one board, one way up: back for this project, for that board
   if (other_board && (other_board !== BOARD.id || (that.orientation || null) !== WAY)) {
-    if (!(await saveAndRemember(pid))) return refresh();
-    try { sessionStorage.setItem('popka.opening', fresh ? 'fresh' : 'open'), localStorage.removeItem(LAST); } catch (e) { /* the start window then */ }
+    if (!(await saveAndRemember(pid))) return endOpening(), refresh();
+    if (turn !== picking) return;
+    try {
+      sessionStorage.setItem('popka.opening', fresh ? 'fresh' : 'open'), localStorage.removeItem(LAST);
+      sessionStorage.setItem(WAIT, JSON.stringify({ name: that.name, at: Date.now() }));
+    } catch (e) { /* the start window then */ }
     return location.reload();
   }
+  if (dead) return openingFailed(dead);
   await ready;  // (the editor still being built behind: the project it loads first, then this one)
+  if (turn !== picking) return;  // (another one was picked meanwhile)
   const other = pid !== state.pid;  // (asked before opening it: then state.pid is this one)
-  if (other && !(await openProject(pid))) return refresh();
+  if (other && !(await openProject(pid).catch(() => false))) {
+    if (turn === picking) openingFailed(T('Could not open the project'));
+    return refresh();
+  }
+  if (turn !== picking) return;
+  endOpening();
   leaveScreen();
   if (other || !opened || fresh) onOpen?.(fresh, other);
   opened = true;
@@ -639,12 +692,16 @@ export function initStart(open, built) {
   let resumed = null;  // (reloaded for another board's project: straight into it)
   try { resumed = sessionStorage.getItem('popka.opening'), sessionStorage.removeItem('popka.opening'); } catch (e) { /* no storage */ }
   if (resumed) {
-    try { opening = localStorage.getItem('popka.project'); } catch (e) { /* no storage: no spinner */ }
+    let pid = null, wait = {};
+    try { pid = localStorage.getItem('popka.project'), (wait = JSON.parse(sessionStorage.getItem(WAIT)) || {}), sessionStorage.removeItem(WAIT); } catch (e) { /* no storage */ }
+    const turn = ++picking;
+    showOpening(pid || 'last', wait.name, wait.at);
     showStart();  // (filled now — not only once the editor is built)
-    const slow = setTimeout(() => { openingSlow = true; renderProjects(); }, 3000);
     ready.then(async () => {
-      clearTimeout(slow), (opening = null), (openingSlow = false);
+      if (turn !== picking) return;  // (another one was picked meanwhile: pick)
       await refresh();
+      if (turn !== picking) return;
+      if (!state.pid) endOpening();
       return state.pid ? pick(state.pid, resumed === 'fresh') : showStart();
     });
   }
