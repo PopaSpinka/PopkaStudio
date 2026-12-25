@@ -37,6 +37,19 @@ static inline bool halo_clock_valid() {  // no Wi-Fi: the time comes from the co
 #define W HALO_W
 #define CX (HALO_W / 2.0f)
 #define CY (HALO_H / 2.0f)
+// A smaller round board (the LCD 1.85B: 360 x 360 instead of 466 x 466): the round screens were drawn for 466, so their
+// fixed places and offsets are taken in proportion around the middle (HALO_RK: x0.7725 there; 1 elsewhere). Sizes that
+// come from the board's looks (fonts, scales, radii) are already in the board's pixels.
+#ifdef HALO_BOARD_LCD185B
+#define HALO_RK ((float)HALO_W / 466.0f)
+#define HALO_SZ(v) ((v) * HALO_RK)
+#define HALO_POS(v) (CX + ((v) - 233.0f) * HALO_RK)
+#define HALO_FSC(v, scale) (CX + ((v) - 233.0f) * (scale) * HALO_RK)
+#else
+#define HALO_SZ(v) (v)
+#define HALO_POS(v) (v)
+#define HALO_FSC(v, scale) (CX + ((v) - CX) * (scale))
+#endif
 // The rectangular watch's own layouts (HALO_WATCH, *_rect.h) were drawn for the 2.06, 410 × 502: a smaller watch (the
 // 1.8, 368 × 448) takes their widths and heights in proportion. On the 2.06 WATCH_X(x) is x itself, WATCH_Y(y) — y
 // itself. The 2.06 held wide (HALO_WATCH_WIDE, 502 × 410) — its own wide layouts: the same, by its long and short sides

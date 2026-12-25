@@ -36,27 +36,27 @@ extern const HaloFont gl_ph_t28, gl_ph_ic22, gl_ph_ic60;
 #if defined(HALO_ROUND)  // 466: everything about the middle
 #define PH_TITLE_AL 1
 #define PH_TITLE_X CX
-#define PH_TITLE_Y 92.0f
-#define PH_STEP_X 118.0f
-#define PH_STEP_Y 168.0f
-#define PH_STEP_DY 54.0f
-#define PH_BAR_X 123.0f
-#define PH_BAR_W 220.0f
-#define PH_BAR_Y 313.0f
-#define PH_BAR_H 6.0f
+#define PH_TITLE_Y HALO_SZ(92.0f)
+#define PH_STEP_X HALO_SZ(118.0f)
+#define PH_STEP_Y HALO_SZ(168.0f)
+#define PH_STEP_DY HALO_SZ(54.0f)
+#define PH_BAR_X HALO_SZ(123.0f)
+#define PH_BAR_W HALO_SZ(220.0f)
+#define PH_BAR_Y HALO_SZ(313.0f)
+#define PH_BAR_H HALO_SZ(6.0f)
 #define PH_TIME_AL 1
 #define PH_TIME_X CX
-#define PH_TIME_Y 420.0f
-#define PH_BTN_W 250.0f
-#define PH_BTN_H 60.0f
-#define PH_BTN_Y 362.0f
+#define PH_TIME_Y HALO_SZ(420.0f)
+#define PH_BTN_W HALO_SZ(250.0f)
+#define PH_BTN_H HALO_SZ(60.0f)
+#define PH_BTN_Y HALO_SZ(362.0f)
 #define PH_OK_X CX
-#define PH_OK_Y 166.0f
-#define PH_OK_R 52.0f
+#define PH_OK_Y HALO_SZ(166.0f)
+#define PH_OK_R HALO_SZ(52.0f)
 #define PH_L_AL 1
 #define PH_L_X CX
-#define PH_L1_Y 252.0f
-#define PH_L2_Y 288.0f
+#define PH_L1_Y HALO_SZ(252.0f)
+#define PH_L2_Y HALO_SZ(288.0f)
 #elif defined(HALO_WATCH_WIDE)  // 502 x 410: the time by the title, the tick at the left of its words
 #define PH_TITLE_AL 0
 #define PH_TITLE_X WATCH_X(54.0f)
@@ -243,7 +243,7 @@ static void phone_layout(const HaloView &view) {
     const int since = wxb_since_min();
     const bool lost = wxb_pair_fails() >= 2;
 #ifdef HALO_ROUND
-    ph_text(gl_t24, PH_TR("Phone", "Телефон"), ph_mid_24, 1, CX, 76, GL_DIM, &halo_black);
+    ph_text(gl_t24, PH_TR("Phone", "Телефон"), ph_mid_24, 1, CX, HALO_SZ(76.0f), GL_DIM, &halo_black);
 #elif defined(HAS_APPHEAD)
 #else
     ph_text(gl_title, PH_TR("Phone", "Телефон"), ph_mid_title, PH_TITLE_AL, PH_TITLE_X, PH_TITLE_Y, GL_TEXT, &halo_black);

@@ -12,6 +12,7 @@
 - **[dimonmontana](https://github.com/dimonmontana)** — WT32-SC01 Plus, первая плата сообщества, и начало галереи, которая выезжает сбоку.
 - **[megane999](https://github.com/megane999)** — плата GUITION ESP32-4848S040.
 - **[xandlom](https://github.com/xandlom)** — плата ESP32-S3-GEEK и управление одной кнопкой.
+- **[zimixin](https://github.com/zimixin)** — плата LCD 1.85B.
 - **[YKatrechko](https://github.com/YKatrechko)** — приложение «Помодоро», музыка с карты microSD на AMOLED 1.75 и проверка платы 1.75 без буквы «C».
 - **[wufwufmakc](https://github.com/wufwufmakc)** — PopkaStudio на Windows.
 - **[caseyjkey](https://github.com/caseyjkey)** — загрузка по Wi-Fi на круглой 1.75C.

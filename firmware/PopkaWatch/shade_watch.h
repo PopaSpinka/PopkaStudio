@@ -78,11 +78,11 @@
 // 2A a slider along the edge, 3C the status line along the top arc, the chip or none; 4A today's Wear OS panel is these
 // items): the panel is a black disc sliding down, its lower edge an arc
 #define QS_ROUND 1
-#define QS_LINE_Y 32.0f   // (the editor's box of the top line)
-#define QS_LINE_X 120.0f
-#define QS_CHIP_Y 387.0f  // (the old Wear OS panel's chip)
-#define QS_DOTS_Y 432.0f
-#define QS_CHIP_MIN 150.0f
+#define QS_LINE_Y HALO_SZ(32.0f)   // (the editor's box of the top line)
+#define QS_LINE_X HALO_SZ(120.0f)
+#define QS_CHIP_Y HALO_SZ(387.0f)  // (the old Wear OS panel's chip)
+#define QS_DOTS_Y HALO_SZ(432.0f)
+#define QS_CHIP_MIN HALO_SZ(150.0f)
 #elif defined(HALO_WATCH_WIDE)
 #define QS_LINE_Y 30.0f   // the status line's middle
 #define QS_LINE_X 54.0f   // its ends from the sides (27 Nov 2026: 30 put them ~10 px past the glass's R114 arc)
@@ -676,7 +676,7 @@ static void qs_default(QsSpec &S) {
   qs_pl_default(S);
   qs_status_default(S.st);
 #if QS_ROUND  // (the old Wear OS panel's numbers — Google's grid: 3 × 122 + 2 × 8, rows of 102 — the panel looks as it did)
-  const int sx = 73, sy = 52, sw = 320, sh = 78, bx = 42, by = 140, bw = 122, bh = 102, dx = 130, dy = 110;
+  const int sx = (int)HALO_SZ(73), sy = (int)HALO_SZ(52), sw = (int)HALO_SZ(320), sh = (int)HALO_SZ(78), bx = (int)HALO_SZ(42), by = (int)HALO_SZ(140), bw = (int)HALO_SZ(122), bh = (int)HALO_SZ(102), dx = (int)HALO_SZ(130), dy = (int)HALO_SZ(110);
 #elif defined(HALO_WATCH_WIDE)
   const int sx = 22, sy = 34, sw = HALO_W - 44, sh = 84, bx = 22, by = 130, bw = 146, bh = 100, dx = 156, dy = 110;
 #else
@@ -690,8 +690,8 @@ static void qs_default(QsSpec &S) {
 #endif
   static const char *const B[6][2] = {{"f1eb", "wifi"}, {"f6a9", "mute"}, {"f017", "aod"}, {"f011", "off"}, {"f023", "lock"}, {"f028", "vol"}};
   for (int k = 0; k < 6; k++) {
-    snprintf(line, sizeof(line), "b %d %d %d %d %d p %s - - - - 30 19 n %s - 1", k + 1, bx + (k % 3) * dx, by + (k / 3) * dy, bw, bh,
-             B[k][0], B[k][1]);
+    snprintf(line, sizeof(line), "b %d %d %d %d %d p %s - - - - %d %d n %s - 1", k + 1, bx + (k % 3) * dx, by + (k / 3) * dy, bw, bh,
+             B[k][0], (int)HALO_SZ(30), (int)HALO_SZ(19), B[k][1]);
     qs_line_to(S, line);
   }
 }
@@ -1304,14 +1304,14 @@ static void sh_pages(const QsStatus &st, const QsPal &P) {
   const int k = constrain((int)lroundf(sh_pg.x), 0, qs->pages - 1);
   float s;
   const HaloFont &f = qs_letters(qs->nm_s ? qs->nm_s : st.size, s);  // (the 2.06: the name and the dots where the editor put them)
-  const float nx = qs->nm_x >= 0 ? qs->nm_x : CX, ny = qs->nm_y >= 0 ? qs->nm_y : QS_LINE_Y + (QS_ROUND ? 8 : 0);
+  const float nx = qs->nm_x >= 0 ? qs->nm_x : CX, ny = qs->nm_y >= 0 ? qs->nm_y : QS_LINE_Y + (QS_ROUND ? HALO_SZ(8.0f) : 0);
   if (!QS_ROUND || st.where != 't')  // (the round board's top line is the arc: the dots alone)
     sh_text(f, s, qs->pmid, qs->pname[k], nx, ny, sh_mix(0x000000, qs_c(st.ink, P.ink), 0.62f), 1, 1, &halo_black);
-  const float z = (qs->dot_s ? qs->dot_s : 100) * 0.01f, gap = 18 * z, dh = 8 * z, x0 = (qs->dot_x >= 0 ? qs->dot_x : CX) - (qs->pages - 1) * gap * 0.5f;
+  const float z = (qs->dot_s ? qs->dot_s : 100) * 0.01f, gap = HALO_SZ(18.0f) * z, dh = HALO_SZ(8.0f) * z, x0 = (qs->dot_x >= 0 ? qs->dot_x : CX) - (qs->pages - 1) * gap * 0.5f;
   const float dy = qs->dot_y >= 0 ? qs->dot_y : QS_DOTS_Y;
   for (int i = 0; i < qs->pages; i++) {
     const float on = 1 - fminf(1, fabsf(sh_pg.x - i));  // (1 — shown)
-    const float w = (8 + 10 * on) * z;
+    const float w = (HALO_SZ(8.0f) + HALO_SZ(10.0f) * on) * z;
     if (HaloItem *d = sh_rrect(x0 + i * gap - w * 0.5f, dy - dh * 0.5f, w, dh, dh * 0.5f, sh_mix(0x5E5F64, 0xFFF8EE, on))) d->on_black = true;
   }
 }

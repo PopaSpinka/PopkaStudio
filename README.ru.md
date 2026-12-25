@@ -72,6 +72,7 @@ powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Pop
 | Waveshare [AMOLED 1.8 V2](https://www.waveshare.com/esp32-s3-touch-amoled-1.8.htm) | 1,8″, 368 × 448 | ESP32-S3 |
 | Waveshare [AMOLED 1.43C](https://www.waveshare.com/esp32-s3-touch-amoled-1.43c.htm) | 1,43″, круглый, 466 × 466 | ESP32-S3 |
 | Waveshare [LCD 1.83](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.83) | 1,83″, 240 × 284 | ESP32-S3 |
+| Waveshare [LCD 1.85B](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.85B) | 1,85″, 360 × 360, круглый | ESP32-S3 |
 | Waveshare [LCD 1.47](https://www.waveshare.com/esp32-c6-lcd-1.47.htm) | 1,47″, 172 × 320, только большие часы | ESP32-C6 |
 | Waveshare [ESP32-S3-GEEK](https://www.waveshare.com/esp32-s3-geek.htm) | 1,14″, 240 × 135, лёжа или стоя | ESP32-S3 |
 | Wireless-Tag [WT32-SC01 Plus](https://www.seeedstudio.com/ESP32-Development-board-WT32-SC01-p-4735.html) | 3,5″, 320 × 480 | ESP32-S3 |
@@ -79,7 +80,7 @@ powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Pop
 | GUITION [ESP32-4848S040](https://www.guition.com/esp32-display-module/4-inch-esp32s3-display-module) | 4″, квадратный, 480 × 480 | ESP32-S3 |
 | Waveshare [P4 LCD 7B](https://www.waveshare.com/esp32-p4-wifi6-touch-lcd-7b.htm) | 7″, 1024 × 600 | ESP32-P4 |
 
-Платы 1.8, 1.43C и 1.83 — от [khromov](https://github.com/khromov), WT32-SC01 Plus — от [dimonmontana](https://github.com/dimonmontana), GUITION — от [megane999](https://github.com/megane999). Спасибо!
+Платы 1.8, 1.43C и 1.83 — от [khromov](https://github.com/khromov), WT32-SC01 Plus — от [dimonmontana](https://github.com/dimonmontana), GUITION — от [megane999](https://github.com/megane999), LCD 1.85B — от [zimixin](https://github.com/zimixin). Спасибо!
 
 [Что работает на каждой плате](docs/boards.ru.md) · [Добавить свою плату](CONTRIBUTING.md)
 

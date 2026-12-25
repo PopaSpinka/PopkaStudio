@@ -1,0 +1,339 @@
+{
+  "id": "lcd185b",
+  "name": "Waveshare ESP32-S3-Touch-LCD-1.85B",
+  "short": "LCD 1.85B",
+  "maker": "Waveshare",
+  "title": "ESP32-S3 LCD 1.85B",
+  "screen": "360 × 360, round",
+  "spec": "1.85″ round · 360 × 360",
+  "about": "A round 1.85″ IPS LCD badge board (ST77916 on QSPI, CST816S touch) with a speaker, two microphones, a motion sensor, a clock chip, a battery gauge and a microSD slot.",
+  "has": [
+    "Battery",
+    "Speaker",
+    "Microphones",
+    "Motion sensor",
+    "Clock chip",
+    "microSD"
+  ],
+  "drawn": "round",
+  "art": "img/board-amoled175-face.webp",
+  "usb": [
+    "303A:1001"
+  ],
+  "chip": "ESP32-S3",
+  "psram": 8,
+  "flash": 16,
+  "w": 360,
+  "h": 360,
+  "shape": "round",
+  "engine": "build/lcd185b",
+  "defines": [
+    "HALO_BOARD_LCD185B"
+  ],
+  "hide": [
+    "wface",
+    "presence",
+    "morph",
+    "flow",
+    "fpart",
+    "shift",
+    "aodset",
+    "timer",
+    "talk",
+    "wxdigits",
+    "wxcurve",
+    "wxbaro",
+    "wxwear",
+    "wxbuddy",
+    "wxpixel",
+    "wxweek"
+  ],
+  "without": [
+    "video",
+    "burnin",
+    "pwr"
+  ],
+  "curves": [
+    "weekday",
+    "shortdate",
+    "daymonth",
+    "weather",
+    "steps",
+    "datesteps",
+    "battery"
+  ],
+  "looks": {
+    "date": {
+      "size": 32,
+      "weight": 700,
+      "width": 100,
+      "spacing": 0
+    },
+    "clock": {
+      "size": 114,
+      "weight": 580,
+      "width": 106,
+      "spacing": -1
+    },
+    "weather": {
+      "scale": 0.7725,
+      "spacing": 0
+    },
+    "stars": {
+      "scale": 0.7725,
+      "count": 90,
+      "twinkle": 1,
+      "meteors": 6
+    },
+    "parrot": {
+      "scale": 0.7725,
+      "angle": 0
+    },
+    "steps": {
+      "scale": 0.7725,
+      "spacing": 0,
+      "goal": 10000
+    },
+    "arc": {
+      "size": 19,
+      "weight": 620,
+      "width": 104,
+      "spacing": 1,
+      "radius": 169
+    },
+    "city": {
+      "size": 26,
+      "weight": 620,
+      "width": 104,
+      "spacing": 0
+    },
+    "wxicon": {
+      "scale": 0.7725
+    },
+    "wxtemp": {
+      "size": 70,
+      "weight": 660,
+      "width": 100,
+      "spacing": 0
+    },
+    "wxhilo": {
+      "size": 29,
+      "weight": 660,
+      "width": 100,
+      "spacing": 0
+    },
+    "hourly": {
+      "scale": 0.7725,
+      "spacing": 0
+    },
+    "curve": {
+      "angle": 0,
+      "radius": 151,
+      "size": 15,
+      "weight": 650,
+      "width": 100,
+      "spacing": 2
+    },
+    "stepring": {
+      "scale": 0.7725,
+      "radius": 173,
+      "goal": 10000
+    },
+    "batring": {
+      "scale": 0.7725,
+      "radius": 173
+    },
+    "weekarc": {
+      "angle": 0,
+      "radius": 147,
+      "size": 14,
+      "weight": 650,
+      "width": 100,
+      "spacing": 0
+    },
+    "infoline": {
+      "size": 14,
+      "weight": 620,
+      "width": 100,
+      "spacing": 0
+    },
+    "forecast": {
+      "angle": 0,
+      "scale": 0.3863,
+      "radius": 130,
+      "size": 12,
+      "weight": 700,
+      "width": 100,
+      "spacing": 0
+    },
+    "dateframe": {
+      "gap": 124,
+      "size": 12,
+      "weight": 650,
+      "width": 100,
+      "spacing": 3
+    },
+    "dotclock": {
+      "scale": 0.7725
+    },
+    "stnum": {
+      "size": 49,
+      "weight": 660,
+      "width": 100,
+      "spacing": 0,
+      "goal": 10000
+    },
+    "stcap": {
+      "size": 15,
+      "weight": 620,
+      "width": 104,
+      "spacing": 0,
+      "goal": 10000
+    },
+    "stchart": {
+      "scale": 0.7725,
+      "goal": 10000
+    },
+    "stfoot": {
+      "size": 15,
+      "weight": 620,
+      "width": 104,
+      "spacing": 0,
+      "goal": 10000
+    },
+    "feels": {
+      "size": 15,
+      "weight": 620,
+      "width": 104,
+      "spacing": 0
+    },
+    "wxdigits": {
+      "size": 165,
+      "weight": 760,
+      "width": 100,
+      "spacing": -5,
+      "size2": 12
+    },
+    "wxcurve": {
+      "scale": 0.3708,
+      "size": 14,
+      "weight": 660,
+      "width": 100,
+      "spacing": 0,
+      "size2": 10
+    },
+    "wxbaro": {
+      "size": 10,
+      "weight": 620,
+      "width": 104,
+      "spacing": 0,
+      "size2": 15
+    },
+    "wxwear": {
+      "scale": 0.7725,
+      "size": 19,
+      "weight": 620,
+      "width": 104,
+      "spacing": 1,
+      "size2": 13
+    },
+    "wxbuddy": {
+      "scale": 0.7725,
+      "size": 23,
+      "weight": 660,
+      "width": 100,
+      "spacing": 0,
+      "size2": 15
+    },
+    "wxpixel": {
+      "scale": 0.7725,
+      "size": 11,
+      "weight": 620,
+      "width": 104,
+      "spacing": 2
+    },
+    "wxweek": {
+      "scale": 0.4249,
+      "size": 12,
+      "weight": 660,
+      "width": 100,
+      "spacing": 0,
+      "size2": 11
+    },
+    "rtime": {
+      "size": 19,
+      "weight": 660,
+      "width": 100,
+      "spacing": 0
+    },
+    "rname": {
+      "size": 42,
+      "weight": 620,
+      "width": 104,
+      "spacing": 0,
+      "span": 224,
+      "span2": 221
+    },
+    "rsong": {
+      "size": 17,
+      "weight": 620,
+      "width": 104,
+      "spacing": 0,
+      "span": 253
+    },
+    "rbtn": {
+      "size": 12,
+      "weight": 620,
+      "width": 104,
+      "spacing": 2,
+      "scale": 0.8034
+    },
+    "rline": {
+      "span": 29
+    },
+    "rrays": {
+      "scale": 0.9348
+    },
+    "sclock": {
+      "scale": 0.68
+    }
+  },
+  "moves": {
+    "wxdigits": {
+      "dy": -94,
+      "size": 39
+    },
+    "wxcurve": {
+      "dy": -57,
+      "size": 70
+    },
+    "wxbaro": {
+      "dy": 77,
+      "size": 46
+    },
+    "wxwear": {
+      "dy": -76,
+      "size": 65
+    },
+    "wxbuddy": {
+      "dy": -85,
+      "size": 63
+    },
+    "wxpixel": {
+      "hidden": true
+    },
+    "wxweek": {
+      "dy": -63,
+      "size": 70
+    }
+  },
+  "fqbn": "esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,FlashMode=qio,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc,UploadSpeed=921600",
+  "partitions": "partitions.csv",
+  "app_max": 6291456,
+  "music_at": 6356992,
+  "fonts_k": 0.7725,
+  "community": {
+    "by": "zimixin",
+    "url": "https://github.com/zimixin"
+  }
+}

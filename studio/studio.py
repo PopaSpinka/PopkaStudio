@@ -6699,9 +6699,11 @@ def main():
         with open(sys.argv[at + 1], "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
         return
-    if "--round-conf" in sys.argv:  # (engine/build.sh: the round board's own, beyond the template's)
-        with open(sys.argv[sys.argv.index("--round-conf") + 1], "w", encoding="utf-8") as f:
-            f.write(cyj(line for lines in ROUND_APP_FONTS.values() for line in lines) + "\n")
+    if "--round-conf" in sys.argv:  # (engine/build.sh: the round board's own, beyond the template's; a smaller round one's — at its share K)
+        at = sys.argv.index("--round-conf")
+        lines, k = [line for lines in ROUND_APP_FONTS.values() for line in lines], float(sys.argv[at + 2]) if len(sys.argv) > at + 2 else 0
+        with open(sys.argv[at + 1], "w", encoding="utf-8") as f:
+            f.write(cyj(compact_fonts(lines, k) if k else lines) + "\n")
         return
     if "--template" in sys.argv:
         print(write_sketch(halowatch_project(), FIRMWARE))

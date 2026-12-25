@@ -72,6 +72,7 @@ The ESP32 tools take about 7 GB and 5–20 minutes. [What it installs, updates, 
 | Waveshare [AMOLED 1.8 V2](https://www.waveshare.com/esp32-s3-touch-amoled-1.8.htm) | 1.8″, 368 × 448 | ESP32-S3 |
 | Waveshare [AMOLED 1.43C](https://www.waveshare.com/esp32-s3-touch-amoled-1.43c.htm) | 1.43″ round, 466 × 466 | ESP32-S3 |
 | Waveshare [LCD 1.83](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.83) | 1.83″, 240 × 284 | ESP32-S3 |
+| Waveshare [LCD 1.85B](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.85B) | 1.85″, 360 × 360, round | ESP32-S3 |
 | Waveshare [LCD 1.47](https://www.waveshare.com/esp32-c6-lcd-1.47.htm) | 1.47″, 172 × 320, big clock only | ESP32-C6 |
 | Waveshare [ESP32-S3-GEEK](https://www.waveshare.com/esp32-s3-geek.htm) | 1.14″, 240 × 135, Wide or Tall | ESP32-S3 |
 | Wireless-Tag [WT32-SC01 Plus](https://www.seeedstudio.com/ESP32-Development-board-WT32-SC01-p-4735.html) | 3.5″, 320 × 480 | ESP32-S3 |
@@ -79,7 +80,7 @@ The ESP32 tools take about 7 GB and 5–20 minutes. [What it installs, updates, 
 | GUITION [ESP32-4848S040](https://www.guition.com/esp32-display-module/4-inch-esp32s3-display-module) | 4″ square, 480 × 480 | ESP32-S3 |
 | Waveshare [P4 LCD 7B](https://www.waveshare.com/esp32-p4-wifi6-touch-lcd-7b.htm) | 7″, 1024 × 600 | ESP32-P4 |
 
-The 1.8, 1.43C and 1.83 were added by [khromov](https://github.com/khromov), the WT32-SC01 Plus by [dimonmontana](https://github.com/dimonmontana), the GUITION by [megane999](https://github.com/megane999). Thank you!
+The 1.8, 1.43C and 1.83 were added by [khromov](https://github.com/khromov), the WT32-SC01 Plus by [dimonmontana](https://github.com/dimonmontana), the GUITION by [megane999](https://github.com/megane999), the LCD 1.85B by [zimixin](https://github.com/zimixin). Thank you!
 
 [What works on each board](docs/boards.md) · [Add your own board](CONTRIBUTING.md)
 

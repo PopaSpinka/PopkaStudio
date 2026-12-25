@@ -38,22 +38,22 @@
 #define RD_AGENT "2.1"
 #define RD_BANDS 23        // the equalizer's rays on a side (radio_net.h measures as many bands)
 // The main screen (466 px): the middles of the lines
-#define RP_TIME_Y 27.0f
+#define RP_TIME_Y HALO_SZ(27.0f)
 // (radio7.html variant 8, 13 Nov 2026: no LIVE, the name raised; STATIONS and VOLUME — words with an icon over each)
-#define RP_NAME_Y 146.0f   // the name's block (two lines of 52 px, or three of 32)
-#define RP_NAME_W 290.0f   // (raised, its first line is between the top rays: ~200 px there at the caps' top)
-#define RP_SONG_Y 241.0f
-#define RP_SONG_W 280.0f
-#define RP_BTN_IC_Y 291.0f // STATIONS and VOLUME: the icons …
-#define RP_BTN_T_Y 316.0f  // … the words under them
+#define RP_NAME_Y HALO_SZ(146.0f)   // the name's block (two lines of 52 px, or three of 32)
+#define RP_NAME_W HALO_SZ(290.0f)   // (raised, its first line is between the top rays: ~200 px there at the caps' top)
+#define RP_SONG_Y HALO_SZ(241.0f)
+#define RP_SONG_W HALO_SZ(280.0f)
+#define RP_BTN_IC_Y HALO_SZ(291.0f) // STATIONS and VOLUME: the icons …
+#define RP_BTN_T_Y HALO_SZ(316.0f)  // … the words under them
                            // (STATIONS and VOLUME stand 65 px left and right of the middle: the editor's layers' dx)
-#define RP_DIV_Y 307.0f
-#define RP_EDGE_H 92.0f    // the bottom-edge button: its height
-#define RP_EDGE_R 227.0f   // … its bottom follows the screen's circle 3 dp in
+#define RP_DIV_Y HALO_SZ(307.0f)
+#define RP_EDGE_H HALO_SZ(92.0f)    // the bottom-edge button: its height
+#define RP_EDGE_R HALO_SZ(227.0f)   // … its bottom follows the screen's circle 3 dp in
 #define RP_A_TOP -64.0f    // the rays' arc, degrees from 3 o'clock (the right side; the left mirrors it)
 #define RP_A_BOT 32.0f
-#define RP_R0 224.0f       // the rays start at the bezel …
-#define RP_LMAX 58.0f      // … and grow inward this much
+#define RP_R0 HALO_SZ(224.0f)       // the rays start at the bezel …
+#define RP_LMAX HALO_SZ(58.0f)      // … and grow inward this much
 #define RD_ORANGE 0xFF8A3D
 #define RD_ON_ORANGE 0x2A1200
 #define RD_RAY 0xFFB98A
@@ -558,7 +558,7 @@ static void radio_tick(float dt) {  // every frame, whatever is on screen
 // color (the rays), color2 (loud), color3 (the loudest), k (how long), p2 — sides (0 — both, 1 — the left, 2 — the
 // right); rplay — color (the button), color2 (its word)
 #define RP_BTN_Y ((RP_BTN_IC_Y + RP_BTN_T_Y) / 2)  // a button's place: between its icon and its word
-#define RP_PLAY_Y (CX + 227 - RP_EDGE_H / 2)       // Play / Stop: the middle of the bottom-edge button
+#define RP_PLAY_Y (CX + HALO_SZ(227.0f) - RP_EDGE_H / 2)       // Play / Stop: the middle of the bottom-edge button
 struct RdPart {
   HaloItem it[3];
   Press press;                  // a button, Play / Stop
@@ -629,9 +629,9 @@ static void radio_update(const FaceScreen &S, float dt) {
       const FaceLayer &L = S.layers[i];
       const FaceRun &R = S.run[i];
       if (L.hidden || !R.rd) continue;
-      if (L.kind == FL_RBTN && fabsf(f.x0 - R.ax) < 58 * fmaxf(1, L.k) && fabsf(f.y0 - R.ay) < 34 * fmaxf(1, L.k))
+      if (L.kind == FL_RBTN && fabsf(f.x0 - R.ax) < HALO_SZ(58.0f) * fmaxf(1, L.k) && fabsf(f.y0 - R.ay) < HALO_SZ(34.0f) * fmaxf(1, L.k))
         rp_armed = L.p2 > 0.5f ? 2 : 0, rp_armed_i = i;
-      else if (L.kind == FL_RPLAY && f.y0 > W - RP_EDGE_H - 6 && fabsf(f.x0 - CX) < 150) rp_armed = 1, rp_armed_i = i;
+      else if (L.kind == FL_RPLAY && f.y0 > W - RP_EDGE_H - HALO_SZ(6.0f) && fabsf(f.x0 - CX) < HALO_SZ(150.0f)) rp_armed = 1, rp_armed_i = i;
     }
   }
   if (f.dragging) rp_armed = rp_armed_i = -1;
@@ -792,21 +792,21 @@ static void radio_part_layout(const FaceScreen &S, int i, float a, const HaloVie
         }
       }
       rp_damage(P, 2166136261u ^ L.color ^ (L.color2 * 3u) ^ (L.color3 * 7u) ^ (uint32_t)(len * 16) ^ (uint32_t)sides * 977u ^ (uint32_t)(a * 256),
-                5, 25, W - 5, 360);  // (the whole arcs when the view, the colours or the length change)
+                HALO_SZ(5), HALO_SZ(25), W - HALO_SZ(5), HALO_SZ(360));  // (the whole arcs when the view, the colours or the length change)
       const uint32_t RC[4] = {L.color, L.color2, L.color3, RD_RAY_OFF};
       for (int c = 0; c < 4; c++)
         for (int k = 0; k <= 16; k++) P.pal[c][k] = halo_565(halo_dim(RC[c], (int)(k * 16 * v.a * a)));
-      rp_box(R, v, sides == 2 ? CX : 5, 25, sides == 1 ? CX : W - 5, 360);
+      rp_box(R, v, sides == 2 ? CX : HALO_SZ(5), HALO_SZ(25), sides == 1 ? CX : W - HALO_SZ(5), HALO_SZ(360));
       break;
     }
     case FL_RPLAY: {  // Stop / Play — the bottom-edge button (the gallery's: pressed — the top corners squeeze)
       const float ep = halo_clamp01(P.press.s.x), ey = W - RP_EDGE_H * 0.6f;
       const bool playing = rd_on && rd_has_cur;
       HaloItem &e = P.it[0];
-      e.kind = HI_EDGE, e.x = CX, e.y = CX, e.r = 227, e.h = RP_EDGE_H, e.w = 300, e.v = 48 + (32 - 48) * ep, e.scale = 1;
+      e.kind = HI_EDGE, e.x = CX, e.y = CX, e.r = HALO_SZ(227), e.h = RP_EDGE_H, e.w = HALO_SZ(300), e.v = HALO_SZ(48 + (32 - 48) * ep), e.scale = 1;
       e.color = L.color, e.alpha = a, e.on_black = true, e.on = nullptr;
-      gl_text_mid(P.it[1], gl_ra_ic24, playing ? RD_STOP : RD_PLAY, rd_mid_ic24, CX - 30, ey, 0.85f, L.color2, a, &e);
-      gl_text_mid(P.it[2], gl_ra_t24, playing ? TR(FL_RPLAY, "Stop", "Стоп") : TR(FL_RPLAY, "Play", "Пуск"), rd_mid_t24, CX + 14, ey, 1, L.color2, a, &e);
+      gl_text_mid(P.it[1], gl_ra_ic24, playing ? RD_STOP : RD_PLAY, rd_mid_ic24, CX - HALO_SZ(30), ey, 0.85f, L.color2, a, &e);
+      gl_text_mid(P.it[2], gl_ra_t24, playing ? TR(FL_RPLAY, "Stop", "Стоп") : TR(FL_RPLAY, "Play", "Пуск"), rd_mid_t24, CX + HALO_SZ(14), ey, 1, L.color2, a, &e);
       for (int j = 0; j < 3; j++) halo_view_commit(P.it[j], v);
       box_add(R.box, e);
       R.ax = CX, R.ay = RP_PLAY_Y;
@@ -925,18 +925,18 @@ static void rd_eq(HaloItem *b, float x, float y, float h, float w, uint32_t c, f
 // middle, 24 px tall at most, standing on a line 12 px below the middle (13 Nov 2026, the user's wish: the heart stays
 // on the right of every card)
 static void rd_eq_circle(HaloItem *b, float cx, float cy, float s, uint32_t c, float a, const HaloView &v, uint8_t mode) {
-  rd_eq(b, cx, cy, 24 * s, 5 * s, c, a, v, mode);
+  rd_eq(b, cx, cy, HALO_SZ(24) * s, HALO_SZ(5) * s, c, a, v, mode);
 }
 #ifdef HALO_ROUND  // (the round board's Browse and the stations: screens of their own)
 // The time at the top of a list: it goes up and fades over the first 36 dp of scrolling (as the gallery's)
 static void rd_list_time(HaloItem &it, const HaloList &l, const HaloView &v) {
   const float k = 1 - halo_clamp01((l.top - l.scroll) / (36 * DP));
-  gl_text_mid(it, gl_ra_t24, rp_time, rd_mid_t24, CX, RP_TIME_Y - 24 * (1 - k), 0.7f + 0.3f * k, RD_TEXT, k, &halo_black);
+  gl_text_mid(it, gl_ra_t24, rp_time, rd_mid_t24, CX, RP_TIME_Y - HALO_SZ(24) * (1 - k), 0.7f + 0.3f * k, RD_TEXT, k, &halo_black);
   halo_view_commit(it, v);
 }
 // A gallery card: the plate (pressed — less round)
 static void rd_card(HaloItem &bg, float cy, float s, float p, float a, uint32_t col, const HaloView &v) {
-  bg.kind = HI_RRECT, bg.x = CX, bg.y = cy, bg.w = 410, bg.h = 104, bg.r = 52 + (36 - 52) * p, bg.scale = s;
+  bg.kind = HI_RRECT, bg.x = CX, bg.y = cy, bg.w = HALO_SZ(410), bg.h = HALO_SZ(104), bg.r = HALO_SZ(52 + (36 - 52) * p), bg.scale = s;
   bg.color = col, bg.alpha = a, bg.on_black = true, bg.on = nullptr;
   halo_view_commit(bg, v);
 }
@@ -950,7 +950,7 @@ static uint8_t rd_edge_mode(int cards) {
   return !rd_has_cur || cards <= 1 ? EB_NONE : cards == 2 ? EB_STILL : EB_GROWS;
 }
 static float rd_list_end(uint8_t mode) {
-  return mode == EB_NONE ? 420 : CX + RP_EDGE_R - RP_EDGE_H - 8;
+  return mode == EB_NONE ? HALO_SZ(420) : CX + RP_EDGE_R - RP_EDGE_H - HALO_SZ(8);
 }
 static float rd_edge_height(const RdEdge &e, const HaloList &l) {
   if (e.mode == EB_NONE) return 0;
@@ -972,21 +972,21 @@ static void rd_edge_update(RdEdge &e, const HaloList &l, float dt) {
   halo_spring_run(e.h, K_EB, dt);
 }
 static bool rd_edge_hit(const RdEdge &e, const HaloFinger &f) {  // (it is over the list: it wins the press)
-  return e.mode != EB_NONE && e.h.x > 60 && f.y0 > CX + RP_EDGE_R - e.h.x && fabsf(f.x0 - CX) < 150;
+  return e.mode != EB_NONE && e.h.x > HALO_SZ(60) && f.y0 > CX + RP_EDGE_R - e.h.x && fabsf(f.x0 - CX) < HALO_SZ(150);
 }
 static void rd_edge_layout(RdEdge &e, const HaloView &v) {
   const float eh = e.h.x, ep = halo_clamp01(e.press.s.x), top = CX + RP_EDGE_R - eh;
   const float a_bg = eh > 1 ? halo_clamp01((eh - 4 * DP) / (26 * DP)) : 0, a_t = eh > 1 ? halo_clamp01((eh - 30 * DP) / (8 * DP)) : 0;
   HaloItem &b = e.bg;  // pressed — the top corners squeeze
-  b.kind = HI_EDGE, b.x = CX, b.y = CX, b.r = RP_EDGE_R, b.h = eh, b.w = 300, b.v = 48 + (32 - 48) * ep, b.scale = 1;
+  b.kind = HI_EDGE, b.x = CX, b.y = CX, b.r = RP_EDGE_R, b.h = eh, b.w = HALO_SZ(300), b.v = HALO_SZ(48 + (32 - 48) * ep), b.scale = 1;
   b.color = RD_ORANGE, b.alpha = a_bg, b.on_black = true, b.on = nullptr;
   halo_view_commit(b, v);
   const float ey = top + fminf(eh, RP_EDGE_H) * 0.465f;  // (full height: where the main screen's Stop has its text)
-  rd_fit(gl_ra_t24, rd_has_cur ? rd_cur.name : "", 186, rp_edge_s, sizeof(rp_edge_s));
+  rd_fit(gl_ra_t24, rd_has_cur ? rd_cur.name : "", HALO_SZ(186), rp_edge_s, sizeof(rp_edge_s));
   const float tw = halo_text_width(gl_ra_t24, rp_edge_s);
-  gl_text_mid(e.t, gl_ra_t24, rp_edge_s, rd_mid_t24, CX + 14, ey, 1, RD_ON_ORANGE, a_t, &b);
+  gl_text_mid(e.t, gl_ra_t24, rp_edge_s, rd_mid_t24, CX + HALO_SZ(14), ey, 1, RD_ON_ORANGE, a_t, &b);
   halo_view_commit(e.t, v);
-  rd_eq(e.eq, CX + 14 - tw / 2 - 20, ey - 9, 18, 4, RD_ON_ORANGE, a_t, v, rd_eq_mode());
+  rd_eq(e.eq, CX + HALO_SZ(14) - tw / 2 - HALO_SZ(20), ey - HALO_SZ(9), HALO_SZ(18), HALO_SZ(4), RD_ON_ORANGE, a_t, v, rd_eq_mode());
 }
 static void rd_edge_draw(const RdEdge &e) {
   halo_item_draw(e.bg), halo_item_draw(e.t);
@@ -996,11 +996,11 @@ static void rd_edge_draw(const RdEdge &e) {
 // ---------- Browse: the catalog's folders, the gallery's cards ----------
 static void rb_enter() {
   float hs[HALO_LIST_MAX];
-  hs[0] = 64;
+  hs[0] = HALO_SZ(64);
   const int n = min(RD_FOLDER_N, min(RD_FOLDER_MAX, HALO_LIST_MAX - 1));
-  for (int i = 0; i < n; i++) hs[i + 1] = 104;
+  for (int i = 0; i < n; i++) hs[i + 1] = HALO_SZ(104);
   const uint8_t mode = rd_edge_mode(n);
-  halo_list_init(ru->b_list, hs, n + 1, 64, rd_list_end(mode), true);
+  halo_list_init(ru->b_list, hs, n + 1, HALO_SZ(64), rd_list_end(mode), true);
   rd_edge_reset(ru->b_edge, ru->b_list, mode);
   rb_armed = -1;
 }
@@ -1032,7 +1032,7 @@ static void rb_update(float dt) {
   rd_edge_update(e, l, dt);
   if (f.pressed) {
     const int i = halo_list_hit(l, f.y0);
-    rb_armed = i > 0 && fabsf(f.x0 - CX) < 205 * l.fx[i].s ? i : -1;
+    rb_armed = i > 0 && fabsf(f.x0 - CX) < HALO_SZ(205) * l.fx[i].s ? i : -1;
     e.armed = rd_edge_hit(e, f);
     if (e.armed) rb_armed = -1;
   }
@@ -1059,7 +1059,7 @@ static void rb_layout(const HaloView &view) {
   HaloList &l = u.b_list;
   rd_list_time(u.b_time, l, v);
   const HaloListFx &hd = l.fx[0];
-  gl_text_mid(u.b_head, gl_ra_n32, TR(FL_RBROWSE, "Radio", "Радио"), rd_mid_n32, CX, hd.top + 32 * hd.s, hd.s, RD_TEXT, hd.a_bg, &halo_black);
+  gl_text_mid(u.b_head, gl_ra_n32, TR(FL_RBROWSE, "Radio", "Радио"), rd_mid_n32, CX, hd.top + HALO_SZ(32) * hd.s, hd.s, RD_TEXT, hd.a_bg, &halo_black);
   halo_view_commit(u.b_head, v);
   bool eq = false;
   rb_v0 = RD_FOLDER_MAX, rb_v1 = 0;
@@ -1068,16 +1068,16 @@ static void rb_layout(const HaloView &view) {
     const HaloListFx &fx = l.fx[i + 1];
     const bool vis = halo_list_item_visible(l, i + 1), cur = i == rd_folder;
     if (vis) rb_v0 = min(rb_v0, i), rb_v1 = i + 1;
-    const float s = fx.s, x0 = CX - 205 * s, y0 = fx.top, cy = y0 + 52 * s, ac = vis ? fx.a_c : 0;
+    const float s = fx.s, x0 = CX - HALO_SZ(205) * s, y0 = fx.top, cy = y0 + HALO_SZ(52) * s, ac = vis ? fx.a_c : 0;
     rd_card(u.b_card[i], cy, s, halo_clamp01(u.b_press[i + 1].s.x), vis ? fx.a_bg : 0, RD_CARD, v);
     HaloItem &dc = u.b_dot[i];
-    dc.kind = HI_CIRCLE, dc.x = x0 + 56 * s, dc.y = cy, dc.r = 32, dc.scale = s, dc.color = fd.col, dc.alpha = ac;
+    dc.kind = HI_CIRCLE, dc.x = x0 + HALO_SZ(56) * s, dc.y = cy, dc.r = HALO_SZ(32), dc.scale = s, dc.color = fd.col, dc.alpha = ac;
     dc.on_black = true, dc.on = nullptr;
     const bool eqc = cur && rd_on;  // the folder on the dial, the radio on: the equalizer in its circle, not its icon
     const float ef = eqc ? rd_eq_fade() : 0;
-    gl_text_mid(u.b_ic[i], gl_ra_ic24, RD_FIC[fd.icon % 5], rd_mid_ic24, x0 + 56 * s, cy, s * 1.08f, 0x1B1B1F,
+    gl_text_mid(u.b_ic[i], gl_ra_ic24, RD_FIC[fd.icon % 5], rd_mid_ic24, x0 + HALO_SZ(56) * s, cy, s * 1.08f, 0x1B1B1F,
                 ac * (1 - ef), &dc);
-    gl_text_base(u.b_text[i], gl_ra_t24, rd_fname(fd.name), x0 + 104 * s, y0 + 46 * s, s, RD_TEXT, ac, &u.b_card[i]);
+    gl_text_base(u.b_text[i], gl_ra_t24, rd_fname(fd.name), x0 + HALO_SZ(104) * s, y0 + HALO_SZ(46) * s, s, RD_TEXT, ac, &u.b_card[i]);
     const char *sub = fd.kind == RF_TOP ? TR(FL_RBROWSE, "most listened", "популярные") : fd.kind == RF_TAG ? TR(FL_RBROWSE, "genre", "жанр")
                     : fd.kind == RF_CC ? TR(FL_RBROWSE, "country", "страна") : nullptr;
     if (cur)
@@ -1090,9 +1090,9 @@ static void rb_layout(const HaloView &view) {
                n10 == 1 && n100 != 11 ? "станция" : n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14) ? "станции" : "станций");
     } else if (!sub) snprintf(u.b_sub_s[i], sizeof(u.b_sub_s[i]), "%d station%s", rd_fav_n, rd_fav_n == 1 ? "" : "s");
     else strlcpy(u.b_sub_s[i], sub, sizeof(u.b_sub_s[i]));
-    gl_text_base(u.b_sub[i], gl_ra_t20, u.b_sub_s[i], x0 + 104 * s, y0 + 80 * s, s, RD_DIM, ac, &u.b_card[i]);
+    gl_text_base(u.b_sub[i], gl_ra_t20, u.b_sub_s[i], x0 + HALO_SZ(104) * s, y0 + HALO_SZ(80) * s, s, RD_DIM, ac, &u.b_card[i]);
     for (HaloItem *it : {&dc, &u.b_ic[i], &u.b_text[i], &u.b_sub[i]}) halo_view_commit(*it, v);
-    if (eqc) eq = true, rd_eq_circle(u.b_eq, x0 + 56 * s, cy, s, 0x1B1B1F, ac * ef, v, rd_eq_mode());
+    if (eqc) eq = true, rd_eq_circle(u.b_eq, x0 + HALO_SZ(56) * s, cy, s, 0x1B1B1F, ac * ef, v, rd_eq_mode());
   }
   if (!eq)
     for (auto &e : u.b_eq) e.alpha = 0, halo_view_commit(e, v);
@@ -1119,15 +1119,15 @@ static const HaloScreen *rb_screen() {
 static void rs_rows_init() {
   RdUi &u = *ru;
   float hs[HALO_LIST_MAX];
-  hs[0] = 64;
+  hs[0] = HALO_SZ(64);
   const int n = u.s_state == 1 ? u.s_n : 0;
-  for (int i = 0; i < n; i++) hs[i + 1] = 104;
+  for (int i = 0; i < n; i++) hs[i + 1] = HALO_SZ(104);
   const uint8_t mode = rd_edge_mode(n);
-  halo_list_init(u.s_list, hs, n + 1, 64, rd_list_end(mode), true);
+  halo_list_init(u.s_list, hs, n + 1, HALO_SZ(64), rd_list_end(mode), true);
   rd_edge_reset(u.s_edge, u.s_list, mode);
   for (int i = 0; i < n; i++) {
     const RdSt &s = u.s_rows[i];
-    rd_fit(gl_ra_t24, s.name, 226, u.s_name_s[i], sizeof(u.s_name_s[i]));
+    rd_fit(gl_ra_t24, s.name, HALO_SZ(226), u.s_name_s[i], sizeof(u.s_name_s[i]));
     snprintf(u.s_sub_s[i], sizeof(u.s_sub_s[i]), "%s%sMP3 %d", s.cc, s.cc[0] ? " \xC2\xB7 " : "", s.kbps);
   }
 }
@@ -1182,12 +1182,12 @@ static void rs_update(float dt) {
     rs_armed = rs_heart = -1, rs_btn_armed = false;
     e.armed = rd_edge_hit(e, f);
     if (e.armed) (void)0;  // (the button is over the list: it wins the press)
-    else if (u.s_state == 2 && fabsf(f.y0 - 274) < 26 && fabsf(f.x0 - CX) < 62) rs_btn_armed = true;
+    else if (u.s_state == 2 && fabsf(f.y0 - HALO_SZ(274)) < HALO_SZ(26) && fabsf(f.x0 - CX) < HALO_SZ(62)) rs_btn_armed = true;
     else {
       const int i = halo_list_hit(l, f.y0);
       const float s = i >= 0 ? l.fx[i].s : 1;
-      if (i > 0 && fabsf(f.x0 - CX) < 205 * s) {
-        if (f.x0 > CX + (205 - 84) * s) rs_heart = i - 1;
+      if (i > 0 && fabsf(f.x0 - CX) < HALO_SZ(205) * s) {
+        if (f.x0 > CX + HALO_SZ(205 - 84) * s) rs_heart = i - 1;
         else rs_armed = i;
       }
     }
@@ -1213,7 +1213,7 @@ static void rs_layout(const HaloView &view) {
   const RdFolder &fd = RD_FOLDER[u.s_folder];
   rd_list_time(u.s_time, l, v);
   const HaloListFx &hd = l.fx[0];
-  gl_text_mid(u.s_head, gl_ra_n32, rd_fname(fd.name), rd_mid_n32, CX, hd.top + 32 * hd.s, hd.s, RD_TEXT, hd.a_bg, &halo_black);
+  gl_text_mid(u.s_head, gl_ra_n32, rd_fname(fd.name), rd_mid_n32, CX, hd.top + HALO_SZ(32) * hd.s, hd.s, RD_TEXT, hd.a_bg, &halo_black);
   halo_view_commit(u.s_head, v);
   const int n = u.s_state == 1 ? u.s_n : 0;
   bool eq = false;
@@ -1229,52 +1229,52 @@ static void rs_layout(const HaloView &view) {
     rs_v0 = min(rs_v0, i), rs_v1 = i + 1;
     const RdSt &s = u.s_rows[i];
     const HaloListFx &fx = l.fx[i + 1];
-    const float sc = fx.s, x0 = CX - 205 * sc, y0 = fx.top, cy = y0 + 52 * sc, ac = fx.a_c;
+    const float sc = fx.s, x0 = CX - HALO_SZ(205) * sc, y0 = fx.top, cy = y0 + HALO_SZ(52) * sc, ac = fx.a_c;
     const bool cur = rd_has_cur && !strcmp(rd_cur.url, s.url), fav = rd_fav_find(s.url) >= 0;
     rd_card(u.s_card[i], cy, sc, halo_clamp01(u.s_press[i + 1].s.x), fx.a_bg, RD_CARD, v);
     HaloItem &lg = u.s_logo[i];
-    lg.kind = HI_CIRCLE, lg.x = x0 + 56 * sc, lg.y = cy, lg.r = 32, lg.scale = sc, lg.color = s.col, lg.alpha = ac;
+    lg.kind = HI_CIRCLE, lg.x = x0 + HALO_SZ(56) * sc, lg.y = cy, lg.r = HALO_SZ(32), lg.scale = sc, lg.color = s.col, lg.alpha = ac;
     lg.on_black = true, lg.on = nullptr;
     const int ml = strlen(s.mono);
     const bool big = ml <= 2 || (ml <= 4 && (uint8_t)s.mono[0] >= 0x80);  // (two letters, Latin or not)
     const bool eqc = cur && rd_on;  // the station on, the radio on: the equalizer in its circle, not its letters
     const float ef = eqc ? rd_eq_fade() : 0;
-    gl_text_mid(u.s_mono[i], big ? gl_ra_t24 : gl_ra_t14, s.mono, big ? rd_mid_t24 : rd_mid_t14, x0 + 56 * sc, cy, sc,
+    gl_text_mid(u.s_mono[i], big ? gl_ra_t24 : gl_ra_t14, s.mono, big ? rd_mid_t24 : rd_mid_t14, x0 + HALO_SZ(56) * sc, cy, sc,
                 rd_ink(s.col), ac * (1 - ef), &lg);
-    gl_text_base(u.s_name[i], gl_ra_t24, u.s_name_s[i], x0 + 104 * sc, y0 + 46 * sc, sc, cur ? rd_light(s.col) : RD_TEXT, ac, &u.s_card[i]);
-    gl_text_base(u.s_sub[i], gl_ra_t20, u.s_sub_s[i], x0 + 104 * sc, y0 + 80 * sc, sc, RD_DIM, ac, &u.s_card[i]);
+    gl_text_base(u.s_name[i], gl_ra_t24, u.s_name_s[i], x0 + HALO_SZ(104) * sc, y0 + HALO_SZ(46) * sc, sc, cur ? rd_light(s.col) : RD_TEXT, ac, &u.s_card[i]);
+    gl_text_base(u.s_sub[i], gl_ra_t20, u.s_sub_s[i], x0 + HALO_SZ(104) * sc, y0 + HALO_SZ(80) * sc, sc, RD_DIM, ac, &u.s_card[i]);
     const bool pop = fav && rd_pop_url == rd_hash(s.url) && halo_ms() - rd_pop_at < 450;
     const float bounce = pop ? 1 + 0.4f * sinf((halo_ms() - rd_pop_at) / 450.0f * HALO_PI) : 1;
-    gl_text_mid(u.s_heart[i], gl_ra_ic24, RD_HEART, rd_mid_ic24, x0 + 362 * sc, cy, sc * 1.08f * bounce,
+    gl_text_mid(u.s_heart[i], gl_ra_ic24, RD_HEART, rd_mid_ic24, x0 + HALO_SZ(362) * sc, cy, sc * 1.08f * bounce,
                 fav ? RD_PINK : 0x55555B, ac, &u.s_card[i]);  // (the heart on every card: the playing one's too)
     for (HaloItem *it : its) halo_view_commit(*it, v);
-    if (eqc) eq = true, rd_eq_circle(u.s_eq, x0 + 56 * sc, cy, sc, rd_ink(s.col), ac * ef, v, rd_eq_mode());
+    if (eqc) eq = true, rd_eq_circle(u.s_eq, x0 + HALO_SZ(56) * sc, cy, sc, rd_ink(s.col), ac * ef, v, rd_eq_mode());
   }
   if (!eq)
     for (auto &e : u.s_eq) e.alpha = 0, halo_view_commit(e, v);
   // Loading: three grey cards, breathing; failed: a word and Retry; empty: a word
   const float br = 0.55f + 0.45f * sinf(rd_clock * 5);
   for (int r = 0; r < 3; r++) {
-    const float cy = 128 + 52 + r * 112, x0 = CX - 205;
+    const float cy = HALO_SZ(128 + 52 + r * 112), x0 = CX - HALO_SZ(205);
     for (int k = 0; k < 4; k++) {
       HaloItem &it = u.s_shim[r][k];
       it.kind = k == 1 ? HI_CIRCLE : HI_RRECT, it.scale = 1, it.on_black = true, it.on = nullptr;
       it.color = k ? 0x3A3C41 : 0x1F2023, it.alpha = u.s_state == 0 ? (k ? br : 1) : 0;
-      if (!k) it.x = CX, it.y = cy, it.w = 410, it.h = 104, it.r = 52;
-      else if (k == 1) it.x = x0 + 56, it.y = cy, it.r = 32;
-      else it.x = x0 + 104 + (k == 2 ? 90 - r * 10 : 55), it.y = cy + (k == 2 ? -12 : 16), it.w = k == 2 ? 180 - r * 20 : 110, it.h = k == 2 ? 16 : 12, it.r = it.h / 2;
+      if (!k) it.x = CX, it.y = cy, it.w = HALO_SZ(410), it.h = HALO_SZ(104), it.r = HALO_SZ(52);
+      else if (k == 1) it.x = x0 + HALO_SZ(56), it.y = cy, it.r = HALO_SZ(32);
+      else it.x = x0 + HALO_SZ(104 + (k == 2 ? 90 - r * 10 : 55)), it.y = cy + HALO_SZ((k == 2 ? -12 : 16)), it.w = HALO_SZ((k == 2 ? 180 - r * 20 : 110)), it.h = HALO_SZ((k == 2 ? 16 : 12)), it.r = it.h / 2;
       halo_view_commit(it, v);
     }
   }
   const char *msg = u.s_state == 2 ? (rn_net == RN_NOWIFI ? TR(FL_RFOLDER, "No Wi-Fi", "Нет Wi-Fi") : TR(FL_RFOLDER, "No connection", "Нет связи"))
                     : u.s_state == 1 && !u.s_n ? (fd.kind == RF_FAV ? TR(FL_RFOLDER, "No favorites yet", "Избранного нет") : TR(FL_RFOLDER, "Nothing here", "Пусто"))
                     : "";
-  gl_text_mid(u.s_msg, gl_ra_t24, msg, rd_mid_t24, CX, 214, 1, RD_DIM, *msg ? 1 : 0, &halo_black);
+  gl_text_mid(u.s_msg, gl_ra_t24, msg, rd_mid_t24, CX, HALO_SZ(214), 1, RD_DIM, *msg ? 1 : 0, &halo_black);
   halo_view_commit(u.s_msg, v);
   HaloItem &rb = u.s_btn;
-  rb.kind = HI_RRECT, rb.x = CX, rb.y = 274, rb.w = 124, rb.h = 52, rb.r = 26, rb.scale = 1, rb.color = RD_CARD;
+  rb.kind = HI_RRECT, rb.x = CX, rb.y = HALO_SZ(274), rb.w = HALO_SZ(124), rb.h = HALO_SZ(52), rb.r = HALO_SZ(26), rb.scale = 1, rb.color = RD_CARD;
   rb.alpha = u.s_state == 2 ? 1 : 0, rb.on_black = true, rb.on = nullptr;
-  gl_text_mid(u.s_btn_t, gl_ra_t20, TR(FL_RFOLDER, "Retry", "Повтор"), rd_mid_t20, CX, 274, 1, RD_TEXT, rb.alpha, &rb);
+  gl_text_mid(u.s_btn_t, gl_ra_t20, TR(FL_RFOLDER, "Retry", "Повтор"), rd_mid_t20, CX, HALO_SZ(274), 1, RD_TEXT, rb.alpha, &rb);
   halo_view_commit(rb, v), halo_view_commit(u.s_btn_t, v);
   rd_edge_layout(u.s_edge, v);  // what plays (a tap — back to the main screen)
 }

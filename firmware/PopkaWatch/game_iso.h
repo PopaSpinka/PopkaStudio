@@ -8,9 +8,9 @@
 // Included from games.h.
 
 #define IS_G 13
-#define IS_K 20.0f    // half a tile's width, px
-#define IS_H 24.0f    // a cube's height, px
-#define IS_Y0 130.0f  // where cell (0, 0) is: the board's middle at y 250
+#define IS_K HALO_SZ(20.0f)    // half a tile's width, px
+#define IS_H HALO_SZ(24.0f)    // a cube's height, px
+#define IS_Y0 HALO_SZ(130.0f)  // where cell (0, 0) is: the board's middle at y 250
 #define IS_SC (IS_K / 15)  // (the mockup's sizes were for 15)
 struct IsItem {
   float x, y, z, h, s;  // cells; the floor; height (cubes); half its side (cells)
@@ -227,7 +227,7 @@ static void iso_draw() {
 #ifdef HALO_ROUND
   // The sky: a gradient, row by row
   for (int r = hb.y; r < hb.y + hb.rows; r++) {
-    const float t = halo_clamp01((r - gm_y(0)) / (466 * gm_v.s));
+    const float t = halo_clamp01((r - gm_y(0)) / (HALO_SZ(466) * gm_v.s));
     halo_span(halo_row(r), hb.x0, hb.x1, halo_565(gm_col(gm_rgb_mix(0x0C1A2A, 0x05080D, t))));
   }
 #endif
