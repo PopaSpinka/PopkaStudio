@@ -41,10 +41,10 @@
 #include <driver/gpio.h>
 #include <driver/i2c_master.h>
 
-#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183)
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183) || defined(HALO_BOARD_LCD185B)
 #define HT_REG_REPORT 1  // a report in registers 0x02..0x06 (FT3168, CST820, CST816), not the CST9217's
 #endif
-#ifdef HALO_BATTERY_ADC
+#if defined(HALO_BATTERY_ADC) || defined(HALO_BATTERY_BQ27220)
 #include <driver/usb_serial_jtag.h>
 #include <esp_adc/adc_cali.h>
 #include <esp_adc/adc_cali_scheme.h>
@@ -155,7 +155,8 @@ static int8_t battery_percent(const HaloBattery &b, uint8_t s2) {  // s2 — the
 }
 #endif
 
-#ifdef HALO_BATTERY_ADC
+#if defined(HALO_BATTERY_ADC) || defined(HALO_BATTERY_BQ27220)
+#ifndef HALO_BATTERY_BQ27220
 // The 1.43C: no power chip. The battery — half its voltage on an ADC pin (200 k / 200 k and 100 nF: 16 readings, the
 // chip's own calibration); its charger (ETA6098) says one thing, STAT low — charging. USB itself is on no pin: "on USB"
 // is charging, or a computer talking (its frames: usb_serial_jtag_is_connected) — a charger with the battery full is
@@ -247,6 +248,45 @@ bool ht_usb_now() {
   ht_bus_unlock();
   return batt.ok && batt.usb;
 }
+#else  // HALO_BATTERY_BQ27220: the LCD 1.85B's fuel gauge (BQ27220, I2C 0x55)
+static i2c_master_dev_handle_t bq;
+static bool bq_word(uint8_t reg, uint16_t *v) {
+  uint8_t r[2] = {0, 0};
+  if (!bq || i2c_master_transmit_receive(bq, &reg, 1, r, 2, 20) != ESP_OK) return false;
+  *v = (uint16_t)(r[0] | (uint16_t)r[1] << 8);
+  return true;
+}
+static void battery_poll() {
+  if (!bq || (batt.ok && millis() - batt_at < 2000)) return;
+  batt_at = millis();
+  uint16_t bs = 0, ops = 0;
+  if (!bq_word(0x0A, &bs) || !bq_word(0x3A, &ops)) return;  // a failed read is no news
+  const bool present = (bs & (1u << 3)) != 0;
+  const bool initialized = (ops & (1u << 5)) && !(ops & (1u << 10));
+  HaloBattery b = {};
+  b.ok = true, b.present = present, b.percent = -1;
+  b.usb = usb_serial_jtag_is_connected();
+  if (present && initialized) {
+    uint16_t mv = 0, cur = 0, soc = 0;
+    if (!bq_word(0x08, &mv) || !bq_word(0x0C, &cur) || !bq_word(0x2C, &soc)) return;
+    b.mv = mv, b.percent = (int8_t)constrain((int)soc, 0, 100);
+    const int16_t ma = (int16_t)cur;
+    b.charging = ma > 0 && !(bs & 1u);  // current into the cell, not flagging discharge
+    if (b.charging) b.usb = true;
+    b.vsys_mv = b.usb ? 0 : mv;
+  }
+  portENTER_CRITICAL(&batt_mux);
+  batt = b;
+  portEXIT_CRITICAL(&batt_mux);
+}
+bool ht_usb_now() {
+  ht_bus_lock();
+  batt_at = millis() - 2001;
+  battery_poll();
+  ht_bus_unlock();
+  return batt.ok && batt.usb;
+}
+#endif
 #else
 static void battery_poll() {
   if (!pmu) return;
@@ -691,7 +731,7 @@ i2c_master_dev_t *ht_i2c_device(uint8_t addr) {
   return i2c_master_bus_add_device(bus, &dc, &h) == ESP_OK ? h : nullptr;
 }
 
-#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183)
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183) || defined(HALO_BOARD_LCD185B)
 void ht_mic_chip_down(bool down) {
   static i2c_master_dev_t *adc;
   if (!adc) adc = ht_i2c_device(0x40);
@@ -1081,8 +1121,8 @@ bool ht_begin() {
   delay(10);
   gpio_set_level((gpio_num_t)HALO_PIN_TP_RST, 1);
 #endif
-#if defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183)
-#if defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183)  // (its reset was just now: the chip answers ~50 ms
+#if defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183) || defined(HALO_BOARD_LCD185B)
+#if defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183) || defined(HALO_BOARD_LCD185B)  // (its reset was just now: the chip answers ~50 ms
                                                                   // later — asked up to 300 ms)
   bool found = false;
   for (int i = 0; i < 6 && !found; i++) delay(50), found = i2c_master_probe(bus, HALO_TOUCH_ADDR, 50) == ESP_OK;
@@ -1121,9 +1161,15 @@ bool ht_begin() {
   delay(50);
   const bool found = i2c_master_probe(bus, 0x5A, 50) == ESP_OK;
 #endif
-#ifdef HALO_BATTERY_ADC  // (no power chip on the bus: the battery — an ADC pin)
+#if defined(HALO_BATTERY_ADC) || defined(HALO_BATTERY_BQ27220)  // (no AXP PMIC on the bus)
+#ifdef HALO_BATTERY_ADC  // (the 1.43C: the battery — an ADC pin)
   const bool bat_ok = bat_begin();
-  ht_mic_chip_down(true);  // (the ES7210's reset leaves all four channels powered, and its LDO is always on: down till used)
+#else  // (the LCD 1.85B: the BQ27220 fuel gauge)
+  dc.device_address = 0x55;
+  if (i2c_master_probe(bus, 0x55, 50) == ESP_OK) i2c_master_bus_add_device(bus, &dc, &bq);
+  const bool bat_ok = bq != nullptr;
+#endif
+  ht_mic_chip_down(true);  // (the ES7210's reset leaves all four channels powered: down till used)
 #else
   // Чип питания: прерывания короткого и долгого нажатия PWR (регистр 0x41, биты 3 и 2), старые флаги — сбросить
   dc.device_address = 0x34;
@@ -1152,6 +1198,11 @@ bool ht_begin() {
 #ifdef HALO_BATTERY_ADC
     LOG("battery: %s, %d%% (by its voltage), %u mV, usb %s, %s (no power chip: an ADC pin and the charger's STAT)\n",
         b.present ? "present" : "none", b.percent, b.mv, b.usb ? "yes" : "no", b.charging ? "charging" : "not charging");
+    return;
+#endif
+#ifdef HALO_BATTERY_BQ27220
+    LOG("battery: %s, %d%% (BQ27220), %u mV, usb %s, %s\n", b.present ? "present" : "none", b.percent, b.mv,
+        b.usb ? "yes" : "no", b.charging ? "charging" : "not charging");
     return;
 #endif
     LOG("battery: %s, %d%%, %u mV, usb %s (%u mV), %s; system %u mV, power chip %.1f C\n", b.present ? "present" : "none",
@@ -1278,6 +1329,9 @@ bool ht_begin() {
 #elif defined(HALO_BOARD_LCD183)
   LOG("touch: CST816 %s (id 0x%02X, INT mode 0x%02X), PWR button (AXP2101) %s\n", found ? "ok" : "NOT FOUND", tp_id,
       tp_mode, pmu ? "ok" : "NOT FOUND");
+#elif defined(HALO_BOARD_LCD185B)
+  LOG("touch: CST816S %s (id 0x%02X, INT mode 0x%02X), battery gauge BQ27220 %s\n", found ? "ok" : "NOT FOUND", tp_id,
+      tp_mode, bat_ok ? "ok" : "NOT FOUND");
 #else
   LOG("touch: CST9217 %s, PWR button (AXP2101) %s\n", found ? "ok" : "NOT FOUND", pmu ? "ok" : "NOT FOUND");
 #endif

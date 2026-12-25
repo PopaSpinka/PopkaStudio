@@ -140,6 +140,47 @@
 #define HALO_IMU_INT_NAME "INT1"
 #define HALO_TOUCH_ADDR 0x15
 #define HALO_RTC_PCF85063 1
+#elif defined(HALO_BOARD_LCD185B)
+// Waveshare ESP32-S3-Touch-LCD-1.85B (-DHALO_BOARD_LCD185B): an ESP32-S3R8 with 8 MB PSRAM and 16 MB flash, a round
+// 360 × 360 IPS LCD (ST77916 on QSPI, four data lines, no D/C pin, PWM backlight, no TE), a CST816S touch, an ES8311
+// speaker codec and ES7210 microphones on their own pins, QMI8658, PCF85063A, a BQ27220 fuel gauge and a four-bit
+// SDMMC card slot. The IMU's interrupt is not wired to the ESP32 (its flag is polled over I2C: HALO_IMU_POLLED); the
+// PWR button only switches the board's power itself, no pin tells of it (Waveshare's pin table and BSP)
+#define HALO_PIN_LCD_SCLK 40
+#define HALO_PIN_LCD_D0 46
+#define HALO_PIN_LCD_D1 45
+#define HALO_PIN_LCD_D2 42
+#define HALO_PIN_LCD_D3 41
+#define HALO_PIN_LCD_CS 21
+#define HALO_PIN_LCD_RST 3
+#define HALO_PIN_LCD_BL 5    // the backlight (PWM)
+#define HALO_PIN_SDA 11
+#define HALO_PIN_SCL 10
+#define HALO_PIN_TP_INT 4
+#define HALO_PIN_TP_RST 1
+#define HALO_PIN_BOOT 0
+#define HALO_PIN_IMU_INT1 -1  // not wired to the ESP32 (polled over I2C)
+#define HALO_PIN_BCLK 48
+#define HALO_PIN_LRCK 38
+#define HALO_PIN_DOUT 47
+#define HALO_PIN_DIN 39  // ← ES7210 SDOUT1 (microphones 1 and 2)
+#define HALO_PIN_PA 9
+#define HALO_PIN_MCLK 2
+#define HALO_IMU_WOM_PIN 0x80  // CAL1_H[7:6]: INT1, starting high
+#define HALO_IMU_INT_OUT 0x08  // CTRL1: INT1 output on
+#define HALO_IMU_INT_NAME "INT1"
+#define HALO_IMU_POLLED 1      // no INT1 pin: its wake-on-motion flag read over I2C
+#define HALO_TOUCH_ADDR 0x15
+#define HALO_RTC_PCF85063 1
+#define HALO_BATTERY_BQ27220 1  // the battery gauge (I2C 0x55), not a PMIC
+#define HALO_SD_MMC 1           // four-bit SDMMC slot
+#define HALO_SD_CLK 15
+#define HALO_SD_CMD 14
+#define HALO_SD_D0 16
+#define HALO_SD_D1 17
+#define HALO_SD_D2 12
+#define HALO_SD_D3 13
+#define HALO_SD_CS -1           // (SD_MMC: no chip-select pin)
 #else
 #define HALO_PIN_SD0 4
 #define HALO_PIN_SD1 5
@@ -184,7 +225,7 @@
 // The audio bus and both codecs off when idle (halo_audio.cpp: the 2.06's, 1 Dec 2026): on a board that lives on its
 // battery. The 1.43C too — its codecs' LDO is always on, so only their own power-down saves anything. The LCD 1.83 too —
 // the 2.06's two codecs, a battery
-#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183)
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183) || defined(HALO_BOARD_LCD185B)
 #define HALO_AUDIO_PARK 1
 #endif
 // The 1.75 G can park it too, but only a firmware that asks — halo_audio_keep(false): the GPS map with the phone link

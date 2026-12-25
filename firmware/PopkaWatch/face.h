@@ -41,9 +41,9 @@
 #define FACE_SCALE 1.2f  // the face is 1.2x the mockup (keep in sync with halo.conf and FACE_SCALE in gen_icons.py)
 // Mockup coordinates -> screen, scaled around the screen center; sizes and offsets — just times FACE_SCALE
 static inline float fsc(float v) {
-  return CX + (v - CX) * FACE_SCALE;
+  return HALO_FSC(v, FACE_SCALE);
 }
-#define FACE_LIFT -3.5f
+#define FACE_LIFT HALO_SZ(-3.5f)
 // Mockup measurements, board px
 #define FACE_DATE_Y (fsc(116.0f) - FACE_LIFT)   // middle of the date's capitals
 #define FACE_TIME_Y (fsc(219.2f) - FACE_LIFT)   // middle of the clock digits

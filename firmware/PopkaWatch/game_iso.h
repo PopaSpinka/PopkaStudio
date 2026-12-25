@@ -8,9 +8,9 @@
 // Included from games.h.
 
 #define IS_G 13
-#define IS_K 20.0f    // half a tile's width, px
-#define IS_H 24.0f    // a cube's height, px
-#define IS_Y0 130.0f  // where cell (0, 0) is: the board's middle at y 250
+#define IS_K HALO_SZ(20.0f)    // half a tile's width, px
+#define IS_H HALO_SZ(24.0f)    // a cube's height, px
+#define IS_Y0 HALO_SZ(130.0f)  // where cell (0, 0) is: the board's middle at y 250
 #define IS_SC (IS_K / 15)  // (the mockup's sizes were for 15)
 struct IsItem {
   float x, y, z, h, s;  // cells; the floor; height (cubes); half its side (cells)

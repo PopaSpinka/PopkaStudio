@@ -38,22 +38,22 @@
 #define RD_AGENT "2.1"
 #define RD_BANDS 23        // the equalizer's rays on a side (radio_net.h measures as many bands)
 // The main screen (466 px): the middles of the lines
-#define RP_TIME_Y 27.0f
+#define RP_TIME_Y HALO_SZ(27.0f)
 // (radio7.html variant 8, 13 Nov 2026: no LIVE, the name raised; STATIONS and VOLUME — words with an icon over each)
-#define RP_NAME_Y 146.0f   // the name's block (two lines of 52 px, or three of 32)
-#define RP_NAME_W 290.0f   // (raised, its first line is between the top rays: ~200 px there at the caps' top)
-#define RP_SONG_Y 241.0f
-#define RP_SONG_W 280.0f
-#define RP_BTN_IC_Y 291.0f // STATIONS and VOLUME: the icons …
-#define RP_BTN_T_Y 316.0f  // … the words under them
+#define RP_NAME_Y HALO_SZ(146.0f)   // the name's block (two lines of 52 px, or three of 32)
+#define RP_NAME_W HALO_SZ(290.0f)   // (raised, its first line is between the top rays: ~200 px there at the caps' top)
+#define RP_SONG_Y HALO_SZ(241.0f)
+#define RP_SONG_W HALO_SZ(280.0f)
+#define RP_BTN_IC_Y HALO_SZ(291.0f) // STATIONS and VOLUME: the icons …
+#define RP_BTN_T_Y HALO_SZ(316.0f)  // … the words under them
                            // (STATIONS and VOLUME stand 65 px left and right of the middle: the editor's layers' dx)
-#define RP_DIV_Y 307.0f
-#define RP_EDGE_H 92.0f    // the bottom-edge button: its height
-#define RP_EDGE_R 227.0f   // … its bottom follows the screen's circle 3 dp in
+#define RP_DIV_Y HALO_SZ(307.0f)
+#define RP_EDGE_H HALO_SZ(92.0f)    // the bottom-edge button: its height
+#define RP_EDGE_R HALO_SZ(227.0f)   // … its bottom follows the screen's circle 3 dp in
 #define RP_A_TOP -64.0f    // the rays' arc, degrees from 3 o'clock (the right side; the left mirrors it)
 #define RP_A_BOT 32.0f
-#define RP_R0 224.0f       // the rays start at the bezel …
-#define RP_LMAX 58.0f      // … and grow inward this much
+#define RP_R0 HALO_SZ(224.0f)       // the rays start at the bezel …
+#define RP_LMAX HALO_SZ(58.0f)      // … and grow inward this much
 #define RD_ORANGE 0xFF8A3D
 #define RD_ON_ORANGE 0x2A1200
 #define RD_RAY 0xFFB98A
@@ -558,7 +558,7 @@ static void radio_tick(float dt) {  // every frame, whatever is on screen
 // color (the rays), color2 (loud), color3 (the loudest), k (how long), p2 — sides (0 — both, 1 — the left, 2 — the
 // right); rplay — color (the button), color2 (its word)
 #define RP_BTN_Y ((RP_BTN_IC_Y + RP_BTN_T_Y) / 2)  // a button's place: between its icon and its word
-#define RP_PLAY_Y (CX + 227 - RP_EDGE_H / 2)       // Play / Stop: the middle of the bottom-edge button
+#define RP_PLAY_Y (CX + HALO_SZ(227.0f) - RP_EDGE_H / 2)       // Play / Stop: the middle of the bottom-edge button
 struct RdPart {
   HaloItem it[3];
   Press press;                  // a button, Play / Stop
@@ -629,9 +629,9 @@ static void radio_update(const FaceScreen &S, float dt) {
       const FaceLayer &L = S.layers[i];
       const FaceRun &R = S.run[i];
       if (L.hidden || !R.rd) continue;
-      if (L.kind == FL_RBTN && fabsf(f.x0 - R.ax) < 58 * fmaxf(1, L.k) && fabsf(f.y0 - R.ay) < 34 * fmaxf(1, L.k))
+      if (L.kind == FL_RBTN && fabsf(f.x0 - R.ax) < HALO_SZ(58.0f) * fmaxf(1, L.k) && fabsf(f.y0 - R.ay) < HALO_SZ(34.0f) * fmaxf(1, L.k))
         rp_armed = L.p2 > 0.5f ? 2 : 0, rp_armed_i = i;
-      else if (L.kind == FL_RPLAY && f.y0 > W - RP_EDGE_H - 6 && fabsf(f.x0 - CX) < 150) rp_armed = 1, rp_armed_i = i;
+      else if (L.kind == FL_RPLAY && f.y0 > W - RP_EDGE_H - HALO_SZ(6.0f) && fabsf(f.x0 - CX) < HALO_SZ(150.0f)) rp_armed = 1, rp_armed_i = i;
     }
   }
   if (f.dragging) rp_armed = rp_armed_i = -1;

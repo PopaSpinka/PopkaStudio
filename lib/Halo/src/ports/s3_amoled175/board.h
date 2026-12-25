@@ -22,6 +22,9 @@
 #elif defined(HALO_BOARD_LCD183)
 #define HALO_W 240
 #define HALO_H 284
+#elif defined(HALO_BOARD_LCD185B)
+#define HALO_W 360
+#define HALO_H 360
 #else
 #define HALO_W 466
 #define HALO_H 466
@@ -150,4 +153,12 @@
 // The LCD 1.83: no TE line from its panel (an ST7789 on plain SPI: halo_display_st7789.cpp) — the frames' step is a
 // 60 Hz timer's, so the frame engine has no pass to race or follow: every frame is drawn ahead (halo_frame.cpp)
 #define HALO_NO_TE 1
+#elif defined(HALO_BOARD_LCD185B) && !defined(__EMSCRIPTEN__)
+// The LCD 1.85B: no TE line from its panel (an ST77916 on QSPI: halo_display_st77916.cpp) — as on the LCD 1.83, the
+// frames' step is a 60 Hz timer's, every frame drawn ahead
+#define HALO_NO_TE 1
+#endif
+#if defined(HALO_BOARD_LCD185B)
+// BQ27220 is a fuel gauge, not a PMIC: no system voltage or power-chip temperature on the board's screens
+#define HALO_NO_POWER_CHIP 1
 #endif
