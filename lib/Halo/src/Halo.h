@@ -51,6 +51,14 @@ bool halo_display_is_on();
 // sleeps on (deaf to motion 30 s after each) — a watch that only needs to know it moved (the port says if it can)
 void halo_motion_listen(bool on);
 #endif
+// The system clock was just set on purpose (NTP, the phone, the computer): the board's clock chip, if it has one, follows.
+// Without it a jump next to a sleep is taken for the slow clock's error, and the chip's older time put back
+#if !defined(__EMSCRIPTEN__) && (defined(HALO_BOARD_AMOLED175G) || defined(HALO_BOARD_AMOLED206) || \
+                                 defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_LCD183))
+void halo_time_set();
+#else
+static inline void halo_time_set() {}
+#endif
 #ifdef HALO_PANEL_IDLE
 // The panel's own scan slower (Idle: 60 → 15 Hz, between frames; frames then wait for its passes 66 ms apart) — for a
 // still picture: Always On (the board's port says if it can: HALO_PANEL_IDLE)
@@ -151,7 +159,7 @@ bool halo_palm_near();
 // спящую не прошить), а только «притворяется»: те же пробуждения, тот же halo_woke(), кадры идут как обычно.
 // Кнопка PWR не будит: её сигнал к ESP32 не подведён. Время во сне считает быстрый RC-генератор ÷ 256: ~0,03 %
 // (по умолчанию медленный — спешил на 0,5 %)
-enum : uint8_t { HALO_WAKE_TOUCH = 1, HALO_WAKE_BOOT, HALO_WAKE_MOTION, HALO_WAKE_TIMER };
+enum : uint8_t { HALO_WAKE_TOUCH = 1, HALO_WAKE_BOOT, HALO_WAKE_MOTION, HALO_WAKE_TIMER, HALO_WAKE_PWR = 7 };  // (5, 6 — power.h's own)
 void halo_sleep(uint32_t ms = 0);  // из update; уже спит («притворяясь») — только новый таймер
 uint8_t halo_woke();               // в update: первый кадр после сна — чем разбудили (HALO_WAKE_*), иначе 0
 // Скетч проснулся сам (кнопка PWR — её читают опросом, команда): больше не «спит» — следующее касание или BOOT — уже
@@ -160,6 +168,11 @@ void halo_wake();
 bool halo_asleep();                // «притворяется» спящей (от USB): update идёт, но скетчу лучше ничего не менять
 void halo_sleep_on_usb(bool on);   // спать по-настоящему и от USB (проверки; по умолчанию нет)
 void halo_stay_awake(bool hold);   // не засыпать по-настоящему, пока держат (Wi-Fi, звук): счётчик, true/false парами
+#ifdef HALO_CPU_PACE
+void halo_fast(uint32_t ms);       // work in the background: the CPU at full speed for ms (a still screen slows it down)
+#else
+inline void halo_fast(uint32_t) {}
+#endif
 uint64_t halo_sleep_us();           // сколько плата спала по-настоящему с запуска, мкс (счётчик энергии; где сна нет — 0)
 // Датчик движения QMI8658 (I2C 0x6B): «пробуждение по движению» — сам следит за акселерометром и переключает INT1
 // (GPIO21) на каждом отсчёте выше порога (128 раз в секунду). Лежащая плата при 150 мг молчит, подъём — срабатывает.

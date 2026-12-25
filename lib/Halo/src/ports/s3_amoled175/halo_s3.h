@@ -183,8 +183,8 @@
 
 // The audio bus and both codecs off when idle (halo_audio.cpp: the 2.06's, 1 Dec 2026): on a board that lives on its
 // battery. The 1.43C too — its codecs' LDO is always on, so only their own power-down saves anything. The LCD 1.83 too —
-// the 2.06's two codecs, a battery
-#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183)
+// the 2.06's two codecs, a battery. The 1.8 too: its ES8311 left on after a sound cost ~54 mW, asleep as well
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183) || defined(HALO_BOARD_AMOLED18)
 #define HALO_AUDIO_PARK 1
 #endif
 // The 1.75 G can park it too, but only a firmware that asks — halo_audio_keep(false): the GPS map with the phone link
@@ -219,14 +219,20 @@ uint32_t hd_te_period();
 uint32_t hd_te_rise();
 uint32_t hd_te_blank();                    // пауза TE: с её концом начинается проход по строкам
 void hd_set_brightness(uint8_t level);       // между кадрами (зовёт движок)
+#ifdef HALO_BOARD_LCD183
+bool hd_lit();                               // the screen on: it holds the board up itself (halo_stay_awake)
+#endif
 void hd_set_power(bool on);                  // панель видна / погашена — тоже между кадрами
 void hd_raw_cmd(uint8_t cmd, int data);      // (debug: lcdcmd) a command, one byte of data or none (−1) — between frames
+#ifdef HALO_PANEL_IDLE
+void hd_set_idle(bool on);                   // Idle on / off (0x39 / 0x38) — between frames
+bool hd_idle();                              // the panel in Idle now (its passes 66 ms apart)
+#endif
 #ifdef HALO_BOARD_AMOLED206
 void hd_raw_cmdn(uint8_t cmd, uint32_t data, int n);  // (debug: lcdcmd, pbench) 0…4 bytes of data, the first in the lowest
 void hf_panel_cmd(uint8_t cmd, uint32_t data, int n);  // the same queued for the frame loop: sent between frames
 uint8_t hd_brightness();                               // the brightness the engine set last
 void hf_bench_hold(bool on);                           // pbench: frames held (only the queued commands each TE)
-void hd_set_idle(bool on);                             // Idle on / off (0x39 / 0x38) — between frames
 bool ht_usb_now();                                     // USB power now, the power chip read anew (halo_touch.cpp)
 bool ht_usb_quick();                                   // the same in one read when nothing changed (asleep: the looks)
 void hp_usb_kick();                                    // as if unplugged a moment: the computer sees the board anew
@@ -246,7 +252,6 @@ void hp_drain_cmd(const char *a);                      // (debug) drain: the cur
 void halo_audio_keep(bool keep);                       // the audio bus kept up when idle (as before 1 Dec 2026)
 void halo_audio_park();                                // the audio bus off now (when nothing plays)
 int halo_audio_state();                                // 0 — never started, 1 — on, 2 — off (halo_audio.cpp)
-bool hd_idle();                                        // the panel in Idle now (its passes 66 ms apart)
 #endif
 void hp_cpu_pd(bool off);                    // the CPU's power off in light sleep (halo_power.cpp; the command sleepcpu)
 int hd_buffers();
@@ -258,6 +263,7 @@ struct i2c_master_dev_t;
 i2c_master_dev_t *ht_i2c_device(uint8_t addr);
 void ht_mic_chip_down(bool down);  // the ES7210: powered down (es7210_stop) / as its reset leaves it
 // Шина занята: задача тача держит её на время своих обменов, сон — на время сна (не уснуть посреди обмена)
+bool ht_pwr_look();  // PWR's flags read now: true — a press waits (halo_pwr_event)
 void ht_bus_lock();
 void ht_bus_unlock();
 uint32_t ht_touch_downs();  // touches begun so far (the sleep: a quick tap between two frames is a touch too)
@@ -267,6 +273,9 @@ bool ht_palm_wake();
 
 // ---------- Сон и кнопки (halo_power.cpp, halo_frame.cpp) ----------
 void hp_frame_end();  // движок, когда кадр уже на экране: уснуть, если просили; «притворяясь» — ждать пробуждения
+#ifdef HALO_CPU_PACE
+bool hp_held();           // someone holds the board up (halo_stay_awake): sound, the microphone, the radio, Wi-Fi, the phone
+#endif
 void hf_swallow_boot();   // нажатие BOOT, которое разбудило: не нажатие (halo_frame.cpp)
 #ifdef HALO_IMU_POLLED
 void hp_motion_poll();    // the 1.8: has the motion sensor seen motion since the last look (its flag, over I2C)
@@ -277,6 +286,7 @@ void halo_audio_keep(bool keep);  // the audio bus kept up when idle
 void halo_audio_park();           // the audio bus off now (when nothing plays)
 int halo_audio_state();           // 0 — never started, 1 — on, 2 — off (halo_audio.cpp)
 #endif
+void ha_codecs_down();  // at the start: the codecs off till a sound (they keep their state through a restart)
 #ifdef HALO_BATTERY_ADC
 bool ht_usb_now();  // the battery and the charger's pin read anew: on USB now (halo_touch.cpp; halo_power.cpp asks on waking)
 #endif

@@ -375,6 +375,8 @@ static volatile bool hf_hold;
 void hf_bench_hold(bool on) {
   hf_hold = on;
 }
+#endif
+#ifdef HALO_PANEL_IDLE
 static volatile int idle_req = -1;  // halo_display_idle: sent between frames
 void halo_display_idle(bool on) {
   idle_req = on;
@@ -477,6 +479,29 @@ static void bench_cols(int W);
 static volatile int bench_cols_req;
 #endif
 
+#ifdef HALO_CPU_PACE
+// The CPU's clock by need (23 Dec 2026): 80 MHz on a still screen, 160 while something moves, 240 for 2 s once a frame comes
+// near its time. 240 as ever while someone holds the board up (sound, the radio, Wi-Fi, the phone: hp_held), while the
+// sketch works in the background (halo_fast) and while something is measured. The buses and timers don't notice: APB is
+// 80 MHz at all three
+static uint32_t cpu_mhz = 240;
+static volatile uint32_t cpu_fast_till;
+void halo_fast(uint32_t ms) {  // (any task: the frame loop sets the clock)
+  const uint32_t till = millis() + ms;
+  if ((int32_t)(till - cpu_fast_till) > 0) cpu_fast_till = till;  // (never shorter than asked before)
+}
+static void cpu_set(uint32_t mhz) {
+  if (mhz != cpu_mhz && setCpuFrequencyMhz(mhz)) cpu_mhz = mhz;
+}
+static void cpu_fast() {
+  halo_fast(2000), cpu_set(240);
+}
+static void cpu_pace(bool moving, bool measured) {
+  if (measured || hp_held() || (int32_t)(cpu_fast_till - millis()) > 0) cpu_set(240);
+  else cpu_set(moving ? 160 : 80);
+}
+#endif
+
 static void frame_task(void *) {
   wait_task = xTaskGetCurrentTaskHandle();
   const esp_timer_create_args_t wa = {wait_wake, nullptr, ESP_TIMER_TASK, "halo_wait", false};
@@ -500,7 +525,7 @@ static void frame_task(void *) {
   float lead_avg = 16000;  // от расчёта кадра до его показа, мкс, в среднем
   for (;;) {
     // Ждём свой TE; если он уже пришёл, пока рисовался прошлый кадр (тяжёлый, вслед за проходом), — начинаем сразу
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_PANEL_IDLE
     // (Idle: the panel's passes 66 ms apart; Sleep In: none. Waking — 60 Hz or the panel on asked for: no wait for them,
     // the way out's first frame at once — else it waited up to 66 ms, the longest gap of the way out)
     hd_wait_te(plan_te, idle_req == 0 || power_req == 1 ? 0 : hd_idle() ? 90 : 50);
@@ -512,7 +537,7 @@ static void frame_task(void *) {
     stats.ticks += te != tick_te;  // кадр вслед за уже идущим проходом — второй в том же периоде TE
     tick_te = te;
     if (bright_req >= 0) hd_set_brightness(bright_req), bright_req = -1;
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_PANEL_IDLE
     if (idle_req >= 0) hd_set_idle(idle_req), idle_req = -1;
     if (power_req >= 0) {  // (back from Sleep In: the whole picture again, in case its memory lost a frame meanwhile)
       hd_set_power(power_req);
@@ -541,6 +566,11 @@ static void frame_task(void *) {
     for (int b = 0; b < HALO_BANDS; b++) dmg[b].n = 0;
     portEXIT_CRITICAL(&dmg_mux);
     for (auto &d : fd) halo_spans_sort(d);
+#ifdef HALO_CPU_PACE
+    bool moving = still < 15 || halo_finger.down;
+    for (auto &d : fd) moving |= d.n > 0;
+    cpu_pace(moving, hp_on || halo_trace_on || shot_req || rec_left > 0 || bench_ring_req);
+#endif
 
     const uint32_t t0 = trace_now();
     int bands = 0, px = 0;
@@ -730,6 +760,9 @@ static void frame_task(void *) {
       // поздно
       last_show = te + chase;
       stats.late += last_show != plan_show;
+#ifdef HALO_CPU_PACE
+      if (frame_us > (chase ? 16500 : 13500) || missed || last_show != plan_show) cpu_fast();
+#endif
       // Вслед за проходом — до конца движения; обратно впереди — только после полсекунды лёгких кадров подряд
       roomy = light ? roomy + 1 : 0;
       sticky = chase && roomy < 30;
@@ -1046,11 +1079,15 @@ bool halo_begin(HaloUpdate update, HaloDraw draw, const HaloConfig &c) {
   if (hc_safe_mode()) return false;
   if (!hd_begin(cfg.bus_hz, cfg.buffers, cfg.brightness)) return hc_boot_done(), false;
   hc_stage(4);
-  if (cfg.touch) ht_begin();
+  if (cfg.touch) ht_begin(), ha_codecs_down();
 #ifdef HALO_RTC_PCF85063
   hr_begin();  // (the 1.75's clock chip: on the touch's I2C bus — after ht_begin)
 #endif
   pinMode(0, INPUT_PULLUP);  // кнопка BOOT
+#ifdef HALO_PIN_PWR
+  gpio_wakeup_disable((gpio_num_t)HALO_PIN_PWR);  // (a crash in sleep leaves it "wake on level")
+  pinMode(HALO_PIN_PWR, INPUT);
+#endif
   hc_stage(5);
   hc_boot_done();
   hu_begin();

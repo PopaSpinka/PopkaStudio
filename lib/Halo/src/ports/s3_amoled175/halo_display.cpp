@@ -347,7 +347,7 @@ void hd_wait_idle() {
   last_x = -1;  // первая пачка следующего кадра — всегда с командами окна
 }
 
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_PANEL_IDLE
 static void panel_regs();
 static volatile uint8_t hd_level = 0xFF;  // the brightness the engine set last (pbench puts it back after its own)
 uint8_t hd_brightness() {
@@ -356,7 +356,7 @@ uint8_t hd_brightness() {
 #endif
 void hd_set_brightness(uint8_t level) {  // шина свободна (между кадрами)
   own_cmd(0x51, level, 1);
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_PANEL_IDLE
   hd_level = level;
 #endif
 }
@@ -371,7 +371,7 @@ void hd_raw_cmdn(uint8_t cmd, uint32_t data, int n) {  // (debug: lcdcmd, pbench
 }
 #endif
 
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_PANEL_IDLE
 // Idle (0x39): the panel's own scan 60 → 15 Hz, its colours as set in its OTP (all of them: the eye sees no change) —
 // the panel's current ~2.5 → ~2.0 mA (pbench, 30 Nov 2026); 0x38 — back to 60
 static DRAM_ATTR volatile bool hd_idle_on;
@@ -386,7 +386,7 @@ bool hd_idle() {
 // seen 30 Nov 2026 — its TE stayed off, the frames ran on the wait's timeouts at 16 fps): what the start set, once more
 static void panel_regs() {
   own_cmd(0xFE, 0x00, 1), own_cmd(0xC4, 0x80, 1), own_cmd(0x3A, 0x55, 1), own_cmd(0x53, 0x20, 1);
-  own_cmd(0x63, 0xFF, 1), own_cmd(0x36, 0x00, 1), own_cmd(0x20, 0, 0), own_cmd(0x58, 0x00, 1);
+  own_cmd(0x63, 0xFF, 1), own_cmd(0x36, HALO_PANEL_MADCTL, 1), own_cmd(0x20, 0, 0), own_cmd(0x58, 0x00, 1);
   own_cmd(0x35, 0x00, 1);  // TE
   if (hd_level != 0xFF) own_cmd(0x51, hd_level, 1);
   if (hd_idle_on) own_cmd(0x39, 0, 0);
@@ -613,7 +613,7 @@ bool hd_begin(uint32_t hz, int buffers, uint8_t brightness) {
   panel_cmd(0x63, 0xFF);  // яркость HBM
   panel_cmd(0x36, HALO_PANEL_MADCTL);  // MADCTL: без поворота, RGB (the 1.43C: MY | MX)
   panel_cmd(0x20);        // без инверсии
-#ifdef HALO_BOARD_AMOLED206
+#ifdef HALO_PANEL_IDLE
   // Idle off (60 Hz): a restart in Always On (a Load from the studio) left the panel in Idle — its reset above does not
   // clear it — and the engine, which starts with hd_idle_on false, never sent 0x38: 15 Hz and torn frames until the
   // first way out of Always On (2 Dec 2026). Always On still sends 0x39 itself (power.h)

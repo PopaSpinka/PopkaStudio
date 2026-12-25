@@ -71,11 +71,17 @@ static uint8_t pmu_reg(uint8_t r) {
   i2c_master_transmit_receive(pmu, &r, 1, &v, 1, 20);
   return v;
 }
-#ifdef HALO_BOARD_AMOLED206
+#if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18)
 // The 2.06's rails (29 Nov 2026, the Always On research — boards/amoled206/hardware.md): the AXP2101's factory settings
 // keep DCDC1…4 and all nine LDOs on, but the board feeds only DCDC1 (VCC3V3: the ESP32, the panel, the chips), ALDO1
 // (A3V3: the codec) and ALDO2 (the panel's DSI_PWR_EN pull-up); ALDO3 is the vibration motor (not used). The rest off:
-// each idle converter or regulator costs the battery. lean false — the factory's (the command rails on|off: to compare)
+// each idle converter or regulator costs the battery. The 1.8: only DCDC1 and ALDO1 (its DSI_PWR_EN is on the I/O
+// expander; Waveshare's schematic) — −2.4 mW asleep. lean false — the factory's (the command rails on|off: to compare)
+#ifdef HALO_BOARD_AMOLED18
+#define PMU_LDOS 0x01  // ALDO1
+#else
+#define PMU_LDOS 0x03  // ALDO1, ALDO2
+#endif
 static void pmu_rails(bool lean) {
   auto put = [](uint8_t r, uint8_t v) { const uint8_t w[2] = {r, v}; i2c_master_transmit(pmu, w, 2, 20); };
   const uint8_t dc = pmu_reg(0x80), ldo = pmu_reg(0x90), ldo2 = pmu_reg(0x91), uvp = pmu_reg(0x23);
@@ -84,7 +90,7 @@ static void pmu_rails(bool lean) {
   // unwatched first, then off; back on — on first, watched again once they are up. DCDC1 stays watched)
   if (lean) {
     put(0x23, (uint8_t)(uvp & ~0x0E));
-    put(0x80, (uint8_t)((dc & ~0x1E) | 0x01)), put(0x90, (uint8_t)((ldo & ~0xFC) | 0x03)), put(0x91, (uint8_t)(ldo2 & ~0x01));
+    put(0x80, (uint8_t)((dc & ~0x1E) | 0x01)), put(0x90, (uint8_t)((ldo & ~0xFF) | PMU_LDOS)), put(0x91, (uint8_t)(ldo2 & ~0x01));
   } else {
     put(0x80, (uint8_t)(dc | 0x0F)), put(0x90, 0xFF), put(0x91, (uint8_t)(ldo2 | 0x01));
     vTaskDelay(pdMS_TO_TICKS(10));
@@ -466,8 +472,8 @@ static void palm_report(bool palm) {
 }
 
 // Кнопка PWR: флаги чипа питания — раз в 100 мс (из задачи тача: она просыпается не реже чем через 60 мс)
-static void pmu_poll() {
-  if (!pmu || millis() - pmu_at < 100) return;
+static void pmu_poll(bool now = false) {
+  if (!pmu || (!now && millis() - pmu_at < 100)) return;
   pmu_at = millis();
   uint8_t reg = 0x49, st = 0;
   if (i2c_master_transmit_receive(pmu, &reg, 1, &st, 1, 20) != ESP_OK || !(st &= 0x0C)) return;
@@ -476,6 +482,13 @@ static void pmu_poll() {
   const uint8_t ev = (st & 0x08 ? HALO_PWR_CLICK : 0) | (st & 0x04 ? HALO_PWR_LONG : 0);
   __atomic_fetch_or(&pwr_ev, ev, __ATOMIC_RELAXED);
   LOG("pwr:%s%s\n", ev & HALO_PWR_CLICK ? " click" : "", ev & HALO_PWR_LONG ? " long" : "");
+}
+
+bool ht_pwr_look() {
+  ht_bus_lock();
+  pmu_poll(true);
+  ht_bus_unlock();
+  return __atomic_load_n(&pwr_ev, __ATOMIC_RELAXED);
 }
 
 uint8_t halo_pwr_event() {
@@ -684,11 +697,14 @@ void ht_kick() {  // read a report now (its interrupt may have been missed: halo
 
 i2c_master_dev_t *ht_i2c_device(uint8_t addr);
 i2c_master_dev_t *ht_i2c_device(uint8_t addr) {
-  if (!bus || i2c_master_probe(bus, addr, 50) != ESP_OK) return nullptr;
+  if (!bus) return nullptr;
   i2c_device_config_t dc = {};
   dc.dev_addr_length = I2C_ADDR_BIT_LEN_7, dc.device_address = addr, dc.scl_speed_hz = 400000;
   i2c_master_dev_handle_t h = nullptr;
-  return i2c_master_bus_add_device(bus, &dc, &h) == ESP_OK ? h : nullptr;
+  ht_bus_lock();
+  if (i2c_master_probe(bus, addr, 50) != ESP_OK || i2c_master_bus_add_device(bus, &dc, &h) != ESP_OK) h = nullptr;
+  ht_bus_unlock();
+  return h;
 }
 
 #if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED143C) || defined(HALO_BOARD_LCD183)
@@ -1094,6 +1110,12 @@ bool ht_begin() {
     const uint8_t r_id = 0xA7, r_mode = 0xFA;  // chip id; INT mode (its own: while touched, on a change, a gesture)
     i2c_master_transmit_receive(dev, &r_id, 1, &tp_id, 1, 20);
     i2c_master_transmit_receive(dev, &r_mode, 1, &tp_mode, 1, 20);
+#if defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_AMOLED143C)
+    // Its own sleep, off from the factory: 2 s untouched (0xF9) — it only looks for a touch (0xFE: 0 — may sleep), INT
+    // as ever. −8 mW, asleep and awake
+    const uint8_t w_after[2] = {0xF9, 2}, w_sleep[2] = {0xFE, 0};
+    i2c_master_transmit(dev, w_after, 2, 20), i2c_master_transmit(dev, w_sleep, 2, 20);
+#endif
   }
 #elif defined(HALO_BOARD_AMOLED206)
   delay(200);  // (FocalTech: ~200 ms after the reset before it answers)
@@ -1137,6 +1159,9 @@ bool ht_begin() {
     pmu_rails(true);  // (the factory leaves all 13 on: only DCDC1, ALDO1, ALDO2 feed anything)
     ht_mic_chip_down(true);  // (its reset leaves all four channels powered; before, only a use of the microphone ended it)
     hv_begin();              // the vibration motor: its pin low, its commands (halo_vibe.cpp)
+#endif
+#ifdef HALO_BOARD_AMOLED18
+    pmu_rails(true);  // (only DCDC1 and ALDO1 feed anything)
 #endif
 #ifdef HALO_BOARD_LCD183
     ht_mic_chip_down(true);  // (the 2.06's ES7210: its reset leaves all four channels powered — down till used)

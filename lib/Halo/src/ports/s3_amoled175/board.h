@@ -40,10 +40,12 @@
                           // drawing, 27 Nov 2026 — the mockups' ~64 was a guess). What runs along the edge follows them
                           // (the rings, Pomodoro's frame, the shade's panel); the studio cuts the screen so (passport
                           // "corner")
+#define HALO_AOD_NORMAL 38  // "Normal" in Always On's settings on the watch (aodset.h): the passport's "aod_bright"
 #ifndef __EMSCRIPTEN__
 #define HALO_MOTION_LISTEN 1  // halo_motion_listen: motion only noted while asleep (power.h — Always On's "lying still")
 #define HALO_PANEL_IDLE 1  // halo_display_idle: the panel's own scan 60 → 15 Hz (CO5300 Idle, 0x39) — measured 30 Nov
                            // 2026 by pbench: the panel ~2.5 → ~2.0 mA, the picture the same; power.h — in Always On
+#define HALO_PANEL_IDLE_FROM 38  // … only from this brightness, as on the 1.8 (below)
 #endif
 #endif
 #ifndef HALO_PANEL_W
@@ -77,6 +79,15 @@
 // pixels: there the band's first row of the pass is sent first). So a band written ahead of the pass must be all out
 // before the pass reaches it, not just begun (halo_frame.cpp fits_ahead)
 #define HALO_BAND_ROWS_BACK 1
+#define HALO_PANEL_IDLE 1        // as the 1.8's, the same panel chip: 15 Hz in Always On, Sleep In when dark
+#define HALO_PANEL_IDLE_FROM 38  // … 15 Hz only from this brightness, as on the 1.8 (below)
+#endif
+#if !defined(HALO_BOARD_AMOLED206) && !defined(HALO_BOARD_AMOLED18) && !defined(HALO_BOARD_AMOLED143C) && \
+    !defined(HALO_BOARD_LCD183) && !defined(__EMSCRIPTEN__)
+// The round 1.75, -G and 1.75C: Sleep In when dark, as the other CO5300 boards (25 Dec 2026; NOT tried on a 1.75, nobody
+// at hand had one: if its screen stays black after dark, take these two lines out). Never 15 Hz in Always On
+#define HALO_PANEL_IDLE 1
+#define HALO_PANEL_IDLE_FROM 256
 #endif
 #if defined(HALO_BOARD_AMOLED143C)
 // No power chip on the 1.43C: nothing measures USB's or the system's voltage, or a chip's temperature. The firmware's
@@ -99,6 +110,9 @@
 #define HALO_HOT IRAM_ATTR __attribute__((noinline))  // горячий код рисования — во внутренней памяти
 #define HALO_PX(c) __builtin_bswap16(c)            // a pixel in memory: the panel takes the high byte first
 #define HALO_CPU_MHZ 240
+#ifndef __EMSCRIPTEN__
+#define HALO_CPU_PACE 1  // … by need (halo_frame.cpp cpu_pace): −35 to −45 mW on a still screen (the 1.8, the 2.06)
+#endif
 #define HALO_TLS __thread
 #if defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_LCD183)
 #define HALO_COMPACT 1  // a small rectangle: screens are laid out from HALO_W and HALO_H (the WT32's tall layouts) …
@@ -145,6 +159,13 @@
 // matched the frame). From the row's first column it shows nowhere (in the 16 hidden columns before the screen, it
 // seems): every redraw's window starts there (halo_frame.cpp), one per band, to the end of what changed
 #define HALO_WINDOW_X0 1
+#ifndef __EMSCRIPTEN__
+#define HALO_PANEL_IDLE 1  // as the 2.06's: 15 Hz in Always On, Sleep In when dark (23 Dec 2026, a USB meter: −13 mW each)
+#define HALO_PANEL_IDLE_FROM 38  // … 15 Hz only from this brightness (of 255: 15 %): dimmer, the clock flickers to the eye.
+                                 // Dark gray (the round face's weather pill) flickers at 15 Hz at any brightness, on the 1.8,
+                                 // the 2.06 and the 1.43C alike (25 Dec 2026): taken for the ~13 mW. So "Normal" in Always On
+                                 // is 38 on these boards (the passport's "aod_bright")
+#endif
 #endif
 #if defined(HALO_BOARD_LCD183) && !defined(__EMSCRIPTEN__)
 // The LCD 1.83: no TE line from its panel (an ST7789 on plain SPI: halo_display_st7789.cpp) — the frames' step is a
