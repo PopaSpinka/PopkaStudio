@@ -8,7 +8,7 @@
 // second from there). The command rtc prints both.
 #include <sdkconfig.h>
 #if CONFIG_IDF_TARGET_ESP32S3 && (defined(HALO_BOARD_AMOLED175G) || defined(HALO_BOARD_AMOLED206) || \
-                                  defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_LCD183))
+                                  defined(HALO_BOARD_AMOLED18) || defined(HALO_BOARD_LCD183) || defined(HALO_BOARD_LCD185B))
 #include "halo_s3.h"
 
 #include <sys/time.h>

@@ -12,6 +12,7 @@ You pick the board when you create a project, and each project is for one board.
 | [AMOLED 1.8 V2](#waveshare-amoled-18-v2) | ✓ | ✓ | ✓ | | | |
 | [AMOLED 1.43C](#waveshare-amoled-143c) | ✓ | ✓ | | | | |
 | [LCD 1.83](#waveshare-lcd-183) | ✓ | ✓ | ✓ | | | |
+| [LCD 1.85B](#waveshare-lcd-185b) | ✓ | ✓ | ✓ | | | |
 | [LCD 1.47](#waveshare-lcd-147) | | | | | | |
 | [ESP32-S3-GEEK](#waveshare-esp32-s3-geek) | | | | | | |
 | [WT32-SC01 Plus](#wireless-tag-wt32-sc01-plus) | | | | | | |
@@ -81,6 +82,15 @@ Community board by [khromov](https://github.com/khromov). A rectangular 1.83″ 
 - In Always On the board stays awake to keep the backlight on, so on the battery it costs about as much as a dim screen.
 - The panel runs at 80 MHz, Waveshare's examples use 24. It was clean on the one board tried.
 - Not tried yet: a microSD card.
+
+## Waveshare LCD 1.85B
+
+Community board by [zimixin](https://github.com/zimixin). A round 1.85″ IPS LCD badge board, 360 × 360, on an ESP32-S3R8 with 8 MB PSRAM and 16 MB flash: a ST77916 panel on QSPI, CST816S touch, speaker and two microphones (ES8311 + ES7210), QMI8658 motion sensor, PCF85063A clock chip, BQ27220 battery gauge and a microSD slot. [Waveshare's page](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.85B)
+
+- The round 466 px screens are laid out in proportion for its 360 px screen.
+- The panel runs on QSPI at 80 MHz with no TE line; frames step on a 60 Hz timer.
+- Only the BOOT button is readable; PWR only switches the board's power.
+- Not tried yet: the microSD card, Wi-Fi, Bluetooth and a full run on the battery.
 
 ## Waveshare LCD 1.47
 

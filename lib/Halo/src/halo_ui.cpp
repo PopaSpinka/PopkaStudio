@@ -299,10 +299,16 @@ static void finger_commands() {
     const bool edge = strstr(a, "edge");
     float x0 = HALO_W / 2, y0 = HALO_H / 2, x1 = HALO_W / 2, y1 = HALO_H / 2;
 #ifdef HALO_ROUND  // (the round watch's numbers, as they always were)
-    if (strstr(a, "up")) y0 = edge ? 456 : 360, y1 = edge ? 200 : 110;
-    else if (strstr(a, "down")) y0 = edge ? 10 : 110, y1 = edge ? 300 : 360;
-    else if (strstr(a, "left")) x0 = edge ? 456 : 360, x1 = 110;
-    else if (strstr(a, "right")) x0 = edge ? 10 : 110, x1 = 360;  // от левого края — жест назад
+#ifdef HALO_BOARD_LCD185B
+#define SWQ(v) ((v) * ((float)HALO_W / 466.0f))
+#else
+#define SWQ(v) (v)
+#endif
+    if (strstr(a, "up")) y0 = edge ? SWQ(456) : SWQ(360), y1 = edge ? SWQ(200) : SWQ(110);
+    else if (strstr(a, "down")) y0 = edge ? SWQ(10) : SWQ(110), y1 = edge ? SWQ(300) : SWQ(360);
+    else if (strstr(a, "left")) x0 = edge ? SWQ(456) : SWQ(360), x1 = SWQ(110);
+    else if (strstr(a, "right")) x0 = edge ? SWQ(10) : SWQ(110), x1 = SWQ(360);  // от левого края — жест назад
+#undef SWQ
 #else  // a rectangle of any size: the same gestures by its own width and height (456 was past a 320 px screen's edge)
     const float w = HALO_W, h = HALO_H;
     if (strstr(a, "up")) y0 = edge ? h - 10 : h * 0.77f, y1 = edge ? h * 0.43f : h * 0.24f;

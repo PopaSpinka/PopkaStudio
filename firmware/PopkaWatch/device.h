@@ -673,19 +673,19 @@ static void dc_draw(const FaceScreen &, int) {}
 #endif
 
 // ---------- A card's own screen (FL_DEVICE) and Power (FL_CHARGE) ----------
-#define DV_TITLE_Y 92.0f
-#define DV_BIG_Y 160.0f
-#define DV_SUB_Y 212.0f
-#define DV_INFO_Y 346.0f
-#define DV_CH_X0 130.0f  // the chart, the bars, the level: x 130..336, y 238..318
-#define DV_CH_X1 336.0f
-#define DV_CH_Y0 238.0f
-#define DV_CH_Y1 318.0f
-#define DV_ARC_R 212.0f
-#define DV_ARC_W 12.0f
-#define DV_LAB_R 212.0f
-#define CH_RING_R 224.0f
-#define CH_RING_W 7.0f
+#define DV_TITLE_Y HALO_SZ(92.0f)
+#define DV_BIG_Y HALO_SZ(160.0f)
+#define DV_SUB_Y HALO_SZ(212.0f)
+#define DV_INFO_Y HALO_SZ(346.0f)
+#define DV_CH_X0 HALO_SZ(130.0f)  // the chart, the bars, the level: x 130..336, y 238..318
+#define DV_CH_X1 HALO_SZ(336.0f)
+#define DV_CH_Y0 HALO_SZ(238.0f)
+#define DV_CH_Y1 HALO_SZ(318.0f)
+#define DV_ARC_R HALO_SZ(212.0f)
+#define DV_ARC_W HALO_SZ(12.0f)
+#define DV_LAB_R HALO_SZ(212.0f)
+#define CH_RING_R HALO_SZ(224.0f)
+#define CH_RING_W HALO_SZ(7.0f)
 #define CH_SEGS 8  // the level in 45° pieces: as it grows, only the piece with its end is drawn again
 static const float DV_DEG = HALO_PI / 180;
 
@@ -1202,12 +1202,12 @@ static void ch_layout(DvRun &d, const HaloView &v) {
   const uint32_t sc = d.tone == 1 ? DV_GREEN : d.tone == 2 ? DV_RED : DV_DIM;
   const bool bolt = b.usb && b.charging;
   const float tw = halo_text_width(gl_t20, d.state), x0 = CX - (tw + (bolt ? 26 : 0)) / 2;
-  dv_text(it[n++], gl_ic24, "\xEF\x83\xA7", gl_mid_icon, x0 + 8, 112, 0.7f, sc, bolt ? 1 : 0, 1, &halo_black);
-  dv_text(it[n++], gl_t20, d.state, dv_mid_t20, x0 + (bolt ? 26 : 0), 112, 1, sc, 1, 0, &halo_black);
+  dv_text(it[n++], gl_ic24, "\xEF\x83\xA7", gl_mid_icon, x0 + HALO_SZ(8.0f), HALO_SZ(112.0f), 0.7f, sc, bolt ? 1 : 0, 1, &halo_black);
+  dv_text(it[n++], gl_t20, d.state, dv_mid_t20, x0 + (bolt ? HALO_SZ(26.0f) : 0), HALO_SZ(112.0f), 1, sc, 1, 0, &halo_black);
   if (has) snprintf(d.big, sizeof(d.big), "%d%%", (int)lroundf(shown));
   else snprintf(d.big, sizeof(d.big), "--");
-  dv_text(it[n++], gl_n80, d.big, dv_mid_n80, CX, 180, 1, has ? DV_TEXT : DV_DIM, 1, 1, &halo_black);
-  dv_text(it[n++], gl_t20, d.info, dv_mid_t20, CX, 238, 1, DV_DIM, 1, 1, &halo_black);
+  dv_text(it[n++], gl_n80, d.big, dv_mid_n80, CX, HALO_SZ(180.0f), 1, has ? DV_TEXT : DV_DIM, 1, 1, &halo_black);
+  dv_text(it[n++], gl_t20, d.info, dv_mid_t20, CX, HALO_SZ(238.0f), 1, DV_DIM, 1, 1, &halo_black);
   // USB, the system, the power chip
 #ifdef HALO_NO_POWER_CHIP
   static const char *const COL[3] = {"USB", "CHARGER", "CHIP"};
@@ -1222,14 +1222,18 @@ static void ch_layout(DvRun &d, const HaloView &v) {
 #endif
   const char *val[3] = {d.lab_s[0], d.lab_s[1], d.sub};
   for (int j = 0; j < 3; j++) {
-    const float x = CX + (j - 1) * 98;
-    dv_text(it[n++], gl_c16, TR(FL_CHARGE, COL[j], COL_RU[j]), dv_mid_c16, x, 290, 1, DV_DIM, 1, 1, &halo_black);
-    dv_text(it[n++], gl_t20, val[j], dv_mid_t20, x, 318, 1, DV_TEXT, 1, 1, &halo_black);
+    const float x = CX + (j - 1) * HALO_SZ(98.0f);
+    dv_text(it[n++], gl_c16, TR(FL_CHARGE, COL[j], COL_RU[j]), dv_mid_c16, x, HALO_SZ(290.0f), 1, DV_DIM, 1, 1, &halo_black);
+    dv_text(it[n++], gl_t20, val[j], dv_mid_t20, x, HALO_SZ(318.0f), 1, DV_TEXT, 1, 1, &halo_black);
   }
 #ifdef HALO_NO_POWER_CHIP  // (its charger, and the battery read from an ADC pin)
-  dv_text(it[n++], gl_c16, TR(FL_CHARGE, "ETA6098 \xC2\xB7 LI-ION 3.7 V", "ETA6098 \xC2\xB7 LI-ION 3.7 В"), dv_mid_c16, CX, 366, 1, DV_DIM, 1, 1, &halo_black);
+#if defined(HALO_BOARD_LCD185B)
+  dv_text(it[n++], gl_c16, TR(FL_CHARGE, "BQ27220 \xC2\xB7 LI-ION 3.7 V", "BQ27220 \xC2\xB7 LI-ION 3.7 \xD0\x92"), dv_mid_c16, CX, HALO_SZ(366.0f), 1, DV_DIM, 1, 1, &halo_black);
 #else
-  dv_text(it[n++], gl_c16, TR(FL_CHARGE, "AXP2101 \xC2\xB7 LI-ION 3.7 V", "AXP2101 \xC2\xB7 LI-ION 3.7 В"), dv_mid_c16, CX, 366, 1, DV_DIM, 1, 1, &halo_black);
+  dv_text(it[n++], gl_c16, TR(FL_CHARGE, "ETA6098 \xC2\xB7 LI-ION 3.7 V", "ETA6098 \xC2\xB7 LI-ION 3.7 В"), dv_mid_c16, CX, HALO_SZ(366.0f), 1, DV_DIM, 1, 1, &halo_black);
+#endif
+#else
+  dv_text(it[n++], gl_c16, TR(FL_CHARGE, "AXP2101 \xC2\xB7 LI-ION 3.7 V", "AXP2101 \xC2\xB7 LI-ION 3.7 В"), dv_mid_c16, CX, HALO_SZ(366.0f), 1, DV_DIM, 1, 1, &halo_black);
 #endif
   dv_commit(d, n, v, nullptr);
 }

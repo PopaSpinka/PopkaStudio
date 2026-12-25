@@ -145,13 +145,13 @@ extern const HaloFont gl_r_n72, gl_r_t44, gl_r_t32, gl_r_ic36;
 static const uint8_t DP_LEVEL[DP_STEPS + 1] = {10, 11, 13, 15, 18, 22, 27, 33, 40, 48, 58, 69, 81, 95, 110, 127, 146, 167, 190, 221, 255};
 extern const HaloFont gl_r_n72, gl_r_t44, gl_r_t32, gl_r_ic36;
 #endif
-#define DP_W 410.0f  // the pill: 205 dp x 52 dp
-#define DP_H 104.0f
-#define DP_BTN 96.0f  // "−" and "+" zones
-#define DP_HEAD_Y 96.0f
-#define DP_LABEL_Y 166.0f
-#define DP_SL_Y 240.0f
-#define DP_HINT_Y 334.0f
+#define DP_W HALO_SZ(410.0f)  // the pill: 205 dp x 52 dp
+#define DP_H HALO_SZ(104.0f)
+#define DP_BTN HALO_SZ(96.0f)  // "−" and "+" zones
+#define DP_HEAD_Y HALO_SZ(96.0f)
+#define DP_LABEL_Y HALO_SZ(166.0f)
+#define DP_SL_Y HALO_SZ(240.0f)
+#define DP_HINT_Y HALO_SZ(334.0f)
 #define DP_PRIMARY 0xA8C7FA  // Wear OS 6 dark scheme
 #define DP_ON_PRIMARY 0x0B2A5C
 #define DP_OUTLINE 0x8E9099
@@ -422,13 +422,13 @@ static void battery_poll() {
 #define BT_RED 0xFF6B6B      // 20 % and lower
 #define BT_PRIMARY 0xA8C7FA  // how long it lasts (Wear OS 6 dark scheme)
 #define BT_TRACK 0x2A2B2E    // the rest of the line
-#define BT_RING_R 225.0f     // the line along the bezel: its middle, thickness
-#define BT_RING_W 6.0f
+#define BT_RING_R HALO_SZ(225.0f)     // the line along the bezel: its middle, thickness
+#define BT_RING_W HALO_SZ(6.0f)
 #define BT_SEGS 8            // the level in 45° pieces: as it grows, only the piece with its end is drawn again
-#define BT_WORDS_R 196.0f    // the words along the arc: the middle of their letters
-#define BT_PCT_Y 200.0f      // the middle: the percent, the two lines (one line — all 14 px lower)
-#define BT_LINE1_Y 262.0f
-#define BT_LINE2_Y 292.0f
+#define BT_WORDS_R HALO_SZ(196.0f)    // the words along the arc: the middle of their letters
+#define BT_PCT_Y HALO_SZ(200.0f)      // the middle: the percent, the two lines (one line — all 14 px lower)
+#define BT_LINE1_Y HALO_SZ(262.0f)
+#define BT_LINE2_Y HALO_SZ(292.0f)
 static uint32_t bt_enter_ms;
 static HaloEase EASE_EMPH;
 static char bt_pct[8], bt_line1[80], bt_line2[80], bt_top[80], bt_bot[80], bt_top_on[80], bt_bot_on[80];  // (UTF-8: Russian is 2 bytes a letter)
@@ -641,7 +641,7 @@ static void battery_layout(const HaloView &v) {
   pt.on_black = !on_fill, pt.on = on_fill ? &bw_fill : &halo_black, pt.x = tx;
   pt.y = BW_BODY_Y + BW_BODY_H / 2 + (gl_n92.line / 2.0f - bt_mid_pct), pt.scale = 1, pt.alpha = 1, pt.spacing = 0;
   halo_view_commit(pt, v);
-  const float dy = bt_line2[0] ? 0 : 16;
+  const float dy = bt_line2[0] ? 0 : HALO_SZ(16.0f);
   bt_text(bt_line1_t, gl_t24, bt_line1, bt_mid_t24, BW_TX, BW_L1_Y + dy, bt_c1, BW_TA, v);
   bt_text(bt_line2_t, gl_t20, bt_line2, bt_mid_t20, BW_TX, BW_L2_Y, GL_DIM, BW_TA, v, bt_line2[0] ? 1 : 0);
   HaloItem &bb = bw_bot;  // (spaced capitals: as bt_text, with letter spacing)
@@ -777,7 +777,7 @@ static void battery_layout(const HaloView &v) {
   snprintf(bq_state, sizeof(bq_state), "%.*s", dot ? (int)(dot - bt_top) : (int)strlen(bt_top), bt_top);
   bt_text(bq_title, gl_r_title, TR(FL_BATTERY, "Battery", "Батарея"), bq_mid_title, RG_PAD, RG_TITLE_Y, GL_TEXT, 0, v);
   bq_caps(bq_state_t, bq_state, 16, 66, 0, v);
-  const float dy = bt_line2[0] ? 0 : 16;  // (one line: by the percent's middle)
+  const float dy = bt_line2[0] ? 0 : HALO_SZ(16.0f);  // (one line: by the percent's middle)
   bt_text(bt_pct_t, gl_n92, bt_pct, bt_mid_pct, 16, 124, has ? GL_TEXT : GL_DIM, 0, v);
   bt_text(bt_line1_t, gl_t24, bt_line1, bt_mid_t24, 202, 108 + dy, bt_c1, 0, v);
   bt_text(bt_line2_t, gl_t20, bt_line2, bt_mid_t20, 202, 138, GL_DIM, 0, v, bt_line2[0] ? 1 : 0);
@@ -838,7 +838,7 @@ static void battery_layout(const HaloView &v) {
   else snprintf(bt_pct, sizeof(bt_pct), "--");
   bt_words(bt_top_i, bt_top_m, bt_top_x, bt_top_y, v);
   bt_words(bt_bot_i, bt_bot_m, bt_bot_x, bt_bot_y, v);
-  const float dy = bt_line2[0] ? 0 : 14;  // one line: the middle a bit lower
+  const float dy = bt_line2[0] ? 0 : HALO_SZ(14.0f);  // one line: the middle a bit lower
   bt_text(bt_pct_t, gl_n92, bt_pct, bt_mid_pct, CX, BT_PCT_Y + dy, has ? GL_TEXT : GL_DIM, 1, v);
   bt_text(bt_line1_t, gl_t24, bt_line1, bt_mid_t24, CX, BT_LINE1_Y + dy, bt_c1, 1, v);
   bt_text(bt_line2_t, gl_t20, bt_line2, bt_mid_t20, CX, BT_LINE2_Y, GL_DIM, 1, v, bt_line2[0] ? 1 : 0);
