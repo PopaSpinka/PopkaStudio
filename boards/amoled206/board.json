@@ -25,7 +25,7 @@
   "orientations": {
     "portrait": {
       "name": "Tall",
-      "hide": ["wface", "facepick", "morph", "flow", "fpart", "shift"],
+      "hide": ["wface", "facepick", "morph", "flow", "fpart", "shift", "race"],
       "sub": "410 × 502",
       "gallooks": [
         "list",
@@ -431,7 +431,7 @@
     },
     "portrait_r": {
       "name": "Tall, turned 180°",
-      "hide": ["wface", "facepick", "morph", "flow", "fpart", "shift"],
+      "hide": ["wface", "facepick", "morph", "flow", "fpart", "shift", "race"],
       "sub": "410 × 502",
       "kind": "popkawatch",
       "gallooks": [
@@ -562,6 +562,7 @@
     "snkdots",
     "snkspace",
     "snkiso",
+    "race",
     "shade",
     "weekarc",
     "infoline",

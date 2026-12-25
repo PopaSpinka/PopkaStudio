@@ -35,6 +35,7 @@ The studio shows only what fits the board you picked. The board pages say [what 
 - **Pomodoro:** focus and break intervals, made by [YKatrechko](https://github.com/YKatrechko).
 - **Music** and a voice **Recorder**, on boards with sound.
 - **Steps, Battery, Power, Brightness** and **About**, with live data about the board itself.
+- **3D Race (AMOLED 2.06 on its side):** a race against five cars. Tilt your hand to steer, touch the screen to brake.
 - **Three snake games** that play themselves.
 - **Vacuum:** a screen for a robot vacuum. It is a demo, no real robot is connected yet.
 - **Video (7″ board):** clips from a microSD card, or straight from your computer over Wi-Fi with **Stream**. The **+** button converts a clip and writes it to the card; it needs [ffmpeg](https://ffmpeg.org).

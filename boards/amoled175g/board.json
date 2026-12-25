@@ -14,7 +14,7 @@
   "chip": "ESP32-S3",
   "psram": 8,
   "flash": 16,
-  "hide": ["wface", "presence", "morph", "flow", "fpart", "shift", "aodset", "timer", "talk"],
+  "hide": ["wface", "presence", "morph", "flow", "fpart", "shift", "aodset", "timer", "talk", "race"],
   "w": 466,
   "h": 466,
   "shape": "round",

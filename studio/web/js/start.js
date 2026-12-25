@@ -12,7 +12,7 @@ import { BOARD, WAY, TW, TH, cornerCss } from './screen.js';
 import { engines } from './engine.js';
 import { preview } from './previews.js';
 import { justUpdated } from './update.js';
-import { pieceOf, pieces, pieceName, bigPieces, loadPieces, onPieces, tellPieces, newScreen, renamePiece, deletePiece } from './pieces.js';
+import { onOpenScreen, pieceOf, pieces, pieceName, bigPieces, loadPieces, onPieces, tellPieces, newScreen, renamePiece, deletePiece } from './pieces.js';
 import { openWhole, closeWhole, wholeOpen, initWhole } from './whole.js';
 import { T, RU, ago, wayName } from './i18n.js';
 
@@ -659,6 +659,7 @@ function showName() {
 // open — what the editor does once a project is open (the view fitted to it); built — the editor is ready
 export function initStart(open, built) {
   onOpen = open, ready = built;
+  onOpenScreen((p) => openScreen(p, boards.find((b) => b.id === BOARD.id) || BOARD));  // (its tile in the editor's menu)
   initWhole(() => { leaveScreen(), showStart(); });  // (its folder is gone)
   // Something in development/ was made, changed, taken away: the tiles, the counts (not under a name being written)
   onPieces(({ list }) => {

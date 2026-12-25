@@ -20,7 +20,7 @@
   "engine": "build",
   "engine_defines": [],
   "defines": ["HALO_BOARD_AMOLED143C"],
-  "hide": ["wface", "presence", "morph", "flow", "fpart", "shift", "aodset", "timer", "talk"],
+  "hide": ["wface", "presence", "morph", "flow", "fpart", "shift", "aodset", "timer", "talk", "race"],
   "without": ["video", "raise", "pwr", "steps", "stepring", "stepscreen", "stnum", "stcap", "stfoot", "stchart", "infoline"],
   "curves": ["weekday", "shortdate", "daymonth", "weather", "battery"],
   "moves": {

@@ -498,6 +498,7 @@ export default {
   'Piece': 'Наработка',
   'Made in the folder development': 'Сделано в папке development',
   'New piece': 'Новая наработка',
+  '{0}{1}. A firmware of its own. Click: open its page': '{0}{1}. Отдельная прошивка. Щелчок: открыть её страницу',
   '{0}{1}. Click: onto the active screen': '{0}{1}. Щелчок: на открытый экран',
   'A new one of your own: a folder in {0} with its code': 'Новая, своя: папка с кодом в {0}',
   'My piece': 'Моя наработка',

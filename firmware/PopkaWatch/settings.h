@@ -898,6 +898,7 @@ static void rd_other_sound();  // (radio.h: the Music or the Recorder starts —
 #include "radio.h"  // the Radio: the tuner, Browse (the catalog's folders), the stream (radio_net.h)
 #endif
 #include "games.h"  // the Games: self-playing snakes (only the ones added)
+#include "race3d.h"  // 3D Race: a game to play, the hand is the wheel (the 2.06 held wide)
 #if HAS_VIDEO
 #include "video.h"  // the Video app: tiles of the card's clips and a player
 #endif
@@ -990,6 +991,9 @@ static void settings_build() {  // the fonts' middles (face_build)
 #if HAS_GAMES
   games_build();
 #endif
+#if HAS_RACE
+  race_build();
+#endif
 #if HAS_VIDEO
   video_build();
 #endif
@@ -1064,6 +1068,9 @@ static void settings_tick(float dt) {  // every frame, whatever is on screen
 #if HAS_GAMES
   games_tick(dt);  // the game on screen plays
 #endif
+#if HAS_RACE
+  race_tick(dt);
+#endif
 #if HAS_VIDEO
   video_tick(dt);  // the player's clock and animations
 #endif
@@ -1085,6 +1092,9 @@ static bool settings_busy() {
 #endif
 #if HAS_GAMES
   busy |= games_busy();
+#endif
+#if HAS_RACE
+  busy |= race_busy();
 #endif
 #if HAS_VIDEO
   busy |= video_busy();
@@ -1264,6 +1274,9 @@ static void settings_layout(FaceRun &R, uint8_t kind, const HaloView &v) {
 #if HAS_GAMES
   if (fl_game(kind)) games_layout(kind, v);
 #endif
+#if HAS_RACE
+  if (kind == FL_RACE) race_layout(v);
+#endif
 #ifdef HALO_ROUND
   R.box[0] = R.box[1] = 7, R.box[2] = R.box[3] = W - 7;  // (the editor: the whole screen)
   R.ax = R.ay = CX;
@@ -1321,5 +1334,8 @@ static void settings_draw(uint8_t kind) {
 #endif
 #if HAS_GAMES
   if (fl_game(kind)) games_draw(kind);
+#endif
+#if HAS_RACE
+  if (kind == FL_RACE) race_draw();
 #endif
 }

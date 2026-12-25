@@ -19,7 +19,7 @@
   "shape": "round",
   "engine": "build",
   "ota": true,
-  "hide": ["wface", "presence", "morph", "flow", "fpart", "shift", "aodset", "timer", "talk"],
+  "hide": ["wface", "presence", "morph", "flow", "fpart", "shift", "aodset", "timer", "talk", "race"],
   "without": ["video"],
   "wxble": "client",
   "moves": {

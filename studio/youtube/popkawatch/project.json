@@ -308,6 +308,23 @@
      "icon": "palette"
     },
     {
+     "id": "card13",
+     "type": "card",
+     "name": "Games",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": {
+      "to": "games1",
+      "fx": "a16"
+     },
+     "color": "#C3F584",
+     "color2": "#26292D",
+     "text": "Games",
+     "subtitle": "play on the wrist",
+     "icon": "gamepad"
+    },
+    {
      "id": "scroll1",
      "type": "scroll",
      "name": "Scroll indicator",
@@ -3396,6 +3413,85 @@
     }
    ],
    "wf": "pFaceOutline"
+  },
+  {
+   "id": "games1",
+   "name": "Games",
+   "x": 567,
+   "y": 42,
+   "layers": [
+    {
+     "id": "title4",
+     "type": "title",
+     "name": "Title",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#FFF8EE",
+     "text": "Games"
+    },
+    {
+     "id": "card14",
+     "type": "card",
+     "name": "3D Race",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": {
+      "to": "race1",
+      "fx": "a16"
+     },
+     "color": "#FFB46E",
+     "color2": "#26292D",
+     "text": "3D Race",
+     "subtitle": "tilt to steer",
+     "icon": "gamepad"
+    },
+    {
+     "id": "scroll4",
+     "type": "scroll",
+     "name": "Scroll indicator",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "color": "#C6C6C6",
+     "color2": "#333333"
+    },
+    {
+     "id": "arc6",
+     "type": "arc",
+     "name": "Top clock",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null,
+     "size": 22,
+     "weight": 620,
+     "width": 104,
+     "spacing": 0,
+     "radius": 219,
+     "color": "#C9CACF"
+    }
+   ]
+  },
+  {
+   "id": "race1",
+   "name": "3D Race",
+   "x": 1329,
+   "y": 2052,
+   "layers": [
+    {
+     "id": "race1",
+     "type": "race",
+     "name": "3D Race",
+     "hidden": false,
+     "dx": 0,
+     "dy": 0,
+     "tap": null
+    }
+   ]
   }
  ],
  "orientation": "landscape_r",

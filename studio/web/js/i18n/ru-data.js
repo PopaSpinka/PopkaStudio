@@ -8,6 +8,7 @@
 const YT_HAS = {
   'Dot watch face': 'Циферблат из точек',
   '20 watch faces': '20 циферблатов',
+  '3D Race': '3D-гонка',
   'The iPhone app: choose your Team in Xcode again': 'Приложение iPhone: выберите Team в Xcode ещё раз',
   'Quick settings': 'Быстрые настройки',
   'Weather from iPhone': 'Погода с iPhone',

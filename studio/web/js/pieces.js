@@ -21,6 +21,11 @@ export const pieces = () => [...list.values()];
 export const layerPieces = () => pieces().filter((p) => p.form === 'layer');
 // What stands on the start window instead, at a board: whole screens and ready projects
 export const bigPieces = (board) => pieces().filter((p) => p.form !== 'layer' && p.form && (!p.boards || p.boards.includes(board)));
+// … and a whole screen that names a shelf of Home ("shelf": "Built-in") — a tile there too; a click opens its page (start.js)
+export const shelfScreens = (shelf) => pieces().filter((p) => p.form === 'screen' && p.shelf === shelf && fits(p));
+let opener = null;
+export const onOpenScreen = (fn) => { opener = fn; };
+export const showScreen = (p) => opener?.(p);
 export const fits = (p) => !p.boards || p.boards.includes(BOARD.id);
 // Its words in the studio's language: its own Russian ones (piece.json "ru"), else as they are — the page's dictionary
 // has the common ones (i18n.js)

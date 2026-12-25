@@ -192,6 +192,11 @@ static bool pw_wakes(uint8_t w) {
 
 // Asleep until something wants the board (settings_wake_ms: Pomodoro's interval ending) — or until ms, if sooner (0 — no
 // timer of its own)
+#if HAS_RACE && FN_WXBLE && !defined(__EMSCRIPTEN__)
+// 3D Race (race3d.h) asks how much internal memory to leave: what wxb_start wants for a visit, a little over; while one
+// is going it has its memory already
+static int r3_visit_need() { return (wxb_busy ? 24 : wxb_need_kb + 4 - bcn_kb()) * 1024; }
+#endif
 static void pw_sleep(uint32_t ms = 0) {
   const uint32_t want = settings_wake_ms();
   if (!ms && pw_mode == PW_DARK) ms = wxb_dark_ms();  // (dark: the phone's visits go on only with "also while dark" — wxble.h)
@@ -527,6 +532,9 @@ static void power_tick(float dt) {
   fc_calm = pw_mode == PW_AOD || (pw_mode == PW_FADING && pw_to_aod);  // the animations: still from the move's start
 #if PW_STILL
   fc_calm |= pw_still;  // (dark for lying still: Always On's face, still — it comes back as it was)
+#endif
+#if HAS_RACE
+  race_off = pw_mode != PW_ACTIVE;  // (3D Race: its sensor and its tasks away before the watch sleeps — race3d.h)
 #endif
   // (the move's step: at most two frames — a frame held up (a flash write, the radio, a cold cache after a real sleep)
   // and the next one would catch the zoom up at once: it froze, then jumped to the end; 29 Nov 2026, the user's word.

@@ -89,7 +89,7 @@ if [ -n "${PIECES:-}" ]; then  # the pieces of development/ (studio.py build_eng
   PIECES_AT=(-I"$PIECES")
 fi
 # As on the board: Halo and the sketch are built "O3, fast-math" (their #pragma GCC optimize, which clang ignores)
-FLAGS=(-O3 -ffast-math -std=gnu++17 -I"$ENGINE/shim" -I"$HALO" -I"$ROOT/lib/ArduinoJson/src"
+FLAGS=(-O3 -ffast-math -std=gnu++17 -I"$ENGINE/shim" -I"$HALO" -I"$ROOT/lib/ArduinoJson/src" -I"$ROOT/lib/Soft3D/src"
        -I"$SKETCH" -Wno-unknown-pragmas -Wno-ignored-pragmas -Wno-ignored-attributes -Wno-unused-function
        -Wno-unused-variable -Wno-deprecated-declarations -Wno-nan-infinity-disabled)
 EXPORTS='["_main","_web_frame","_web_touch","_web_command","_web_rgba","_web_dirty","_web_clock_ms","_studio_font","_studio_icons",'

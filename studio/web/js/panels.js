@@ -23,7 +23,7 @@ import {
   marksOf, MARK_SIZE,
 } from './shade.js';
 import { openWifi, needWifi } from './wifi.js';
-import { made, pieces, pieceOf, layerPieces, fits as pieceFits, pieceName, pieceAbout, say, valueOf, troubleOf, placeOf, newPiece, copyPiece, openFolder } from './pieces.js';
+import { made, pieces, pieceOf, layerPieces, shelfScreens, showScreen, fits as pieceFits, pieceName, pieceAbout, say, valueOf, troubleOf, placeOf, newPiece, copyPiece, openFolder } from './pieces.js';
 import { clipsGroup, streamGroup } from './video.js';
 import { T, RU } from './i18n.js';
 
@@ -153,6 +153,7 @@ const ICON = {
   games: '<svg viewBox="0 0 16 16"><rect x="1.8" y="4.5" width="12.4" height="7" rx="3.5"/><path d="M5 6.6v2.8M3.6 8h2.8"/><circle cx="10.4" cy="7.2" r=".6"/><circle cx="11.8" cy="8.8" r=".6"/></svg>',
   snkdots: '<svg viewBox="0 0 16 16"><path d="M3 13h4v-4h6V3"/></svg>',
   snkspace: '<svg viewBox="0 0 16 16"><path d="M3 13h4v-4h6V3"/></svg>',
+  race: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><circle cx="8" cy="8" r="1.6"/><path d="M2.3 7.4 6.4 7.7M13.7 7.4 9.6 7.7M8 9.6v4.2"/></svg>',
   snkiso: '<svg viewBox="0 0 16 16"><path d="M3 13h4v-4h6V3"/></svg>',
   recorder: '<svg viewBox="0 0 16 16"><rect x="5.8" y="1.8" width="4.4" height="7.6" rx="2.2"/><path d="M3.6 7.6a4.4 4.4 0 0 0 8.8 0M8 12v2.2"/></svg>',
   // Pomodoro: a ring with a part of it gone, a hand
@@ -264,7 +265,7 @@ const SHELVES = {
     { name: 'Shade', icon: 'shade', items: ROUND ? ['shWear'] : ['shFull', 'shDual', 'shCorner', 'shStrip'] },  // (the home's quick settings: SHADES)
     { name: 'Media', icon: 'music', items: ['music', 'recorder', 'radio', 'video'] },
     { name: 'Info', icon: 'info', items: ['wxscreen', 'stepscreen'] },
-    { name: 'Games', icon: 'games', items: ['snkdots', 'snkspace', 'snkiso'] },  // (in the Games gallery: toGames)
+    { name: 'Games', icon: 'games', items: ['race', 'snkdots', 'snkspace', 'snkiso'] },  // (in the Games gallery: toGames)
     { name: 'Tools', icon: 'tools', items: ['pomodoro', 'timer', 'vacuum'] },
     { name: 'Agent', icon: 'talk', items: ['talk'] },  // (talk.h: onto the home, one — a finger held on the face asks it)  // (Pomodoro: every board's — a rectangle's in its shorter side's square)
   ],
@@ -293,8 +294,8 @@ let shelf = '', paletteStage = null;  // the open folder
 // The pieces of development/ on these shelves (pieces.js): Development has them all, but a ready one with a shelf of its
 // own in its piece.json ("stage": "ready", "shelf": "Clock") stands there. A tile's key — dev:<its id>
 const ownShelf = (p) => p.stage === 'ready' && p.shelf !== DEV && SHELVES.face.some((c) => c.name === p.shelf);
-const pieceKeys = (cat) => (SHELVES.face.includes(cat) ? layerPieces().filter((p) => pieceFits(p) && (ownShelf(p) ? p.shelf : DEV) === cat.name).map((p) => 'dev:' + p.id) : []);
-const tile = (stage, key, i) => onWatch(key.startsWith('dev:') ? pieceCard(stage, pieceOf(key.slice(4))) : SCREEN_CARDS[key] ? screenCard(stage, key, i) : SECTIONS[key] ? sectionCard(stage, key)
+const pieceKeys = (cat) => [...(SHELVES.faces.includes(cat) ? shelfScreens(cat.name).map((p) => 'dev:' + p.id) : []), ...(SHELVES.face.includes(cat) ? layerPieces().filter((p) => pieceFits(p) && (ownShelf(p) ? p.shelf : DEV) === cat.name).map((p) => 'dev:' + p.id) : [])];
+const tile = (stage, key, i) => onWatch(key.startsWith('dev:') ? (pieceOf(key.slice(4)).form === 'screen' ? wholeCard : pieceCard)(stage, pieceOf(key.slice(4))) : SCREEN_CARDS[key] ? screenCard(stage, key, i) : SECTIONS[key] ? sectionCard(stage, key)
   : SHADES[key] ? shadeCard(stage, key) : FACE_PRESETS[key] ? presetCard(stage, key) : elementCard(stage, key), placesOf(key));
 // The quick settings panel's looks (App → Shade): a tile each, it puts the panel on the home in place of another one
 const SHADES = Object.fromEntries(SHADE_LOOKS.map(([look, name]) => ['sh' + look[0].toUpperCase() + look.slice(1), { look, name }]));
@@ -605,7 +606,7 @@ export function toGames(stage, kind) {
   let g = isGallery(main) ? main : galleryFor(activeScreen());
   if (!g) g = addScreen(stage, null, 'gallery', { card: false });
   const key = `app:${kind}:${performance.now()}`;  // (one undo step)
-  const games = gamesGallery(g, key);
+  const games = gamesGallery(g, key, kind);
   if (!games) return;
   const card = addSection(games, kind, key);
   if (card) select({ type: 'layer', id: card.id });
@@ -674,6 +675,16 @@ function pieceCard(stage, p) {
     thumb(`piece:${p.id}:${made.has[p.id] || ''}`, ICON.dev, () => [newLayer('piece', at(), { id: '', layers: [] })]), h('span', { translate: 'no' }, pieceName(p)));
   if (p.author && !p.mine) b.append(h('span', { class: 'tool-by', translate: 'no' }, T('by') + ' ' + p.author));
   b.addEventListener('click', () => addPiece(stage, p));
+  return b;
+}
+// A whole screen of development/ on a shelf (its passport's "shelf"): a firmware of its own, so a click opens its page — it is
+// tried there and loaded in place of the project; the project stays as it is
+function wholeCard(stage, p) {
+  const about = pieceAbout(p), b = h('button', { class: 'tool', title: T`${pieceName(p)}${p.error ? ' — ' + p.error : about ? ' — ' + about : ''}. A firmware of its own. Click: open its page` },
+    h('span', { class: 'tool-pic', ...(!p.pictured && { html: ICON.dev }) }), h('span', { translate: 'no' }, pieceName(p)));
+  if (p.pictured) b.firstChild.append(h('img', { alt: '', draggable: 'false', src: `/api/pieces/pic?id=${p.id}&v=${p.pictured}` }));
+  if (p.error) b.classList.add('bad');
+  b.addEventListener('click', () => { setShelf(''), showScreen(p); });
   return b;
 }
 function addPiece(stage, p) {

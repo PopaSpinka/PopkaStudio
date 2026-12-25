@@ -44,6 +44,10 @@ The ESP32 tools take about 7 GB and 5–20 minutes. [What it installs, updates, 
 
 ![The 20 watch faces of PopkaWatch](docs/screenshots/faces.webp)
 
+**And a 3D race.** Tilt your hand to steer, touch the screen to brake:
+
+<img src="docs/screenshots/race.webp" width="420" alt="3D Race on the AMOLED 2.06">
+
 ## Make your own
 
 ![The editor: the speed on the map is selected, its place, size and color are on the right](docs/screenshots/editor.webp)

@@ -105,6 +105,7 @@ export const KINDS = {
   rvolume: { group: 'section', fixed: true, round: true, name: 'Volume', sub: 'The volume: + and −, the level along the edge' },
   snkdots: { group: 'section', fixed: true, round: true, game: true, name: 'Dot Snake', sub: 'A self-playing snake on a matrix of dots' },
   snkspace: { group: 'section', fixed: true, round: true, game: true, name: 'Comet', sub: 'A self-playing comet snake in space: a black hole, asteroids' },
+  race: { group: 'section', fixed: true, game: true, name: '3D Race', sub: 'A race to play: tilt your hand to steer, a finger on the glass brakes' },
   snkiso: { group: 'section', fixed: true, round: true, game: true, name: 'Voxel Snake', sub: 'A self-playing snake of cubes on an isometric board' },
   // The Steps screen's parts (PopkaStudio's own, stepscreen.h): each on both pages — today and this week; one goal and
   // one accent in all of them and in the Steps pill (stepsSet)
@@ -1648,6 +1649,7 @@ export function putFace(s, key) {
 // `wf`: which ready face it was; the deck — a screen with the one layer "facepick". The home's own face is always there,
 // the first one. The first face picked brings the deck and its card, the last one gone takes them away (deckRules)
 KIND_INDEX.facepick = 85;
+KIND_INDEX.race = 86;  // (race3d.h)
 KINDS.facepick = { group: 'section', fixed: true, name: 'Watch faces', sub: 'The faces picked in App → Watch faces: a deck of small cards on the watch, a tap puts one on', subtitle: '' };
 const DECK_CARD = { name: 'Watch faces', text: 'Watch faces', subtitle: 'swipe to change', icon: 'palette', color: '#FF9FC6' };
 // Their names on the glass, where the studio's are too long for it
@@ -1753,6 +1755,7 @@ export const SECTIONS = {
   radio: { text: 'Radio', subtitle: 'stations of the world', icon: 'radio', color: '#FF8A3D' },
   snkdots: { text: 'Dot Snake', subtitle: 'LED matrix', icon: 'gamepad', color: '#FFF8EE' },
   snkspace: { text: 'Comet', subtitle: 'snake in space', icon: 'gamepad', color: '#8ECBFF' },
+  race: { text: '3D Race', subtitle: 'tilt to steer', icon: 'gamepad', color: '#FFB46E' },
   snkiso: { text: 'Voxel Snake', subtitle: 'isometric 3D', icon: 'gamepad', color: '#B8FF6A' },
   stepscreen: { text: 'Steps', subtitle: 'today and this week', icon: 'run', color: '#FF8A80', tile: 'Steps',
     sub: 'The Steps screen: today by the hour and this week, two pages' },
@@ -1860,7 +1863,7 @@ export function subGallery(g, name, key = null) {
 
 // The Games gallery: the card "Games" in gallery g and a gallery behind it (its title "Games", the top clock, More —
 // no starter card: the games' cards go there); the one there is, if any
-export function gamesGallery(g, key = null) {
+export function gamesGallery(g, key = null, kind = '') {
   const found = screens().find((s) => isGallery(s) && s.layers.some((l) => l.type === 'title' && l.text === 'Games'));
   if (found) return found;
   if (screensLeft() <= 0) return null;
@@ -1874,7 +1877,7 @@ export function gamesGallery(g, key = null) {
     s.layers.find((l) => l.type === 'title').text = 'Games';
     p.screens.push(s);
     const card = newLayer('card', null, g);
-    Object.assign(card, { name: 'Games', text: 'Games', subtitle: 'self-playing snakes', icon: 'gamepad', color: '#C3F584' });
+    Object.assign(card, { name: 'Games', text: 'Games', subtitle: kind === 'race' ? 'play on the wrist' : 'self-playing snakes', icon: 'gamepad', color: '#C3F584' });
     card.tap = { to: s.id, fx: 'a16' };
     g.layers.splice(listIndex(g, listed(g).length), 0, card);
   }, { structure: true, key });

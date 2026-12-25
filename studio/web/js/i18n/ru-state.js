@@ -85,6 +85,8 @@ const D = {
   'Comet': 'Комета',
   'A self-playing comet snake in space: a black hole, asteroids': 'Змейка-комета сама играет в космосе: чёрная дыра, астероиды',
   'Voxel Snake': 'Воксельная змейка',
+  '3D Race': '3D-гонка',
+  'A race to play: tilt your hand to steer, a finger on the glass brakes': 'Гонка, в которую играют: наклон руки — руль, палец на экране — тормоз',
   'A self-playing snake of cubes on an isometric board': 'Змейка из кубиков сама играет на изометрическом поле',
   'Number': 'Число',
   'Today\'s steps; on the week page — the average a day': 'Шаги за сегодня; на странице недели — в среднем за день',
@@ -706,6 +708,8 @@ const D = {
   'display and phone': 'экран и телефон',
   'Games': 'Игры',
   'self-playing snakes': 'змейки играют сами',
+  'play on the wrist': 'поиграть на руке',
+  'tilt to steer': 'наклон — руль',
 
   // ---------- The status line (saving) ----------
   'The project was changed in another window — showing that version': 'Проект изменён в другом окне — показана та версия',
@@ -767,7 +771,7 @@ export default D;
 const NUMBERED = [
   'Screen', 'Page', 'Watch face', 'Four sides', 'Weather', 'Gallery', 'Games', 'General', 'Display', 'Settings', 'Agent',
   'Stations', 'Folder', 'Volume', 'About', 'Power', 'Brightness', 'Battery', 'Music', 'Recorder', 'Pomodoro', 'Timer', 'Vacuum', 'Phone',
-  'Watch', 'Theme', 'Always On', 'Video', 'Radio', 'Dot Snake', 'Comet', 'Voxel Snake', 'Steps', 'Processor', 'Memory',
+  'Watch', 'Theme', 'Always On', 'Video', 'Radio', 'Dot Snake', 'Comet', 'Voxel Snake', '3D Race', 'Steps', 'Processor', 'Memory',
   'Temperature', 'Sound', 'Motion',
   'Date line', 'Big clock', 'Weather pill', 'Stars', 'Steps pill', 'Top clock', 'City', 'Weather icon', 'High / low', 'Hourly',
   'Vacuum part', 'Timer part', 'Agent part', 'Map part', 'Time', 'Station', 'Song', 'Button', 'Line', 'Equalizer', 'Play / Stop', 'Number', 'Caption', 'Chart',

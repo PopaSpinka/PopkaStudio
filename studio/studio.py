@@ -231,7 +231,7 @@ def join_projects(old, new):
         shutil.rmtree(old)
 
 
-VERSION = "3.14"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.15"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -286,6 +286,7 @@ KINDS["piece"] = 81  # (piece.h FL_PIECE: a piece of development/<name>/ — the
 KINDS["kpart"] = 82  # (talk.h FL_KPART: a part of the Agent's screens — TALK_KPARTS)
 KINDS["mappick"] = 84  # (mappick.h FL_MAPPICK: the GPS map's picker on the board — "pick": the look or the theme)
 KINDS["facepick"] = 85  # (facepick.h FL_FACEPICK: Watch faces — the deck of the faces picked in App → Watch faces, on the watch)
+KINDS["race"] = 86  # (race3d.h FL_RACE: 3D Race, a game — the 2.06 held wide)
 KINDS["mpart"] = 83  # (gpsmap.h GMP_*: a part of the GPS map — GPSMAP_PARTS; it never reaches the board as a layer: map_parts)
 # The weather widgets (wxwidgets.h; web/mockups/weather-widgets.html, the variants the user kept on 14 Nov 2026): the
 # round board's; only those a project has go into its firmware (FN_WXW: a bit a widget, from wxdigits)
@@ -811,6 +812,7 @@ DEFAULTS = {
     # the Games (games.h): self-playing snakes, each its own look
     "snkdots": {"name": "Dot Snake"}, "snkspace": {"name": "Comet"},
     "snkiso": {"name": "Voxel Snake"},
+    "race": {"name": "3D Race"},  # (race3d.h: the hand is the wheel; the 2.06 held wide)
     # The Steps screen's parts (stepscreen.h; PopkaStudio's own): each on both pages — today and the week; the goal (the
     # same in each, and in the Steps pill), the chart's accent (the pill's ring too)
     "stnum": {"name": "Number", "size": 64, "weight": 660, "width": 100, "spacing": 0, "color": "#FFF8EE", "goal": 10000},
@@ -3413,7 +3415,7 @@ def write_sketch(project, folder, meta=None):
         for name in ("PopkaWatch.ino", "lang.h", "face.h", "weather.h", "wxble.h", "voice.h", "agentnet.h", "beacon.h", "station.h", "station_proto.h", "wxscreen.h", "gallery.h", "wxscreen_rect.h", "gallery_rect.h", "player_rect.h", "recorder_rect.h", "settings_rect.h", "device_rect.h", "game_dots_rect.h", "power.h", "steps.h", "stars.h",
                      "pixelart.h", "parrot.h", "bt.h", "bridge.h", "wxfetch.h", "settings.h", "stepscreen.h", "widgets.h", "widgets_rect.h", "wxwidgets.h",
                      "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "timer.h", "apphead.h", "phone.h", "wlink.h", "aodset.h", "theme.h", "themeset.h", "updset.h", "vacuum.h", "vacuum_px.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
-                     "game_space.h", "game_iso.h", "live.h", "device.h", "hello.h", "ota.h", "energy.h", "boots.h", "gallery_wide.h", "gallery_value.h", "wifiscan.h", "shade_rect.h", "shade_watch.h",
+                     "game_space.h", "game_iso.h", "race3d.h", "live.h", "device.h", "hello.h", "ota.h", "energy.h", "boots.h", "gallery_wide.h", "gallery_value.h", "wifiscan.h", "shade_rect.h", "shade_watch.h",
                      "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h", "presence.h", *GPSMAP_FILES, "receiver.h", "wface.h", "wfglyph.h", "wfglyph_data.h", "facepick.h", "talk.h", "updmode.h", "piece.h"):
             shutil.copy(os.path.join(FIRMWARE, name), os.path.join(folder, name))
     fonts, icons = {}, {}  # spec -> name, (set, scale) -> name
@@ -3586,6 +3588,7 @@ def write_sketch(project, folder, meta=None):
           "// The Games (games.h): only the snakes added",
           *[f"#define FN_{k.upper()} {1 if any(layer['type'] == k for layer in all_layers) else 0}"
             for k in ("snkdots", "snkspace", "snkiso")],
+          f"#define FN_RACE {1 if any(layer['type'] == 'race' and not layer['hidden'] for layer in all_layers) else 0}",  # (race3d.h)
           "// Steps (steps.h): only with a Steps layer or the Steps screen — then the motion chip's pedometer counts;",
           "// the screen (stepscreen.h) — only with it (and the hours and the days kept in flash)",
           f"#define FN_STEPS {1 if steps else 0}",
@@ -3769,6 +3772,7 @@ def engine_sources(board):
     files = glob.glob(os.path.join(ROOT, "lib/Halo/src/*")) + glob.glob(os.path.join(ROOT, "lib/Halo/src/ports/*/board.h"))
     files += glob.glob(os.path.join(HERE, "engine/**/*"), recursive=True)
     files += glob.glob(os.path.join(FIRMWARE, "**/*"), recursive=True)
+    files += glob.glob(os.path.join(ROOT, "lib/Soft3D/src/**/*.h"), recursive=True)  # (3D Race: race3d.h)
     files.append(os.path.join(ROOT, "boards", board["id"], "board.json"))  # (its size, its defines)
     files.append(os.path.join(ROOT, "tools/halo_assets.py"))  # (the engines' own fonts are baked by it: tabular digits)
     files.append(os.path.join(HERE, "pieces.py"))  # (it writes pieces_in.h)

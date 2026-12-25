@@ -30,7 +30,7 @@ static std::vector<const HaloImage *const *> st_icons;
 static char st_text[ST_SCREENS][ST_LAYERS][3][40];  // the gallery's text: the title, the line under it, the icon
 static char st_long[ST_SCREENS][ST_LAYERS][192];     // the title's room: Dot morph's text — 60 letters of Cyrillic (MO_TXT)
 static char st_name[ST_SCREENS][40];                // the screens' names (an empty one shows its name)
-static float st_boxes[ST_LAYERS * 4], st_places[ST_LAYERS * 2], st_bases[FL_FACEPICK * 2 + 2], st_radii[ST_LAYERS * 2];
+static float st_boxes[ST_LAYERS * 4], st_places[ST_LAYERS * 2], st_bases[FL_RACE * 2 + 2], st_radii[ST_LAYERS * 2];
 static int st_pin = -1, st_page = 0;
 
 void web_loop(HaloUpdate update, HaloDraw draw);  // halo_web.cpp
@@ -458,6 +458,7 @@ EMSCRIPTEN_KEEPALIVE float *studio_bases() {
   st_bases[FL_UPDSET * 2 + 2] = CX, st_bases[FL_UPDSET * 2 + 3] = CY;  // (the next kind's — the GPS map's, private: the whole screen)
   st_bases[FL_PIECE * 2] = CX, st_bases[FL_PIECE * 2 + 1] = CY;  // (a piece of development/, piece.h: by the screen's middle)
   st_bases[FL_MAPPICK * 2] = CX, st_bases[FL_MAPPICK * 2 + 1] = CY;  // (the map's picker, mappick.h: the whole screen)
+  st_bases[FL_RACE * 2] = CX, st_bases[FL_RACE * 2 + 1] = CY;  // (3D Race, race3d.h: the whole screen)
   st_bases[FL_FACEPICK * 2] = CX, st_bases[FL_FACEPICK * 2 + 1] = CY;  // (Watch faces, facepick.h: the whole screen)
   st_bases[FL_MPART * 2] = CX, st_bases[FL_MPART * 2 + 1] = CY;  // (the map's parts: each where the map has it, gpsmap.h)
   st_bases[FL_KPART * 2] = CX, st_bases[FL_KPART * 2 + 1] = CY;  // (the Agent's parts: each where the Agent has it, talk.h)

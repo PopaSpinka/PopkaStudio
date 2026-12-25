@@ -51,6 +51,7 @@
 #define FN_SNKDOTS 0
 #define FN_SNKSPACE 0
 #define FN_SNKISO 0
+#define FN_RACE 0
 // Steps (steps.h): only with a Steps layer or the Steps screen — then the motion chip's pedometer counts;
 // the screen (stepscreen.h) — only with it (and the hours and the days kept in flash)
 #define FN_STEPS 0

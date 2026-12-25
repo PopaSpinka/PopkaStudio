@@ -130,7 +130,8 @@ enum : uint8_t {
   FL_MPART,     // a part of the GPS map (the arrow, the route, the panel, the speed…; gpsmap.h GMP_*): the studio's page
                 // only — its frame in the editor; the board gets what the parts say as one string (config.h GPSMAP_PARTS)
   FL_MAPPICK,   // the GPS map's picker, a screen of its own: Interface or Theme — p2 (mappick.h)
-  FL_FACEPICK   // Watch faces: the deck of the faces picked in the studio, a screen of its own (facepick.h; the 2.06 held wide)
+  FL_FACEPICK,  // Watch faces: the deck of the faces picked in the studio, a screen of its own (facepick.h; the 2.06 held wide)
+  FL_RACE       // 3D Race: a game, the hand is the wheel, a screen of its own (settings.h, race3d.h; the 2.06 held wide)
 };
 static inline bool fl_wxw(uint8_t k) {  // a weather widget (wxwidgets.h)
   return k >= FL_WXDIGITS && k <= FL_WXWEEK;
@@ -746,6 +747,9 @@ static inline bool fl_section(uint8_t k) {
 #endif
 #if HAS_UPDSET
          || k == FL_UPDSET
+#endif
+#if HAS_RACE
+         || k == FL_RACE
 #endif
       ;
 }

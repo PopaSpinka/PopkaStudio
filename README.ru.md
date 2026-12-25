@@ -44,6 +44,10 @@ powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Pop
 
 ![20 циферблатов PopkaWatch](docs/screenshots/faces.webp)
 
+**И 3D-гонка.** Наклон руки — руль, палец на экране — тормоз:
+
+<img src="docs/screenshots/race.webp" width="420" alt="3D Race на AMOLED 2.06">
+
 ## Или соберите своё
 
 ![Редактор: на карте выбрана скорость, справа её место, размер и цвет](docs/screenshots/editor.ru.webp)

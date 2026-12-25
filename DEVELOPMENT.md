@@ -84,6 +84,7 @@ Nothing in it is required: an empty `{}` works.
 | `boards` | `"all"`, `"round"`, `"rect"`, or their ids: `["amoled206", "lcd4b"]` — the names of the folders in `PopkaStudio/boards/` |
 | `made_for` | The shorter side of the screen you drew it for, px. On the other boards it comes out in the same proportion |
 | `stage` | `mine` — only for you; `trial` — for everybody, still being tried; `ready` — finished |
+| `shelf` | a category of the Home menu, `"Clock"`: a finished piece stands there instead of Development; a whole screen gets a tile there too, a click opens its page |
 | `fonts` | `"24 latin"` — PopkaStudio's own letters (Google Sans Flex), 24 px. `"Mine.ttf 40 digits"` — a font file in your folder. After the size — which letters: `latin`, `digits`, `cyrillic`, `punct`, or your own in quotes; then, if you like, the axes of a variable font: `@wght=300` |
 | `images` | `{"cup": "cup.png 120"}` — a picture in your folder and its width on the screen, px |
 | `fields` | (a layer) What can be changed in the panel: up to three colors, two texts, and numbers, switches and choices |
