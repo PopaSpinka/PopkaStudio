@@ -36,9 +36,13 @@ powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Pop
 
 | ![PopkaMaps](docs/screenshots/popkamaps.ru.webp) | ![PopkaWatch](docs/screenshots/popkawatch.ru.webp) |
 | --- | --- |
-| **PopkaMaps** для AMOLED 1.75<br>[Видео](https://www.youtube.com/shorts/8k8irdwMmoA) · Плата: [1.75](https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm?&aff_id=115935) или [1.75C](https://www.waveshare.com/esp32-s3-touch-amoled-1.75c.htm?&aff_id=115935) | **PopkaWatch** для AMOLED 2.06<br>[Видео](https://www.youtube.com/watch?v=w9fAmMABi1w) · [Плата](https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm?&aff_id=115935) · [Корпус](https://makerworld.com/en/models/3784951-popkawatch#profileId-4360903) · [Настенный держатель](https://makerworld.com/en/models/3784904-popkawatch-ikea-scadis-stand) · [Зарядка](https://www.amazon.com/dp/B0FF1TRLVW?th=1) |
+| **PopkaMaps** для AMOLED 1.75<br>[Видео](https://www.youtube.com/shorts/8k8irdwMmoA) · Плата: [1.75](https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm?&aff_id=115935) или [1.75C](https://www.waveshare.com/esp32-s3-touch-amoled-1.75c.htm?&aff_id=115935) · [Велокрепление](https://makerworld.com/en/models/3907343) | **PopkaWatch** для AMOLED 2.06<br>[Видео](https://www.youtube.com/watch?v=w9fAmMABi1w) · [Плата](https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm?&aff_id=115935) · [Корпус](https://makerworld.com/en/models/3784951-popkawatch#profileId-4360903) · [Настенный держатель](https://makerworld.com/en/models/3784904-popkawatch-ikea-scadis-stand) · [Зарядка](https://www.amazon.com/dp/B0FF1TRLVW?th=1) |
 
 <sub>Ссылки на платы в этой таблице — партнёрские: часть от продажи идёт на PopkaStudio.</sub>
+
+**В PopkaWatch сразу 20 циферблатов.** Листайте их свайпом прямо на часах и нажмите на тот, что понравился:
+
+![20 циферблатов PopkaWatch](docs/screenshots/faces.webp)
 
 ## Или соберите своё
 

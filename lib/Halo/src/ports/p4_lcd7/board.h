@@ -2,6 +2,8 @@
 // Our chip is revision 1.3: 360 MHz (boards/p4lcd7/hardware.md).
 #pragma once
 
+#define HALO_P4_LCD7 1  // (what is made for this very screen in the firmware: gpsmap.h)
+
 // The panel's own frame: 1024 × 600, whichever way up the board is held (halo_p4_display.cpp, the frame buffers)
 #define HALO_FB_W 1024
 #define HALO_FB_H 600
@@ -28,6 +30,12 @@
 #else
 #define HALO_CPU_MHZ 360
 #endif
+// Said by a layout each frame: what it draws fills the whole screen, opaque — the bands are not blacked first (the frame
+// engine takes it back before the next update)
+extern bool halo_p4_covered;
+// Said by a layout each frame too: a frame every so many refreshes of the panel (2 — 30 a second), each shown exactly that
+// long. For a picture that takes more than one refresh anyway: even steps, and time left for what works behind it
+extern uint8_t halo_p4_pace;
 #define HALO_FAST_VEIL 1  // a veil over a row is this board's own loop (halo_p4_simd.cpp)
 // (without the model RISC-V reaches an extern __thread through the GOT, which this linker script does not have)
 #ifdef __EMSCRIPTEN__

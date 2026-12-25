@@ -65,7 +65,7 @@ static void ah_draw(const AppHead &h) {
 // with its own top line — here too
 static inline bool ah_app(uint8_t k) {
   return k == FL_DISPLAY || k == FL_AODSET || k == FL_THEMESET || k == FL_UPDSET || k == FL_TIMER || k == FL_PHONE || k == FL_VACUUM ||
-         k == FL_CHARGE || k == FL_BATTERY || k == FL_DEVICE;
+         k == FL_CHARGE || k == FL_BATTERY || k == FL_DEVICE || k == FL_FACEPICK;
 }
 static bool ah_owns(const FaceScreen &S) {
   for (int i = 0; i < S.n; i++)

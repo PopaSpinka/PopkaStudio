@@ -42,6 +42,18 @@ static constexpr float CAR_DY = 62;  // the car below the centre (heading up)
 static constexpr float PI_F = 3.14159265f, TAU_F = 6.2831853f;
 static constexpr float INV_U = 1.0f / MAP_UNIT;
 #define GM_NB ((HALO_H + HALO_ROWS - 1) / HALO_ROWS)
+// The glass (24 Dec 2026: the 7-inch ESP32-P4 too, 1024 × 600). GM_R — the circle round the screen's middle a picture must
+// hold, whichever way the map is turned: the round glass itself, a rectangle's corners; the rings, the overview and the first
+// quick picture are as big as that asks (GM_CVS … below)
+#ifdef HALO_ROUND
+#define GM_RECT 0
+#define GM_R 236
+#define GM_QR 268     // (a quick picture's reach: GM_QK / 2 less the snap)
+#else
+#define GM_RECT 1
+#define GM_R 597
+#define GM_QR 620
+#endif
 // (whatever runs in every row belongs here, small helpers too: from flash they push each other out of the instruction
 // cache, differently after every edit — half a millisecond a frame, 22 Dec 2026)
 #define GM_HOT IRAM_ATTR
@@ -1080,13 +1092,35 @@ static float home_sx, home_sy, dest_sx, dest_sy;
 // coarser picture: each row reads the ring (or the overview) nearest to its own scale that holds it. The look brings
 // its own colours (graphite, a blue route) and roads twice as wide: the pictures are drawn anew when it comes and goes
 // (numbers, not constants, since 21 Dec 2026: the studio's parts Map and Panel move them — part_place)
-static int tilt_cx = 233, tl_cary = 372;  // the rider's column and row
-static int tl_hz = 150;                 // the horizon's row (never shown: the map ends at tl_y0, faded out)
-static int tl_y0 = 244;                 // the map's first row (the fade starts 10 rows above it: those would be black anyway)
+static int tilt_cx = GM_RECT ? 512 : 233, tl_cary = GM_RECT ? 520 : 372;  // the rider's column and row
+static int tl_hz = GM_RECT ? 40 : 150;                 // the horizon's row (never shown: the map ends at tl_y0, faded out)
+static int tl_y0 = GM_RECT ? 196 : 244;                 // the map's first row (the fade starts 10 rows above it: those would be black anyway)
 #define GM_TL_DEG 60.0f
 static float tl_P, tl_S, tl_C, tl_dmax;                  // the camera's distance (px), sin and cos of the pitch, the farthest depth shown
 static float tl_fy[HALO_H], tl_inv[HALO_H], tl_need[HALO_H];  // per row: the flat map's row (from the rider, − ahead), 1 / scale, the picture's zoom it asks for (at camera zoom 1)
 static bool tilt_on = false;                             // (the pictures are the tilt's: its colours and widths)
+// The 7-inch (24 Dec 2026, the user: no hitch at a new look or theme): the new theme's picture is drawn aside, into a
+// fourth ring's memory (5.5 MB), while the old one rides on; then the picture, the colours and the look change in one
+// frame. So the job has a theme of its own (PT_*) — ahead of the frame's meanwhile. The roads', houses' and areas'
+// colours (lay_core 0–4, L_CASE, L_WALL, set_col but S_CAR) are read by the job only
+#if defined(CONFIG_IDF_TARGET_ESP32P4) && !defined(__EMSCRIPTEN__)
+#define GM_ASIDE 1
+static struct { float wide; bool glow, edge, wall, tilt; uint16_t bg; } PT;
+#define PT_WIDE PT.wide
+#define PT_GLOW PT.glow
+#define PT_EDGE PT.edge
+#define PT_WALL PT.wall
+#define PT_TILT PT.tilt
+#define PT_BG PT.bg
+#else
+#define GM_ASIDE 0
+#define PT_WIDE TH.wide
+#define PT_GLOW TH.glow
+#define PT_EDGE TH.edge
+#define PT_WALL TH.wall
+#define PT_TILT tilt_on
+#define PT_BG cv_bg
+#endif
 // a point of the flat map (the screen as to_screen gives it) onto the tilted one; k — its scale there
 static inline bool tilt_pt(float fx, float fy, float &sx, float &sy, float &k) {
   const float d = tl_cary - fy, w = tl_P + d * tl_S;
@@ -1102,12 +1136,21 @@ struct LookDef {
   int16_t x0, y0, y1;    // the map: columns from x0, rows y0 .. y1 - 1 (inside the glass's circle)
   int16_t sign_x, sign_y, sign_w;        // the street's sign: its middle, the widest it may be (0 — none)
 };
+#if GM_RECT  // (1024 × 600)
+static const LookDef LK[LK_N] = {
+    {512, 410, 0, 0, HALO_H, 0, 0, 0},
+    {512, 520, 0, 196, HALO_H, 512, 150, 620},
+    {680, 400, 336, 0, HALO_H, 680, 552, 520},
+    {512, 300, 0, 0, HALO_H, 0, 0, 0},
+};
+#else
 static const LookDef LK[LK_N] = {
     {233, 322, 0, 0, 466, 0, 0, 0},         // Road: all over the map, the turn's arrow lying on the road (road_frame)
     {233, 372, 0, 244, 466, 244, 162, 268}, // Tilt: the map leaning away, as from behind the car
     {330, 290, 196, 0, 466, 330, 348, 210}, // Wide: a wide strip on the left, the speed huge (13d)
     {233, 233, 0, 0, 466, 0, 0, 0},         // NFS: the arrow in the very middle, nothing else
 };
+#endif
 // ---------- the parts (21 Dec 2026, the user: "in the studio each piece of the map mine to set, in every look: the map
 // and its zoom, the arrow, the route, its end, home's mark, the panel and all that is on it") ----------
 // What the studio's part layers say (studio.py GPSMAP_PARTS, map_parts; state.js MAP_PARTS — the same order): a move, a
@@ -1263,7 +1306,7 @@ static void add_poly(const int16_t *p, int n, uint8_t set) {
   for (int i = 0; i < m; i++) {
     const int j = i + 1 < m ? i + 1 : 0;
     add_edge(sx[i], sy[i], sx[j], sy[j], set);
-    if (set == S_BLD && TH.wall) add_cap(sx[i], sy[i], sx[j], sy[j], 0.35f, 0.35f, L_WALL);
+    if (set == S_BLD && PT_WALL) add_cap(sx[i], sy[i], sx[j], sy[j], 0.35f, 0.35f, L_WALL);
   }
 }
 
@@ -1305,18 +1348,18 @@ static const float WID_M[5] = {10.5f, 8.7f, 6.2f, 4.7f, 3.1f};
 static void road_w(int cls, float z, float &rc, float &rg) {
   float zw = sqrtf(z);
   zw = zw < 0.75f ? 0.75f : zw > 1.25f ? zoom_w(z) : zw;
-  float w = WID[cls] * zw * (tilt_on ? 2 : 1);
-  if (TH.wide > 1.5f && !tilt_on) {
-    const float m = WID_M[cls] * TH.wide * (0.62f) * z;
+  float w = WID[cls] * zw * (PT_TILT ? 2 : 1);
+  if (PT_WIDE > 1.5f && !PT_TILT) {
+    const float m = WID_M[cls] * PT_WIDE * (0.62f) * z;
     w = m > w * 0.8f ? m : w * 0.8f;
-  } else if (!tilt_on) w *= TH.wide;
+  } else if (!PT_TILT) w *= PT_WIDE;
   rc = w * 0.5f;
-  rg = !TH.glow ? rc : (tilt_on ? w + 6 * zw : w * 2.6f + 4 * zw) * 0.5f;
+  rg = !PT_GLOW ? rc : (PT_TILT ? w + 6 * zw : w * 2.6f + 4 * zw) * 0.5f;
 }
 static float pad_at(float z) {  // (… at one zoom: 22 Dec 2026, all of them looked as far as the closest asks — 46 px in GTA, where 22 do)
   float rc, rg;
   road_w(0, z, rc, rg);
-  return rg + (TH.edge ? 5 : 3);
+  return rg + (PT_EDGE ? 5 : 3);
 }
 // (in: how much less than the roads the areas ask for — a road is drawn wide of its middle, a house is where it is: the
 // houses round a piece that never reach it were half of the job's work in GTA, 22 Dec 2026)
@@ -1343,7 +1386,7 @@ static void build_static(int16_t qx0, int16_t qy0, int16_t qx1, int16_t qy1, int
   }
   qx0 -= in, qy0 -= in, qx1 += in, qy1 += in;
   // roads, small classes first (an edge: every road's edge under all of them, or it would cross the streets it meets)
-  for (int pass = TH.edge ? 0 : 1; pass < 2; pass++)
+  for (int pass = PT_EDGE ? 0 : 1; pass < 2; pass++)
     for (int cls = 4, at = 0; cls >= 0; cls--) {
       float rc, rg;
       road_w(cls, C->v_z, rc, rg);
@@ -1577,8 +1620,8 @@ static __attribute__((optimize("O2"))) void build_finish() {
 }
 
 // A frame's capsules (a few dozen) are read from internal RAM: in PSRAM each read missed the cache the turn keeps flooding
-#define GM_ICAP 160
-#define GM_ICB 1536
+#define GM_ICAP (GM_RECT ? 320 : 160)
+#define GM_ICB (GM_RECT ? 3072 : 1536)
 static Cap *icaps, *ps_caps;
 // … and each one's box on the screen (its glow in it): a row looks only at what crosses it on its core's side (22 Dec 2026:
 // the turn's arrow and GTA's melting route are ~40 of them, 18 layers — asked in every row of their bands, by both cores,
@@ -1948,8 +1991,18 @@ static void GM_HOT __attribute__((optimize("O2"))) draw_row(int y) {
 // a ring holds 896, not 1024: cell g lives at g mod 896 (the job's own sum, a piece at a time); the frame's turn still
 // reads through tables of 1024 with & 1023 — filled each layout for what V holds (V is at most 896 wide, so g & 1023
 // names one cell of it)
+#if GM_RECT  // (the 7-inch: 32 MB of PSRAM — three rings of 5.6 MB)
+#define GM_CVS 1664
+#define GM_RING 2048
+#define GM_OVS 1024
+#define GM_GOFF 3200.0f
+#else
 #define GM_CVS 896   // a ring: CVS × CVS, RGB565, PSRAM (1.7 MB each, three; the overview 1 MB)
 #define GM_RING 1024 // the span of the frame's tables
+#define GM_OVS 704   // the overview: the whole district at ~0.3 px a metre
+#define GM_GOFF 2400.0f  // m: the world's grid starts this far west/north of the centre (every g ≥ 0: the map's edge, the
+                         // look whose middle is 235 m ahead of the rider, half a ring at × 0.6 — 2000 was 50 m short)
+#endif
 #define GM_NR 3
 #define GM_AHEAD 96  // px: how far ahead of the screen's middle a ring is aimed (448 − 96 − 31 the snap = 321 behind:
                      // the circle, 236, and a third more — a ring is read at up to × 1.36 while the zoom is on its way)
@@ -1965,9 +2018,6 @@ static int zoom_at(float z) {  // the nearest of them
     if (fabsf(GM_ZOOMS[i] - z) < fabsf(GM_ZOOMS[b] - z)) b = i;
   return b;
 }
-#define GM_OVS 704   // the overview: the whole district at ~0.3 px a metre
-#define GM_GOFF 2400.0f  // m: the world's grid starts this far west/north of the centre (every g ≥ 0: the map's edge, the
-                         // look whose middle is 235 m ahead of the rider, half a ring at × 0.6 — 2000 was 50 m short)
 static Pic pic_r[GM_NR], pic_ov;
 static Pic *volatile front = &pic_r[1];      // the wanted zoom's ring
 static const Pic *shown = &pic_r[1];         // what this frame's bands read (a ring — at rest the front; or the overview)
@@ -1992,7 +2042,7 @@ static bool pic_init(Pic &p, int S, uint32_t *ro, uint16_t *co) {
   // at 54 frames a second); and it is 129 KB less than 5. `gmap spin` measures every angle
   const int tr = (S >> 3) + gm_pad;
   p.S = S, p.size = (uint32_t)(S >> 3) * tr * 64, p.ro = ro, p.co = co, p.ring = S == GM_CVS;
-  p.px = (uint16_t *)heap_caps_aligned_calloc(64, p.size, 2, MALLOC_CAP_SPIRAM);  // (a tile — whole cache lines)
+  p.px = (uint16_t *)heap_caps_aligned_calloc(GM_RECT ? 128 : 64, p.size, 2, MALLOC_CAP_SPIRAM);  // (a tile — whole cache lines: the P4's are 128 bytes, a tile each)
   if (!p.px) return false;
   for (int i = 0; i < S; i++) p.ro[i] = (uint32_t)(((i >> 3) * tr) << 6 | (i & 7) << 3), p.co[i] = (uint16_t)((i >> 3) << 6 | (i & 7));
   p.vu0 = p.vu1 = p.vv0 = p.vv1 = 0;
@@ -2004,6 +2054,14 @@ static inline int floor32(float v) { const int i = (int)(v + 65536) - 65536; ret
 // gives cells up (V made smaller), then waits two layouts before drawing into them — no band reads them after that
 static int fv_u0, fv_u1, fv_v0, fv_v1;
 static volatile uint32_t fv_seq = 0;
+#if GM_ASIDE
+static Pic pic_nx;  // the picture drawn aside; its memory changes places with a ring's
+static bool nx_on = false, nx_ready = false, nx_pal = false;  // (it is being drawn; it is whole; the job's colours are the next theme's)
+static int nx_key = 0, nx_i = 0, nx_try = 0;  // (its theme and tilt, its ring)
+static int nx_far = -1;                       // (Tilt: the far rows' ring, drawn ahead too, where it lies)
+static volatile bool jb_easy = false;         // (nothing on the screen waits for the picture being drawn: rests between its pieces)
+static int jb_qu = 0, jb_qv = 0;             // (a quick picture's sides when it is not GM_QK square)
+#endif
 static uint16_t *cv_strip;  // one piece with a pixel of margin all round, drawn as the screen is, then smoothed in
 static bool cv_ok = false, ov_ok = false, cv_had = false;  // (cv_had: a picture was shown since the start)
 static uint16_t cv_bg;
@@ -2069,7 +2127,7 @@ static void render_piece(Pic *P, int gv0, int gu0, int w) {
     const int rows = H - b * HALO_ROWS < HALO_ROWS ? H - b * HALO_ROWS : HALO_ROWS;
     hb.buf = cv_strip + (size_t)b * HALO_ROWS * SW, hb.y = b * HALO_ROWS, hb.rows = rows;
     hb.x0 = 0, hb.x1 = SW - 1, hb.bx = 0, hb.w = SW;
-    for (int y = hb.y; y < hb.y + rows; y++) halo_span(gm_row(y), 0, SW - 1, cv_bg);
+    for (int y = hb.y; y < hb.y + rows; y++) halo_span(gm_row(y), 0, SW - 1, PT_BG);
     areas_band(hb.y, hb.y + rows - 1);
     q1 = GM_CC0(), jb_cyc[2] += q1 - q0, q0 = q1;
     for (int y = hb.y; y < hb.y + rows; y++) draw_row(y);
@@ -2119,6 +2177,13 @@ static int tor_step(bool only_front) {  // 0 — nothing to do, 1 — a piece dr
     Pic *P = nullptr;
     for (int n = 0; n < (only_front ? 1 : GM_NR) && k < 0; n++) {
       P = n == 0 ? F : &pic_r[(int)(F - pic_r) >= n ? n - 1 : n];
+#if GM_ASIDE
+      if (only_front && !rg_ok[F - pic_r]) {  // (the wanted zoom's is being drawn: the one on the screen meanwhile must not run out)
+        const int si = (int)(shown - pic_r);
+        if (si < 0 || si >= GM_NR) return 0;
+        P = &pic_r[si];
+      }
+#endif
       const int ri = (int)(P - pic_r);
       if (!rg_ok[ri]) continue;
       urgent = rg_urgent[ri];
@@ -2148,7 +2213,7 @@ static int tor_step(bool only_front) {  // 0 — nothing to do, 1 — a piece dr
     ts_r = ts_axis == 1 ? P->vv0 : ts_a, ts_c = P->vu0;
   }
   Pic *const P = ts_pic;
-  if (only_front && P != F) return 0;  // (another ring's strip: it waits)
+  if (only_front && P != F && !(GM_ASIDE && P == shown)) return 0;  // (another ring's strip: it waits)
   if (ts_seq && (int32_t)(fv_seq - ts_seq) < 0) return 2;
   if (ts_axis == 1) {
     if (ts_r < P->vv1) render_run(P, ts_r, ts_a, ts_a + ts_w), ts_r += GM_CVB;
@@ -2186,6 +2251,9 @@ static void tl_shift_world(float dx, float dy) {
     const int du = (int)lroundf(dx * GM_RZ[i]), dv = (int)lroundf(dy * GM_RZ[i]);
     P.vu0 = P.vu0 + du, P.vu1 = P.vu1 + du, P.vv0 = P.vv0 + dv, P.vv1 = P.vv1 + dv, P.tu0 += du, P.tv0 += dv;
   }
+#if GM_ASIDE
+  nx_on = nx_ready = false;  // (the one drawn aside: anew, it is of the old place)
+#endif
 }
 #include "gpsmap_tiles.h"
 #endif
@@ -2202,6 +2270,22 @@ static volatile bool jb_cancel = false, jb_busy = false;
 static volatile bool jb_pace = false;
 static bool opt_pace = true;  // (gmap pace 0|1: A/B)
 static volatile bool opt_nojob = false;  // (gmap job 0|1: A/B — the job stands still)
+#if GM_ASIDE
+static const Theme &theme_of(int n, bool tilt);
+static void pic_theme(const Theme &p, bool tilt);
+// (the old map must not run out while the next theme's picture is drawn: its strips go between that one's pieces, in its own colours)
+static inline bool aside_on() { return nx_pal; }
+static int strip_step(bool only_front) {
+  if (!nx_pal) return tor_step(only_front);
+  pic_theme(TH, tilt_on);
+  const int did = tor_step(only_front);
+  pic_theme(theme_of(nx_key & 255, nx_key > 255), nx_key > 255);
+  return did;
+}
+#else
+#define strip_step tor_step
+static inline bool aside_on() { return false; }
+#endif
 #ifndef __EMSCRIPTEN__
 static TaskHandle_t jb_task = nullptr;
 static void st_make();  // (the street along the rim, asked for by the layout: below)
@@ -2251,17 +2335,29 @@ static void job_task(void *) {
       continue;
     }
     if (jb_state == 1) {
-      if (!jb_cancel && tor_run && tor_step(true) == 1) did = 1;  // (the front's edge is near: its strip first)
+#if GM_ASIDE
+      if (jb_cancel) jb_cancel = false, jb_state = 0, did = 1;  // (told while it rested)
+      else
+#endif
+      if (!jb_cancel && tor_run && strip_step(true) == 1) did = 1;  // (the front's edge is near: its strip first)
       else {
         const bool done = job_step();
         if (jb_cancel) jb_cancel = false, jb_state = 0;
         else if (done) jb_state = 2;
         did = 1;
+#if GM_ASIDE
+        if (jb_easy && jb_state == 1) {
+          const uint32_t d = millis() - t0;
+          jb_busy = false;
+          ulTaskNotifyTake(pdTRUE, d < 1 ? 1 : d > 20 ? 20 : d), yielded = millis();  // (canvas_stop wakes it)
+          continue;
+        }
+#endif
       }
     } else if (jb_state == 0 && tor_run) {
-      did = tor_step(false);
+      did = strip_step(false);
 #if GM_TILES
-      if (did == 0) did = tl_repair();  // (a tile came after its place was drawn)
+      if (did == 0 && !(GM_ASIDE && aside_on())) did = tl_repair();  // (a tile came after its place was drawn)
 #endif
       if (did == 1 && jb_pace) {
         const uint32_t d = millis() - t0;
@@ -2308,31 +2404,64 @@ static void canvas_stop() {
   tor_run = false;
 #ifndef __EMSCRIPTEN__
   if (jb_state == 1) jb_cancel = true;
+#if GM_ASIDE
+  if (jb_state == 1 && jb_task) xTaskNotifyGive(jb_task);  // (it may be resting)
+#endif
   while (jb_state == 1 || jb_busy) vTaskDelay(1);
 #else
   if (jb_state == 1) jb_state = 0;
 #endif
   jb_cancel = false, ts_axis = 0;
 }
+#if GM_ASIDE
+// Half the box of the turned screen (px of the screen): a street along the grid asks 512 × 300, not the corners' circle
+static inline void screen_box(float cr, float sr, float &hu, float &hv) {
+  cr = fabsf(cr), sr = fabsf(sr), hu = cr * CX + sr * CY, hv = sr * CX + cr * CY;
+}
+#endif
 // Is there a picture that holds the screen's circle at the camera's zoom z (the middle (mx, my) px from the rider)
 static bool zoom_held(float z, float px, float py, float mx, float my) {
+#if GM_ASIDE
+  if (look == LK_TILT) {  // (each row takes whichever picture there is: the wanted ring is enough)
+    int w = 0;
+    for (int i = 1; i < GM_NR; i++)
+      if (fabsf(GM_RZ[i] - opt_zoom) < fabsf(GM_RZ[w] - opt_zoom)) w = i;
+    return rg_ok[w];
+  }
+#endif
   z *= gm_vs;
   for (int i = 0; i < GM_NR; i++) {
     const Pic &P = pic_r[i];
     if (!rg_ok[i]) continue;
-    const float rad = 236 * P.z / z + 2, cu = P.z * (px + mx / z - P.ox), cv = P.z * (py + my / z - P.oy);
+#if GM_ASIDE
+    float hu, hv;
+    screen_box(ctx_frame.v_cr, ctx_frame.v_sr, hu, hv);
+    const float cu = P.z * (px + mx / z - P.ox), cv = P.z * (py + my / z - P.oy);
+    hu = hu * P.z / z + 12, hv = hv * P.z / z + 12;  // (12: the frame's own turn, not known here yet)
+    if (cu - hu >= P.vu0 && cu + hu <= P.vu1 && cv - hv >= P.vv0 && cv + hv <= P.vv1) return true;
+#else
+    const float rad = (float)GM_R * P.z / z + 2, cu = P.z * (px + mx / z - P.ox), cv = P.z * (py + my / z - P.oy);
     if (cu - rad >= P.vu0 && cu + rad <= P.vu1 && cv - rad >= P.vv0 && cv + rad <= P.vv1) return true;
+#endif
   }
   return false;
 }
 // A ring's target: CVS a side round (cx, cy), on the grid's 32s
 static void pic_target(Pic *P, float cx, float cy) {
   P->tu0 = floor32((cx + GM_GOFF) * P->z - GM_CVS / 2), P->tv0 = floor32((cy + GM_GOFF) * P->z - GM_CVS / 2);
+#if GM_ASIDE
+  if (P->tu0 < 0) P->tu0 = 0;  // (the grid's own edge: a cell below 0 is outside the picture's memory)
+  if (P->tv0 < 0) P->tv0 = 0;
+#endif
 }
 // quick (a new zoom, a jump): only what the screen's circle needs first — GM_QK a side round (qx, qy), where the circle
 // will be when it is drawn, kept inside the target; the ring's strips grow the rest (18 Dec 2026: was the middle 768 of
 // the target, 1.6–2.7 s of a stretched picture or the overview after every tap)
+#if GM_RECT
+#define GM_QK 1280
+#else
 #define GM_QK 576  // (the circle 472 + 52 a side: 16 the snap, 36 the ride while it is drawn)
+#endif
 static void canvas_start(Pic *P, float cx, float cy, float z, bool quick, float qx = 0, float qy = 0) {
   P->z = z, st_t0 = millis();
   P->vu0 = P->vu1 = P->vv0 = P->vv1 = 0;  // (holds nothing till it is done)
@@ -2343,6 +2472,16 @@ static void canvas_start(Pic *P, float cx, float cy, float z, bool quick, float 
     u0 = P->tu0, v0 = P->tv0, n = GM_CVS;
     if (quick) {
       n = GM_QK;
+#if GM_ASIDE
+      if (jb_qu) {
+        u0 = floor32((qx + GM_GOFF) * z - jb_qu / 2 + 16), v0 = floor32((qy + GM_GOFF) * z - jb_qv / 2 + 16);
+        if (u0 < 0) u0 = 0;  // (Tilt's far box at the world's edge: 24 Dec 2026, a crash)
+        if (v0 < 0) v0 = 0;
+        jb_pic = P, jb_ra = jb_next = v0, jb_rb = v0 + jb_qv, jb_ua = jb_u = u0, jb_ub = u0 + jb_qu;
+        jb_state = 1;
+        return;
+      }
+#endif
       u0 = floor32((qx + GM_GOFF) * z - GM_QK / 2 + 16), v0 = floor32((qy + GM_GOFF) * z - GM_QK / 2 + 16);
       u0 = u0 < P->tu0 ? P->tu0 : u0 > P->tu0 + GM_CVS - n ? P->tu0 + GM_CVS - n : u0;
       v0 = v0 < P->tv0 ? P->tv0 : v0 > P->tv0 + GM_CVS - n ? P->tv0 + GM_CVS - n : v0;
@@ -2381,9 +2520,27 @@ template <uint32_t MK>
 static void GM_HOT __attribute__((optimize("O2"), noinline)) run_plain(uint16_t *o, int n, int32_t U, int32_t V, int32_t dU,
                                                                        int32_t dV, const uint16_t *pic, const uint32_t *RO,
                                                                        const uint16_t *CO) {
+#ifdef CONFIG_IDF_TARGET_ESP32P4
+  // (four at a time: each step of the four together, so no load waits for the one before it; two pixels a store. The very
+  // same pixels: 24 Dec 2026)
+  if (n > 0 && ((uintptr_t)o & 2)) *o++ = pic[RO[((uint32_t)V >> 16) & MK] + CO[((uint32_t)U >> 16) & MK]], U += dU, V += dV, n--;
+  const uint8_t *ro = (const uint8_t *)RO, *co = (const uint8_t *)CO;
+  constexpr uint32_t MR = (uint32_t)MK << 2, MC = (uint32_t)MK << 1;
+  const int32_t dU2 = 2 * dU, dV2 = 2 * dV, dU3 = 3 * dU, dV3 = 3 * dV, dU4 = 4 * dU, dV4 = 4 * dV;
+  uint32_t *w = (uint32_t *)o;
+  for (; n >= 4; n -= 4, w += 2, U += dU4, V += dV4) {
+    const uint32_t r0 = *(const uint32_t *)(ro + ((uint32_t)V >> 14 & MR)), r1 = *(const uint32_t *)(ro + ((uint32_t)(V + dV) >> 14 & MR));
+    const uint32_t r2 = *(const uint32_t *)(ro + ((uint32_t)(V + dV2) >> 14 & MR)), r3 = *(const uint32_t *)(ro + ((uint32_t)(V + dV3) >> 14 & MR));
+    const uint32_t c0 = *(const uint16_t *)(co + ((uint32_t)U >> 15 & MC)), c1 = *(const uint16_t *)(co + ((uint32_t)(U + dU) >> 15 & MC));
+    const uint32_t c2 = *(const uint16_t *)(co + ((uint32_t)(U + dU2) >> 15 & MC)), c3 = *(const uint16_t *)(co + ((uint32_t)(U + dU3) >> 15 & MC));
+    const uint32_t p0 = pic[r0 + c0], p1 = pic[r1 + c1], p2 = pic[r2 + c2], p3 = pic[r3 + c3];
+    w[0] = p0 | p1 << 16, w[1] = p2 | p3 << 16;
+  }
+  o = (uint16_t *)w;
+#endif
   for (int j = 0; j < n; j++, U += dU, V += dV) o[j] = pic[RO[((uint32_t)V >> 16) & MK] + CO[((uint32_t)U >> 16) & MK]];
 }
-#if defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(__EMSCRIPTEN__)
+#if (defined(CONFIG_IDF_TARGET_ESP32S3) || defined(CONFIG_IDF_TARGET_ESP32P4)) && !defined(__EMSCRIPTEN__)
 // The same run by the S3's vector unit, eight pixels at a time (22 Dec 2026, the user: "GTA by day lags, the turns most of
 // all" — the turn's 14 instructions a pixel were 5 ms of each core's frame; here ~7). The cells' addresses are worked out,
 // not looked up: a pixel (u, v) of a picture lies at tile (v >> 3) · tr + (u >> 3), row v & 7, column u & 7 (pic_init); the
@@ -2401,6 +2558,81 @@ static void GM_HOT vrun_set(VRun &K, const uint16_t *pic, int tr, int32_t dU, in
   for (int i = 0; i < 8; i++) K.m7[i] = 7, K.kh[i] = i < 4 ? 1 : tr, K.kl[i] = i < 4 ? 1024 : 8192;
   for (int i = 0; i < 4; i++) K.dU0[i] = K.dU1[i] = K.dU2[i] = 4 * dU, K.dV1[i] = K.dV2[i] = 4 * dV, K.base[i] = (int32_t)(uintptr_t)pic;
 }
+#ifdef CONFIG_IDF_TARGET_ESP32P4
+// The P4's (24 Dec 2026): the S3's loop below, step for step, in its own vector commands. Tiles are unsigned here: a ring
+// of 1664 has more than 32767 of them. PIE takes only a0–a5 and s0–s1; the shifts wait in registers
+static void GM_HOT __attribute__((noinline)) vrun(uint16_t *o, int n8, const VRun *K) {
+  register const void *k __asm__("a0") = K;
+  register uint32_t a __asm__("a1"), b __asm__("a2"), c __asm__("a3"), d __asm__("a4");
+  register uint32_t s3 __asm__("a5") = 3, s0 __asm__("s0") = 0, s9 __asm__("s1") = 9;
+  __asm__ volatile(
+      "esp.vld.128.ip q0, a0, 16\n"
+      "esp.vld.128.ip q1, a0, 16\n"
+      "esp.vld.128.ip q7, a0, 16\n"
+      "esp.vld.128.ip q6, a0, 16\n"
+      "1:\n"
+      "esp.orq q2, q0, q0\n"
+      "esp.orq q3, q1, q1\n"
+      "esp.vadd.s32.ld.incp q6, a0, q0, q0, q6\n"
+      "esp.vunzip.16 q2, q3\n"
+      "esp.vadd.s32.ld.incp q6, a0, q1, q1, q6\n"
+      "esp.orq q4, q0, q0\n"
+      "esp.orq q5, q1, q1\n"
+      "esp.vadd.s32.ld.incp q6, a0, q0, q0, q6\n"
+      "esp.vunzip.16 q4, q5\n"
+      "esp.vadd.s32.ld.incp q6, a0, q1, q1, q6\n"
+      "esp.andq q2, q3, q7\n"
+      "esp.andq q4, q5, q7\n"
+      "esp.xorq q3, q3, q2\n"
+      "esp.xorq q5, q5, q4\n"
+      "esp.movx.w.sar a5\n"
+      "esp.vmul.u16 q3, q3, q6\n"
+      "esp.vmul.u16.ld.incp q6, a0, q5, q5, q6\n"
+      "esp.movx.w.sar s0\n"
+      "esp.vmul.u16 q2, q2, q6\n"
+      "esp.vmul.u16.ld.incp q6, a0, q4, q4, q6\n"
+      "esp.vzip.16 q2, q3\n"
+      "esp.vzip.16 q4, q5\n"
+      "esp.vadd.u32 q2, q2, q3\n"
+      "esp.vadd.u32 q4, q4, q5\n"
+      "esp.movx.w.sar s1\n"
+      "esp.vsr.u32 q2, q2\n"
+      "esp.vsr.u32 q4, q4\n"
+      "esp.vadd.u32 q2, q2, q6\n"
+      "esp.vadd.u32.ld.incp q6, a0, q4, q4, q6\n"
+      "addi a0, a0, -112\n"
+      "esp.movi.32.a q2, a1, 0\n"
+      "esp.movi.32.a q2, a2, 1\n"
+      "esp.movi.32.a q2, a3, 2\n"
+      "esp.movi.32.a q2, a4, 3\n"
+      "lhu a1, 0(a1)\n"
+      "lhu a2, 0(a2)\n"
+      "lhu a3, 0(a3)\n"
+      "lhu a4, 0(a4)\n"
+      "sh a1, 0(%[o])\n"
+      "sh a2, 2(%[o])\n"
+      "sh a3, 4(%[o])\n"
+      "sh a4, 6(%[o])\n"
+      "esp.movi.32.a q4, a1, 0\n"
+      "esp.movi.32.a q4, a2, 1\n"
+      "esp.movi.32.a q4, a3, 2\n"
+      "esp.movi.32.a q4, a4, 3\n"
+      "lhu a1, 0(a1)\n"
+      "lhu a2, 0(a2)\n"
+      "lhu a3, 0(a3)\n"
+      "lhu a4, 0(a4)\n"
+      "addi %[n], %[n], -1\n"
+      "sh a1, 8(%[o])\n"
+      "sh a2, 10(%[o])\n"
+      "sh a3, 12(%[o])\n"
+      "sh a4, 14(%[o])\n"
+      "addi %[o], %[o], 16\n"
+      "bnez %[n], 1b\n"
+      : [o] "+r"(o), [n] "+r"(n8), "+r"(k), "=&r"(a), "=&r"(b), "=&r"(c), "=&r"(d)
+      : "r"(s3), "r"(s0), "r"(s9)
+      : "memory");
+}
+#else
 static void GM_HOT __attribute__((noinline)) vrun(uint16_t *o, int n8, const VRun *K) {
   uint32_t a, b, c, d;
   const void *k = K;
@@ -2470,6 +2702,7 @@ static void GM_HOT __attribute__((noinline)) vrun(uint16_t *o, int n8, const VRu
       : [n] "r"(n8)
       : "memory");
 }
+#endif
 // A row's run: U, V — 16.16 from (u_0, v_0) of the picture's grid; ring — its cells are the grid's modulo GM_CVS
 static void GM_HOT __attribute__((optimize("O2"))) run_pic(uint16_t *o, int n, int32_t U, int32_t V, int32_t dU, int32_t dV, const uint16_t *pic,
                                                           int tr, bool ring, int u_0, int v_0, VRun &K) {
@@ -2510,6 +2743,14 @@ static int opt_blk = 0;       // (gmap blk N: A/B; 0 — as it is)
 // the same lines soon — (2, −1), (2, 7) and (6, 5) tiles for PAD 2, within 2–3.5°. The flat map: 160, half of what a core
 // draws; Tilt: whole rows (its rows lie apart, the blocks only cost it). cu, sv: a row's direction, 16.16
 static inline int blk_w(int x0, int x1, int32_t cu, int32_t sv, int wide = 160) {
+#ifdef CONFIG_IDF_TARGET_ESP32P4
+  // (each run's start is dear here: 160 took 22.5 ms a screen, 256 — 21, whole rows — 20; but whole rows at 60.5° put both
+  // cores' lines in the same sets of the cache — 50 ms a frame instead of 20, a jerk in a turn. 256: 24 at most. 24 Dec 2026)
+  if (!opt_blk) {
+    const int w = x1 - x0 + 1, n = wide >= HALO_W ? 1 : (w + 255) / 256;  // (Tilt: whole rows — each has a scale of its own)
+    return n < 2 ? w : ((w + n - 1) / n + 7) & ~7;
+  }
+#endif
   const auto by = [](int32_t c, int32_t most) { return c < most && c > -most; };
   const bool poor = by(cu + 2 * sv, 8800) || by(7 * cu - 2 * sv, 16700) || by(5 * cu - 6 * sv, 17900);
   const int most = opt_blk ? opt_blk : poor ? 80 : wide, w = x1 - x0 + 1, n = (w + most - 1) / most;
@@ -2556,6 +2797,24 @@ static void GM_HOT __attribute__((optimize("O2"), noinline)) run_fade(uint16_t *
 static void GM_HOT fade_done_row(uint16_t *row, int xa, int xb, int fk, int y) {
   uint32_t T[4];
   const uint32_t K = fade_row(fk, y, xa, T);
+#ifdef CONFIG_IDF_TARGET_ESP32P4
+  // (two pixels at once: a word holds R and B of the one and G of the other; turned by half — the other way round. The map
+  // coming up out of the dark took 32 ms a frame for its turn, pixel by pixel; this way 20: 24 Dec 2026)
+  while (xa <= xb && ((uintptr_t)(row + xa) & 2)) row[xa] = fade_px(row[xa], K, T[0]), xa++;
+  uint32_t *w = (uint32_t *)(row + xa), *const e = w + (xb - xa + 1) / 2;
+  const uint32_t t0 = T[0], t1 = T[1], t2 = T[2], t3 = T[3];
+  const auto two = [K](uint32_t p, uint32_t a, uint32_t b) __attribute__((always_inline)) {
+    const uint32_t q = (((p >> 16 | p << 16) & 0x07E0F81Fu) * K + b) >> 5 & 0x07E0F81Fu;
+    return (((p & 0x07E0F81Fu) * K + a) >> 5 & 0x07E0F81Fu) | q >> 16 | q << 16;
+  };
+  for (; w + 1 < e; w += 2) {
+    const uint32_t p = w[0], q = w[1];
+    w[0] = two(p, t0, t1), w[1] = two(q, t2, t3);
+  }
+  if (w < e) *w = two(*w, t0, t1), w++;
+  if ((uint16_t *)w <= row + xb) *(uint16_t *)w = fade_px(*(uint16_t *)w, K, t2);
+  return;
+#endif
   for (int x = xa; x <= xb; x++) {
     const uint32_t c = HALO_PX(row[x]);
     const uint32_t t = T[(x - xa) & 3] & 31, d = (((c | c << 16) & 0x07E0F81Fu) * K + t * (1u | 1u << 11 | 1u << 21)) >> 5 & 0x07E0F81Fu;
@@ -2565,16 +2824,22 @@ static void GM_HOT fade_done_row(uint16_t *row, int xa, int xb, int fk, int y) {
 #if GM_SIMD
 #define GM_VRUN_SET VRun VK; const int v_tr = (P->S >> 3) + gm_pad; vrun_set(VK, pic, v_tr, dU, dV);
 #define GM_VRUN_OR if (opt_simd) run_pic(row + xa, n + 1, U, V, dU, dV, pic, v_tr, P->ring, u_0, v_0, VK); else
+#ifdef CONFIG_IDF_TARGET_ESP32P4
+#define GM_VRUN_FADE if (opt_simd) run_pic(row + xa, n + 1, U, V, dU, dV, pic, v_tr, P->ring, u_0, v_0, VK), fade_done_row(row, xa, xb, fk, y); else
+#else
+#define GM_VRUN_FADE
+#endif
 #else
 #define GM_VRUN_SET
 #define GM_VRUN_OR
+#define GM_VRUN_FADE
 #endif
 #define GM_BLIT_BODY(RO, CO, MK)                                                                                       \
   const Ctx &X = ctx_frame;                                                                                            \
   const int X0 = hb.x0, X1 = hb.x1, bw = blk_w(X0, X1, (int32_t)(X.v_cr * 65536), (int32_t)(-X.v_sr * 65536));         \
   const float k = P->z / X.v_z;                                                                                        \
   /* (16.16 holds 32767: a close zoom far from the world's middle counts from a whole 1024 of its grid) */               \
-  const int u_0 = fv_u1 > 30000 ? fv_u0 & ~1023 : 0, v_0 = fv_v1 > 30000 ? fv_v0 & ~1023 : 0;                          \
+  const int u_0 = fv_u1 > 30000 ? fv_u0 & ~(GM_RING - 1) : 0, v_0 = fv_v1 > 30000 ? fv_v0 & ~(GM_RING - 1) : 0;                          \
   const int lu = fv_u0 - u_0, hu = fv_u1 - u_0, lv = fv_v0 - v_0, hv = fv_v1 - v_0;                                    \
   const int32_t dU = (int32_t)(k * X.v_cr * 65536), dV = (int32_t)(-k * X.v_sr * 65536);                              \
   const uint16_t bg = cv_bg;                                                                                           \
@@ -2603,7 +2868,7 @@ static void GM_HOT fade_done_row(uint16_t *row, int xa, int xb, int fk, int y) {
     if (us >= lu && us < hu && vs >= lv && vs < hv && ue >= lu && ue < hu && ve >= lv && ve < hv) {                    \
       const int fk = fade_k[y];                                                                                        \
       if (fk >= 256) GM_VRUN_OR run_plain<MK>(row + xa, n + 1, U, V, dU, dV, pic, RO, CO);                              \
-      else {                                                                                                           \
+      else GM_VRUN_FADE {                                                                                              \
         uint32_t T[4];                                                                                                 \
         const uint32_t K = fade_row(fk, y, xa, T);                                                                     \
         run_fade<MK>(row + xa, n + 1, U, V, dU, dV, pic, RO, CO, K, T);                                                \
@@ -2628,6 +2893,21 @@ static int tl_nsrc = 0;
 static uint32_t *t2_ro[GM_NR];  // each ring's cells by g & 1023 (PSRAM: the far rows; the nearest ring's are fr_ro, internal)
 static uint16_t *t2_co[GM_NR];
 static uint32_t tl_rows[GM_NR + 2];  // (measure: rows read from the overview, each ring, nothing)
+#ifdef CONFIG_IDF_TARGET_ESP32P4
+// The steps i0..i1 − 1 of a run (U + i · dU, 16.16) that stand on lo..hi − 1
+static void GM_HOT clip_run(int32_t U, int32_t dU, int lo, int hi, int &i0, int &i1) {
+  const int64_t a = ((int64_t)lo << 16) - U, b = ((int64_t)hi << 16) - 1 - U;  // a ≤ i · dU ≤ b
+  if (a > b) i1 = 0;
+  else if (!dU) {
+    if (a > 0 || b < 0) i1 = 0;
+  } else {
+    const int64_t p = dU > 0 ? a : -b, q = dU > 0 ? b : -a, d = dU > 0 ? dU : -(int64_t)dU;  // p ≤ i · d ≤ q
+    if (q < 0) return (void)(i1 = 0);
+    if (p > 0 && (p + d - 1) / d > i0) i0 = (p + d - 1) / d > i1 ? i1 : (int)((p + d - 1) / d);
+    if (q / d + 1 < i1) i1 = (int)(q / d + 1);
+  }
+}
+#endif
 static void GM_HOT __attribute__((optimize("O2"))) blit_tilt(int ya, int yb) {
   const Ctx &X = ctx_frame;
   const int x0 = hb.x0, x1 = hb.x1, bw = blk_w(x0, x1, (int32_t)(X.v_cr * 65536), (int32_t)(-X.v_sr * 65536), HALO_W);
@@ -2660,13 +2940,18 @@ static void GM_HOT __attribute__((optimize("O2"))) blit_tilt(int ya, int yb) {
       if (n < 0) continue;
       uint16_t *o = row + ca;
       U += (ca - xa) * dU, V += (ca - xa) * dV;
+#ifdef CONFIG_IDF_TARGET_ESP32P4
+      if (fk >= 256 || opt_simd) {
+#else
       if (fk >= 256) {
+#endif
 #if GM_SIMD
         if (opt_simd) {
           VRun VK;
           const int tr = ((S->ring ? GM_CVS : GM_OVS) >> 3) + gm_pad;
           vrun_set(VK, S->px, tr, dU, dV);
           run_pic(o, n + 1, U, V, dU, dV, S->px, tr, S->ring, S->gu0, S->gv0, VK);
+          if (fk < 256) fade_done_row(row, ca, cb, fk, y);
         } else
 #endif
         if (S->ring) run_plain<GM_RING - 1>(o, n + 1, U, V, dU, dV, S->px, S->ro, S->co);
@@ -2683,11 +2968,27 @@ static void GM_HOT __attribute__((optimize("O2"))) blit_tilt(int ya, int yb) {
         const float k = S->z / X.v_z, ki = k * inv;
         U = (int32_t)((S->z * (X.v_px - S->ox) + k * fx) * 65536), V = (int32_t)((S->z * (X.v_py - S->oy) + k * fy) * 65536);
         dU = (int32_t)(ki * X.v_cr * 65536), dV = (int32_t)(-ki * X.v_sr * 65536);
+#if GM_SIMD && defined(CONFIG_IDF_TARGET_ESP32P4)
+        // (where the picture is — by its own columns at once: pixel by pixel these rows made 28 ms of the turn for the two
+        // seconds after a look's change, till the ring reached the far end)
+        int i0 = 0, i1 = n + 1;
+        clip_run(U, dU, S->u0, S->u1, i0, i1), clip_run(V, dV, S->v0, S->v1, i0, i1);
+        if (i0 >= i1) i0 = i1 = n + 1;
+        if (i0 > 0) halo_span(row, xa, xa + i0 - 1, bg);
+        if (i1 <= n) halo_span(row, xa + i1, xb, bg);
+        if (i0 < i1) {
+          VRun VK;
+          const int tr = ((S->ring ? GM_CVS : GM_OVS) >> 3) + gm_pad;
+          vrun_set(VK, S->px, tr, dU, dV);
+          run_pic(row + xa + i0, i1 - i0, U + i0 * dU, V + i0 * dV, dU, dV, S->px, tr, S->ring, S->gu0, S->gv0, VK);
+        }
+#else
         const uint32_t mk = S->ring ? GM_RING - 1 : 0xFFFFu;
         for (int x = xa; x <= xb; x++, U += dU, V += dV) {
           const int ui = U >> 16, vi = V >> 16;
           row[x] = ui >= S->u0 && ui < S->u1 && vi >= S->v0 && vi < S->v1 ? S->px[S->ro[(uint32_t)vi & mk] + S->co[(uint32_t)ui & mk]] : bg;
         }
+#endif
       } else
         for (int x = xa; x <= xb; x++) row[x] = bg;
       if (fk < 256) fade_done_row(row, xa, xb, fk, y);
@@ -2701,8 +3002,10 @@ static uint32_t *tb_ro;
 static uint16_t *tb_co;
 #undef GM_VRUN_SET
 #undef GM_VRUN_OR
+#undef GM_VRUN_FADE
 #define GM_VRUN_SET
 #define GM_VRUN_OR
+#define GM_VRUN_FADE
 #ifndef GM_BENCH
 #define GM_BENCH !PW_LEAN  // (its loop and its table: 2 KB of internal memory for a desk's measurement — 1 to have it)
 #endif
@@ -2720,8 +3023,8 @@ static void simd_check() {
   if (!A || !ro || !co) return free(ro), free(co);
   const Pic &P = *front;
   const int u0 = P.vu0, u1 = P.vu1, v0 = P.vv0, v1 = P.vv1;
-  for (int g = u0; g < u1; g++) co[g & 1023] = P.co[g % GM_CVS];
-  for (int g = v0; g < v1; g++) ro[g & 1023] = P.ro[g % GM_CVS];
+  for (int g = u0; g < u1; g++) co[g & (GM_RING - 1)] = P.co[g % GM_CVS];
+  for (int g = v0; g < v1; g++) ro[g & (GM_RING - 1)] = P.ro[g % GM_CVS];
   VRun K;
   int bad = 0, runs = 0, px = 0;
   uint32_t r = 12345;
@@ -2731,7 +3034,7 @@ static void simd_check() {
   for (int i = 0; i < 4000; i++) {
     const float a = rnd(6283) * 0.001f, k = i & 1 ? 1 : 0.6f + rnd(1000) * 0.001f;
     const int32_t dU = (int32_t)(k * cosf(a) * 65536), dV = (int32_t)(k * sinf(a) * 65536);
-    const int n = 1 + rnd(466), u_0 = u0 & ~1023, v_0 = v0 & ~1023;
+    const int n = 1 + rnd(466), u_0 = u0 & ~(GM_RING - 1), v_0 = v0 & ~(GM_RING - 1);
     const int32_t U = (u0 - u_0 + rnd(u1 - u0)) << 16 | rnd(65536), V = (v0 - v_0 + rnd(v1 - v0)) << 16 | rnd(65536);
     const int ue = (U + (n - 1) * dU) >> 16, ve = (V + (n - 1) * dV) >> 16;
     if (ue < u0 - u_0 || ue >= u1 - u_0 || ve < v0 - v_0 || ve >= v1 - v_0) continue;
@@ -2784,7 +3087,7 @@ static void turn_bench() {
         if (tb) blit_tb(&fake, y, yb);
         else blit_big(&F, y, yb);
       }
-      return (esp_cpu_get_cycle_count() - c0) / 240000.0f;
+      return (esp_cpu_get_cycle_count() - c0) / (HALO_CPU_MHZ * 1000.0f);
     };
     char line[420];
     int n = 0, cnt = 0;
@@ -2878,10 +3181,38 @@ struct RoadIt {
   uint32_t c;
   float y0, y2;             // the rows it is in
 };
-static RoadIt rd_it[24];
+static RoadIt rd_it[GM_RECT ? 40 : 24];
 static int rd_n = 0;
+// The 7-inch's Road: the turn's row at the top left (with the street it is onto), the speed at the bottom left, his street
+// under him; the letters are 1.55 × the round one's (studio.py RECT_APP_FONTS), RD_U — what is measured by them
+#if GM_RECT
+#define RD_U 1.55f
+#define RD_SU 2.0f      // (the speed's letters: 132 px to 66)
+#define RD_HOME 1.5f    // (home's mark: its size over the look's)
+#define RD_BY 44        // (the metres by the arrow: from the turn's middle)
+#define RD_SPX 134.0f   // the speed's middle, its line, km/h's
+#define RD_SPY 536.0f
+#define RD_KMY 570.0f
+#define RD_ROWX 36.0f   // the row's left end
+#define RD_ROWY 84.0f   // its icon's middle, the metres' line
+#define RD_ROWB 104.0f
+#define RD_IC 118.0f    // the icon's cell
+#define RD_RIM_IN 34.0f
+#define RD_RIM_R 24.0f
+#else
+#define RD_U 1.0f
+#define RD_SU 1.0f
+#define RD_HOME 1.18f
+#define RD_BY 30
+#define RD_SPX CX
+#define RD_SPY 428
+#define RD_KMY 449
+#define RD_ROWY 95
+#define RD_ROWB 114
+#define RD_IC 72.0f
 #define RD_RIM_IN 22.0f  // GTA's marks on the rim — N and home, one size, one circle: their middle from the glass's edge, their radius
 #define RD_RIM_R 16.0f
+#endif
 static float rd_up = 0, rd_near = 0, rd_ms = 0;  // the row's and the arrow's share (0..1); where on the route the arrow's turn is
 static bool rd_fake = false, rd_lost = false, rd_off = false;
 static float rd_hold = -1e9f; // where on the route the last turn is really behind him: the row waits for it
@@ -2928,13 +3259,14 @@ struct RdRim {
   uint16_t *at;             // a row's first run (h + 1 of them), then the runs, one block
   RimRun *run;
 };
-#define RD_RIMS 80
+#define RD_RIMS (GM_RECT ? 255 : 80)  // (the 7-inch: the streets' letters one by one — no arc is baked there)
 static RdRim *rd_rim = nullptr;
 static int pw_i = 0;              // the outlines made ahead (rd_ahead): the next letter; −1 — all of them there
 static int rd_rim_o = 0;          // the thickness they are made for
 static uint32_t rd_rim_t = 0;
 struct RimIt { const RdRim *q; int16_t x, y; float a; };
-static RimIt rd_ri[48];
+#define RD_RN (GM_RECT ? 128 : 48)
+static RimIt rd_ri[RD_RN];
 static int rd_rn = 0;
 static void rd_rims_free() {
   for (int i = 0; rd_rim && i < RD_RIMS; i++) free(rd_rim[i].at), rd_rim[i] = {};
@@ -3010,8 +3342,8 @@ static RdRim *rd_rim_free() {  // (a place in the table: a free one, else the on
   return to;
 }
 static __attribute__((optimize("O2"))) const RdRim *rd_rim_of(const HaloMask &m, float k) {
-  static uint8_t last[48];  // (a frame asks for the same letters in the same order: where each was found the last time)
-  uint8_t &l = last[rd_rn < 48 ? rd_rn : 47];
+  static uint8_t last[RD_RN];  // (a frame asks for the same letters in the same order: where each was found the last time)
+  uint8_t &l = last[rd_rn < RD_RN ? rd_rn : RD_RN - 1];
   if (rd_rim) {
     RdRim &q = rd_rim[l];
     if (q.src == &m && q.bits == m.bits && q.k == k) return q.used = rd_rim_t, &q;
@@ -3026,6 +3358,9 @@ static __attribute__((optimize("O2"))) const RdRim *rd_rim_of(const HaloMask &m,
 // The outlines of the letters to come — the metres', the speed's, home's — made ahead by the job, one after another: a new
 // number's at the turn's end took 8 ms of one frame (22 Dec 2026)
 #ifndef __EMSCRIPTEN__
+#if GM_RECT
+#define RD_ABC "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+#endif
 static struct { const HaloMask *m; float k; int o; RdRim rim; } pw = {};
 static void pw_make() {
   pw.rim = {};
@@ -3047,7 +3382,12 @@ static void rd_ahead() {  // (each frame; one step)
   const PartV &U = pt[GMP_DIST], &V = pt[GMP_SPEED], &D = pt[GMP_HDIST];
   const struct { bool on; const HaloFont *f; float k; const char *s; } L[] = {
       {U.on, U.f1 ? U.f1 : &gm_d54, U.f1 ? 1 : U.k, "0123456789.NowHer"}, {V.on, V.f1 ? V.f1 : &gm_d66, V.f1 ? 1 : V.k, "0123456789"},
-      {U.on, U.f2 ? U.f2 : &gm_n26, U.f2 ? 1 : U.k, "km"}, {D.on, D.f1 ? D.f1 : &gm_t22, D.f1 ? 1 : D.k, "0123456789.km"}};
+      {U.on, U.f2 ? U.f2 : &gm_n26, U.f2 ? 1 : U.k, "km"}, {D.on, D.f1 ? D.f1 : &gm_t22, D.f1 ? 1 : D.k, "0123456789.km"},
+#if GM_RECT
+      {pt[GMP_STREET].on, pt[GMP_STREET].f1 ? pt[GMP_STREET].f1 : &gm_t28, pt[GMP_STREET].f1 ? 1 : pt[GMP_STREET].k, RD_ABC},
+      {U.on, &gm_t28, 1, RD_ABC},  // (the street the turn is onto)
+#endif
+  };
   int i = pw_i++;
   for (const auto &q : L) {
     const int n = strlen(q.s);
@@ -3108,14 +3448,14 @@ static RdNum rd_line(int p, const HaloFont &f0, const HaloFont &f1) {
   const PartV &q = pt[p];
   RdNum n;
   n.fn = q.f1 ? q.f1 : &f0, n.fu = q.f2 ? q.f2 : &f1, n.kn = q.f1 ? 1 : q.k, n.ku = q.f2 ? 1 : q.k;
-  n.wn = halo_text_width(*n.fn, rd_num) * n.kn, n.gap = rd_unit[0] ? 5 * q.k : 0;
+  n.wn = halo_text_width(*n.fn, rd_num) * n.kn, n.gap = rd_unit[0] ? 5 * RD_U * q.k : 0;
   n.w = n.wn + n.gap + (rd_unit[0] ? halo_text_width(*n.fu, rd_unit) * n.ku : 0);
   return n;
 }
 static void rd_put(int p, const RdNum &n, float xl, float base, uint32_t c, float a) {
   const PartV &q = pt[p];
-  xl += q.dx, base += q.dy + (q.k - 1) * 19;
-  GM_BOX(p, xl, base - 41 * q.k, xl + n.w, base + 3 * q.k);
+  xl += q.dx, base += q.dy + (q.k - 1) * (19 * RD_U);
+  GM_BOX(p, xl, base - 41 * RD_U * q.k, xl + n.w, base + 3 * RD_U * q.k);
   rd_rim_text(*n.fn, rd_num, xl, base, n.kn, a);
   if (rd_unit[0]) rd_rim_text(*n.fu, rd_unit, xl + n.wn + n.gap, base, n.ku, a);
   rd_text(*n.fn, rd_num, xl, base, n.kn, c, a);
@@ -3132,6 +3472,32 @@ static void rd_rim_at(float r, float dx, float dy, float &a, float &rr, bool &bo
 // and the whole of it goes round the glass the other way; a short one stays where it is put, by its middle
 #define RD_CLEAR 32
 static char st_hand[48] = "";  // (gmap street: a name to try)
+// How far inside the glass a point is, px (− — outside it)
+static inline float gm_inside(float x, float y) {
+#if GM_RECT
+  return fminf(fminf(x, HALO_W - x), fminf(y, HALO_H - y));
+#else
+  return CX - sqrtf((x - CX) * (x - CX) + (y - CY) * (y - CY));
+#endif
+}
+#if GM_RECT
+// The rectangle's rim: the glass m px in, its corners round — N and home roll along it as they do along the round one. A point
+// outside it — brought to it toward the screen's middle; → how far out it was, − the way still left to the rim
+#define RD_EDGE_R 70.0f
+static float rd_edge(float &x, float &y, float m) {
+  const float hw = CX - m, hh = CY - m, dx = x - CX, dy = y - CY, ax = fabsf(dx), ay = fabsf(dy), d = sqrtf(ax * ax + ay * ay);
+  if (d < 1) return -hh;
+  const float ux = ax / d, uy = ay / d;
+  float t = fminf(ux > 1e-4f ? hw / ux : 1e9f, uy > 1e-4f ? hh / uy : 1e9f);
+  const float cx = hw - RD_EDGE_R, cy = hh - RD_EDGE_R;
+  if (t * ux > cx && t * uy > cy) {  // (its corner: |t·u − c| = R)
+    const float b = ux * cx + uy * cy, q = b * b - (cx * cx + cy * cy - RD_EDGE_R * RD_EDGE_R);
+    if (q > 0) t = b + sqrtf(q);
+  }
+  if (d > t) x = CX + dx * t / d, y = CY + dy * t / d;
+  return d - t;
+}
+#endif
 static float rd_street_off(float ang, float rad, float half, float h) {
   struct { float x0, y0, x1, y1; } b[2];
   int n = 0;
@@ -3188,6 +3554,39 @@ static void st_drop() {  // (what was made and not taken)
   free((void *)st_b.m.bits), free((void *)st_b.m.ext), free(st_b.rim.at);
   st_b.m = {}, st_b.rim = {}, st_st = 0;
 }
+#if GM_RECT  // (a straight line under the rider, cut to its longest)
+static float rd_sx0 = 0, rd_sx1 = -1, rd_sy = 0;  // (where it is: home's metres fade out there)
+static void rd_fit(char *t, int cap, const HaloFont &f, float k, float room) {
+  int n = strlen(t);
+  if (halo_text_width(f, t) * k <= room) return;
+  while (n > 1 && halo_text_width(f, t) * k > room) {
+    while (n > 1 && (t[n - 1] & 0xC0) == 0x80) n--;
+    n--;
+    while (n > 1 && t[n - 1] == ' ') n--;
+    snprintf(t + n, cap - n, "\xE2\x80\xA6");
+  }
+}
+static void rd_street(const char *street) {
+  const PartV &S = pt[GMP_STREET];
+  rd_sx1 = rd_sx0 - 1;
+  if (!street[0] || !S.on) return;
+  static char was[48], t[52];
+  static const HaloFont *was_f = nullptr;
+  static float was_k = 0, w = 0;
+  static int was_v = 0;
+  const HaloFont &f = S.f1 ? *S.f1 : gm_t28;
+  const float k = S.f1 ? 1 : S.k;
+  if (strcmp(was, street) || was_f != &f || was_k != k || was_v != S.v) {
+    snprintf(was, sizeof was, "%s", street), snprintf(t, sizeof t, "%s", street), was_f = &f, was_k = k, was_v = S.v;
+    rd_fit(t, sizeof t, f, k, S.v >= 0 ? S.v : 520), w = halo_text_width(f, t) * k;
+  }
+  const float x = CX + S.dx - w / 2, b = 566 + S.dy + (S.k - 1) * 14;
+  rd_sx0 = x, rd_sx1 = x + w, rd_sy = b;
+  rd_rim_text(f, t, x, b, k, 1);
+  rd_text(f, t, x, b, k, part_col(GMP_STREET, 1, rd_lost ? C_DIM : C_STREET), 1);
+  GM_BOX(GMP_STREET, x, b - 32 * S.k, x + w, b + 8 * S.k);
+}
+#else
 static void rd_street(const char *street) {
   const PartV &S = pt[GMP_STREET];
   if (!street[0] || !S.on) {
@@ -3242,25 +3641,31 @@ static void rd_street(const char *street) {
     GM_BOX(GMP_STREET, rd_ax, rd_ay, rd_ax + rd_arc.w, rd_ay + rd_arc.h);
   }
 }
+#endif
 // Home: its mark where it is on the map; farther than the rim — on the rim, in its direction: one even circle, out of
 // nobody's way (22 Dec 2026, the user: "it teleports round them — let it calmly roll along the circle"): it lies over
 // everything — the street, the speed (draw_band draws it last). Its metres are under them (road_frame's order):
 // they stand — toward the middle from it, whatever the side: they go round with it, and fade in as it comes to the rim
 static void rd_home(float hm, bool vis) {
   const PartV &H = pt[GMP_HOME], &D = pt[GMP_HDIST];
-  const float rr = CX - (TH.north ? RD_RIM_IN : H.v >= 0 ? H.v : 30), dx = home_sx - CX, dy = home_sy - CY, d = sqrtf(dx * dx + dy * dy);
+  const float dx = home_sx - CX, dy = home_sy - CY, d = sqrtf(dx * dx + dy * dy);
+#if GM_RECT
+  const float out = rd_edge(home_sx, home_sy, TH.north ? RD_RIM_IN : H.v >= 0 ? H.v : 44);
+#else
+  const float rr = CX - (TH.north ? RD_RIM_IN : H.v >= 0 ? H.v : 30), out = d - rr;
   if (d > rr) home_sx = CX + dx * rr / d, home_sy = CY + dy * rr / d;
-  float a = fmaxf(0, fminf(1, (d - rr + 40) / 30));
+#endif
+  float a = fmaxf(0, fminf(1, (out + 40) / 30));
   if (rd_picked(GMP_HDIST)) a = 1;
   if (!vis || !D.on || a <= 0) return;
   static int was_m = -1;  // (the words anew only as the metres change: snprintf is dear in every frame)
   static char hd[16];
   if ((int)hm != was_m) was_m = (int)hm, fmt_dist(hd, was_m);
   const HaloFont &f = D.f1 ? *D.f1 : gm_t22;
-  const float k = D.f1 ? 1 : D.k, w = halo_text_width(f, hd) * k, h = 23 * D.k;
+  const float k = D.f1 ? 1 : D.k, w = halo_text_width(f, hd) * k, h = 23 * RD_U * D.k;
   const float ux = d > 1 ? -dx / d : 0, uy = d > 1 ? -dy / d : -1;
-  const float off = 20 * 1.18f * H.k + 4 + fmaxf(w + 12 - h, 0) / 2 * fabsf(ux) + h / 2;  // (the mark, a gap, the plate's reach that way)
-  const float cx = home_sx + ux * off + D.dx, cy = home_sy + uy * off + D.dy, x = cx - w / 2, base = cy + 6.5f * D.k;
+  const float off = 20 * RD_HOME * H.k + 4 + fmaxf(w + 12 - h, 0) / 2 * fabsf(ux) + h / 2;  // (the mark, a gap, the plate's reach that way)
+  const float cx = home_sx + ux * off + D.dx, cy = home_sy + uy * off + D.dy, x = cx - w / 2, base = cy + 6.5f * RD_U * D.k;
   // (the mark goes over the speed, the row, the street — its metres would only blur their letters: they fade out there)
   const auto clear = [&](float mx, float my, float hw, float hh) {
     const float g = fmaxf(fabsf(cx - mx) - hw - w / 2 - 4, fabsf(cy - my) - hh - h / 2);
@@ -3268,12 +3673,18 @@ static void rd_home(float hm, bool vis) {
   };
   if (!rd_picked(GMP_HDIST)) {
     const PartV &V = pt[GMP_SPEED], &U = pt[GMP_DIST], &S = pt[GMP_STREET];
+#if GM_RECT
+    if (V.on) a *= clear(RD_SPX + V.dx, RD_SPY - 30 + V.dy, 110 * V.k, 70 * V.k);
+    if (U.on && rd_up > 0) a *= 1 - rd_up * (1 - clear(RD_ROWX + 190 + U.dx, 84 + U.dy, 200 * U.k, 70 * U.k));
+    if (S.on && rd_sx1 > rd_sx0) a *= clear((rd_sx0 + rd_sx1) / 2, rd_sy - 12, (rd_sx1 - rd_sx0) / 2, 22 * S.k);
+#else
     if (V.on) a *= clear(CX + V.dx, 416 + V.dy, 40 * V.k, 34 * V.k);
     if (U.on && rd_up > 0) a *= 1 - rd_up * (1 - clear(CX + U.dx, 95 + U.dy, 88 * U.k, 22 * U.k));
     if (S.on && s_street[0] && rd_arc.bits) a *= clear(rd_ax + rd_arc.w / 2.0f, rd_ay + rd_arc.h / 2.0f, rd_arc.w / 2.0f, rd_arc.h / 2.0f);
+#endif
     if (a <= 0) return;
   }
-  GM_BOX(GMP_HDIST, x, base - 16 * D.k, x + w, base + 2);
+  GM_BOX(GMP_HDIST, x, base - 16 * RD_U * D.k, x + w, base + 2);
   rd_rim_text(f, hd, x, base, k, a);
   rd_text(f, hd, x, base, k, part_col(GMP_HDIST, 0, C_HOME), a);
 }
@@ -3300,7 +3711,7 @@ static __attribute__((optimize("O2"))) void road_frame(float s, float dt, float 
     next = fabsf(rd_ms - M->s) > 0.5f;
     if (next) rd_hold = rd_seen ? rd_ms + 8 : -1e9f;  // (v_man goes on 3 m before the turn: he is still in it)
     rd_ms = M->s, rat(M->s, x, y), to_screen(x, y, tx, ty);
-    if (next) rd_near = (tx - CX) * (tx - CX) + (ty - CY) * (ty - CY) < CX * CX ? 0 : 1;  // (in sight already as it becomes the next: its metres fade in)
+    if (next) rd_near = gm_inside(tx, ty) > 0 ? 0 : 1;  // (in sight already as it becomes the next: its metres fade in)
   }
   // The arrow and its metres are there before the turn comes into sight, and ride in with the road (22 Dec 2026, the
   // user: "no appearing at the crossing — let it be there beyond the edge and just move")
@@ -3313,8 +3724,8 @@ static __attribute__((optimize("O2"))) void road_frame(float s, float dt, float 
   // The row over them: while the turn is beyond the glass. In sight — it goes softly, the arrow and its metres tell the
   // turn; the turn behind him — the row is back with the next one, unless that one is in sight already (22 Dec 2026,
   // the user, trying it). Out of sight again only well past the edge: a road that winds there would blink it
-  const float tr = sqrtf((tx - CX) * (tx - CX) + (ty - CY) * (ty - CY));
-  rd_seen = near && !fake && pt[GMP_ROAD].on && pt[GMP_NEAR].on && tr < CX + (rd_seen && !next ? 24 : -14);
+  const float in = gm_inside(tx, ty);
+  rd_seen = near && !fake && pt[GMP_ROAD].on && pt[GMP_NEAR].on && in > (rd_seen && !next ? -24 : 14);
   if (s < rd_hold - 30) rd_hold = -1e9f;  // (another route: it began anew)
   const bool row = on && ((!rd_seen && s >= rd_hold) || rd_picked(GMP_TURN) || rd_picked(GMP_DIST));
   rd_up = !man ? 0 : fmaxf(0, fminf(1, rd_up + (row ? dt : -dt) / 0.35f));
@@ -3333,7 +3744,17 @@ static __attribute__((optimize("O2"))) void road_frame(float s, float dt, float 
   float row_x = 0, row_u = 0, row_w = 0;
   if (man && rd_up > 0) {  // the icon and the metres in a row, the pair in the middle
     const RdNum n = rd_line(GMP_DIST, gm_d54, gm_n26);
-    const float iw = T.on ? 54 * T.k : 0, gap = T.on && U.on ? 10 : 0, w = iw + gap + (U.on ? n.w : 0);
+    const float iw = T.on ? 54 / 72.0f * RD_IC * T.k : 0, gap = T.on && U.on ? 10 * RD_U : 0, w = iw + gap + (U.on ? n.w : 0);
+#if GM_RECT
+    const float x0 = RD_ROWX;
+    (void)w;
+    if (U.on && M->kind == M_TURN && !tl_on && map_names[M->name][0]) {  // (the room is there: the street the turn is onto)
+      static char nt[52], ntw[48];
+      if (strcmp(ntw, map_names[M->name])) snprintf(ntw, sizeof ntw, "%s", map_names[M->name]), snprintf(nt, sizeof nt, "%s", ntw), rd_fit(nt, sizeof nt, gm_t28, 1, 420);
+      const float nx = x0 + iw + gap + U.dx, nb = RD_ROWB + 48 + U.dy + (U.k - 1) * 30;
+      rd_rim_text(gm_t28, nt, nx, nb, 1, rd_up), rd_text(gm_t28, nt, nx, nb, 1, C_STREET, rd_up);
+    }
+#else
     float x0 = CX - w / 2;
     if (TH.north && (T.on || U.on)) {  // (GTA: N over the arrow's head hid which way — the row steps aside as N comes, back as it goes)
       const HaloMask *ic = turn_icon(*M);
@@ -3343,45 +3764,51 @@ static __attribute__((optimize("O2"))) void road_frame(float s, float dt, float 
       const float by = fminf(fminf(nx < mid ? nx + q - l : r - nx + q, 30), fabsf(mid - nx) / 2);
       x0 += (nx < mid ? 1 : -1) * fmaxf(by, 0) * fmaxf(0, fminf(1, (b + q - nq) / 30));
     }
+#endif
     row_x = x0, row_u = x0 + iw + gap, row_w = n.w;
     if (T.on) {
       const HaloMask *ic = turn_icon(*M);
-      const float k = 72.0f / 84 * T.k, cx = x0 + iw / 2 + T.dx, cy = 95 + T.dy;
+      const float k = RD_IC / 84 * T.k, cx = x0 + iw / 2 + T.dx, cy = RD_ROWY + T.dy;
       GM_BOX(GMP_TURN, cx - ic->w * k / 2, cy - ic->h * k / 2, cx + ic->w * k / 2, cy + ic->h * k / 2);
       const float ix = floorf(cx - ic->w * k / 2 + 0.5f), iy = floorf(cy - ic->h * k / 2 + 0.5f);  // (on whole pixels, as its outline)
       rd_rim_put(*ic, ix, iy, k, rd_up);
       rd_mask(*ic, ix + ic->w * k / 2, iy + ic->h * k / 2, k, ink(GMP_TURN), rd_up);
     }
-    if (U.on) rd_put(GMP_DIST, n, x0 + iw + gap, 114, ink(GMP_DIST), rd_up);
+    if (U.on) rd_put(GMP_DIST, n, x0 + iw + gap, RD_ROWB, ink(GMP_DIST), rd_up);
   }
   if ((man || fake) && rd_near > 0 && N.on) {  // the metres beside the arrow, on the side he does not turn to
     const RdNum n = rd_line(GMP_NEAR, gm_d54, gm_n26);
     // (inside the glass: at the top it waits beside the road, as low as three digits need — the same for two, or it
     // would jump at 100 m — until the turn has come down to it. GTA: clear of the circle N and home roll on, where the
     // side has the room)
-    const float w3 = fmaxf(n.w, halo_text_width(*n.fn, "000") * n.kn + n.w - n.wn), x0 = side > 0 ? tx - 30 - w3 : tx + 30;
+    const float w3 = fmaxf(n.w, halo_text_width(*n.fn, "000") * n.kn + n.w - n.wn), x0 = side > 0 ? tx - RD_BY - w3 : tx + RD_BY;
+#if GM_RECT
+    (void)x0;
+    const float ny = fminf(fmaxf(ty - 16, 76), F.v_cary - 80);
+    const float x = side > 0 ? fmaxf(tx - RD_BY - n.w, 20) : fminf(tx + RD_BY, HALO_W - 20 - n.w);
+#else
     const float ext = fmaxf(fabsf(x0 - CX), fabsf(x0 + w3 - CX));
     const float R = TH.north ? fmaxf(CX - RD_RIM_IN - RD_RIM_R - 3, fminf(226, ext + 40)) : 226, far = fminf(ext, R - 22);
     const float ny = fminf(fmaxf(ty - 16, CY + 42 - sqrtf(R * R - far * far)), F.v_cary - 54);
     const float yy = fabsf(ny - 20 - CY) + 22, half = sqrtf(fmaxf(R * R - yy * yy, 1));
     const float x = side > 0 ? fmaxf(tx - 30 - n.w, CX - half) : fminf(tx + 30, CX + half - n.w);
+#endif
     // (they come out from under the row and the speed: two numbers one over the other cannot be read; and with the turn
     // itself, as it comes in over the edge of the glass)
     float a = rd_near;
     if (!fake) {
-      const float nx0 = x + N.dx, nx1 = nx0 + n.w, nb = ny + N.dy + (N.k - 1) * 19, nt = nb - 41 * N.k;
+      const float nx0 = x + N.dx, nx1 = nx0 + n.w, nb = ny + N.dy + (N.k - 1) * (19 * RD_U), nt = nb - 41 * RD_U * N.k;
       const auto clear = [&](float x0, float y0, float x1, float y1, float by = 1) {  // (by — how much of it is there)
         const float g = fmaxf(fmaxf(x0 - nx1, nx0 - x1), fmaxf(y0 - nb, nt - y1));
         a *= 1 - by * (1 - fmaxf(0, fminf(1, (g - 4) / 20)));
       };
       if (rd_up > 0) {
-        if (T.on) clear(row_x + T.dx, 95 + T.dy - 36 * T.k, row_x + 54 * T.k + T.dx, 95 + T.dy + 36 * T.k, rd_up);
-        if (U.on) clear(row_u + U.dx, 114 + U.dy + (U.k - 1) * 19 - 41 * U.k, row_u + row_w + U.dx, 114 + U.dy + (U.k - 1) * 19, rd_up);
+        if (T.on) clear(row_x + T.dx, RD_ROWY + T.dy - RD_IC / 2 * T.k, row_x + 54 / 72.0f * RD_IC * T.k + T.dx, RD_ROWY + T.dy + RD_IC / 2 * T.k, rd_up);
+        if (U.on) clear(row_u + U.dx, RD_ROWB + U.dy + (U.k - 1) * (19 * RD_U) - 41 * RD_U * U.k, row_u + row_w + U.dx, RD_ROWB + (GM_RECT ? 56 : 0) + U.dy + (U.k - 1) * (19 * RD_U), rd_up);
       }
       const PartV &V = pt[GMP_SPEED];
-      if (V.on) clear(CX + V.dx - 38 * V.k, 428 + V.dy + (V.k - 1) * 24 - 49 * V.k, CX + V.dx + 38 * V.k, 450 + V.dy + (V.k - 1) * 24);
-      const float g = sqrtf((tx - CX) * (tx - CX) + (ty - CY) * (ty - CY));
-      a *= fmaxf(0, fminf(1, (CX - g) / 20));
+      if (V.on) clear(RD_SPX + V.dx - 38 * RD_SU * V.k, RD_SPY + V.dy + (V.k - 1) * (24 * RD_SU) - 49 * RD_SU * V.k, RD_SPX + V.dx + 38 * RD_SU * V.k, RD_SPY + 22 + V.dy + (V.k - 1) * (24 * RD_SU));
+      a *= fmaxf(0, fminf(1, in / 20));
     }
     if (a > 0.01f) rd_put(GMP_NEAR, n, x, ny, ink(GMP_NEAR), a);
   }
@@ -3389,27 +3816,27 @@ static __attribute__((optimize("O2"))) void road_frame(float s, float dt, float 
   if (V.on) {
     const HaloFont &f = V.f1 ? *V.f1 : gm_d66;
     if (rd_lost) snprintf(s_speed, sizeof s_speed, "\xE2\x80\x93");
-    const float k = V.f1 ? 1 : V.k, w = halo_text_width(f, s_speed) * k, b = 428 + V.dy + (V.k - 1) * 24, x = CX + V.dx - w / 2;
-    GM_BOX(GMP_SPEED, x, b - 49 * V.k, x + w, b + 2);
+    const float k = V.f1 ? 1 : V.k, w = halo_text_width(f, s_speed) * k, b = RD_SPY + V.dy + (V.k - 1) * (24 * RD_SU), x = RD_SPX + V.dx - w / 2;
+    GM_BOX(GMP_SPEED, x, b - 49 * RD_SU * V.k, x + w, b + 2);
     rd_rim_text(f, s_speed, x, b, k, 1);
     rd_text(f, s_speed, x, b, k, part_col(GMP_SPEED, 0, rd_lost ? C_DIM : C_INK), 1);
   }
   if (K.on) {
     const HaloFont &f = K.f1 ? *K.f1 : gm_t18;
-    const float k = K.f1 ? 1 : K.k, w = halo_text_width(f, "km/h") * k, b = 449 + K.dy + (K.k - 1) * 6, x = CX + K.dx - w / 2;
-    GM_BOX(GMP_KMH, x, b - 14 * K.k, x + w, b + 3 * K.k);
+    const float k = K.f1 ? 1 : K.k, w = halo_text_width(f, "km/h") * k, b = RD_KMY + K.dy + (K.k - 1) * (6 * RD_U), x = RD_SPX + K.dx - w / 2;
+    GM_BOX(GMP_KMH, x, b - 14 * RD_U * K.k, x + w, b + 3 * RD_U * K.k);
     rd_rim_text(f, "km/h", x, b, k, 1);
     rd_text(f, "km/h", x, b, k, part_col(GMP_KMH, 0, C_DIM), 1);
   }
   if (O.on && (rd_lost || rd_off || rd_picked(GMP_NOTE))) {
     const char *t = rd_off ? "New route" : "No GPS";
     const HaloFont &f = O.f1 ? *O.f1 : gm_t28;
-    const float k = O.f1 ? 1 : O.k, w = halo_text_width(f, t) * k + 40 * O.k, h = 46 * O.k, cx = F.v_ox + O.dx, cy = F.v_cary - 62 + O.dy;
+    const float k = O.f1 ? 1 : O.k, w = halo_text_width(f, t) * k + 40 * O.k, h = 46 * RD_U * O.k, cx = F.v_ox + O.dx, cy = F.v_cary - 62 + O.dy;
     const uint32_t c = part_col(GMP_NOTE, 0, C_HOME);
     GM_BOX(GMP_NOTE, cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2);
     rd_rrect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, h / 2, c, 1);
     rd_rrect(cx - w / 2 + 2.5f, cy - h / 2 + 2.5f, cx + w / 2 - 2.5f, cy + h / 2 - 2.5f, h / 2 - 2.5f, part_col(GMP_NOTE, 1, C_PANEL), 1);
-    rd_text(f, t, cx - (w - 40 * O.k) / 2, cy + 9.5f * O.k, k, c, 1);
+    rd_text(f, t, cx - (w - 40 * O.k) / 2, cy + 9.5f * RD_U * O.k, k, c, 1);
   }
 }
 // The arrow on the road (build_live: over the route, under the rider): the route's own piece from 53 px before the turn —
@@ -3500,6 +3927,24 @@ static float cam_h = 0, cam_z = 1, gm_a = 0;
 static uint32_t last_ms = 0;
 static int set_p2 = -1, set_p3 = -1, set_themes = -1;  // (the layer's numbers applied last: only a change acts)
 
+#if GM_ASIDE
+static const Theme &theme_of(int n, bool tilt) { return tilt && n == TH_NIGHT ? THEME_TILT : THEME[n]; }
+static uint16_t ground(const Theme &p) {  // (bg_lut's own at 60 px off the car, as cv_bg)
+  const float t = (sqrtf(((60 * 60) >> 9) * 512.0f) - 20) / (233 * 1.1f - 20);
+  uint32_t o = 0;
+  for (int sh = 0; sh < 24; sh += 8) {
+    const int a = (p.bg0 >> sh) & 255, b = (p.bg1 >> sh) & 255;
+    o |= (uint32_t)(int)(a + (b - a) * t) << sh;
+  }
+  return HALO_PX(rgb565(o));
+}
+static void pic_theme(const Theme &p, bool tilt) {  // (the job stands still)
+  PT = {p.wide, p.glow != 0, p.edge != 0, p.wall != 0, tilt, ground(p)};
+  for (int l = 0; l < 5; l++) lay_core[l] = spread(rgb565(p.road[l])), lay_glow[l] = spread(rgb565(p.glow)), lay_ga[l] = p.glow ? 5 : 0;
+  lay_core[L_CASE] = spread(rgb565(p.edge)), lay_core[L_WALL] = spread(rgb565(p.wall)), lay_ga[L_CASE] = lay_ga[L_WALL] = 0;
+  set_col[S_PARK] = HALO_PX(rgb565(p.park)), set_col[S_WATER] = HALO_PX(rgb565(p.water)), set_col[S_BLD] = HALO_PX(rgb565(p.bld));
+}
+#endif
 static void make_tables() {
   auto mix = [](uint32_t a, uint32_t b, float t) {
     const int r = ((a >> 16) & 255) + (((int)((b >> 16) & 255) - (int)((a >> 16) & 255)) * t);
@@ -3509,11 +3954,15 @@ static void make_tables() {
   };
   for (int i = 0; i < 1024; i++) {
     const float d = sqrtf(i * 512.0f);
-    float t = (d - 20) / (CX * 1.1f - 20);
+    float t = (d - 20) / (233 * 1.1f - 20);
     t = t < 0 ? 0 : t > 1 ? 1 : t;
     bg_lut[i] = HALO_PX(rgb565(mix(C_BG0, C_BG1, t)));
   }
   for (int y = 0; y < HALO_H; y++) {
+#if GM_RECT
+    circ_w[y] = HALO_W / 2;  // (all of the row)
+    continue;
+#endif
     const float dy = y - (int)CY;
     circ_w[y] = fabsf(dy + 0.5f) < CX ? (int16_t)(sqrtf(CX * CX - (dy + 0.5f) * (dy + 0.5f)) + 1) : -1;
   }
@@ -3525,6 +3974,9 @@ static void make_tables() {
   cv_bg = bg_lut[(60 * 60) >> 9];  // (as the screen's background a little off the car)
   set_col[S_PARK] = HALO_PX(rgb565(C_PARK)), set_col[S_WATER] = HALO_PX(rgb565(C_WATER));
   set_col[S_BLD] = HALO_PX(rgb565(C_BLD)), set_col[S_CAR] = HALO_PX(rgb565(C_CAR));
+#if GM_ASIDE
+  pic_theme(TH, tilt_on), nx_pal = false;
+#endif
 }
 // Tilt's rows (the layout's: divisions are fine here)
 static void tilt_rows() {
@@ -3559,11 +4011,16 @@ static void part_place() {
   auto lim = [](float v, float lo, float hi) { return (int)(v < lo ? lo : v > hi ? hi : v); };
   const PartV &M = pt[GMP_MAP], &N = pt[GMP_PANEL];
   LD.car_x = (int16_t)(LD.car_x + M.dx), LD.car_y = (int16_t)(LD.car_y + M.dy);
-  if (look == LK_WIDE) LD.x0 = N.on ? lim((N.v >= 0 ? N.v : LD.x0) + N.dx, 0, 400) : 0;
+  if (look == LK_WIDE) LD.x0 = N.on ? lim((N.v >= 0 ? N.v : LD.x0) + N.dx, 0, GM_RECT ? 640 : 400) : 0;
   if (pt[GMP_STREET].v >= 0 && LD.sign_w) LD.sign_w = pt[GMP_STREET].v;
   if (look == LK_TILT) {  // (the rider's place, the horizon with it; where the map ends above)
+#if GM_RECT
+    tilt_cx = lim(LD.car_x, 100, HALO_W - 100), tl_cary = lim(LD.car_y, 400, HALO_H - 10), tl_hz = tl_cary - 480;
+    tl_y0 = lim((N.v >= 0 ? N.v : 196) + N.dy, tl_hz + 130, tl_cary - 100);
+#else
     tilt_cx = lim(LD.car_x, 60, 406), tl_cary = lim(LD.car_y, 300, 456), tl_hz = tl_cary - 222;
     tl_y0 = lim((N.v >= 0 ? N.v : 244) + N.dy, tl_hz + 75, tl_cary - 60);
+#endif
     LD.car_x = tilt_cx, LD.car_y = tl_cary, LD.y0 = tl_y0;
     tilt_rows();
   }
@@ -3608,8 +4065,10 @@ static void apply_look() {
 // The look picked on the board (a gallery card, `gmap look`): kept over this project's look
 static void set_look(int n, bool keep) {
   look_pick = (uint8_t)(n < 0 ? 0 : n >= LK_NFS ? LK_NFS - 1 : n);
-  look = nfs ? LK_NFS : look_pick;
-  apply_look();
+#if GM_ASIDE
+  if (!ready || !cv_ok)  // (else the frame takes it — at once, or with the picture drawn aside)
+#endif
+  look = nfs ? LK_NFS : look_pick, apply_look();
   halo_damage_all();
 #ifndef __EMSCRIPTEN__
   if (keep) {
@@ -3632,8 +4091,11 @@ static void look_from_project(int proj) {  // the project's look — or the one 
 }
 static void set_nfs(bool on, bool keep) {
   if (on == nfs) return;
-  nfs = on, look = nfs ? LK_NFS : look_pick;
-  apply_look();
+  nfs = on;
+#if GM_ASIDE
+  if (!ready || !cv_ok)
+#endif
+  look = nfs ? LK_NFS : look_pick, apply_look();
   halo_damage_all();
 #ifndef __EMSCRIPTEN__
   if (keep) {
@@ -3823,7 +4285,7 @@ static void ride_step() {  // (each frame, before it is worked out)
     for (int k = 0; k < rt.nman && rt.man[k].s < 700; k++) LOG(" %.0f", rt.man[k].s);
     LOG("\n");
   } else if (rb.st == 2) {
-    bool whole = cv_ok && (ov_ok || tl_on) && jb_state == 0 && now - rb.t0 > 1500;
+    bool whole = cv_ok && theme == theme_want && (ov_ok || tl_on) && jb_state == 0 && now - rb.t0 > 1500;
     for (int i = 0; i < GM_NR; i++) {
       const Pic &P = pic_r[i];
       whole &= rg_ok[i] && abs(P.vu0 - P.tu0) < 128 && abs(P.vv0 - P.tv0) < 128 && P.vu1 - P.vu0 >= GM_CVS - 256 && P.vv1 - P.vv0 >= GM_CVS - 256;
@@ -3889,6 +4351,9 @@ static void release() {
   if (ps_caps) ctx_frame.caps = ps_caps, ctx_frame.cap_b = ps_cb, ps_caps = nullptr, ps_cb = nullptr;
   ctx_free(ctx_frame), ctx_free(ctx_job);
   for (Pic *p : {&pic_r[0], &pic_r[1], &pic_r[2], &pic_ov}) heap_caps_free(p->px), p->px = nullptr;
+#if GM_ASIDE
+  heap_caps_free(pic_nx.px), pic_nx.px = nullptr, nx_on = nx_ready = nx_pal = false;
+#endif
   free(cv_roff), free(cv_coff), cv_roff = nullptr, cv_coff = nullptr;
   free(cv_strip), free(icaps), free(icb), free(icbox), free(adj), free(elen), free(rw), free(bld), free(bld_pts), free(g_at), free(g_list), free(by_cls), by_cls = nullptr;
   free(inner), free(rt.x), free(rt.y), free(rt.d), free(rt.vl), free(rt.e), free((void *)rd_arc.bits), free((void *)rd_arc.ext);
@@ -3930,6 +4395,9 @@ static bool init() {
     pic_r[i].z = GM_RZ[i], pic_r[i].ox = pic_r[i].oy = -GM_GOFF;
   }
   if (!pic_init(pic_ov, GM_OVS, ov_roff, ov_coff)) return false;
+#if GM_ASIDE
+  pic_init(pic_nx, GM_CVS, cv_roff, cv_coff);  // (no room: a new theme stops the frame, as it did)
+#endif
 #if FN_WXBLE  // (the phone's link: its Bluetooth takes ~70 KB of internal memory — with the strip there 0 KB were left,
               // 15 Dec 2026; in PSRAM the background drawing is a little slower, the frames are not)
   cv_strip = nullptr;
@@ -4007,10 +4475,99 @@ static uint32_t fr_caps, fr_ps;  // (capsules, frames whose capsules stayed in P
 #define GM_HOME_WX (MAP_HOME_X * INV_U)
 #define GM_HOME_WY (MAP_HOME_Y * INV_U)
 #endif
+#if GM_ASIDE
+static int ring_of(float z) {
+  int w = 0;
+  for (int i = 1; i < GM_NR; i++)
+    if (fabsf(GM_RZ[i] - z) < fabsf(GM_RZ[w] - z)) w = i;
+  return w;
+}
+// The screen's middle from the rider (px, the map turned by cr, sr) as a look will have it
+static void look_mid(int lk, float cr, float sr, float &mx, float &my) {
+  const PartV &M = pt_tab && lk != LK_NFS ? pt_tab[lk * GMP_N + GMP_MAP] : PART0;
+  const float dx = CX - (LK[lk].car_x + M.dx), dy = CY - (LK[lk].car_y + M.dy);
+  mx = cr * dx + sr * dy, my = -sr * dx + cr * dy;
+}
+// Tilt's box round the rider in a picture of zoom z (px of it): from the bottom row up to the first one that takes the far
+// ring instead (far — that one's zoom; 0 — all the rows); the map turned by cr, sr
+static void tilt_box(float z, float far, float cr, float sr, float &u0, float &u1, float &v0, float &v1) {
+  const float t = GM_TL_DEG * PI_F / 180, ts = sinf(t), tc = cosf(t);
+  const PartV &M = pt_tab ? pt_tab[LK_TILT * GMP_N + GMP_MAP] : PART0;
+  const float cx = LK[LK_TILT].car_x + M.dx, cy = LK[LK_TILT].car_y + M.dy, tp = 480 * ts / tc;
+  u0 = v0 = 1e9f, u1 = v1 = -1e9f;
+  for (int y = HALO_H; y >= 190; y -= 5) {
+    const float Y = cy - y, d = Y * tp / (tp * tc - Y * ts), inv = (tp + d * ts) / tp, sc = 1 / inv;
+    float f = (sc - 0.34f) / 0.46f;
+    f = f < 0 ? 0 : f > 1 ? 1 : f;
+    for (int e = 0; e < 2; e++) {
+      const float sx = ((e ? HALO_W : 0) - cx) * inv * (z / opt_zoom), sy = -d * (z / opt_zoom), u = cr * sx + sr * sy, v = -sr * sx + cr * sy;
+      u0 = fminf(u0, u), u1 = fmaxf(u1, u), v0 = fminf(v0, v), v1 = fmaxf(v1, v);
+    }
+    if (far > 0 && opt_zoom * sc * (0.3f + 0.32f * f) <= far) break;
+  }
+}
+// Does the picture drawn aside hold that look's circle now (Tilt: whole, each row takes what there is)
+static bool pic_holds(const Pic &P, int lk) {
+  const Ctx &F0 = ctx_frame;
+  float mx, my;
+  look_mid(lk, F0.v_cr, F0.v_sr, mx, my);
+  const bool away = gm_a <= 0;  // (not on the screen — the pick screen over it: as it will be when it is back)
+  const float z = away ? opt_zoom : cam_z * gm_vs, cu = P.z * (F0.v_px + mx / z - P.ox), cv = P.z * (F0.v_py + my / z - P.oy);
+  float hu, hv;
+  screen_box(F0.v_cr, F0.v_sr, hu, hv);
+  hu = hu * P.z / z + 12, hv = hv * P.z / z + 12;
+  return cu - hu >= P.vu0 && cu + hu <= P.vu1 && cv - hv >= P.vv0 && cv + hv <= P.vv1;
+}
+static bool aside_holds(int lk) {
+  if (lk == LK_TILT) return true;
+  const bool ok = pic_holds(pic_nx, lk), away = gm_a <= 0;
+  if (!ok && (away || (cam_z == opt_zoom && gm_vs == 1))) {  // (he rode another way than guessed: anew, twice at most — then as it is)
+    if (++nx_try > 2) return true;
+    nx_on = nx_ready = false;
+  }
+  return ok;  // (the zoom on its way, the shade open: it waits)
+}
+#endif
 static __attribute__((optimize("O2"))) void frame(float dt) {
   uint32_t fc0 = GM_CC0();
   theme_of_look();
   const bool mine = theme_want == th_proj[look_pick < 3 ? look_pick : 0];
+#if GM_ASIDE
+  const uint8_t lk = nfs ? LK_NFS : look_pick;
+  const int key = theme_want | (lk == LK_TILT ? 256 : 0);
+  bool aside = false;  // (another picture is asked for, the old one rides on)
+  if (cv_ok && pic_nx.px) {
+    if (theme != theme_want || tilt_on != (lk == LK_TILT)) {
+      if (nx_ready && nx_key == key && nx_i == ring_of(opt_zoom) && aside_holds(lk)) {
+        Pic &R = pic_r[nx_i];
+        uint16_t *const px = R.px;
+        canvas_stop(), jb_state = 0;
+        R.px = pic_nx.px, pic_nx.px = px;
+        R.vu0 = pic_nx.vu0, R.vu1 = pic_nx.vu1, R.vv0 = pic_nx.vv0, R.vv1 = pic_nx.vv1, R.tu0 = pic_nx.tu0, R.tv0 = pic_nx.tv0;
+        for (int i = 0; i < GM_NR; i++) rg_ok[i] = i == nx_i;
+        if (nx_far >= 0) rg_ok[nx_far] = true;
+        ov_ok = nx_on = nx_ready = false;
+        theme = theme_want, tilt_on = lk == LK_TILT, theme_mine = mine, look = lk;
+        const bool rims = rd_rim_new;
+        apply_theme(), make_tables(), apply_look();
+        rd_rim_new = rims;  // (the letters are the same: their outlines stay — 20 ms)
+        halo_damage_all();
+      } else aside = true;
+    } else {
+      if (nx_pal) canvas_stop(), jb_state = 0, nx_on = nx_ready = false, pic_theme(TH, tilt_on), nx_pal = false;  // (back to what it was)
+      static uint32_t lk_at = 0;  // (Road and Wide have other middles: a ring just drawn may not reach there yet — a moment, its strips come)
+      if (look == lk || !lk_at) lk_at = halo_ms();
+      const bool there = look == lk || pic_holds(pic_r[ring_of(opt_zoom)], lk) || halo_ms() - lk_at > 1500;
+      if (there && (mine != theme_mine || look != lk)) {
+        const bool rims = rd_rim_new;
+        theme_mine = mine, look = lk, apply_theme(), make_tables(), apply_look(), halo_damage_all();
+        rd_rim_new = rims;
+      }
+    }
+  } else nx_on = nx_ready = false, look = lk;
+  if (aside) {
+  } else
+#endif
   if (theme != theme_want || tilt_on != (look == LK_TILT) || mine != theme_mine) {  // a new theme (or Tilt, its own widths, coming or going): its colours, then the map's pictures anew (the first one at once — ~1 s)
     theme = theme_want, tilt_on = look == LK_TILT, theme_mine = mine;
     apply_theme(), make_tables(), apply_look();
@@ -4086,7 +4643,7 @@ static __attribute__((optimize("O2"))) void frame(float dt) {
     else nz = zt * expf(nx);
   }
   // (out, and nothing drawn reaches that far yet — the far ring itself being drawn: the camera waits for it where it is)
-  if (nz >= cam_z || !cv_ok || ov_ok || zt < GM_ZOOMS[0] || zoom_held(nz, px, py, mid_mx, mid_my)) cam_z = nz;
+  if (nz >= cam_z || !cv_ok || ov_ok || (!GM_ASIDE && zt < GM_ZOOMS[0]) || zoom_held(nz, px, py, mid_mx, mid_my)) cam_z = nz;
   else zv = 0;
   {  // the layer's alpha on the map itself (the turn fades by fade_k: the HUD's rows, now every row as the screen fades)
     const float fa = gm_a < 0 ? 0 : gm_a > 1 ? 1 : gm_a;
@@ -4179,6 +4736,13 @@ static __attribute__((optimize("O2"))) void frame(float dt) {
         if (D.x0 > 0) side(ax, dx, D.x0 + HM, true);
         if (D.y0 > 0) side(ay, dy, D.y0 + HM, true);
         if (D.y1 < HALO_H) side(ay, dy, D.y1 - HM, false);
+#if GM_RECT
+        (void)rr;
+        if (D.x0 <= 0) side(ax, dx, HM, true);
+        if (D.y0 <= 0) side(ay, dy, HM, true);
+        if (D.y1 >= HALO_H) side(ay, dy, HALO_H - HM, false);
+        side(ax, dx, HALO_W - HM, false);
+#else
         const float hx = home_sx - CX, hy = home_sy - CY;
         if (hx * hx + hy * hy > rr * rr) {  // |a + t·d − c| = rr, the root ahead
           const float fx = ax - CX, fy = ay - CY, qa = dx * dx + dy * dy, qb = fx * dx + fy * dy, qc = fx * fx + fy * fy - rr * rr;
@@ -4186,6 +4750,7 @@ static __attribute__((optimize("O2"))) void frame(float dt) {
           const float k = qa > 1e-6f && disc > 0 ? (-qb + sqrtf(disc)) / qa : 0;
           if (k < t) t = k;
         }
+#endif
         if (t < 0) t = 0;
         if (t < 1) home_sx = ax + dx * t, home_sy = ay + dy * t;
       }
@@ -4260,10 +4825,62 @@ static __attribute__((optimize("O2"))) void frame(float dt) {
     for (int i = 0; i < GM_NR; i++) rg_ok[i] = false;
     ov_ok = false;
     // (a zoom on its way and Tilt read more than the circle at 1 : 1 — the open shade, the map behind it a little smaller, still fits; the first picture after a start — whole, as it was)
-    const bool quick = cv_had && look != LK_TILT && fabsf(cam_z - GM_RZ[wi]) < 0.02f * GM_RZ[wi] && 236 * GM_RZ[wi] <= 268 * F0.v_z;
+    const bool quick = cv_had && look != LK_TILT && fabsf(cam_z - GM_RZ[wi]) < 0.02f * GM_RZ[wi] && GM_R * GM_RZ[wi] <= GM_QR * F0.v_z;
     cv_had = true;
     canvas_now(&pic_r[wi], aim_x[wi], aim_y[wi], GM_RZ[wi], quick, mid_x[wi], mid_y[wi]);
   }
+#if GM_ASIDE
+  if (aside && cv_ok) {
+    if (rg_ok[wi]) pic_target(&pic_r[wi], aim_x[wi], aim_y[wi]);  // (the old one goes on growing ahead)
+    static int nx_st = 0, nx_fu = 0, nx_fv = 0;  // (the far ring's turn; its box)
+    static float nx_fx = 0, nx_fy = 0;
+    if (!nx_on || nx_key != key || nx_i != wi) {
+      canvas_stop(), jb_state = 0;
+      if (nx_key != key || nx_i != wi || !nx_pal) nx_try = 0;
+      nx_on = true, nx_ready = false, nx_pal = true, nx_key = key, nx_i = wi;
+      pic_theme(theme_of(theme_want, lk == LK_TILT), lk == LK_TILT);
+      // (its middle: where the ride takes that look's by the time it is drawn, the map turned as it will be there)
+      const uint32_t nx_ms = 900;
+      const float z = GM_RZ[wi], lead = v * opt_speed * nx_ms * 0.001f;
+      float cr = F0.v_cr, sr = F0.v_sr, x = px + cosf(hd) * lead, y = py + sinf(hd) * lead, ax, ay;
+      if (view != 2 && !parked) {
+        const float sq = s + lead < rt.len ? s + lead : rt.len, rq = -(rhead(sq) + PI_F / 2);
+        cr = cosf(rq), sr = sinf(rq), rat(sq, x, y);
+      }
+      const float rx = x, ry = y;
+      const auto side = [](float h) { const int n = ((int)h + 2 * 72 + 31) & ~31; return n > GM_CVS ? GM_CVS : n; };
+      if (lk == LK_TILT) {
+        // (the far ring too — unless it is what the screen shows now: the far rows out of the near one ran at 26 frames)
+        nx_far = ring_of(0);
+        if (nx_far == wi || (gm_a > 0 && (look == LK_TILT || shown == &pic_r[nx_far]))) nx_far = -1;
+        float u0, u1, v0, v1;
+        if (nx_far >= 0) {
+          tilt_box(GM_RZ[nx_far], 0, cr, sr, u0, u1, v0, v1);
+          nx_fu = side(u1 - u0), nx_fv = side(v1 - v0), nx_fx = rx + (u0 + u1) / 2 / GM_RZ[nx_far], nx_fy = ry + (v0 + v1) / 2 / GM_RZ[nx_far];
+        }
+        tilt_box(z, nx_far >= 0 ? GM_RZ[nx_far] : 0, cr, sr, u0, u1, v0, v1);
+        jb_qu = side(u1 - u0), jb_qv = side(v1 - v0), ax = (u0 + u1) / 2, ay = (v0 + v1) / 2;
+      } else {
+        float hu, hv;
+        screen_box(cr, sr, hu, hv);
+        look_mid(lk, cr, sr, ax, ay), nx_far = -1;
+        jb_qu = side(2 * hu), jb_qv = side(2 * hv);
+      }
+      x += ax / z, y += ay / z;
+      nx_st = 0, jb_easy = false;
+      canvas_start(&pic_nx, x, y, z, true, x, y);
+      jb_qu = jb_qv = 0, tor_run = true, job_go();
+    } else if (jb_state == 2) {
+      jb_state = 0, jb_next = -1;
+      if (nx_far >= 0 && !nx_st) {
+        nx_st = 1, rg_ok[nx_far] = false;
+        jb_qu = nx_fu, jb_qv = nx_fv;
+        canvas_start(&pic_r[nx_far], nx_fx, nx_fy, GM_RZ[nx_far], true, nx_fx, nx_fy);
+        jb_qu = jb_qv = 0, job_go();
+      } else nx_ready = true;
+    }
+  } else {
+#endif
   if (jb_state == 2) canvas_take();
   if (!rg_ok[wi] && jb_state == 1 && jb_pic != front) canvas_stop();  // (another ring's picture: the wanted one goes first)
   {
@@ -4301,33 +4918,54 @@ static __attribute__((optimize("O2"))) void frame(float dt) {
       tor_run = true, job_go();
     } else if (moved || !tor_run) tor_run = true, job_go();
   }
+#if GM_ASIDE
+  }
+#endif
   // What the frame reads: each ring's V as it is now (the job only ever changes one number of it at a time), the one
   // picked, then counted
   int pick = -1, pu0 = 0, pu1 = 0, pv0 = 0, pv1 = 0;
   float pcost = 1e9f, t_front = 1e9f;
+#if GM_ASIDE
+  int near = -1, nu0 = 0, nu1 = 0, nv0 = 0, nv1 = 0;  // (none holds the screen: the one that lacks least)
+  float nsl = -1e9f;
+#endif
   for (int i = 0; i < GM_NR; i++) {
     const Pic &P = pic_r[i];
     if (!rg_ok[i]) { rg_urgent[i] = false; continue; }
     const int u0 = P.vu0, u1 = P.vu1, v0 = P.vv0, v1 = P.vv1;
-    const float k = P.z / (F0.v_z > 0.1f ? F0.v_z : 0.1f), rad = 236 * k;  // the circle's radius in this picture
+    const float k = P.z / (F0.v_z > 0.1f ? F0.v_z : 0.1f), rad = GM_R * k;  // the circle's radius in this picture
     const float cu = P.z * (wcx - P.ox), cvv = P.z * (wcy - P.oy);
+#if GM_ASIDE
+    float hu, hv;
+    screen_box(F0.v_cr, F0.v_sr, hu, hv);
+    hu *= k, hv *= k, (void)rad;
+    const float sl = fminf(fminf(cu - hu - u0, u1 - hu - cu), fminf(cvv - hv - v0, v1 - hv - cvv));
+#else
     const float sl = fminf(fminf(cu - rad - u0, u1 - rad - cu), fminf(cvv - rad - v0, v1 - rad - cvv));
+#endif
     const float cost = k > 1 ? k : 1 / k;
+#if GM_ASIDE
+    if (sl / k > nsl && u1 > u0) nsl = sl / k, near = i, nu0 = u0, nu1 = u1, nv0 = v0, nv1 = v1;
+#endif
     if (sl >= 0 && cost < pcost) pcost = cost, pick = i, pu0 = u0, pu1 = u1, pv0 = v0, pv1 = v1;
     {  // its edge: as the screen will stand at its own zoom — near (a strip at once) or over 3 s away (the job rests)
       const float ru = P.z * (mid_x[i] - P.ox), rv = P.z * (mid_y[i] - P.oy), vpx = v * opt_speed * P.z;
-      const float sr = fminf(fminf(ru - 236 - u0, u1 - 236 - ru), fminf(rv - 236 - v0, v1 - 236 - rv));
+      const float sr = fminf(fminf(ru - GM_R - u0, u1 - GM_R - ru), fminf(rv - GM_R - v0, v1 - GM_R - rv));
       const float dx = cosf(hd), dy = sinf(hd);
       float ahead_px = 1e9f;
-      if (dx > 0.01f) ahead_px = fminf(ahead_px, (u1 - 236 - ru) / dx);
-      if (dx < -0.01f) ahead_px = fminf(ahead_px, (ru - 236 - u0) / -dx);
-      if (dy > 0.01f) ahead_px = fminf(ahead_px, (v1 - 236 - rv) / dy);
-      if (dy < -0.01f) ahead_px = fminf(ahead_px, (rv - 236 - v0) / -dy);
+      if (dx > 0.01f) ahead_px = fminf(ahead_px, (u1 - GM_R - ru) / dx);
+      if (dx < -0.01f) ahead_px = fminf(ahead_px, (ru - GM_R - u0) / -dx);
+      if (dy > 0.01f) ahead_px = fminf(ahead_px, (v1 - GM_R - rv) / dy);
+      if (dy < -0.01f) ahead_px = fminf(ahead_px, (rv - GM_R - v0) / -dy);
       const float t_edge = vpx > 1 ? ahead_px / vpx : 1e9f;
       rg_urgent[i] = sr < 100 || t_edge < 2;
       if (i == wi) t_front = t_edge;
     }
   }
+  const bool lack = pick < 0;
+#if GM_ASIDE
+  if (lack && !ov_ok && near >= 0 && look != LK_TILT) pick = near, pu0 = nu0, pu1 = nu1, pv0 = nv0, pv1 = nv1;  // (its edge short for a moment, not the whole screen empty)
+#endif
   if (pick >= 0) {
     shown = &pic_r[pick];
     fv_u0 = pu0, fv_u1 = pu1, fv_v0 = pv0, fv_v1 = pv1;
@@ -4383,7 +5021,7 @@ static __attribute__((optimize("O2"))) void frame(float dt) {
           if (++m == GM_CVS) m = 0;
         }
       }
-      const int u_0 = u1 > 30000 ? u0 & ~1023 : 0, v_0 = v1 > 30000 ? v0 & ~1023 : 0;  // (as blit_big's)
+      const int u_0 = u1 > 30000 ? u0 & ~(GM_RING - 1) : 0, v_0 = v1 > 30000 ? v0 & ~(GM_RING - 1) : 0;  // (as blit_big's)
       tl_src[ns++] = {P.px, i == pick ? fr_ro : t2_ro[i], i == pick ? fr_co : t2_co[i], P.z, P.ox + u_0 / P.z, P.oy + v_0 / P.z,
                       u0 - u_0, u1 - u_0, v0 - v_0, v1 - v_0, true, (uint8_t)(1 + i), u_0, v_0};
     }
@@ -4392,12 +5030,15 @@ static __attribute__((optimize("O2"))) void frame(float dt) {
   __sync_synchronize();
   fv_seq = fv_seq + 1;
   jb_pace = opt_pace && pick == wi && t_front > 3;
+#if GM_ASIDE
+  jb_easy = !aside && jb_pace && jb_pic != front && (look != LK_TILT || (jb_pic != &pic_r[ring_of(0)] && rg_ok[ring_of(0)]));
+#endif
   st_soft += pick >= 0 && pcost > 1.02f;
   st_frames++, st_ovf += shown == &pic_ov;
   {
     const uint32_t ms = (uint32_t)(dt * 1000 + 0.5f);
     fr_most = ms > fr_most ? ms : fr_most;
-    if (pick < 0 && !ov_ok) zm_all += ms, zm_none += ms, zm_run += ms, zm_most = zm_run > zm_most ? zm_run : zm_most, zm_worst = zm_run > zm_worst ? zm_run : zm_worst;
+    if (lack && !ov_ok && !(GM_ASIDE && look == LK_TILT && tl_nsrc)) zm_all += ms, zm_none += ms, zm_run += ms, zm_most = zm_run > zm_most ? zm_run : zm_most, zm_worst = zm_run > zm_worst ? zm_run : zm_worst;
     else zm_run = 0;
     if (pick == wi && cam_z == zt) zm_soft = 0;
     else zm_soft += ms, zm_sharp = zm_soft > zm_sharp ? zm_soft : zm_sharp;
@@ -4473,10 +5114,18 @@ static void GM_HOT __attribute__((optimize("O2"))) panel_band(int ya, int yb, fl
     const bool hl = !tl && ((D.y1 < HALO_H && (y == D.y1 || y == D.y1 + 1)) || (D.y0 > 0 && (y == D.y0 - 1 || y == D.y0 - 2)));
     if (a > b) {
       const uint16_t c = hl ? lp : pp;
+#if GM_RECT
+      halo_span(row, cl, cr, c);
+#else
       for (uint16_t *o = row + cl, *e = row + cr; o <= e; o++) *o = c;
+#endif
     } else {  // (the map's row: the panel to its left with the line, and whatever the circle has to its right)
       const int le = a - 3 < cr ? a - 3 : cr;
+#if GM_RECT
+      halo_span(row, cl, le, pp);
+#else
       for (uint16_t *o = row + cl, *e = row + le; o <= e; o++) *o = pp;
+#endif
       for (int x = a - 2 > cl ? a - 2 : cl; x <= cr && x < a; x++) row[x] = lp;
       for (uint16_t *o = row + (b + 1 > cl ? b + 1 : cl), *e = row + cr; o <= e; o++) *o = pp;
     }
@@ -4535,18 +5184,34 @@ static void hud_look(int ya, int yb, float A) {
   switch (look) {
     case LK_TILT: {  // the turn's arrow on the left, the metres to it and the street in the middle (no speed: the user)
       const int32_t kbg = A >= 0.999f && !pt_any ? 0 : -1;  // (on the black above the map)
+#if GM_RECT
+#define TL_X 560
+#define TL_B 104
+      turn_i(330, 92, 150, C_INK);
+#else
+#define TL_X 252
+#define TL_B 144
       turn_i(100, 128, 124, C_INK);
+#endif
       if (man && use(GMP_DIST)) {
         const HaloFont &fn = q->f1 ? *q->f1 : gm_d56, &fu = q->f2 ? *q->f2 : gm_n26;
         const float wn = halo_text_width(fn, s_dnum) * (q->f1 ? 1 : q->k), wu = halo_text_width(fu, s_dunit) * (q->f2 ? 1 : q->k), gap = 8 * q->k,
-                    xl = 252 - (wn + gap + wu) / 2;
-        txt(gm_d56, s_dnum, xl, 144, col(0, C_INK), 0, kbg);
-        txt2(gm_n26, s_dunit, xl + wn + gap, 144, gm_d56.size, 0, true, col(1, C_INK), 0, kbg);
+                    xl = TL_X - (wn + gap + wu) / 2;
+        txt(gm_d56, s_dnum, xl, TL_B, col(0, C_INK), 0, kbg);
+        txt2(gm_n26, s_dunit, xl + wn + gap, TL_B, gm_d56.size, 0, true, col(1, C_INK), 0, kbg);
       }
-      if (s_sign[0] && use(GMP_STREET)) txt(gm_t22, s_sign, man ? 252 : CX, man ? 178 : 146, col(1, C_DIM), 1, kbg);
+      if (s_sign[0] && use(GMP_STREET)) txt(gm_t22, s_sign, man ? TL_X : CX, man ? TL_B + (GM_RECT ? 46 : 34) : TL_B + 2, col(1, C_DIM), 1, kbg);
       break;
     }
     case LK_WIDE:  // a wide strip: the speed huge
+#if GM_RECT
+      turn_i(92, 96, 132, C_ROUTE), turn_d(160, 112, 0);
+      speed(gm_c132, 168, 372);
+      kmh(168, 416);
+      home_i(84, 530, 1);
+      home_d(120, 544, 0);
+      break;
+#endif
       turn_i(72, 132, 82, C_ROUTE), turn_d(106, 144, 0);
       speed(gm_c132, 104, 292);
       kmh(104, 318);
@@ -4556,7 +5221,7 @@ static void hud_look(int ya, int yb, float A) {
   }
   const PartV &S = pt[GMP_STREET];
   if (D.sign_w && sign_w && look != LK_TILT && S.on) {  // the street's sign (Tilt: plain letters, above)
-    const float sx = D.sign_x + S.dx, sy = D.sign_y + S.dy, hw = sign_w / 2.0f, hh = 18 * S.k;
+    const float sx = D.sign_x + S.dx, sy = D.sign_y + S.dy, hw = sign_w / 2.0f, hh = 18 * (GM_RECT ? 1.45f : 1) * S.k;
     GM_BOX(GMP_STREET, sx - hw, sy - hh, sx + hw, sy + hh);
     if (!in(sy - hh - 1, sy + hh + 1)) return;
     if (theme == TH_ROADSTER) {  // (Roadster: a dark plate in a thin red outline, the street in red)
@@ -4598,7 +5263,7 @@ static void spin_count() {  // (each layout: the frame just drawn, by the angle 
   static float was = 0;
   static uint64_t c[2];
   const int b = ((int)floorf(was * 36 / PI_F) % 72 + 72) % 72;  // (v_rot: over one turn either way)
-  const uint32_t us = (uint32_t)((pf_cyc[0][0] - c[0] + pf_cyc[1][0] - c[1]) / 480);
+  const uint32_t us = (uint32_t)((pf_cyc[0][0] - c[0] + pf_cyc[1][0] - c[1]) / (2 * HALO_CPU_MHZ));
   if (us < 60000) spin_t->sum[b] += us, spin_t->n[b]++, spin_t->most[b] = us > spin_t->most[b] ? us : spin_t->most[b];
   c[0] = pf_cyc[0][0], c[1] = pf_cyc[1][0], was = v_rot;
 }
@@ -4630,7 +5295,8 @@ static void draw_band() {
   PartV ph = pt[GMP_HOME];
   const bool gta = look == LK_ROAD && TH.north;  // (N and home: two discs of one size on one circle)
   if (gta) ph.k *= RD_RIM_R / 19;
-  else if (look == LK_ROAD) ph.k *= 1.18f;
+  else if (look == LK_ROAD) ph.k *= RD_HOME;
+  else if (GM_RECT) ph.k *= RD_HOME;
   if (dest_vis) GM_BOX(GMP_END, dest_sx - 9 * pe.k, dest_sy - 9 * pe.k, dest_sx + 9 * pe.k, dest_sy + 9 * pe.k);
   if (dest_vis && in(dest_sy - 10 * pe.k, dest_sy + 10 * pe.k)) {
     const uint32_t c0 = part_col(GMP_END, 0, C_ROUTE), c1 = part_col(GMP_END, 1, look == LK_ROAD ? C_ROUTE : C_BG1);
@@ -4673,11 +5339,16 @@ static void draw_band() {
     }
   };
   const auto north_mark = [&] {  // (GTA: N rolls along the rim over everything, as home does — never away: 22 Dec 2026, the user)
+#if GM_RECT
+    float nx = CX + 2000 * ctx_frame.v_sr, ny = CY - 2000 * ctx_frame.v_cr;
+    rd_edge(nx, ny, RD_RIM_IN);
+#else
     const float nx = CX + (CX - RD_RIM_IN) * ctx_frame.v_sr, ny = CY - (CX - RD_RIM_IN) * ctx_frame.v_cr;
+#endif
     if (!in(ny - RD_RIM_R - 1, ny + RD_RIM_R + 1)) return;
     const float k = 0.86f, w = halo_text_width(gm_t22, "N") * k;
     halo_circle(nx, ny, RD_RIM_R, 0x0A0A0C, A);
-    halo_text(gm_t22, "N", nx - w / 2, ny + 6.7f - gm_t22.ascent * k, 0xFFFFFF, A, 0, k);
+    halo_text(gm_t22, "N", nx - w / 2, ny + 6.7f * (GM_RECT ? 1.4f : 1) - gm_t22.ascent * k, 0xFFFFFF, A, 0, k);
   };
   const auto car_over = [&] {
     if (!car_top) return;
@@ -4872,22 +5543,22 @@ static void command(const char *a) {
             (unsigned)ms_n[t][g][1], (unsigned)ms_miss[t][g][1]);
     memset(ms_n, 0, sizeof ms_n), memset(ms_miss, 0, sizeof ms_miss);
     {
-      const float f = st_frames ? 240.0f * st_frames : 1;  // (cycles → µs a frame)
+      const float f = st_frames ? (float)HALO_CPU_MHZ * st_frames : 1;  // (cycles → µs a frame)
       for (int c = 1; c >= 0; c--)
         LOG("gmap band µs a frame, core %d: turn %.0f, rows %.0f, marks %.0f, N %.0f, plate %.0f, icon %.0f, dist (after icon) %.0f, speed %.0f, street %.0f\n", c,
             pf_cyc[c][0] / f, pf_cyc[c][1] / f, pf_cyc[c][2] / f, pf_cyc[c][3] / f, pf_cyc[c][4] / f, pf_cyc[c][7] / f, pf_cyc[c][8] / f, pf_cyc[c][5] / f, pf_cyc[c][6] / f);
       memset(pf_cyc, 0, sizeof pf_cyc);
       LOG("gmap layout µs a frame: drive %.0f, camera+pictures %.0f, capsules %.0f; %.0f capsules a frame, %u frames with them in PSRAM\n",
-          fr_cyc[0] / f, fr_cyc[1] / f, fr_cyc[2] / f, fr_caps * 240.0f / f, (unsigned)fr_ps);
+          fr_cyc[0] / f, fr_cyc[1] / f, fr_cyc[2] / f, fr_caps * (float)HALO_CPU_MHZ / f, (unsigned)fr_ps);
       memset(fr_cyc, 0, sizeof fr_cyc), fr_caps = fr_ps = 0;
       LOG("gmap job ms (in %.1f s): static %.0f, finish %.0f, areas %.0f, roads %.0f, smoothing %.0f; drawn %u Kpx, ring strips %u; V %d..%d × %d..%d, T %d × %d\n",
-          st_frames / 59.0f, jb_cyc[0] / 240000.0f, jb_cyc[1] / 240000.0f, jb_cyc[2] / 240000.0f, jb_cyc[3] / 240000.0f,
-          jb_cyc[4] / 240000.0f, (unsigned)(jb_rpx / 1000), (unsigned)jb_strips, front->vu0, front->vu1, front->vv0,
+          st_frames / 59.0f, jb_cyc[0] / (HALO_CPU_MHZ * 1000.0f), jb_cyc[1] / (HALO_CPU_MHZ * 1000.0f), jb_cyc[2] / (HALO_CPU_MHZ * 1000.0f), jb_cyc[3] / (HALO_CPU_MHZ * 1000.0f),
+          jb_cyc[4] / (HALO_CPU_MHZ * 1000.0f), (unsigned)(jb_rpx / 1000), (unsigned)jb_strips, front->vu0, front->vu1, front->vv0,
           front->vv1, front->tu0, front->tv0);
       memset(jb_cyc, 0, sizeof jb_cyc), jb_rpx = jb_strips = 0;
     }
     {
-      const float f = st_frames ? 240.0f * st_frames : 1;
+      const float f = st_frames ? (float)HALO_CPU_MHZ * st_frames : 1;
     }
     for (int t = 0; t < 2 && rb.st; t++)
       LOG("gmap ride %s: %u frames, %.2f ms each, %u shown twice, %u longer\n", t ? "turning" : "straight", (unsigned)rb.n[t],
@@ -4931,6 +5602,22 @@ static void gm_layer_build(const FaceScreen &S, int i) {
 // The look picked on the board (mappick.h)
 static void gm_pick_look(int n) {
   if (gm::ready) gm::set_nfs(false, true), gm::set_look(n, true);  // (a look picked: the classic mode with it)
+}
+// The look or the theme picked is still being drawn aside (the pick screen waits for it)
+static bool gm_aside_busy() {
+#if GM_ASIDE
+  using namespace gm;
+  const auto busy = []() { return ready && cv_ok && pic_nx.px && (theme != theme_want || tilt_on != (!nfs && look_pick == LK_TILT)); };
+  theme_of_look();
+  if (!busy()) return false;
+  const uint32_t now = halo_ms();  // (nobody lays the map out under that screen: its frames from here till the picture is there)
+  if (last_ms == now) return true;
+  const uint32_t d = last_ms ? now - last_ms : 0;
+  gm_a = 0, gm_vs = 1, gm_vy = 0, last_ms = now, frame(d > 50 ? 0.05f : d * 0.001f);
+  return busy();
+#else
+  return false;
+#endif
 }
 // The shade's two buttons, Classic and NFS (shade_watch.h SI_MAPC, SI_NFS): the mode — the one that is on is lit
 static bool gm_nfs_is_on() { return gm::nfs; }
@@ -5024,6 +5711,11 @@ static void gm_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
 #ifdef __EMSCRIPTEN__
   gm_part_boxes(S);
 #endif
+#if defined(CONFIG_IDF_TARGET_ESP32P4) && !defined(__EMSCRIPTEN__)
+  // (every pixel is the map's or its panel's: the engine need not black the bands first — 1.5 ms of each core)
+  halo_p4_covered = R.gm && gm::cv_ok && gm::gm_a >= 1 && gm::gm_vs == 1 && gm::gm_vy == 0 && gm::look != gm::LK_TILT;
+  halo_p4_pace = 2;  // (even 30 a second, whatever the look and the street: 24 Dec 2026, the user's word)
+#endif
   halo_damage_all();
 }
 static void gm_draw(const FaceScreen &S, int i) {
@@ -5031,5 +5723,9 @@ static void gm_draw(const FaceScreen &S, int i) {
   gm::draw_band();
 }
 #if HAS_MAPPICK
+#ifdef HALO_ROUND
 #include "mappick.h"  // the look and the theme picked on the board: two carousels
+#else
+#include "mappick_rect.h"  // the same on the 7-inch: one screen
+#endif
 #endif

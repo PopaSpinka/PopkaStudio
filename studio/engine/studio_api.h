@@ -19,17 +19,18 @@
 #include <string>
 #include <vector>
 
-#define ST_SCREENS 24  // room for screens and layers (studio.py: MAX_SCREENS, MAX_LAYERS)
+#define ST_SCREENS 48  // room for screens and layers (studio.py: MAX_SCREENS, MAX_LAYERS)
 #define ST_LAYERS 32
 static FaceLayer st_layers[ST_SCREENS][ST_LAYERS];
-static FaceRun st_run[ST_SCREENS][ST_LAYERS];
+static FaceRun *st_run[ST_SCREENS];  // what a screen's layers have while running (~5 KB each): made with them, room by 8
+static int st_room[ST_SCREENS];
 static FaceScreen st_screens[ST_SCREENS];
 static std::vector<const HaloFont *> st_fonts;
 static std::vector<const HaloImage *const *> st_icons;
 static char st_text[ST_SCREENS][ST_LAYERS][3][40];  // the gallery's text: the title, the line under it, the icon
 static char st_long[ST_SCREENS][ST_LAYERS][192];     // the title's room: Dot morph's text — 60 letters of Cyrillic (MO_TXT)
 static char st_name[ST_SCREENS][40];                // the screens' names (an empty one shows its name)
-static float st_boxes[ST_LAYERS * 4], st_places[ST_LAYERS * 2], st_bases[FL_MAPPICK * 2 + 2], st_radii[ST_LAYERS * 2];
+static float st_boxes[ST_LAYERS * 4], st_places[ST_LAYERS * 2], st_bases[FL_FACEPICK * 2 + 2], st_radii[ST_LAYERS * 2];
 static int st_pin = -1, st_page = 0;
 
 void web_loop(HaloUpdate update, HaloDraw draw);  // halo_web.cpp
@@ -75,6 +76,9 @@ static void pinned_update(float dt) {
     const int pg = min(st_page, screen_pages(face_scr[st_pin]) - 1);
     if (face_scr[st_pin].pager.x != pg) halo_spring_set(face_scr[st_pin].pager, pg);
   }
+#if HAS_FACEPICK
+  fp_pinned_update(dt);
+#endif
   screen_layout(st_pin, HaloView());
 }
 static void pinned_draw() {
@@ -140,6 +144,10 @@ EMSCRIPTEN_KEEPALIVE int studio_set(const char *json) {
   const int ns = max(1, min((int)all.size(), ST_SCREENS));
   // The project's screens are the watch's before its layers are built: a builder that asks "is this the home?"
   // (&S == &face_scr[0] — the Agent, talk.h) got the sketch's own screens on the first call and refused for good
+#if HAS_FACEPICK
+  fp_page_before();  // (Try: another face on the home — its own layers first; facepick.h)
+  uint64_t touched = 0;  // the screens that changed: a bit each
+#endif
   face_scr = st_screens;
   for (int s = 0; s < ns; s++) {
     JsonVariant sv = all[s];  // {"n": its name, "l": its layers} (or just the layers)
@@ -149,8 +157,17 @@ EMSCRIPTEN_KEEPALIVE int studio_set(const char *json) {
     if (strncmp(st_name[s], name, sizeof(st_name[0]) - 1)) S.name_ok = false;  // (measured anew)
     strncpy(st_name[s], name, sizeof(st_name[0]) - 1);
     S.name = st_name[s];
-    const int n = min((int)a.size(), ST_LAYERS), was = first || s >= face_scr_n ? 0 : S.n;
+    const int n = min((int)a.size(), ST_LAYERS);
+    int was = first || s >= face_scr_n ? 0 : S.n;
+    if (n > st_room[s]) {  // (more room: made anew — their items point into them)
+      for (int i = 0; i < was; i++) face_layer_clear(S.run[i]);
+      delete[] st_run[s];
+      st_room[s] = (n + 7) & ~7, st_run[s] = new FaceRun[st_room[s]](), was = 0;
+    }
     S.layers = st_layers[s], S.run = st_run[s];
+#if HAS_FACEPICK
+    bool other = n != was;
+#endif
     for (int i = 0; i < n; i++) {
       JsonObject o = a[i];
       FaceLayer L{};
@@ -173,8 +190,8 @@ EMSCRIPTEN_KEEPALIVE int studio_set(const char *json) {
       for (int k = 0; k < 3; k++) {
         char *buf = k ? st_text[s][i][k] : st_long[s][i];
         const size_t room = (k ? sizeof(st_text[0][0][0]) : sizeof(st_long[0][0])) - 1;
-        const bool other = strncmp(buf, in[k], room) != 0;
-        texts |= other, piece |= other && k == 2;
+        const bool differs = strncmp(buf, in[k], room) != 0;
+        texts |= differs, piece |= differs && k == 2;
         strncpy(buf, in[k], room);
       }
       L.text = st_long[s][i], L.sub = st_text[s][i][1], L.icon = st_text[s][i][2];
@@ -195,6 +212,13 @@ EMSCRIPTEN_KEEPALIVE int studio_set(const char *json) {
         if (mp_was != mp) mp_was = mp, gm::set_parts(mp, [](int f) -> const HaloFont * { return f < (int)st_fonts.size() ? st_fonts[f] : nullptr; });
       }
 #endif
+#if HAS_FACEPICK
+      if (L.kind == FL_FACEPICK) {  // (the deck: its list — longer than a text's room; engine.js)
+        static std::string faces;
+        faces = o["fl"] | "", L.text = faces.c_str();
+      }
+      other |= texts || memcmp((const void *)&S.layers[i], (const void *)&L, sizeof(L)) != 0;
+#endif
       const FaceLayer &old = S.layers[i];
       // (Dot morph takes a new text itself: its dots fly to it, out of the orb — morph.h)
       // (a piece reads its words every frame: made anew only as another piece — piece.h)
@@ -205,6 +229,9 @@ EMSCRIPTEN_KEEPALIVE int studio_set(const char *json) {
     for (int i = n; i < was; i++) face_layer_clear(S.run[i]);
     S.n = n;
     gal_rebuild(S);
+#if HAS_FACEPICK
+    touched |= (uint64_t)other << s;
+#endif
   }
   const int old_ns = first ? 0 : face_scr_n;
   for (int s = ns; s < old_ns; s++) {
@@ -213,6 +240,9 @@ EMSCRIPTEN_KEEPALIVE int studio_set(const char *json) {
   }
   face_scr = st_screens, face_scr_n = ns;
   if (face_over >= ns) halo_nav_back();  // the screen open over the face is gone
+#if HAS_FACEPICK
+  fp_page_after(touched, st_pin >= 0);
+#endif
   halo_damage_all();
   return ns;
 }
@@ -261,6 +291,9 @@ EMSCRIPTEN_KEEPALIVE void studio_lang(const char *hex) {
     sscanf(hex + i * 2, "%2x", &v);
     lang_ru_bits[i] = (uint8_t)v;
   }
+#if HAS_FACEPICK
+  fp_undo();  // (Try: the home's own layers back — they are the ones cleared here)
+#endif
   for (int s = 0; s < face_scr_n && face_scr == st_screens; s++) {  // (all built anew by the next studio_set)
     for (int i = 0; i < st_screens[s].n; i++) face_layer_clear(st_screens[s].run[i]);
     st_screens[s].n = 0;
@@ -425,6 +458,7 @@ EMSCRIPTEN_KEEPALIVE float *studio_bases() {
   st_bases[FL_UPDSET * 2 + 2] = CX, st_bases[FL_UPDSET * 2 + 3] = CY;  // (the next kind's — the GPS map's, private: the whole screen)
   st_bases[FL_PIECE * 2] = CX, st_bases[FL_PIECE * 2 + 1] = CY;  // (a piece of development/, piece.h: by the screen's middle)
   st_bases[FL_MAPPICK * 2] = CX, st_bases[FL_MAPPICK * 2 + 1] = CY;  // (the map's picker, mappick.h: the whole screen)
+  st_bases[FL_FACEPICK * 2] = CX, st_bases[FL_FACEPICK * 2 + 1] = CY;  // (Watch faces, facepick.h: the whole screen)
   st_bases[FL_MPART * 2] = CX, st_bases[FL_MPART * 2 + 1] = CY;  // (the map's parts: each where the map has it, gpsmap.h)
   st_bases[FL_KPART * 2] = CX, st_bases[FL_KPART * 2 + 1] = CY;  // (the Agent's parts: each where the Agent has it, talk.h)
   st_bases[FL_TIMER * 2] = CX, st_bases[FL_TIMER * 2 + 1] = CY;  // (Timer, timer.h: the whole screen)
@@ -481,6 +515,14 @@ EMSCRIPTEN_KEEPALIVE int studio_open() {
   if (halo_nav_over()) return face_over;
   const int d = halo_nav_depth();
   return nav_scr[d] >= 0 ? nav_scr[d] : -2;
+}
+// Watch faces (facepick.h): the screen whose face is on the home now (0 — the home's own)
+EMSCRIPTEN_KEEPALIVE int studio_face() {
+#if HAS_FACEPICK
+  return fp && fp->n && fp->home >= 0 ? fp->face[fp->home].s : 0;
+#else
+  return 0;
+#endif
 }
 EMSCRIPTEN_KEEPALIVE const char *studio_stub() {
   return gl_str(nav_stub[halo_nav_depth()]);

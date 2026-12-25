@@ -22,7 +22,8 @@ The studio shows only what fits the board you picked. The board pages say [what 
 - **Clocks:** sixteen styles, from thin Hairline to Neon, Flip, LCD and Hands, plus a clock made of dots.
 - **Around the clock:** dates, the week, steps, the battery and the weather, in a line or curved along the edge. Stars with meteors, and Popka the pixel parrot.
 - **Weather widgets:** a huge temperature with the sky moving inside the digits, the next 12 hours as a curve, an old barometer, what to wear, a little weather buddy, pixel weather and the days ahead.
-- **Ready faces for the AMOLED 2.06 on its side:** Cyberpunk, Terminal, Dots and glyphs, Neon sign, Pixels and Outline. Every part of them is a layer.
+- **Twenty ready faces for the AMOLED 2.06 on its side:** Coil, Widgets, Sunrise, Orbits, Constellations, Cyberpunk, Terminal and more. Every part of them is a layer.
+- **Change the face on the watch (AMOLED 2.06 on its side):** click the faces you want in **App → Watch faces**. On the watch, open **Gallery → Watch faces**, swipe and tap. The watch remembers your choice.
 - **Dot watch face (AMOLED 2.06 on its side):** the same dots flow into the time, the date and the weather.
 - **Agent:** an animated face for a voice assistant with twelve moods. Your own program can switch them with the `agent` command over USB.
 
@@ -41,12 +42,13 @@ The studio shows only what fits the board you picked. The board pages say [what 
 
 ## Maps
 
-For the AMOLED 1.75 and 1.75C. It is a demo ride so far: a car drives around central Manhattan by itself, and there is no GPS navigation yet.
+For the AMOLED 1.75 and 1.75C, and for the 7″ board held wide. It is a demo ride so far: a car drives around central Manhattan by itself, and there is no GPS navigation yet.
 
 - **Three views:** Road, Wide and Tilt, with the speed, the street and the next turn.
 - **NFS mode:** only the streets and the route.
 - **Eight themes:** Standard and Standard Day, Neon Blue, Roadster, Fallout, Cyberpunk, GTA 6 Night and GTA 6 Day. The view and the theme can be changed on the watch.
 - **Three zooms:** tap the map for the next one.
+- **On the 7″ board** the map has its own layout and runs at about 30 frames per second. Swipe up for the view and the theme, down for brightness and modes.
 - **Every part is a layer:** the arrow, the route, the speed, the street name.
 
 ## Quick settings

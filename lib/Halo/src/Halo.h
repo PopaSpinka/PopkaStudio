@@ -197,6 +197,9 @@ void halo_imu_end();
 void halo_damage(int x0, int y0, int x1, int y1);
 void halo_damage_f(float x0, float y0, float x1, float y1);  // дробные края — с запасом в пиксель
 void halo_damage_all();
+// On — what this task changes from now on is not for the screen: a screen laid out and drawn off it, into the caller's own
+// band (firmware/PopkaWatch/facepick.h: the watch faces' small pictures). The 2.06's port and the page only
+void halo_damage_hold(bool on);
 // Тяжёлое движение начинается в этом кадре (из update, в первом кадре движения, пока прошлый кадр стоял): кадр сразу
 // идёт вслед за проходом дисплея. Иначе движок начинает «впереди», через пару кадров видит, что не успевает, и
 // переходит вслед уже посреди движения — один кадр показывается дважды (заметная запинка). В начале движения та же
@@ -601,7 +604,8 @@ struct HaloRoll {
 };
 void halo_roll_init(HaloRoll &r, const HaloFont &f, const char *mid_ref, int align = 1, int spacing = 0);
 void halo_roll_set(HaloRoll &r, const char *s, bool animate = true);
-void halo_roll_update(HaloRoll &r, float dt);
+bool halo_roll_update(HaloRoll &r, float dt);  // true — ещё едет
+extern uint32_t halo_roll_sets;                // сколько раз строки ставили: без новых стоящая так и стоит
 // (x, y): x — по align, y — середина букв. on — на чём лежит текст: &halo_black или сплошная плашка с on_black
 // (тогда буква гаснет к цвету плашки, а не к чёрному). Через вид экрана v — как halo_view_commit
 void halo_roll_layout(HaloRoll &r, float x, float y, uint32_t color, float alpha, const HaloItem *on, const HaloView &v);

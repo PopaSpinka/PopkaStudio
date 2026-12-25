@@ -7,6 +7,7 @@
 // The YouTube projects' "what's inside" (info.json "has"): each item, and the line the page makes of them (' · ')
 const YT_HAS = {
   'Dot watch face': 'Циферблат из точек',
+  '20 watch faces': '20 циферблатов',
   'The iPhone app: choose your Team in Xcode again': 'Приложение iPhone: выберите Team в Xcode ещё раз',
   'Quick settings': 'Быстрые настройки',
   'Weather from iPhone': 'Погода с iPhone',
@@ -96,6 +97,9 @@ const dict = {
     'Неоновая карта на круглом AMOLED: машина сама едет по настоящим улицам Манхэттена',
   'Case': 'Корпус',
   'Wall stand': 'Настенный держатель',
+  'Bike mount': 'Велокрепление',
+  'for the bare 1.75 board, not the 1.75C': 'для 1.75 без корпуса, не для 1.75C',
+  'case and handlebar holder': 'корпус и держатель на руль',
   'Charger': 'Зарядка',
   'magnetic, 2Pin/2.5mm/N': 'магнитная, 2Pin/2.5mm/N',
   'A small round AMOLED board with a speaker and two microphones. It has no motion sensor, no clock chip and no card slot; its PWR button only switches the power.':

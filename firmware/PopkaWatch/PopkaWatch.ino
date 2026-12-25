@@ -102,6 +102,9 @@ static void update(float dt) {
   timer_wake_view(pw_amb.x, pw_aod_way, pw_view);  // out of the timer's Always On screen: "depth" (the face's view)
 #endif
   gallery_tick();        // a card tapped in the last frame: open its screen (face.h)
+#if HAS_FACEPICK
+  fp_tick(dt);           // Watch faces: the picked one on its way to the home, the cards' pictures (facepick.h)
+#endif
 #if HAS_SHADE
   shade_tick(dt, pw_mode == PW_ACTIVE && pw_amb.x == 0 && !pw_locked);  // the quick settings panel: its finger first
 #endif
@@ -150,6 +153,9 @@ void setup() {
   HaloConfig cfg;
   cfg.name = "PopkaWatch";
   settings_load();  // Display's saved brightness, the battery's history (flash)
+#if HAS_FACEPICK && !defined(__EMSCRIPTEN__)
+  fp_load();  // Watch faces: the one picked on the watch — on the home from the first frame
+#endif
   cfg.brightness = pw_awake_level;  // Display's (else HaloWatch's default: Settings -> Display, step 7)
 #if defined(HALO_SQUARE) && (HAS_RADIO || (defined(FN_RECEIVER) && FN_RECEIVER)) && FN_WIFI && !defined(__EMSCRIPTEN__)
   cfg.buffers = 2;  // (the square with the Radio: Wi-Fi, the stream and the speaker left 5 KB of internal memory with three
@@ -221,6 +227,9 @@ void loop() {
   rx_tick();      // the room's receiver: its start, who is home
   um_tick();  // Update mode: the new firmware's trial, BOOT held
   settings_poll();  // Display's brightness and the battery's history into flash
+#if HAS_FACEPICK && !defined(__EMSCRIPTEN__)
+  fp_save_poll();  // (Watch faces: the one picked on the watch — into flash)
+#endif
 #if HAS_THEME
   theme_poll();  // (Theme's switch and schedule, changed on the watch: into flash)
 #endif

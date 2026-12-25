@@ -8,7 +8,7 @@ import { onPieces, engineAsked } from './pieces.js';
 import { newCode } from './previews.js';
 import { SHADE_OWN, shadeItems, ownItems } from './shade.js';
 import { Stage } from './stage.js';
-import { renderPalette, renderFunctions, refreshShelf, initSplit, renderScreens, renderLayers, renderProps, remove, duplicate, addScreen, toGallery } from './panels.js';
+import { renderPalette, renderFunctions, refreshShelf, initSplit, renderScreens, renderLayers, renderProps, remove, duplicate, addScreen, toGallery, dropFace } from './panels.js';
 import { initBoard } from './board.js';
 import { initLive } from './live.js';
 import { initStart, startOpen, thumbSoon, openingFailed } from './start.js';
@@ -46,6 +46,7 @@ async function start() {
   stage = new Stage();
   stage.onEdit = () => setMode('edit');
   stage.onGallery = (kind) => toGallery(stage, kind);  // (a card dropped on a screen that is no gallery)
+  stage.onFace = (key, s) => dropFace(stage, key, s);  // (a whole watch face dropped on a screen)
   await stage.start();
   stage.live.onAssets = () => stage.live.sync(screens());
   on((what) => {

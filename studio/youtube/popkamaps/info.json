@@ -15,5 +15,12 @@
  "video": "https://youtube.com/shorts/8k8irdwMmoA",
  "length": "0:52",
  "buy": "https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm?&aff_id=115935",
- "group": "popkamaps"
+ "group": "popkamaps",
+ "models": [
+  {
+   "name": "Bike mount",
+   "url": "https://makerworld.com/en/models/3907343",
+   "note": "case and handlebar holder"
+  }
+ ]
 }

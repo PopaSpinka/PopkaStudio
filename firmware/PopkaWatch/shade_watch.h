@@ -179,7 +179,7 @@ struct QsSpec {
   uint16_t dot_s, nm_s;            // the dots' size (%), the name's letters (px)
   float pmid;                      // (run) the names' middle of the letters
   uint8_t unlock_s;                // locked: a finger held this long unlocks (seconds; 0 — only the button's long press)
-  bool fade;                       // (round) it comes as the gallery does (lib/Halo's Fade, mirrored): the line "mo f"
+  bool fade;                       // it comes as the gallery does (lib/Halo's Fade, mirrored): the line "mo f"
 };
 static QsSpec *qs, *qs_in;  // (PSRAM) what is drawn; what the lines build (the frame task takes it: qs_take)
 static volatile bool qs_new;
@@ -706,7 +706,10 @@ static HaloItem *sh_take() {
   it->on = nullptr, it->on_black = false, it->scale = 1, it->align = 1, it->spacing = 0, it->text = nullptr, it->color2 = 0, it->v = 0;
   return it;
 }
+static bool sh_fading;  // (the watch's Fade on its way: the panel shows over black — nothing is under it by then)
 static void sh_commit(HaloItem *it) {
+  // (a solid fill fading over black — its color dimmed, not blended: a blended panel was 18–20 ms a frame, 24 Dec 2026)
+  if (sh_fading && !it->on && it->kind != HI_TEXT && it->alpha >= 0.999f) it->on_black = true;
   it->x += sh_tx + sh_wbx, it->y += sh_ty + sh_wby, it->alpha *= sh_ta;
   if (sh_ta < 0.999f) halo_subpixel = true;
   halo_view_commit(*it, sh_v);
@@ -1264,7 +1267,9 @@ static void sh_status_206(const QsPal &P) {
 #endif
 static void sh_status(const QsStatus &st, const QsPal &P) {
 #if !QS_ROUND
-  return sh_status_206(P);
+  // ("st n": no chip — a PopkaWatch project's panel has none, its place is the buttons'; 24 Dec 2026, the user's word)
+  if (st.where != 'n') sh_status_206(P);
+  return;
 #endif
   if (st.where == 'n' || (st.where == 'b' && sh_edit)) return;  // (editing: Done in the chip's place)
   if (sh_bat >= 0) snprintf(sh_pct, sizeof(sh_pct), "%d%%", (int)sh_bat);
@@ -1339,8 +1344,15 @@ static HaloView shade_under(int s, const FaceScreen &S, const HaloView &v) {
   u.a *= 1 - 0.35f * k * k * (3 - 2 * k);
   return u;
 #else
-  (void)s, (void)S;
-  return v;
+  // The watch's panel with the motion "mo f" (24 Dec 2026, the user: "as PopkaMaps' on the round board"): the same Fade —
+  // what is under goes down 70 px, shrinks to 0.92 and fades out over the first half of the way. Without it — as it was.
+  if (!qs || !qs->fade || shade_index(S) < 0) return v;
+  const float p = shade_p(s);
+  if (p <= 0) return v;
+  const float k = halo_clamp01(p * 2);
+  HaloView u = v;
+  u.y += (float)(int)(70 * k + 0.5f), u.s *= 1 - 0.08f * k, u.a *= 1 - k;
+  return u;
 #endif
 }
 static float shade_top_fade(int, const FaceScreen &, int) {
@@ -1695,7 +1707,7 @@ static void shade_layout(int s, const FaceScreen &S, int i, const HaloView &v) {
   const FaceLayer &L = S.layers[i];
   const bool live = s == 0;
   const float p = shade_p(s);
-  sh_n = 0, sh_v = v, sh_ty = 0, sh_ta = 1;
+  sh_n = 0, sh_v = v, sh_ty = 0, sh_ta = 1, sh_fading = false;
   if (live) sh_hit_n = 0;
   sh_vol_live = false, sh_cover_y = -1, sh_ground = nullptr;
   if (p > 0 && v.a > 0 && qs) {
@@ -1730,12 +1742,21 @@ static void shade_layout(int s, const FaceScreen &S, int i, const HaloView &v) {
     }
     }
 #else
+    if (qs->fade) {  // the Fade (shade_under): over the second half it comes from above (−70 px), shrinking from 1.08 to 1,
+      const float k = halo_clamp01(p * 2 - 1);  // and shows. No ground: what is under is gone by then — the band's own black
+      float z = 1 + 0.08f * (1 - k);
+      if (z < 1.006f) z = 1;
+      sh_ty = 0, sh_v.y -= (float)(int)(70 * (1 - k) + 0.5f), sh_v.s *= z, sh_v.a *= k;  // (whole pixels, as the slide's)
+      sh_fading = k < 0.999f;
+      if (k > 0 && v.a >= 0.999f && fabsf(v.x) < 0.01f) sh_cover_y = HALO_H;
+    } else {
     // The panel's black: only along its lower edge (2R rows, its corners round) — the rows above are the band's own black
     const float bottom = HALO_H + sh_ty;
     HaloItem *ground = sh_rrect(-1, HALO_H - 2 * SH_PANEL_R, W + 2, 2 * SH_PANEL_R, SH_PANEL_R, 0x000000);  // (+ the move)
     if (ground) ground->on_black = true;
     sh_ground = ground;
     if (v.a >= 0.999f && fabsf(v.x) < 0.01f) sh_cover_y = fmaxf(0, halo_view_y(v, bottom) - SH_PANEL_R);
+    }
 #endif
     // HaloWatch's volume screen over the panel: the panel's own parts fade through as it grows (volume.h)
     if (live) {
@@ -1817,9 +1838,19 @@ static void shade_layout(int s, const FaceScreen &S, int i, const HaloView &v) {
 // The face under the panel stays as it was laid out while the panel is out at all (8 Dec 2026; was: all the way out
 // only): it isn't dimmed, so its layout would be the same — a minute's digits that change meanwhile come when the
 // panel is closed. Its layout cost 2–3 ms a frame of a pull and took the 60 fps away at the end of a slow one.
+// With the Fade ("mo f") the face is seen over the first half of the way, fading — laid out there; past the half it is
+// gone: laid out once more (its items away), then not at all.
 static bool shade_hides(int s, const FaceScreen &S, const HaloView &v) {
-  return s == 0 && qs && sh_px > 0.5f && v.a >= 0.999f && v.s >= 0.999f && fabsf(v.x) < 0.01f && fabsf(v.y) < 0.01f &&
-         shade_index(S) >= 0;
+  const bool out = s == 0 && qs && sh_px > 0.5f && v.a >= 0.999f && v.s >= 0.999f && fabsf(v.x) < 0.01f && fabsf(v.y) < 0.01f &&
+                   shade_index(S) >= 0;
+#if !QS_ROUND
+  static bool gone;  // (the face was laid out with nothing of it seen)
+  if (s != 0) return out;
+  if (!out || !qs->fade) return gone = false, out;
+  if (shade_p(0) < 0.5f) return gone = false;
+  if (!gone) return gone = true, false;
+#endif
+  return out;
 }
 
 // face.h, before the face's layers: this band without the rows under the panel (2 px for its soft edge); false — none left

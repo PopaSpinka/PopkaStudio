@@ -52,6 +52,9 @@
     "pomodoro", "agent", "morph",
     "radio",
     "video",
+    "gpsmap",
+    "mpart",
+    "mappick",
     "shade",
     "snkdots",
     "snkspace",
@@ -337,7 +340,7 @@
     "portrait": {
       "name": "Tall",
       "sub": "600 × 1024",
-      "hide": ["morph", "pcPoster", "pForecast"],
+      "hide": ["morph", "pcPoster", "pForecast", "gpsmap"],
       "w": 600,
       "h": 1024,
       "screen": "600 × 1024",

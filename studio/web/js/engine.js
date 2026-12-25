@@ -13,7 +13,7 @@ import { BOARD, WAY, TW, TH, ROUND, WATCH, lacks } from './screen.js';
 import WORDS_RU from './words-ru.json' with { type: 'json' };
 import { SHADE_OWN, shadeLines, pagesOf, editPage } from './shade.js';
 import { pieceNumbers, engineHas } from './pieces.js';
-import { state, MAP_LOOKS, MAP_THEMES, MAP_ZOOMS, MAP_PARTS, mapPartsText, KIND_INDEX, FX, KINDS, ICONS, TAPS, RADIO_LINKED, WFACE_PARTS, fnOf, timeOf, zoneShift, citiesOf, weatherOf, CLOCK_LOOKS, clockLook, WXLOOKS, swipeSide, AGENT_MOODS, galLook, wxLook, PAGED, morphNumbers, flowNumbers, shiftNumbers, FLOW_PARTS, VACUUM_PARTS, VACUUM_ORDERS, vpartOf, vpartFontScale, talkNumbers, kpartNumber, tpartFonts, tpartFontScale, tpartNumbers, langBits } from './state.js';
+import { state, isDeck, ofFace, MAP_LOOKS, MAP_THEMES, MAP_ZOOMS, MAP_PARTS, mapPartsText, KIND_INDEX, FX, KINDS, ICONS, TAPS, RADIO_LINKED, WFACE_PARTS, wfaceNumbers, wfaceFonts, fnOf, timeOf, zoneShift, citiesOf, weatherOf, CLOCK_LOOKS, clockLook, WXLOOKS, swipeSide, AGENT_MOODS, galLook, wxLook, PAGED, morphNumbers, flowNumbers, shiftNumbers, FLOW_PARTS, VACUUM_PARTS, VACUUM_ORDERS, vpartOf, vpartFontScale, talkNumbers, kpartNumber, tpartFonts, tpartFontScale, tpartNumbers, langBits } from './state.js';
 
 const PERIOD = 1000 / 60;
 // Pictures put on the page since it opened (all copies): the overlay draws again only after one (a layer's box may have
@@ -35,17 +35,19 @@ function fetchBlob(kind, key, body) {
 // A layer's font (null — it has none: the icon, the dots, the Steps chart — its letters are the board's own) and icons
 // (the face's pill, the big icon, the hourly pill's)
 const PILLS = new Set(['weather', 'hourly', 'steps']), WX_ICONS = new Set(['weather', 'wxicon', 'hourly']);
-const NO_FONT = new Set(['kpart', 'wxicon', 'dots', 'parrot', 'stchart', 'stepring', 'batring', 'dotclock', 'rline', 'fpart', 'presence', 'agent', 'wface']);  // (Dot flow's parts: its fonts; the Agent has no font)
+const NO_FONT = new Set(['kpart', 'wxicon', 'dots', 'parrot', 'stchart', 'stepring', 'batring', 'dotclock', 'rline', 'fpart', 'presence', 'agent']);  // (Dot flow's parts: its fonts; the Agent has no font)
 NO_FONT.add('gpsmap'), NO_FONT.add('mpart');  // (the GPS map: its own fonts)
 NO_FONT.add('piece');  // (a piece of development/: its fonts are in the engine with it)
 // A clock of sclock.h: font n of its look (studio.py SC_LOOKS), at its size
 const scKey = (l, n) => (clockLook(l)[4] > n ? `font${n + 1}|sclock|${l.look}|${l.scale}` : null);
 // Timer's part: its fonts at its size (none at 100 %: the engine's own, scaled)
 const tpKey = (l, n) => (tpartFonts(l) >= n && Math.abs(tpartFontScale(l) - 1) > 0.004 ? `font${n > 1 ? 2 : ''}|tpart|${l.part}|${tpartFontScale(l)}` : null);
-export const fontKey = (l) => (l.type === 'tpart' ? tpKey(l, 1) : l.type === 'vpart' ? (vpartOf(l)[3] ? `font|vpart|${l.part}|${vpartFontScale(l)}` : null) : l.type === 'sclock' ? scKey(l, 0) : l.type === 'morph' ? 'font|morph' : l.type === 'flow' ? 'font|flow' : l.type === 'shift' ? 'font|shift' : NO_FONT.has(l.type) || KINDS[l.type].fixed ? null
+// A watch face's part with letters: its fonts at its size (studio.py WFACE_FONTS)
+const wfKey = (l, n) => (wfaceFonts(l) >= n ? `font${n > 1 ? 2 : ''}|wface|${l.part}|${l.scale}` : null);
+export const fontKey = (l) => (l.type === 'wface' ? wfKey(l, 1) : l.type === 'tpart' ? tpKey(l, 1) : l.type === 'vpart' ? (vpartOf(l)[3] ? `font|vpart|${l.part}|${vpartFontScale(l)}` : null) : l.type === 'sclock' ? scKey(l, 0) : l.type === 'morph' ? 'font|morph' : l.type === 'flow' ? 'font|flow' : l.type === 'shift' ? 'font|shift' : NO_FONT.has(l.type) || KINDS[l.type].fixed ? null
   : PILLS.has(l.type) ? `font|${l.type}|${l.scale}` : `font|${l.type}|${l.size}|${l.weight}|${l.width}`);
 const WXW_SMALL = new Set(['wxdigits', 'wxcurve', 'wxbaro', 'wxwear', 'wxbuddy', 'wxweek']);  // (the weather widgets' small words)
-const font2Key = (l) => (l.type === 'tpart' ? tpKey(l, 2) : l.type === 'vpart' ? (/^room/.test(l.part) ? `font2|vpart|${l.part}|${vpartFontScale(l)}` : null) : l.type === 'sclock' ? scKey(l, 1) : l.type === 'morph' ? 'font2|morph' : l.type === 'flow' ? 'font2|flow' : l.type === 'shift' ? 'font2|shift' : l.type === 'steps' ? `font2|steps|${l.scale}`  // the Steps pill's shoe, the info line's; Dot morph's digits
+const font2Key = (l) => (l.type === 'wface' ? wfKey(l, 2) : l.type === 'tpart' ? tpKey(l, 2) : l.type === 'vpart' ? (/^room/.test(l.part) ? `font2|vpart|${l.part}|${vpartFontScale(l)}` : null) : l.type === 'sclock' ? scKey(l, 1) : l.type === 'morph' ? 'font2|morph' : l.type === 'flow' ? 'font2|flow' : l.type === 'shift' ? 'font2|shift' : l.type === 'steps' ? `font2|steps|${l.scale}`  // the Steps pill's shoe, the info line's; Dot morph's digits
   : WXW_SMALL.has(l.type) ? `font2|${l.type}|${l.size2}`
   : l.type === 'rname' ? `font2|rname|${l.size}|${l.weight}|${l.width}`  // (the Radio's long name: smaller, in three lines)
   : l.type === 'infoline' && l.format === 'icons' ? `font2|infoline|${l.size}`
@@ -76,9 +78,30 @@ const P3 = { vacuum: (l) => Math.max(0, VACUUM_ORDERS.indexOf(l.order)), presenc
   agent: (l) => (l.mood === 'all' ? 12 : Math.max(0, (AGENT_MOODS[l.look] || []).findIndex(([m]) => m === l.mood))) };  // (agent.h: its mood, 12 — all in turn)
 P3.gpsmap = (l) => (l.pace === 'fast' ? 3 : 1) + 10 * Math.max(0, MAP_LOOKS.indexOf(l.look))  // (gpsmap.h: the car's pace, the look, each look's theme)
   + MAP_LOOKS.reduce((n, k, i) => n + Math.max(0, MAP_THEMES.findIndex(([t]) => t === l[`th_${k}`])) * 100 * 10 ** i, 0);
-P2.mappick = (l) => (l.pick === 'look' ? 0 : 1);  // (mappick.h)
-NO_FONT.add('mappick');
+P2.mappick = (l) => (l.pick === 'theme' ? 1 : 0);  // (mappick.h)
+NO_FONT.add('mappick'), NO_FONT.add('facepick');
 for (const k of Object.keys(WXLOOKS)) P3[k] = (l) => Math.max(0, WXLOOKS[k].findIndex(([v]) => v === l.look));  // (wxwidgets.h: the layout)
+
+// Watch faces (facepick.h): the deck's list — a line a face: its screen, its number in the project (FNV-1a), its name on
+// the glass. The home's own face is the first; one of the picked that is the same as it — not twice. studio.py face_deck
+// writes the same for the board
+const faceLook = (s) => JSON.stringify(s.layers.filter((l) => ofFace(l) && !l.hidden).map((l) => [l.type, fontKey(l), font2Key(l),
+  Object.entries(l).filter(([k, v]) => v !== undefined && !['id', 'name', 'tap', 'hidden'].includes(k)).sort(([a], [b]) => (a < b ? -1 : 1))]));
+const faceNumber = (id) => [...new TextEncoder().encode(id)].reduce((n, b) => Math.imul(n ^ b, 16777619) >>> 0, 2166136261).toString(16);
+const faceWord = (name) => {  // (what the deck's font has, 39 bytes at most)
+  let out = '', n = 0;
+  for (const c of [...name].filter((q) => (q >= ' ' && q <= '~') || (q >= '\u0400' && q <= '\u04ff') || q === 'é').join('').trim()) {
+    if ((n += c > '~' ? 2 : 1) > 39) break;
+    out += c;
+  }
+  return out || 'Face';
+};
+function faceList(screens, deck, say) {
+  const own = screens[0].layers.some((l) => ofFace(l) && !l.hidden) && faceLook(screens[0]);
+  const twin = own && screens.find((s, i) => i && s.wf && faceLook(s) === own);
+  return screens.flatMap((s, i) => ((i && !s.wf) || s === twin ? []
+    : [`${i} ${faceNumber(s.id)} ${faceWord(say(i ? s.name : twin?.name || deck.subtitle || s.name))}`])).join('\n');
+}
 
 // The network the board's Wi-Fi joins (studio.py: the one picked in the Wi-Fi window) — for the quick settings panel's
 // Wi-Fi tile; asked once, and again when Wi-Fi is switched on
@@ -287,6 +310,10 @@ export class Engine extends Copy {
   stubName() {
     return this.M ? this.M.UTF8ToString(this.M._studio_stub()) : '';
   }
+  // Watch faces: the screen whose face is on the home now (0 — the home's own)
+  faceOn() {
+    return (this.M && this.M._studio_face?.()) || 0;
+  }
 
   // Try: as a tap on layer i of screen s (on top now), and the frames after it at once — the transition played out of
   // sight; ms of animation time (the page's clock stays: the finger is not touched)
@@ -344,13 +371,16 @@ export class Engine extends Copy {
     // (the studio's own words in Russian where the layer speaks it — words-ru.json, studio.py localize)
     const projRu = !!fnOf('lang').on, ruOf = (l) => l.words === 'ru' || (l.words !== 'en' && projRu);
     const say = (w, ru) => (ru && typeof w === 'string' && Object.hasOwn(WORDS_RU, w) && w !== '_' ? WORDS_RU[w] : w);
-    const all = screens.map((s, si) => ({ n: say(s.name, projRu), l: s.layers.map((l) => {
-      const mine = this.pin < 0 || this.pin === si;
+    // Watch faces: a pinned copy gets the deck's faces only where they are drawn — on the deck; a face's own copy gets
+    // nothing else (a change goes to every copy that is seen: twenty faces in each would cost)
+    const deck = screens.findIndex(isDeck), here = screens[this.pin];
+    const all = screens.map((s, si) => ({ n: say(s.name, projRu), l: (deck >= 0 && here && si !== this.pin && (here.wf || (s.wf && this.pin !== deck)) ? [] : s.layers).map((l) => {
+      const mine = this.pin < 0 || this.pin === si || (this.pin === deck && (!si || !!s.wf));
       const was = this.applied.get(l.id) || { font: -1, icons: -1, font2: -1, font3: -1, font4: -1 };
       let font = -1, icons = -1, font2 = -1, font3 = -1, font4 = -1, tf = [];
       if (mine) {
         if (fontKey(l)) {
-          font = this.slot('font', fontKey(l), { type: l.type, vpart: l.part, fscale: l.type === 'vpart' ? vpartFontScale(l) : l.type === 'tpart' ? tpartFontScale(l) : undefined, size: l.size, weight: l.weight, width: l.width, scale: l.scale, look: l.look, board: BOARD.id, way: WAY });
+          font = this.slot('font', fontKey(l), { type: l.type, vpart: l.part, wshow: l.wshow, fscale: l.type === 'vpart' ? vpartFontScale(l) : l.type === 'tpart' ? tpartFontScale(l) : undefined, size: l.size, weight: l.weight, width: l.width, scale: l.scale, look: l.look, board: BOARD.id, way: WAY });
           if (font === undefined) font = was.font;
         }
         if (l.type === 'morph') {  // (Dot watch face's icons: its third font)
@@ -378,7 +408,7 @@ export class Engine extends Copy {
           if (icons === undefined) icons = was.icons;
         }
         if (font2Key(l)) {
-          font2 = this.slot('font', font2Key(l), { type: l.type, vpart: l.part, fscale: l.type === 'vpart' ? vpartFontScale(l) : l.type === 'tpart' ? tpartFontScale(l) : undefined, scale: l.scale, size: l.size, size2: l.size2, weight: l.weight, width: l.width, format: l.format, look: l.look, part: 'icon', board: BOARD.id, way: WAY });
+          font2 = this.slot('font', font2Key(l), { type: l.type, vpart: l.part, wshow: l.wshow, fscale: l.type === 'vpart' ? vpartFontScale(l) : l.type === 'tpart' ? tpartFontScale(l) : undefined, scale: l.scale, size: l.size, size2: l.size2, weight: l.weight, width: l.width, format: l.format, look: l.look, part: 'icon', board: BOARD.id, way: WAY });
           if (font2 === undefined) font2 = was.font2;
         }
         if (l.type === 'talk') {  // (the Agent: the question in five weights, the answer, its flash — at its sizes)
@@ -394,7 +424,7 @@ export class Engine extends Copy {
       }
       // Links (as studio.py writes them): from the face's layers and the gallery's cards and button; not to the face,
       // the gallery or the layer's own screen
-      let to = (si === 0 && !KINDS[l.type].fixed) || TAPS.has(l.type) || RADIO_LINKED.has(l.type) || l.type === 'display' ? (l.tap ? index.get(l.tap.to) ?? -1 : -1) : -1;
+      let to = ((si === 0 || s.wf) && !KINDS[l.type].fixed) || TAPS.has(l.type) || RADIO_LINKED.has(l.type) || l.type === 'display' ? (l.tap ? index.get(l.tap.to) ?? -1 : -1) : -1;
       if (to === 0 || to === main || to === si) to = -1;
       return {
         kind: KIND_INDEX[l.type], dx: Math.fround(l.dx), dy: Math.fround(l.dy), k: Math.fround(l.scale ?? 1),
@@ -404,6 +434,7 @@ export class Engine extends Copy {
         p2: Math.fround(P2[l.type] ? P2[l.type](l) : l.twinkle ?? SPARKLES[l.sparkles] ?? ((l.type === 'steps' || l.type === 'weather') && l.pill === false ? 1 : 0)),
         p3: Math.fround(l.type === 'card' ? galLook(s) : PAGED.has(l.type) ? wxLook(s) : P3[l.type] ? P3[l.type](l) : l.meteors ?? l.rainbow ?? 0),  // (a card: its gallery's look)
         t: say(l.text ?? '', ruOf(l)), u: say(l.subtitle ?? '', ruOf(l)), i: l.icon && ICONS[l.icon] ? String.fromCodePoint(ICONS[l.icon]) : '',
+        ...(l.type === 'wface' ? wfaceNumbers(l) : {}),  // (a watch face's part: what of it is shown — studio.py wface_numbers)
         ...(l.type === 'morph' ? morphNumbers(l) : {}),  // (Dot morph: its own numbers — studio.py layer_numbers)
         ...(l.type === 'flow' ? flowNumbers(l) : {}),  // (Dot flow's)
         ...(l.type === 'shift' ? shiftNumbers(l) : {}),  // (Liquid's and Focus')
@@ -413,6 +444,7 @@ export class Engine extends Copy {
           mps: state.mode === 'edit' && state.sel?.type === 'layer' ? MAP_PARTS.findIndex(([k]) => k === s.layers.find((q) => q.type === 'mpart' && q.id === state.sel.id)?.part) : -1,
         } : {}),
         ...(l.type === 'piece' ? pieceNumbers(l) : {}),  // (a piece: which, its fields — js/pieces.js)
+        ...(l.type === 'facepick' ? { fl: faceList(screens, l, (w) => say(w, projRu)) } : {}),  // (the deck: its faces)
         ...(l.type === 'tpart' ? tpartNumbers(l) : {}),  // (Timer's part: which, its stretch, its corners — timer.h)  // (the Agent's: its margins; its seven fonts — talk.h tk_f)
       };
     }) }));

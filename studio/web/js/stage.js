@@ -25,7 +25,7 @@ import {
   state, screens, screenById, layerById, screenOf, selected, select, change, beginGesture, emit, newLayer, links,
   activeScreen, mainScreen, KINDS, KIND_INDEX, LISTED, listed, moveInList, listIndex, wayTo, home,
   roomFor, PAGES, PAGE_STEP, GAP, paged, span, citiesOf, isGallery, pagesOf, pageName, on, listPlace, allowedOn,
-  talkPaged, timerPaged, TIMER_PAGES, stuck, mapPartSet,
+  talkPaged, timerPaged, TIMER_PAGES, stuck, mapPartSet, isDeck,
 } from './state.js';
 import { Engine, engines, paints } from './engine.js';
 import { T } from './i18n.js';
@@ -438,6 +438,11 @@ export class Stage {
   engineOf(s) {
     return this.tiles.get(s.id)?.engine;
   }
+  // Watch faces: the deck on the map turns to face s — the one just picked comes to the front
+  turnTo(s) {
+    const deck = screens().find(isDeck), e = deck && this.engineOf(deck);
+    if (e?.M) e.command(`faces at s${screens().indexOf(s)}`);
+  }
 
   // HaloWatch's place of a layer: where its screen's copy of the engine has it (the Weather screen's icon and high/low
   // stand by the temperature), or — not drawn yet — the place of its kind
@@ -451,6 +456,15 @@ export class Stage {
   boxes(s, k = 0) {
     const t = this.tiles.get(s.id), e = k ? t?.pages[k - 1]?.engine : t?.engine;
     return e && e.M ? e.boxes(screens().indexOf(s), s.layers.length) : [];
+  }
+
+  // Where layer l is drawn as it is this very moment (inside a change): a frame out of sight
+  boxNow(l) {
+    const s = screenOf(l.id), e = this.engineOf(s);
+    if (!e || !e.M) return null;
+    e.sync(screens());
+    e.M._web_frame(performance.now(), 1);
+    return this.boxes(s)[s.layers.indexOf(l)];
   }
 
   // A map point in screen s: [x, y, page] — on one of its pages, that page's own pixels
@@ -645,6 +659,7 @@ export class Stage {
       return { p: [c[0] + d[0] * (CX + 10), c[1] + d[1] * (CX + 10)], d };
     };
     for (const k of links()) {
+      if (k.from.wf && k.from.id !== state.screen) continue;  // (a face of the deck: only the picked one's — twenty of them open the same Weather)
       const h = k.from, bb = this.boxes(h)[h.layers.indexOf(k.layer)];
       const b = bb && (bb[1] + bb[3]) / 2 > 0 && (bb[1] + bb[3]) / 2 < TH ? bb : null;  // a card off the list's view: none
       const tc = [k.to.x + CX, k.to.y + CY];
@@ -750,6 +765,7 @@ export class Stage {
       for (const t of this.tiles.values()) t.el.classList.remove('drop');
       const kind = e.dataTransfer.getData('text/x-popka-kind');
       const [mx, my] = this.toMap(e), s = this.tileAt(mx, my);
+      if (s && kind.startsWith('preset:')) return e.preventDefault(), this.onFace?.(kind.slice(7), s);  // (a whole watch face: panels' dropFace)
       if (!KINDS[kind] || !s) return;
       e.preventDefault();
       // a part of a list dropped on a screen that is no gallery: into the gallery (main.js: panels' toGallery)
@@ -831,7 +847,8 @@ export class Stage {
   tryGo(s, pages = true) {
     const L = this.live, way = wayTo(s);
     if (L.openScreen() !== -1) L.command('back'), L.command('face'), L.skip(1500);
-    for (const step of way || []) {
+    if (screens().some(isDeck)) L.command(`faces s${s.wf ? screens().indexOf(s) : 0}`), L.skip(100);  // (Watch faces: this one on the home, else the home's own)
+    for (const step of (!s.wf && way) || []) {
       if (step.main) L.command('face off');
       else L.tap(screens().indexOf(step.from), step.from.layers.indexOf(step.layer));
       L.skip(1500);
@@ -847,7 +864,7 @@ export class Stage {
   tryScreen() {
     const open = this.live.openScreen();
     if (open === -2) return screenById(this.tryFrom) || screens()[0];
-    return (open > 0 && screens()[open]) || screens()[0];
+    return screens()[open > 0 ? open : this.live.faceOn()] || screens()[0];
   }
 
   // Try with Timer's screen open (its page: the engine's timer.h tm_view), else -1. Always On: the watch is on its face
@@ -899,7 +916,7 @@ export class Stage {
   // the home — a house
   tryName(force = false) {
     if (state.mode !== 'try' || !this.tryAt) return;
-    const open = this.live.openScreen(), s = open > 0 && screens()[open] ? screens()[open] : screens()[0];
+    const open = this.live.openScreen(), s = screens()[open > 0 ? open : this.live.faceOn()] || screens()[0];  // (the home — by the face that is on it)
     const name = open === -2 ? this.live.stubName() : s.name;  // a card without a link: its title in the middle
     if (open !== -2) this.tryFrom = s.id;  // (a stub over it: the screen it was opened from)
     const timer = !!this.tryTimerScreen();  // (Timer's screen, its Always On too: its switch stands there instead — placeTryPager)
@@ -913,7 +930,7 @@ export class Stage {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, w, h);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (!timer) drawName(c, name, left + (TW * z) / 2, top, z, s === screens()[0] && open !== -2, NAME.active);
+    if (!timer) drawName(c, name, left + (TW * z) / 2, top, z, (s === screens()[0] || !!s.wf) && open !== -2, NAME.active);
   }
 
   down(e) {

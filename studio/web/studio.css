@@ -212,7 +212,7 @@ body[data-mode="try"]:not(.whole) .left { bottom: auto; }
    of the card and folds back into it when closed; drag a tile onto a screen or click it */
 .shelf-box { position: absolute; z-index: 10; left: calc(12px + var(--lw) + 8px); top: calc(12px + var(--head) + 2px); }
 .shelf {
-  display: grid; grid-template-columns: 156px minmax(0, 1fr); width: 560px; overflow: hidden;
+  display: grid; grid-template-columns: 164px minmax(0, 1fr); width: 568px; overflow: hidden;
   background: rgba(30, 31, 34, 0.96); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 12px;
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55); transform-origin: 0 24px; animation: shelf-open 0.16s cubic-bezier(0.2, 0, 0, 1);
 }

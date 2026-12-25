@@ -9,11 +9,12 @@ import {
   pagesOf, pageName, weatherPaged,
   LISTED, listed, moveInList, newLayer, FACE_SCREEN, FUNCTIONS, fnOf, setFn, ZONES, timeOf, setTime, citiesOf, unitsOf,
   setWeather, WX_MAX, moveCity, isGallery, galleryFor, SECTIONS, sectionParts, sectionPart, addSection, addAbout, DEVS, SECTION_PATH, titleOf, subGallery, keepHead, gamesGallery, newList, stepsSet, STEP_FAMILY,
-  savedFaces, saveFace, removeFace, faceLayers, SWIPES, swipeOf, setSwipe, swipeWords, GAL_LOOKS, galLooks, WX_LOOKS, wxLook,
+  savedFaces, saveFace, removeFace, faceLayers, ofFace, faceScreen, putFace, SWIPES, swipeOf, setSwipe, swipeWords, GAL_LOOKS, galLooks, WX_LOOKS, wxLook,
   roomFor, relayClock, relaySizes, WXW, wxLooksOf, FACE_PRESETS, FOUR_SIDES, CURVES, INFOS, PIXEL_ART, SHADE_LOOKS, CLOCK_LOOKS, clockLook,
-  RADIO_PARTS, isRadio, allowedOn, RADIO_LINKED, radioTarget, AGENT_LOOKS, AGENT_MOODS, PRESENCE_LOOKS, WFACE_PARTS, WFACE_FACES, vpartOf, VACUUM_ORDERS, orderName,
+  RADIO_PARTS, isRadio, allowedOn, RADIO_LINKED, radioTarget, AGENT_LOOKS, AGENT_MOODS, PRESENCE_LOOKS, WFACE_PARTS, WFACE_FACES, WFACE_MORE, WFACE_SHOWS, WFACE_ALIGN, WFACE_DIMS, wfaceCan, wfaceMute, vpartOf, VACUUM_ORDERS, orderName,
   MORPH_PICS, MORPH_WX, MORPH_FLY, MORPH_PALS, MORPH_DENS, MORPH_LANGS, FLOW_FACES, FLOW_BGS, FLOW_PAIRS, FLOW_PARTS, FLOW_PFONTS, FLOW_PDOTS, FLOW_PBIG, FLOW_WVIEWS, FLOW_WSKIES, FLOW_PLOOKS, FLOW_PTOPS, FLOW_AVARS, FLOW_ATEXTS, FLOW_AVOICES, FLOW_ASIZES, setFlowParts, SHIFT_LOOKS, SHIFT_TEMPOS,
   stuck, MAP_ZOOMS, MAP_THEMES, mapTheme, setMapTheme, hasMapPicks, addMapPicks, mapPartOf, mapPartHas, mapPartSet, mapPartReset, mapPartsGone, newTalkScreen, talkValue, talkPaged, kpartOf, kpartColors, tpartOf, tpartCorners, timerPaged, removeApart,
+  isDeck, deckScreen, deckFaces, homeFace, pickFace, faceToHome, moveFace,
 } from './state.js';
 import { thumb } from './previews.js';
 import {
@@ -142,6 +143,7 @@ const ICON = {
   aodset: '<svg viewBox="0 0 16 16"><path d="M13 9.6A5.5 5.5 0 1 1 6.4 3a4.3 4.3 0 0 0 6.6 6.6z"/></svg>',  // (Always On's settings screen)
   updset: '<svg viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7l3 3 3-3"/><path d="M3 10.5v1.8c0 .7.5 1.2 1.2 1.2h7.6c.7 0 1.2-.5 1.2-1.2v-1.8"/></svg>',  // (Update's screen)
   themeset: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11"/><path d="M8 5.2 12.6 5.2M8 8h5.4M8 10.8h4.6"/></svg>',  // (Theme's screen)
+  facepick: '<svg viewBox="0 0 16 16"><path d="M8 2.2a5.8 5.8 0 1 0 0 11.6c.9 0 1.4-.6 1.4-1.3 0-.8-.6-1.1-.6-1.8 0-.6.5-1 1.1-1h1.5c1.5 0 2.4-1 2.4-2.3C13.8 4.5 11.2 2.2 8 2.2z"/><path d="M5 8.6h.01M5.9 5.6h.01M8.9 4.9h.01M11.3 6.5h.01"/></svg>',  // (Watch faces: a palette)
   lang: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c-2 2-2 9 0 11M8 2.5c2 2 2 9 0 11"/></svg>',  // (Language)
   theme: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11"/><path d="M8 5.2 12.6 5.2M8 8h5.4M8 10.8h4.6"/></svg>',
   boot: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><circle cx="8" cy="8" r="2"/></svg>',
@@ -230,8 +232,9 @@ if (!ROUND) {
   SCREEN_CARDS.fours.sub = 'The clock, and the weekday, the date, the weather and the city along the four sides — becomes the home screen in place of the one before';
 }
 // A folder's tiles by category (the column at the left of its content: a click shows that category's tiles)
-// Watch face parts (wface.h) of one shelf: Clock, Date, Weather, Battery, Decor
-const wfShelf = (shelf) => WFACE_PARTS.filter((q) => q[5] === shelf).map(([k]) => 'pWf' + k);
+// Watch face parts (wface.h) of one shelf: Clock, Date, Weather, Battery, Decor, Backgrounds; after a part — the same one
+// shown its other ways (the hours alone, the weekday alone …)
+const wfShelf = (shelf) => WFACE_PARTS.filter((q) => q[5] === shelf).flatMap(([k]) => [k, ...WFACE_MORE.filter((m) => m[2] === k).map(([m]) => m)]).map((k) => 'pWf' + k);
 const DEV = 'Development';
 const SHELVES = {
   faces: [
@@ -239,14 +242,13 @@ const SHELVES = {
     { name: 'Saved', icon: 'saved', items: [] },  // (the project's own faces and Add: savedFaces)
   ],
   face: [
-    { name: 'Presets', icon: 'wface', items: WFACE_FACES.map(([k]) => k) },  // (whole faces of wface.h's parts: every part a layer — the 2.06)
     { name: 'Clock', icon: 'clock', items: ['clock', 'pDotClock', ...CLOCK_LOOKS.map(([k]) => 'pc' + k[0].toUpperCase() + k.slice(1)), ...wfShelf('clock')] },
     { name: 'Date', icon: 'date', items: ['date', 'pDateArc', 'pWeekday', 'pDayMonth', 'pWeek', 'pDateFrame', ...wfShelf('date')] },
     { name: 'Weather', icon: 'weather', items: ['weather', 'pWxArc', 'pForecast', ...WXW, ...wfShelf('weather')] },
     { name: 'Steps', icon: 'steps', items: ['steps', 'pStepsRing', 'pStepsArc'] },
     { name: 'Battery', icon: 'battery', items: ['pBatRing', 'pBatArc', ...wfShelf('battery')] },
     { name: 'Combined', icon: 'infoline', items: ['pDateSteps', 'pInfoWords', 'pInfoShort', 'pInfoIcons'] },  // (several at once)
-    { name: 'Backgrounds', icon: 'stars', items: ['stars', 'parrot'] },
+    { name: 'Backgrounds', icon: 'stars', items: ['stars', 'parrot', ...wfShelf('backgrounds')] },
     { name: 'Decor', icon: 'wface', items: wfShelf('decor') },  // (wface.h: a style's small pieces — tabs, a status line)
     { name: 'Presence', icon: 'presence', items: ['pPresList', 'pPresRails', 'pPresTable'] },  // (presence.h: who is home, a look each)
     { name: 'Agent', icon: 'agent', items: ['pAgentFace', 'pAgentOrb', 'pAgentMorph', 'pAgentMorphFace'] },  // (agent.h: a look each, its moods in the panel; morph.h)
@@ -258,6 +260,7 @@ const SHELVES = {
   ],
   app: [
     { name: 'Gallery', icon: 'gallery', items: ['gscreen', 'display', 'aodset', 'themeset', 'updset', 'battery', 'charge', 'about', 'phone', 'wlink'] },  // (Watch: only with System → Receiver on)  // (Phone: only with System → App on — fits)
+    { name: 'Watch faces', icon: 'facepick', items: WFACE_FACES.map(([k]) => k) },  // (whole faces of wface.h's parts, changed on the watch: facepick.h — the 2.06 held wide)
     { name: 'Shade', icon: 'shade', items: ROUND ? ['shWear'] : ['shFull', 'shDual', 'shCorner', 'shStrip'] },  // (the home's quick settings: SHADES)
     { name: 'Media', icon: 'music', items: ['music', 'recorder', 'radio', 'video'] },
     { name: 'Info', icon: 'info', items: ['wxscreen', 'stepscreen'] },
@@ -268,11 +271,11 @@ const SHELVES = {
 };
 // Tried before the folders came, their code in the firmware itself (Dot flow — flow.h; Liquid, Focus, Focus 2.0, Glow, Landing — shift.h)
 // The GPS map (gpsmap.h): the round AMOLED 1.75 G (made on it) and 1.75C. The 1.43C builds too (18 Dec 2026), held
-// back till someone tries it on the board (the user's word)
-if (['amoled175g', 'amoled175'].includes(BOARD.id)) SHELVES.face.push({ name: 'Maps', icon: 'gpsmap', items: ['gpsmap'] });
+// back till someone tries it on the board (the user's word). The 7-inch P4, held wide: 24 Dec 2026
+if (['amoled175g', 'amoled175'].includes(BOARD.id) || (BOARD.id === 'p4lcd7' && !HIDDEN.has('gpsmap'))) SHELVES.face.push({ name: 'Maps', icon: 'gpsmap', items: ['gpsmap'] });
 // A face part or piece not put in a category yet (a new one) — in "More" at the end of Face, never lost
 {
-  const placed = new Set(SHELVES.face.flatMap((c) => c.items));
+  const placed = new Set([...SHELVES.face.flatMap((c) => c.items), ...WFACE_FACES.map(([k]) => k)]);
   const rest = [...Object.keys(KINDS).filter((k) => KINDS[k].group === 'face'), ...Object.keys(FACE_PRESETS)].filter((k) => !placed.has(k));
   if (rest.length) SHELVES.face.push({ name: 'More', icon: 'plus', items: rest });
 }
@@ -302,9 +305,12 @@ const SHADES = Object.fromEntries(SHADE_LOOKS.map(([look, name]) => ['sh' + look
 // the layers of its kind; a ready piece (Curved date…) — the layers of its kind with its "what" / "format"; an app —
 // the screens with its own layer (Weather — a city, Steps — the number…); a watch face — when the home is that one
 // (Empty — only while the home has nothing on it)
-const sig = (l) => l.type === 'piece' ? 'dev:' + l.piece : l.type === 'flow' && l.face === 'luma' ? 'flow|luma' : `${l.type}|${l.what ?? ''}|${l.format ?? ''}|${l.type === 'sclock' || l.type === 'agent' || l.type === 'shift' || l.type === 'presence' ? l.look : ''}${l.type === 'wface' ? l.part : ''}${l.type === 'morph' && l.picture === 'face' ? 'face' : ''}`;
+// (a watch face's part of square dots — its own tile, where there is one)
+const wfSquares = (l) => l.wdots === 'square' && WFACE_MORE.some((m) => m[2] === l.part && m[3].wdots && m[3].wshow === l.wshow);
+const sig = (l) => l.type === 'piece' ? 'dev:' + l.piece : l.type === 'flow' && l.face === 'luma' ? 'flow|luma' : `${l.type}|${l.what ?? ''}|${l.format ?? ''}|${l.type === 'sclock' || l.type === 'agent' || l.type === 'shift' || l.type === 'presence' ? l.look : ''}${l.type === 'wface' ? `${l.part}:${l.wshow || (l.wlen ? 'len' : '')}${wfSquares(l) ? ':sq' : ''}` : ''}${l.type === 'morph' && l.picture === 'face' ? 'face' : ''}`;
 const presetSigs = new Map();
-const presetSig = (key) => presetSigs.get(key) ?? presetSigs.set(key, sig(apart([FACE_PRESETS[key].parts[0]])()[0])).get(key);
+const presetSig = (key) => presetSigs.get(key) ?? presetSigs.set(key, sig(apart([FACE_PRESETS[key].parts[FACE_PRESETS[key].by || 0]])()[0])).get(key);
+const isWholeFace = (key) => WFACE_FACES.some(([k]) => k === key);
 // (p — the open project, or a YouTube copy's ready one: what that copy may add, fits)
 function placesOf(key, p = state.project) {
   const all = p.screens, hm = all[0], main = all.find((s) => s.id === p.main && s !== hm);
@@ -319,6 +325,9 @@ function placesOf(key, p = state.project) {
     for (const s of all) if (s.layers.some((l) => l.type === own)) where.push(s.name);
   } else if (SHADES[key]) {
     if (hm.layers.some((l) => l.type === 'shade' && (ROUND || l.look === SHADES[key].look))) where.push(hm.name);  // (round: one look)
+  } else if (isWholeFace(key)) {  // (the home's own, one of the deck's)
+    if (homeFace(p) === key) where.push(hm.name);
+    if (deckFaces(p).some((s) => s.wf === key)) where.push(deckScreen(p)?.name || hm.name);
   } else if (FACE_PRESETS[key]) layersWhere((l) => sig(l) === presetSig(key));
   else layersWhere((l) => l.type === key);
   return where;
@@ -338,7 +347,7 @@ const saved_ = (id, cat) => id === 'faces' && cat.name === 'Saved';
 // What this board offers (its passport's lists: none — everything)
 // A copy from the YouTube tab: only what its ready project has (state.js: yt.kit; no kit — nothing)
 const inKit = (key) => !fromYoutube() || (!!yt.kit && placesOf(key, yt.kit).length > 0);
-const hidden = (key) => HIDDEN.has(key) || !!FACE_PRESETS[key]?.parts.some(([k]) => HIDDEN.has(k));
+const hidden = (key) => HIDDEN.has(key) || !!FACE_PRESETS[key]?.parts.some(([k]) => HIDDEN.has(k)) || (isWholeFace(key) && (HIDDEN.has('facepick') || !allowed('layers', 'facepick')));
 const fits = (key) => !hidden(key) && inKit(key) && (key === 'updset' ? POPKAWATCH && !!BOARD.updater && allowed('layers', key) : key === 'themeset' ? allowed('layers', key) && allowed('functions', 'theme') && !!fnOf('theme').on : key === 'phone' ? BOARD.wxble === 'client' && allowed('layers', key) && !!fnOf('wx').on
   : key === 'wlink' ? !!BOARD.receiver && allowed('layers', key) && !!fnOf('rx').on : SCREEN_CARDS[key] ? allowed('screens', SCREEN_CARDS[key].kind) : SHADES[key] ? allowed('layers', 'shade')
   : FACE_PRESETS[key] ? FACE_PRESETS[key].parts.every(([k, look]) => allowed('layers', k) && (k !== 'curve' || !BOARD.curves || BOARD.curves.includes(look.what)))
@@ -524,6 +533,11 @@ function elementCard(stage, kind) {
     const s = RADIO_PARTS.has(kind) && !isRadio(activeScreen()) ? screens().find(isRadio) : activeScreen();
     if (s) stage.add(kind, s);
   });
+  dragsOut(b, kind);
+  return b;
+}
+// A tile that can be dragged onto a screen (stage.js: drop)
+function dragsOut(b, kind) {
   b.addEventListener('dragstart', (e) => {
     e.dataTransfer.setData('text/x-popka-kind', kind);
     e.dataTransfer.effectAllowed = 'copy';
@@ -531,7 +545,6 @@ function elementCard(stage, kind) {
     setTimeout(() => b.closest('.shelf')?.classList.add('dragging'));
   });
   b.addEventListener('dragend', () => document.querySelector('#shelf-box .shelf')?.classList.remove('dragging'));  // (it stays open)
-  return b;
 }
 
 // What goes into a list goes into a gallery — the screen being edited if it is one, else the gallery (the swipe up's);
@@ -599,10 +612,49 @@ export function toGames(stage, kind) {
   if (state.screen !== games.id) state.screen = games.id, emit('screen');
 }
 
+// A whole watch face (App → Watch faces): a click puts it into the watch's deck — the deck, its card in the gallery come
+// with the first one (state.js pickFace) —, another click takes it out. The home's own face is there always: a click shows
+// it. Dragged onto the home, or onto one of the deck's — in place of the face there
+function wholeFaceCard(stage, key) {
+  const p = FACE_PRESETS[key], b = h('button', { class: 'tool', draggable: 'true', title: T`${p.name} — a whole watch face. Click: onto the watch, into its Watch faces; again — off it. Drag onto a screen: in place of the face there` },
+    thumb('preset:' + key, ICON[p.icon], apart(p.parts)), p.name);
+  b.setAttribute('aria-pressed', String(placesOf(key).length > 0));
+  b.addEventListener('click', () => pickWhole(stage, key));
+  dragsOut(b, 'preset:' + key);
+  return b;
+}
+function pickWhole(stage, key) {
+  const name = T(FACE_PRESETS[key].name), show = (s, sel) => {
+    select(sel || { type: 'screen', id: s.id });
+    if (state.screen !== s.id) state.screen = s.id, emit('screen');
+  };
+  if (homeFace() === key && !deckFaces().some((s) => s.wf === key)) return show(home()), stage.focus(home());
+  const main = mainScreen(), was = deckScreen();
+  const g = isGallery(main) ? main : galleryFor(activeScreen()) || (was ? null : addScreen(stage, null, 'gallery', { card: false }));
+  const r = pickFace(key, g), deck = deckScreen();
+  if (!r) return void (saved.note = T('No room for one more watch face'));
+  if (r.gone) {
+    saved.note = T('{0}: off the watch · Undo brings it back', name);
+    return deck ? show(deck) : g && show(g);
+  }
+  if (r.card) return show(g, { type: 'layer', id: r.card.id });  // (the first one: its card in the gallery)
+  show(deck), stage.turnTo(r.face);
+}
+// … dropped on screen s (stage.js): the home, a face of the deck, a screen with nothing but a face — else the home
+export function dropFace(stage, key, s) {
+  if (!isWholeFace(key) || hidden(key)) return;
+  if (s !== home() && !s.wf && (isDeck(s) || isGallery(s) || !s.layers.every(ofFace))) s = home();
+  const there = s.wf && s.wf !== key && deckFaces().find((q) => q.wf === key);  // (in the deck already, in another place: that one is shown)
+  if (there) s = there;
+  const ls = (!there && putFace(s, key)) || s.layers.filter(ofFace);
+  if (state.screen !== s.id) state.screen = s.id, emit('screen'), stage.focus(s);
+  select({ type: 'layer', id: ls[ls.length - 1].id });
+}
 // A ready piece of a face (state.js FACE_PRESETS): its layers onto the active screen, in their looks
 function presetCard(stage, key) {
-  const p = FACE_PRESETS[key];
-  const b = h('button', { class: 'tool', title: T`${p.name} — ${KINDS[p.parts[0][0]].sub}. Click: onto the active screen` },
+  if (isWholeFace(key)) return wholeFaceCard(stage, key);
+  const p = FACE_PRESETS[key], full = activeScreen().layers.length + p.parts.length > LAYERS_MAX;  // (no room for all of it)
+  const b = h('button', { class: 'tool', disabled: full, title: full ? T('No room: a screen holds {0} layers', LAYERS_MAX) : T`${p.name} — ${KINDS[p.parts[0][0]].sub}. Click: onto the active screen` },
     thumb('preset:' + key, ICON[p.icon], apart(p.parts)), p.name);
   b.addEventListener('click', () => {
     const s = activeScreen(), tmp = { id: '', layers: [...s.layers] }, shifts = roomFor(p.parts[0][0], s);
@@ -806,6 +858,15 @@ function addFaceCard(stage) {
   return b;
 }
 
+// A face of the deck on the home, the home's own in the deck in its place (the home keeps its quick settings, its place)
+function wearFace(stage, s) {
+  const name = s.name, h0 = home();
+  faceToHome(s);
+  saved.note = T('{0}: on the home screen now', name);
+  select({ type: 'screen', id: h0.id });
+  if (state.screen !== h0.id) state.screen = h0.id, emit('screen');
+  stage.focus(h0);
+}
 // Any screen as the watch face: it goes first (the home) and takes the home's place on the map; the old home stays
 export function makeHome(stage, s) {
   const was = home();
@@ -849,7 +910,7 @@ const WORDY = new Set(['date', 'weather', 'city', 'wxhilo', 'hourly', 'feels', '
   'stnum', 'stcap', 'stfoot', 'stchart', 'curve', 'weekarc', 'infoline', 'forecast', 'dateframe', 'music', 'recorder',
   'devcard', 'device', 'charge', 'video', 'sclock', 'radio', 'rbtn', 'rbrowse', 'rfolder', 'rvolume', 'wxcurve', 'wxbaro',
   'wxwear', 'wxbuddy', 'wxpixel', 'wxweek', 'pomodoro', 'flow', 'shift', 'vacuum', 'phone', 'presence', 'wface', 'aodset',
-  'talk', 'wlink', 'themeset', 'timer', 'updset', 'arc']);
+  'talk', 'wlink', 'themeset', 'timer', 'updset', 'arc', 'facepick']);
 // Receiver (the passport's "receiver" — the 4B; receiver.h): the board's room, as the Presence layer names them
 const RX_ROOMS = [['bed', 'Bedroom'], ['kitchen', 'Kitchen'], ['living', 'Living room']];
 // System → App (the passport's "wxble": "client" — a watch): the PopkaWatch app on the iPhone is the watch's one gate
@@ -1079,11 +1140,12 @@ let revealed = null;  // the active screen whose galleries were last opened
 function screenTree() {
   const under = new Map();  // a gallery → the screens its cards and More open (not the face's links)
   for (const k of links()) {
-    if (k.from === home()) continue;
+    if (k.from === home() || k.from.wf) continue;
     const a = under.get(k.from) || [];
     if (!a.includes(k.to)) a.push(k.to);
     under.set(k.from, a);
   }
+  if (deckScreen()) under.set(deckScreen(), deckFaces());  // (Watch faces: its faces, in the deck's order)
   const child = new Set([...under.values()].flat()), out = [], placed = new Set();
   const visit = (s, depth, parent = null) => {
     if (placed.has(s)) return;
@@ -1123,13 +1185,13 @@ export function renderScreens(stage) {
     // (pages open: the row is lit when the screen itself was picked — a click on it; a page picked — that page's row)
     const whole = cur && state.sel?.type === 'screen' && state.sel.whole;
     const row = h('li', { class: 'layer' + (((cur && (!(pages && open) || whole)) || inside) && !qsOn ? ' sel' : ''), style: `padding-left: ${8 + n.depth * 16}px` },
-      h('span', { class: 'layer-icon', html: s === home() ? ICON.home : n.kids || isGallery(s) ? ICON.gallery : ICON.screen }),
+      h('span', { class: 'layer-icon', html: s === home() ? ICON.home : isDeck(s) ? ICON.facepick : n.kids || isGallery(s) ? ICON.gallery : ICON.screen }),
       h('span', { class: 'layer-name', ondblclick: (e) => rename(e, s.name, (v) => { s.name = v; }) }, s.name),
       twist ? h('button', {
         class: 'icon-btn twist' + (open ? ' open' : ''), html: ICON.chev,
         title: open ? (n.kids ? 'Fold its screens' : 'Hide its pages') : n.kids ? 'Its screens' : 'Its pages',
         onclick: (e) => { e.stopPropagation(); setOpen(s, !open); renderScreens(stage); },
-      }) : h('span', { class: 'tag' }, s === home() || linkedScreens().includes(s) ? '' : 'not linked'),
+      }) : h('span', { class: 'tag' }, s === home() || s.wf || linkedScreens().includes(s) ? '' : 'not linked'),
       s === home() ? h('span') : h('button', {
         class: 'icon-btn', html: ICON.trash,
         title: n.kids ? T`Delete it and the ${under(i)} screens under it` : 'Delete the screen',
@@ -1241,7 +1303,7 @@ export function renderLayers() {
 // in order only among themselves). A gallery has room for 24 items (lib/Halo HALO_LIST_MAX) and a screen for 32 layers
 const LIST_MAX = 24, LAYERS_MAX = 32;
 let treeDrag = null, treeBlocks = [], treeStage = null, treeLine = null, treeGhost = null;
-const linkIn = (g, s) => links().find((k) => k.from === g && k.to === s)?.layer || null;
+const linkIn = (g, s) => (s.wf ? s : links().find((k) => k.from === g && k.to === s)?.layer || null);  // (a face of the deck — by itself)
 // What a dragged screen carries: itself and the screens under it (all of them, folded or not)
 function carried(n) {
   const list = screenTree(), at = list.findIndex((q) => q.s === n.s), out = new Set([n.s]);
@@ -1250,6 +1312,7 @@ function carried(n) {
 }
 // May screen s (now under gallery `from`, null — at the top) go to `to` ({into: gallery or null — the top, ...})?
 function canDrop(s, from, to, carry) {
+  if (s.wf || (to.into && isDeck(to.into))) return !!s.wf && !!to.into && isDeck(to.into);  // (a face of the deck: its order there, nowhere else)
   if (!to.into) return !from && !(to.ref === home() && to.place === 'before');  // (the top: its own order, the face first)
   const g = to.into;
   if (carry.has(g) || g === home() || !isGallery(g) || s === mainScreen()) return false;
@@ -1290,7 +1353,7 @@ function startTreeDrag(d) {
   for (const b of treeBlocks) if (d.carry.has(b.node.s)) for (const r of [b.row, ...b.pages]) r.classList.add('carried');
   treeLine = h('div', { class: 'tree-line' });
   const more = d.carry.size - 1;
-  treeGhost = h('div', { class: 'tree-ghost' }, h('span', { html: ICON[d.block.node.kids || isGallery(d.s) ? 'gallery' : 'screen'] }), d.s.name,
+  treeGhost = h('div', { class: 'tree-ghost' }, h('span', { html: ICON[isDeck(d.s) ? 'facepick' : d.block.node.kids || isGallery(d.s) ? 'gallery' : 'screen'] }), d.s.name,
     more ? h('span', { class: 'n' }, `+${more}`) : null);
   document.body.append(treeLine, treeGhost);
   document.body.classList.add('sorting');
@@ -1335,6 +1398,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && treeDrag
 // Screen s from gallery `from` (null — the top) to `to`: its card moves into the new gallery's list at the place (More
 // that opened it stays and opens nothing — the screen gets a card), or a new card named after it; at the top — the order
 export function moveScreen(s, from, to) {
+  if (s.wf) return moveFace(s, to.ref || deckFaces()[0], to.place === 'after');
   const link = from && linkIn(from, s);
   if (to.into === from && (to.ref === s || to.ref === link)) return;  // (onto its own place)
   change((p) => {
@@ -1455,6 +1519,7 @@ export function remove(id) {
     const map = s.layers.find((q) => q.type === 'gpsmap');
     return map && select({ type: 'layer', id: map.id });
   }
+  if (l?.type === 'facepick') return removeScreen(s.id);  // (the deck: its card and its faces with it)
   if (l && PARTS.has(l.type)) return l.hidden || toggleHidden(id);  // (a part of Timer's screens: Delete hides it — it is drawn by Timer)
   // A card or the button goes with its own screen if that is still empty (or a single-app section screen) and nothing else opens it
   const own = l && TAPS.has(l.type) && l.tap && screenById(l.tap.to);
@@ -1470,7 +1535,7 @@ export function remove(id) {
 
 export function duplicate(id) {
   const l = layerById(id), s = screenOf(id);
-  if (!l || PARTS.has(l.type) || fromYoutube()) return;  // (Timer's parts: one of each)
+  if (!l || PARTS.has(l.type) || l.type === 'facepick' || fromYoutube()) return;  // (Timer's parts, the deck: one of each)
   const copy = JSON.parse(JSON.stringify(l));
   const used = new Set(screens().flatMap((q) => q.layers.map((v) => v.id)));
   let n = 1;
@@ -1533,7 +1598,7 @@ function setClip(v) {
 }
 const COPY_SVG = '<svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2V3a1 1 0 0 0-1-1H3.5a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.3"/></svg>';
 const PASTE_SVG = '<svg viewBox="0 0 16 16"><path d="M5.6 2.6H4a1.4 1.4 0 0 0-1.4 1.4v8.6A1.4 1.4 0 0 0 4 14h8a1.4 1.4 0 0 0 1.4-1.4V4A1.4 1.4 0 0 0 12 2.6h-1.6"/><rect x="5.6" y="1.6" width="4.8" height="2.4" rx="1"/></svg>';
-const PLAIN_SCREENS = new Set(['timer', 'phone', 'wlink', 'aodset', 'themeset', 'updset', 'mappick']);  // (a whole screen of the watch: nothing to set)
+const PLAIN_SCREENS = new Set(['timer', 'phone', 'wlink', 'aodset', 'themeset', 'updset', 'mappick', 'facepick']);  // (a whole screen of the watch: nothing to set)
 function color(label, read, set, key) {
   const get = () => read() || '#FFFFFF';  // (a layer without this colour: never a broken panel)
   const pick = h('input', { type: 'color' });
@@ -1757,12 +1822,28 @@ function layerProps(stage, l) {
     const [, , , names] = clockLook(l), keys = ['color', 'color2', 'color3'];
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Clock'), scale('Size'),
       ...names.map((name, j) => (name ? color(name, () => l[keys[j]], upd(keys[j]), keys[j]) : null))));
-  } else if (l.type === 'wface') {  // a watch face's part (wface.h): its size, the colors that part has
-    const [, name, cols] = WFACE_PARTS.find(([k]) => k === l.part) || WFACE_PARTS[0];
+  } else if (l.type === 'wface') {  // a watch face's part (wface.h, wfglyph.h): its size, what of it is shown, its colors
+    const [, name, cols] = WFACE_PARTS.find(([k]) => k === l.part) || WFACE_PARTS[0], shows = WFACE_SHOWS[l.part];
+    const pick = (prop, none) => (v) => change(() => { if (v === none) delete l[prop]; else l[prop] = v; }, { structure: true });  // (none — by itself: nothing kept)
+    // Which end of its line stands still: the picture stays where it is, so the layer's place goes to that end
+    const line = (v) => {
+      const was = stage.boxes(scr)[scr.layers.indexOf(l)];
+      change(() => {
+        if (v === 'middle') delete l.walign; else l.walign = v;
+        const now = was && stage.boxNow(l);
+        if (now) l.dx = Math.round(l.dx + was[0] - now[0]);
+      }, { structure: true });
+    };
     groups.push(h('div', { class: 'group' }, h('h3', {}, name), scale('Size'),
+      shows ? choice('Shows', l.wshow || shows[0][0], shows, pick('wshow', shows[0][0])) : null,
+      wfaceCan(l, 'align') ? choice('Align', l.walign || 'middle', WFACE_ALIGN, line) : null,
+      wfaceCan(l, 'dots') ? segmented('Dots', () => l.wdots || 'round', [['round', 'Circle'], ['square', 'Square']], pick('wdots', 'round')) : null,
+      wfaceCan(l, 'len') ? slider('Length', () => l.wlen || 378, (v, k) => upd('wlen')(Math.round(v), k), { min: 100, max: 460, unit: 'px', key: 'wlen' }) : null,
+      wfaceCan(l, 'deg') ? slider('Degrees', () => l.wdeg || 100, (v, k) => upd('wdeg')(Math.round(v), k), { min: 40, max: 250, unit: '%', key: 'wdeg' }) : null,
       cols.includes('i') ? color('Color', () => l.color, upd('color'), 'color') : null,
-      cols.includes('d') ? color(l.part === 'frame' ? 'Track' : 'Dim', () => l.color2, upd('color2'), 'color2') : null,
-      cols.includes('a') ? color('Accent', () => l.color3, upd('color3'), 'color3') : null));
+      cols.includes('d') ? color(WFACE_DIMS[l.part] || 'Dim', () => l.color2, upd('color2'), 'color2') : null,
+      cols.includes('a') ? color('Accent', () => l.color3, upd('color3'), 'color3') : null,
+      wfaceCan(l, 'plate') ? h('div', { class: 'switch-row' }, h('label', {}, 'Black plate'), toggle(!!l.wplate, (v) => pick('wplate', false)(v), 'Black plate')) : null));
   } else if (l.type === 'gpsmap') {  // the GPS map (gpsmap.h): its zoom, the car's pace; a tap on the board — the next zoom
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'GPS map'),
       mapZoom(l),
@@ -1771,7 +1852,7 @@ function layerProps(stage, l) {
       choice('Theme', mapTheme(l), MAP_THEMES, (v) => change(() => setMapTheme(l, v), { structure: true })),
       // (Interface and Theme on the board: two carousels behind two cards of the gallery — mappick.h)
       hasMapPicks(state.project) ? null : h('button', { class: 'btn', onclick: () => {
-        const g = galleryFor(activeScreen()) || addScreen(stage, null, 'gallery', { card: false });
+        const g = ROUND ? galleryFor(activeScreen()) || addScreen(stage, null, 'gallery', { card: false }) : mainScreen();
         change((p) => addMapPicks(p, g), { structure: true });
       } }, 'Pick them on the board')));
     const gone = mapPartsGone(scr);
@@ -2074,7 +2155,7 @@ function layerProps(stage, l) {
     groups.push(clipsGroup(h, ICON), streamGroup(h, ICON));
   } else if (l.type === 'shade') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Panel'),
-      SHADE_LOOKS.length > 1 ? choice('Look', l.look, SHADE_LOOKS, (v) => change(() => { l.look = v; }, { structure: true })) : null,
+      SHADE_LOOKS.length > 1 && !home().layers.some((q) => q.type === 'gpsmap') ? choice('Look', l.look, SHADE_LOOKS, (v) => change(() => { l.look = v; }, { structure: true })) : null,
       color('Accent', () => l.color, upd('color'), 'color')));
   } else if (l.type === 'devcard') {
     groups.push(h('div', { class: 'group' }, h('h3', {}, 'Card'),
@@ -2087,7 +2168,7 @@ function layerProps(stage, l) {
       choice('Shows', l.what, DEVS.filter(([k]) => k !== 'bat'), (v) => change(() => { l.what = v; }, { structure: true })),
       color('Accent', () => l.color, upd('color'), 'color')));
   } else if (l.type === 'card') {
-    groups.push(h('div', { class: 'group' }, h('h3', {}, 'Card'), words('Title', 'text'), words('Subtitle', 'subtitle'),
+    groups.push(h('div', { class: 'group' }, h('h3', {}, 'Card'), words('Title', 'text'), l.tap && isDeck(screenById(l.tap.to)) ? null : words('Subtitle', 'subtitle'),  // (Watch faces: the face that is on)
       iconPicker(() => l.icon, (v) => change(() => { l.icon = v; })),
       color('Circle', () => l.color, upd('color'), 'color'),
       color('Card', () => l.color2, upd('color2'), 'color2')));
@@ -2099,7 +2180,7 @@ function layerProps(stage, l) {
     groups.push(text('Text', color('Color', () => l.color, upd('color'), 'color')));
   }
   if (TIMED.has(l.type)) groups.push(timeGroup());
-  if (WORDY.has(l.type)) {  // (its words: the project's language, or its own — lang.h)
+  if (WORDY.has(l.type) && !(l.type === 'wface' && wfaceMute(l))) {  // (its words: the project's language, or its own — lang.h)
     groups.push(h('div', { class: 'group' }, segmented('Language', () => l.words || '', WORDS,
       (v) => change(() => { if (v) l.words = v; else delete l.words; }, { structure: true }))));
   }
@@ -2466,7 +2547,7 @@ function screenProps(stage, s) {
   name.addEventListener('change', () => emit('structure'));
   name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); });
   return [
-    head(face ? ICON.home : main ? ICON.gallery : ICON.screen, name, face ? 'Home' : main ? 'Gallery' : 'Screen',
+    head(face ? ICON.home : isDeck(s) ? ICON.facepick : main ? ICON.gallery : ICON.screen, name, face ? 'Home' : main ? 'Gallery' : s.wf ? 'Watch face' : 'Screen',
       face ? null : { title: 'Delete the screen', fn: () => removeScreen(s.id) }),
     face ? h('div', { class: 'group' }, mainChoice(stage), mainScreen() ? swipeWays(stage) : null) : null,
     // A gallery's look (the rectangular watch: gallery_wide.h; none — the way's own, the first)
@@ -2477,7 +2558,7 @@ function screenProps(stage, s) {
       })()
       : null,
     !face && !main && !isGallery(s) && !weatherPaged(s) && !s.layers.some((l) => KINDS[l.type]?.group === 'section')  // (Weather: an app, never the home)
-      ? h('div', { class: 'group' }, h('button', { class: 'primary', onclick: () => makeHome(stage, s) }, BOARD.home ? 'Make it the home screen' : 'Make it the watch face')) : null,
+      ? h('div', { class: 'group' }, h('button', { class: 'primary', onclick: () => (s.wf ? wearFace(stage, s) : makeHome(stage, s)) }, BOARD.home ? 'Make it the home screen' : 'Make it the watch face')) : null,
     BOARD.wxlooks && weatherPaged(s) ? wxLookGroup(s) : null,
     weatherPaged(s) ? citiesGroup(stage, s) : null,
     s.layers.some((l) => l.type === 'video') ? clipsGroup(h, ICON) : null,

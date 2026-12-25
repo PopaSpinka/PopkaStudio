@@ -39,8 +39,9 @@
 #define FN_MAPDEMO 0
 // Pieces (piece.h): what lives in development/<name>/ — the project has one
 #define FN_PIECES 0
-// Watch face parts (wface.h): the project has one
+// Watch face parts: 1 — wface.h's own, with their fonts; 2 — wfglyph.h's; 3 — both; 0 — none
 #define FN_WFACE 0
+#define FN_FACEPICK 0  // Watch faces: the deck of the picked ones on the watch (facepick.h)
 #define FN_THEME 0  // Theme: the whole interface in one colour (theme.h)
 #define FN_THEME_COLOR 0xFF453A // Theme (theme.h): its colour, brightness (%), schedule
 #define FN_THEME_BRIGHT 100

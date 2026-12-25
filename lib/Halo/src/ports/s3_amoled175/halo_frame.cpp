@@ -92,7 +92,17 @@ static void chords() {
   }
 }
 
+#ifdef HALO_BOARD_AMOLED206  // (Halo.h: halo_damage_hold)
+static TaskHandle_t dmg_held;  // this task's damage is dropped — another's (a new firmware coming: ota.h) is not
+void halo_damage_hold(bool on) {
+  dmg_held = on ? xTaskGetCurrentTaskHandle() : nullptr;
+}
+#endif
+
 void halo_damage(int x0, int y0, int x1, int y1) {
+#ifdef HALO_BOARD_AMOLED206
+  if (dmg_held && dmg_held == xTaskGetCurrentTaskHandle()) return;
+#endif
   x0 = max(x0, 0), y0 = max(y0, 0), x1 = min(x1, HALO_W - 1), y1 = min(y1, HALO_H - 1);
   if (x0 > x1 || y0 > y1) return;
 #ifdef HALO_TALL_BANDS  // (our columns are the panel's rows: the bands; our rows — the span)

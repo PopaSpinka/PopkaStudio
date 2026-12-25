@@ -83,7 +83,13 @@ static void chords() {
   }
 }
 
+static bool dmg_held;  // (Halo.h: halo_damage_hold)
+void halo_damage_hold(bool on) {
+  dmg_held = on;
+}
+
 void halo_damage(int x0, int y0, int x1, int y1) {
+  if (dmg_held) return;
   x0 = max(x0, 0), y0 = max(y0, 0), x1 = min(x1, HALO_W - 1), y1 = min(y1, HALO_H - 1);
   if (x0 > x1 || y0 > y1) return;
   for (int b = y0 / HALO_ROWS; b <= y1 / HALO_ROWS; b++) halo_spans_add(dmg[b], x0, x1);

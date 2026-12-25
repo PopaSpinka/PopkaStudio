@@ -193,7 +193,10 @@ static bool tiles_begin() {
   return esp_async_fbcpy_install(&c, &fbcpy) == ESP_OK;
 }
 
+bool halo_p4_covered = false;  // (board.h)
+uint8_t halo_p4_pace = 1;
 static void clear_part() {
+  if (halo_p4_covered) return;
   const uint32_t c0 = hp_on ? esp_cpu_get_cycle_count() : 0;
   for (int r = 0; r < hb.rows; r++) memset(hb.buf + r * hb.w + (hb.x0 - hb.bx), 0, (hb.x1 - hb.x0 + 1) * 2);
   if (hp_on) hp_cyc[xPortGetCoreID()][HP_CLEAR] += esp_cpu_get_cycle_count() - c0;
@@ -382,7 +385,7 @@ static void frame_task(void *) {
     hf_finger_t = nominal - FINGER_LAG_US;
     if (frame_new) {
       m_clock += (uint32_t)(dt * 1e6f + 0.5f);
-      halo_subpixel = false;
+      halo_subpixel = halo_p4_covered = false, halo_p4_pace = 1;
       m_update(vt_paused || vt_fixed ? dt : dt * slowmo);
       const uint32_t u = trace_now() - p0;
       trace_span(TR_PREPARE, p0, 0, p0 + u);
@@ -441,6 +444,9 @@ static void frame_task(void *) {
         }
         xSemaphoreTake(frame_sent, pdMS_TO_TICKS(100));  // every band is in the frame
       }
+      // (a paced frame ready early waits for its own refresh: shown at once, light frames would come sooner than heavy ones)
+      const uint32_t done = trace_now(), pace = halo_p4_pace;
+      if (pace > 1) hd_wait_te(te + pace - 1, 50);
       const uint32_t f0 = trace_now();
       hd_flip();
       const uint32_t f1 = trace_now();
@@ -449,10 +455,10 @@ static void frame_task(void *) {
       // was asked for: a boundary during that call cannot be taken for the one that makes the swap
       const uint32_t after = hd_te_count();
       target = after + 1;
-      const uint32_t missed = after != te ? after - te : 0;
-      const uint32_t frame_us = f1 - t0;
+      const uint32_t missed = after - te > pace - 1 ? after - te - (pace - 1) : 0;
+      const uint32_t frame_us = done - t0 + f1 - f0;
       // Falls only with no finger down: a start that drifts during a drag moves the finger's moment, and the steps go uneven
-      frame_peak = fmaxf(halo_finger.down ? frame_peak : frame_peak * 0.97f, (float)(f1 - p0));
+      frame_peak = fmaxf(halo_finger.down ? frame_peak : frame_peak * 0.97f, (float)(t0 - p0 + frame_us));
       stats.lead_us += show_t - p0;
       trace_span(TR_FRAME, t0, min(missed, (uint32_t)255), f1);
       stats.drawn++, stats.jobs += job_n, stats.px += px, stats.sum_us += frame_us, stats.missed += missed;

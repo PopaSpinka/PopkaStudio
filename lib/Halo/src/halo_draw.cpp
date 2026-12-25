@@ -801,6 +801,32 @@ template <class PF> static HALO_INLINE void mask_1x_t(const HaloMask &m, int X, 
   }
 }
 static void HALO_HOT mask_1x(const HaloMask &m, int X, int Y, const Paint &P) {
+#if defined(CONFIG_IDF_TARGET_ESP32P4) && !defined(__EMSCRIPTEN__)
+  // P4: непрозрачные буквы — по два пикселя из байта: пустые мимо, сплошные парой, смешиваются только края. Точки те же
+  if (P.A >= 256 && !P.lut) {
+    const int stride = (m.w + 1) / 2;
+    for (int y = max(Y, hb.y), ye = min(Y + m.h - 1, hb.y + hb.rows - 1); y <= ye; y++) {
+      const int r = y - Y, e0 = m.ext[2 * r], e1 = ext_end(m.ext, r, m.w);
+      if (e0 > e1) continue;
+      int i = max(e0, hb.x0 - X);
+      const int ie = min(e1, hb.x1 - X);
+      const uint8_t *bits = m.bits + r * stride;
+      uint16_t *o = halo_row(y) + X;
+      const auto one = [&](int k, int v) {
+        if (v) pix(o + k, P, v);
+      };
+      if (i <= ie && (i & 1)) one(i, bits[i >> 1] & 15), i++;
+      for (; i < ie; i += 2) {
+        const int b = bits[i >> 1];
+        if (!b) continue;
+        if (b == 255) o[i] = o[i + 1] = P.c;
+        else one(i, b >> 4), one(i + 1, b & 15);
+      }
+      if (i == ie) one(i, bits[i >> 1] >> 4);
+    }
+    return;
+  }
+#endif
   mask_1x_t(m, X, Y, OnePaint{P});
 }
 // (a call, not a second copy inlined: internal memory is tight)

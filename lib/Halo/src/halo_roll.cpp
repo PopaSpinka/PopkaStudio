@@ -65,7 +65,10 @@ void halo_roll_init(HaloRoll &r, const HaloFont &f, const char *mid_ref, int ali
   }
 }
 
+uint32_t halo_roll_sets;
+
 void halo_roll_set(HaloRoll &r, const char *s, bool animate) {
+  halo_roll_sets++;
   if (!r.font) return;
   uint32_t code[HALO_ROLL_MAX];
   int n = 0;
@@ -114,9 +117,11 @@ void halo_roll_set(HaloRoll &r, const char *s, bool animate) {
   if (!animate) halo_spring_set(r.w, w);
 }
 
-void halo_roll_update(HaloRoll &r, float dt) {
+bool halo_roll_update(HaloRoll &r, float dt) {
+  const auto goes = [](const HaloSpring &s) { return s.x != s.target || s.v != 0; };
   halo_spring_run(r.w, K_X, dt);
   int last = 0;
+  bool going = goes(r.w);
   for (int i = 0; i < r.n; i++) {
     HaloRollCell &c = r.c[i];
     halo_spring_run(c.x, K_X, dt);
@@ -125,8 +130,10 @@ void halo_roll_update(HaloRoll &r, float dt) {
     halo_spring_run(c.t, K_T, dt);
     if (c.t.x == c.t.target && c.t.target == 1 && c.t.v == 0) c.old = 0;  // the old letter is gone
     if (c.code || c.old) last = i + 1;
+    going |= goes(c.x) || goes(c.t) || c.wait > 0 || c.t.target != 1 || c.old;
   }
   r.n = last;
+  return going;
 }
 
 bool halo_roll_ink(const HaloRoll &r, float &x0, float &x1, int from, int to) {

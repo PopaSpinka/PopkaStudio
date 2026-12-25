@@ -279,8 +279,9 @@ KINDS.presence = { group: 'presence', name: 'Presence', sub: 'Who is home and in
 // order). A part: its key, its name, the colors it has (ink, dim, accent), where its piece stands on the 2.06 held wide
 KINDS.wface = { group: 'wface', name: 'Watch face part', sub: 'A piece of a watch face: weather, date, battery or a clock', part: 'wxrow',
   scale: 1, color: '#FFF8EE', color2: '#8D8A84', color3: '#FFB547' };
-// (a part: key, name, its colors, dx, dy on the 2.06 held wide, its shelf — clock, date, weather, battery, decor — and
-// the colors it starts with, if not the kind's)
+// (a part: key, name, its colors, dx, dy on the 2.06 held wide, its shelf — clock, date, weather, battery, decor,
+// backgrounds — and the colors it starts with, if not the kind's)
+const WF_INKS = (dim = '#262626') => ({ color: '#FFFFFF', color2: dim, color3: '#E3170A' });
 export const WFACE_PARTS = [
   ['wxrow', 'Weather row', 'id', -70, 112, 'weather'], ['batpill', 'Battery pill', 'i', 110, 112, 'battery'],
   ['wxstack', 'Weather stack', 'id', 130, -70, 'weather'], ['datestack', 'Date stack', 'id', 130, 40, 'date'],
@@ -306,7 +307,74 @@ export const WFACE_PARTS = [
   ['dtwx', 'Dot weather', 'i', -129, 138, 'weather', { color: '#FFFFFF' }], ['dtword', 'Dot sky word', 'd', 158, 138, 'weather', { color2: '#8B8B8B' }],
   // 4 neon sign
   ['nnclock', 'Neon clock', 'i', 0, -6, 'clock', { color: '#FF4FA3' }], ['nndate', 'Neon date', 'i', 0, -98, 'date', { color: '#FFD84A' }],
-  ['nnwx', 'Neon weather', 'i', -80, 93, 'weather', { color: '#35E0FF' }], ['nnbat', 'Neon battery', 'i', 67, 93, 'battery', { color: '#7CFF9B' }]];
+  ['nnwx', 'Neon weather', 'i', -80, 93, 'weather', { color: '#35E0FF' }], ['nnbat', 'Neon battery', 'i', 67, 93, 'battery', { color: '#7CFF9B' }],
+  // (24 Dec 2026: the pieces of the fourteen faces of dots, strips and glyphs the user picked from
+  // web/mockups/watch206-faces-nothing.html — 2, 6, 8, 12, 15, 16, 19, 25, 28, 29, 38–41; wfglyph.h. The battery is
+  // never a number in them)
+  ['dottime', 'Time in dots', 'i', 0, 0, 'clock', WF_INKS()], ['talltime', 'Time in tall dots', 'i', 0, 0, 'clock', WF_INKS()],
+  ['thintime', 'Thin time', 'i', 0, 0, 'clock', WF_INKS()], ['coil', 'Coil clock', 'ia', 0, 0, 'clock', WF_INKS()],
+  ['arrows', 'Arrow field clock', 'i', 0, 0, 'clock', WF_INKS()], ['starclock', 'Constellation clock', 'i', 0, -47, 'clock', WF_INKS()],
+  ['orbits', 'Planet clock', 'ia', 0, 0, 'clock', WF_INKS()], ['hands', 'Capsule hands', 'i', 0, 0, 'clock', WF_INKS()],
+  ['tiletime', 'Time tile', 'id', -94, -98, 'clock', WF_INKS('#191919')],
+  ['dotline', 'Date in dots', 'i', 0, -105, 'date', WF_INKS()], ['textdate', 'Date in words', 'i', 0, -105, 'date', WF_INKS('#8F8F8F')],
+  ['rimweek', 'Week along the edge', 'da', 0, 0, 'date', WF_INKS('#2B2B2B')], ['discdate', 'Date disc', 'ia', -144, 98, 'date', WF_INKS()],
+  ['month', 'Month in dots', 'ida', -111, 9, 'date', WF_INKS('#8F8F8F')],
+  ['dotsky', 'Weather in dots', 'i', 0, 73, 'weather', WF_INKS()], ['linesky', 'Weather in strips', 'i', 0, 104, 'weather', WF_INKS('#8F8F8F')],
+  ['tilesky', 'Sky tile', 'id', 148, -98, 'weather', WF_INKS('#191919')], ['discdeg', 'Degrees disc', 'i', 52, 98, 'weather', WF_INKS()],
+  ['slashbat', 'Slanted battery strip', 'ida', 2, -3, 'battery', WF_INKS()], ['sqbat', 'Battery in squares', 'ia', 192, -8, 'battery', WF_INKS()],
+  ['rimbat', 'Battery along the edge', 'id', 0, 0, 'battery', WF_INKS('#2B2B2B')], ['ringbat', 'Battery circle', 'id', 0, 0, 'battery', WF_INKS('#2B2B2B')],
+  ['planetbat', 'Battery on the horizon', 'id', 0, 0, 'battery', WF_INKS('#2E2E2E')], ['starbat', 'Battery in stars', 'ia', 0, 99, 'battery', WF_INKS()],
+  ['orbbat', 'Battery orbit', 'id', 0, 0, 'battery', WF_INKS()], ['rimdots', 'Battery in dots along the edge', 'i', 0, 0, 'battery', WF_INKS()],
+  ['tilebat', 'Battery tile', 'id', 196, 98, 'battery', WF_INKS('#191919')],
+  ['rimhours', 'Hours of the day along the edge', 'i', 0, 0, 'decor', WF_INKS()], ['hill', 'Day as a hill', 'ia', 0, 67, 'decor', WF_INKS()],
+  ['dayrim', 'Day round the glass', 'ia', 0, 0, 'decor', WF_INKS()], ['seconds', 'Seconds dot', 'a', 0, 0, 'decor', WF_INKS()],
+  ['ribbon', 'Hour scale', 'ia', 0, 61, 'decor', WF_INKS()], ['orbsun', 'Sun at the edge', 'i', 0, 0, 'decor', WF_INKS()],
+  ['planet', 'Planet and sunrise', 'i', 0, 0, 'backgrounds', WF_INKS()], ['nightsky', 'Star sky', 'i', 0, 0, 'backgrounds', WF_INKS()]];
+// What some of them let one choose — wfglyph.h reads it all from p3 and p (studio.py wface_numbers — the same): what of the
+// piece is shown (wshow; the first — by itself), which end of its line stands still (walign), its dots (wdots), a black
+// plate behind it (wplate), how long it is (wlen), the degrees against the picture (wdeg, %)
+const WF_TIME = [['all', 'Time'], ['h', 'Hours'], ['m', 'Minutes']];
+const WF_DATE = [['all', 'FRI 28 AUG'], ['daynum', 'FRI 28'], ['nummon', '28 AUG'], ['day', 'FRI'], ['num', '28'], ['mon', 'AUG']];
+export const WFACE_SHOWS = { dottime: WF_TIME, talltime: WF_TIME, thintime: WF_TIME, arrows: [['room', 'Room for lines'], ['full', 'Whole glass']],
+  planet: [['room', 'Room for a line'], ['full', 'Whole glass']],
+  dotline: WF_DATE, textdate: [['long', 'Friday 28 August'], ...WF_DATE, ['stack', 'FRI over 28']],
+  dotsky: [['all', 'Sky and degrees'], ['pic', 'Sky'], ['deg', 'Degrees']],
+  linesky: [['all', 'Sky and degrees'], ['word', 'With its word'], ['pic', 'Sky'], ['deg', 'Degrees'], ['stack', 'Sky over degrees']] };
+export const WFACE_CAN = { align: ['dottime', 'talltime', 'thintime', 'dotline', 'textdate', 'dotsky', 'linesky'],
+  dots: ['dottime', 'talltime', 'dotline', 'dotsky', 'tiletime', 'tilesky', 'discdate', 'discdeg'],
+  plate: ['dotline', 'textdate', 'dotsky', 'linesky'], len: ['dtglyph'], deg: ['dotsky'] };
+export const wfaceCan = (l, what) => WFACE_CAN[what].includes(l.part) && (what !== 'deg' || !l.wshow);  // (the degrees against the picture — with both)
+// The pieces of dots, strips and glyphs without a word in them: no Language of their own in the panel
+const WF_WORDS = ['dotline', 'textdate', 'discdate', 'month'];
+export const wfaceMute = (l) => l.part === 'dtglyph' || (WFACE_PARTS.findIndex(([k]) => k === l.part) >= WFACE_PARTS.findIndex(([k]) => k === 'dottime')
+  && !WF_WORDS.includes(l.part) && !(l.part === 'linesky' && l.wshow === 'word'));
+export const WFACE_ALIGN = [['left', 'Left'], ['middle', 'Middle'], ['right', 'Right']];
+const WF_ENDS = ['middle', 'left', 'right'];  // (wfglyph.h GF_MID, GF_LEFT, GF_RIGHT)
+// What the second colour is in some of them (in the others — Dim)
+export const WFACE_DIMS = { frame: 'Track', slashbat: 'Track', rimbat: 'Track', ringbat: 'Track', planetbat: 'Track', orbbat: 'Track', rimweek: 'Track',
+  tiletime: 'Tile', tilesky: 'Tile', tilebat: 'Tile' };
+export function wfaceNumbers(l) {
+  const show = Math.max(0, (WFACE_SHOWS[l.part] || []).findIndex(([k]) => k === l.wshow));
+  return { p3: show + 16 * (wfaceCan(l, 'align') ? Math.max(0, WF_ENDS.indexOf(l.walign)) : 0) + 64 * +(wfaceCan(l, 'dots') && l.wdots === 'square')
+      + 128 * +(wfaceCan(l, 'plate') && !!l.wplate), p: wfaceCan(l, 'len') ? l.wlen || 0 : wfaceCan(l, 'deg') ? l.wdeg || 0 : 0 };
+}
+// The parts with letters: their own font at their size (studio.py WFACE_FONTS); the sky's word — a second one
+export const wfaceFonts = (l) => (l.part === 'linesky' && l.wshow === 'word' ? 2 : ['thintime', 'textdate', 'month', 'linesky', 'ribbon'].includes(l.part) ? 1 : 0);
+// A part shown its own way — a piece too, beside the part itself: key, name, part, how
+export const WFACE_MORE = [
+  ['dothours', 'Hours in dots', 'dottime', { wshow: 'h' }], ['dotminutes', 'Minutes in dots', 'dottime', { wshow: 'm' }],
+  ['sqhours', 'Hours in squares', 'dottime', { wshow: 'h', wdots: 'square' }], ['sqminutes', 'Minutes in squares', 'dottime', { wshow: 'm', wdots: 'square' }],
+  ['thinhours', 'Thin hours', 'thintime', { wshow: 'h' }], ['thinminutes', 'Thin minutes', 'thintime', { wshow: 'm' }],
+  ['dotday', 'Weekday in dots', 'dotline', { wshow: 'day' }], ['dotdaynum', 'Weekday and day in dots', 'dotline', { wshow: 'daynum' }],
+  ['dotnummon', 'Day and month in dots', 'dotline', { wshow: 'nummon' }], ['dotnum', 'Day in dots', 'dotline', { wshow: 'num' }],
+  ['dotmon', 'Month\'s name in dots', 'dotline', { wshow: 'mon' }], ['sqday', 'Weekday in squares', 'dotline', { wshow: 'day', wdots: 'square' }],
+  ['sqnum', 'Day in squares', 'dotline', { wshow: 'num', wdots: 'square' }], ['sqmon', 'Month\'s name in squares', 'dotline', { wshow: 'mon', wdots: 'square' }],
+  ['textshort', 'Short date in words', 'textdate', { wshow: 'all' }],
+  ['textstack', 'Weekday over the day', 'textdate', { wshow: 'stack' }],
+  ['dotpic', 'Sky in dots', 'dotsky', { wshow: 'pic' }], ['dotdeg', 'Degrees in dots', 'dotsky', { wshow: 'deg' }],
+  ['sqpic', 'Sky in squares', 'dotsky', { wshow: 'pic', wdots: 'square' }], ['sqdeg', 'Degrees in squares', 'dotsky', { wshow: 'deg', wdots: 'square' }],
+  ['skyword', 'Weather in strips with a word', 'linesky', { wshow: 'word' }], ['skystack', 'Weather in strips, stacked', 'linesky', { wshow: 'stack' }],
+  ['stripshort', 'Short glyph strips', 'dtglyph', { wlen: 260, color3: '#E3170A' }]];
 export const PRESENCE_LOOKS = [['list', 'List'], ['rails', 'Rails'], ['table', 'Table']];  // (studio.py PRESENCE_LOOKS — the same order)
 // The agent's looks and moods (studio.py AGENT_MOODS, agent.h AG_NAMES — the same order); 'all' — all of them in turn
 export const AGENT_LOOKS = [['face', 'Dot face'], ['orb', 'Dot orb']];
@@ -569,11 +637,40 @@ FACE_PRESETS.pPresTable = { name: 'Presence table', icon: 'presence', parts: [['
 // Watch face parts: a piece a part (in Layers' shelves by what it shows: panels.js), and whole faces of them (Layers →
 // Presets): a click adds every part as a layer of its own — each can be moved, sized and colored
 const wfPart = (key, over = {}) => {
-  const [part, name, , dx, dy, , own] = WFACE_PARTS.find(([k]) => k === key);
-  return ['wface', { name, part, dx, dy, ...(own || {}), ...over }];
+  const [, called, of, how] = WFACE_MORE.find(([k]) => k === key) || [key, '', key, {}];
+  const [part, name, , dx, dy, , own] = WFACE_PARTS.find(([k]) => k === of);
+  return ['wface', { name: called || name, part, dx, dy, ...(own || {}), ...how, ...over }];
 };
-for (const [part, name] of WFACE_PARTS) FACE_PRESETS['pWf' + part] = { name, icon: 'wface', parts: [wfPart(part)] };
+for (const [key, name] of [...WFACE_PARTS, ...WFACE_MORE]) FACE_PRESETS['pWf' + key] = { name, icon: 'wface', parts: [wfPart(key)] };
+// (its first part — or the one its row names last — is in no other face: by it the tile knows it is on the watch, panels.js presetSig)
 export const WFACE_FACES = [
+  ['pFaceSlash', 'Slash', ['slashbat', ['dothours', { dx: -129, dy: -65, scale: 1.417 }], ['dotminutes', { dx: 129, dy: 65, scale: 1.417 }],
+    ['dotsky', { dx: 227, dy: -95, walign: 'right', wdeg: 125 }], ['dotday', { dx: -213, dy: 63, scale: 1.028, walign: 'left' }],
+    ['dotnummon', { dx: -213, dy: 97, scale: 1.028, walign: 'left', color: '#8F8F8F' }]]],
+  ['pFaceSquares', 'Six squares', ['sqbat', ['sqhours', { dx: -81, dy: -83, scale: 1.833 }], ['sqminutes', { dx: -81, dy: 86, scale: 1.833 }],
+    ['sqpic', { dx: 106, dy: -117, scale: 1.25 }], ['sqdeg', { dx: 106, dy: -53, scale: 1.1 }], ['sqday', { dx: 106, dy: 53, scale: 1.222 }],
+    ['sqnum', { dx: 106, dy: 97, scale: 1.222 }], ['sqmon', { dx: 106, dy: 141, scale: 1.222, color: '#8F8F8F' }]]],
+  ['pFaceEdge', 'Three strips on the edge', ['rimhours', 'rimbat', 'rimweek', 'thintime', 'textdate', ['skyword', { scale: 1.06 }]]],
+  ['pFaceCoil', 'Coil', [['coil', { dx: -69 }], ['ringbat', { dx: -69 }], ['dottime', { dx: 123, scale: 0.367, walign: 'left' }],
+    ['dotsky', { dx: 121, dy: -81, scale: 0.875, walign: 'left' }], ['dotday', { dx: 123, dy: 65, scale: 0.944, walign: 'left' }],
+    ['dotnummon', { dx: 123, dy: 95, scale: 0.944, walign: 'left', color: '#8F8F8F' }]]],
+  ['pFaceHill', 'Hill', ['hill', ['dottime', { dx: -207, dy: -113, scale: 0.767, walign: 'left' }], ['dotsky', { dx: 212, dy: -132, scale: 1.05, walign: 'right' }],
+    ['dotline', { dx: 209, dy: -81, scale: 0.833, walign: 'right', color: '#8F8F8F' }], ['stripshort', { dy: 161, scale: 0.917, wlen: 284 }]]],
+  ['pFaceDay', 'Day round the glass', ['dayrim', ['talltime', { dy: -13 }], 'dotline', ['dotsky', { scale: 0.9, wdeg: 106 }],
+    ['stripshort', { dy: 121, scale: 0.917, wlen: 229 }]]],
+  ['pFacePlanet', 'Sunrise over a planet', ['planetbat', 'planet', ['thintime', { dy: 69, scale: 0.784 }],
+    ['textshort', { dx: 14, dy: 151, scale: 0.96, walign: 'right' }], ['linesky', { dx: 38, dy: 151, scale: 0.963, walign: 'left' }]]],
+  ['pFaceArrows', 'Field of arrows', ['arrows', ['dotline', { dx: -177, dy: -128, scale: 0.944, walign: 'left' }],
+    ['dotsky', { dx: 179, dy: -128, scale: 0.85, walign: 'right' }], ['stripshort', { dy: 139, scale: 1.083, wlen: 327 }]]],
+  ['pFaceStars', 'Constellations', ['nightsky', 'starclock', 'starbat', ['dotline', { dx: -155, dy: 153, scale: 0.889, walign: 'left' }],
+    ['dotsky', { dx: 159, dy: 153, scale: 0.8, walign: 'right' }]], 1],
+  ['pFaceOrbits', 'Orbits', ['orbits', 'orbsun', 'orbbat', ['dotdaynum', { dx: 141, dy: -143, scale: 0.944 }], ['dotsky', { dx: 141, dy: 142, scale: 0.85 }]]],
+  ['pFaceHands', 'Capsule hands', ['rimdots', 'seconds', ['textstack', { dx: -137, dy: 0 }], ['skystack', { dx: 139, dy: 0, scale: 0.926 }], 'hands']],
+  ['pFaceTiles', 'Widgets', ['tiletime', 'tilesky', 'discdate', 'discdeg', 'tilebat']],
+  ['pFaceScale', 'Scale', ['ribbon', ['thinhours', { dx: -22, dy: -45, scale: 1.162, walign: 'right' }], ['thinminutes', { dx: 22, dy: -45, scale: 1.162, walign: 'left' }],
+    ['textshort', { dx: 12, dy: -147, walign: 'right' }], ['linesky', { dx: 42, dy: -147, walign: 'left' }], ['stripshort', { dy: 151, scale: 1, wlen: 220 }]]],
+  ['pFaceMonth', 'Month in dots', ['month', ['dottime', { dx: 126, dy: -67, scale: 0.683 }], ['dotdaynum', { dx: 126, dy: -125 }],
+    ['dotsky', { dx: 126, dy: 17, scale: 1.05, wdeg: 119 }], ['stripshort', { dx: 126, dy: 89, wlen: 198 }]]],
   ['pFaceCyber', 'Cyberpunk', ['cyclock', 'cydate', 'cybat', 'cywx', 'cydeco']],
   ['pFaceTerminal', 'Terminal', ['tmtabs', 'tmclock', 'tmdate', 'tmwx', 'tmpwr']],
   // (6 Dec 2026: the places, sizes and colors the user fitted on the 2.06 — PopkaWatch's face "Test")
@@ -583,8 +680,8 @@ export const WFACE_FACES = [
   ['pFaceNeon', 'Neon sign', ['nnclock', 'nndate', 'nnwx', 'nnbat']],
   ['pFacePixels', 'Pixels', ['pxclock', 'pxdate', 'pxbat', 'pxwx']],
   ['pFaceOutline', 'Outline', ['frame', 'wclock', ['dateline', { dy: -96 }], ['wxrow', { dx: 0, dy: 76 }], ['pct', { dy: 122 }]]]];
-for (const [key, name, parts] of WFACE_FACES) {
-  FACE_PRESETS[key] = { name, icon: 'wface', parts: parts.map((q) => (Array.isArray(q) ? wfPart(q[0], q[1]) : wfPart(q))) };
+for (const [key, name, parts, by = 0] of WFACE_FACES) {
+  FACE_PRESETS[key] = { name, icon: 'wface', by, parts: parts.map((q) => (Array.isArray(q) ? wfPart(q[0], q[1]) : wfPart(q))) };
 }
 FACE_PRESETS.pAgentMorph = { name: 'Dot morph', icon: 'morph', parts: [['morph', {}]] };
 // Dot watch face (morph.h MO_FACE; web/mockups/watch206-face.html): the clock, the date, the weather and the orb by
@@ -711,10 +808,10 @@ export const MAP_PARTS = [
   ['car', 'Arrow', null, (k, c) => ({ size: 'Size', drag: true, cols: [['Color', c.car], ['Outline', c.carout]] })],
   ['route', 'Route', null, (k, c) => ({ size: 'Width', cols: [['Color', c.route], ['Glow', c.glow]], v: ['Glow', 100, 0, 200, '%'] })],
   ['end', 'Finish', null, (k, c) => ({ size: 'Size', cols: [['Color', c.route], ['Middle', k === 'road' ? c.route : c.ground]] })],
-  ['home', 'Home mark', ['wide', 'road'], (k, c) => ({ size: 'Size', v: k === 'road' && c.north ? null : ['Edge', k === 'road' ? 30 : 24, 0, 120, 'px'],  // (GTA: on the circle N rolls on)
+  ['home', 'Home mark', ['wide', 'road'], (k, c) => ({ size: 'Size', v: k === 'road' && c.north ? null : ['Edge', k !== 'road' ? 24 : ROUND ? 30 : 44, 0, 120, 'px'],  // (GTA: on the circle N rolls on)
     cols: [['Color', c.home], ['House', c.house]] })],
   ['panel', 'Panel', ['wide', 'tilt'], (k, c) => ({ drag: true, cols: k === 'tilt' ? [] : [['Color', c.panel], ['Line', c.line]],
-    v: k === 'tilt' ? ['Height', 244, 225, 312, 'px'] : ['Width', 196, 0, 400, 'px'] })],
+    v: k === 'tilt' ? (ROUND ? ['Height', 244, 225, 312, 'px'] : ['Height', 196, 170, 420, 'px']) : ROUND ? ['Width', 196, 0, 400, 'px'] : ['Width', 336, 0, 640, 'px'] })],
   ['homeicon', 'Home icon', ['wide'], (k, c) => ({ size: 'Size', drag: true, cols: [['Color', c.home]] })],
   ['homedist', 'Way home', ['wide', 'road'], (k, c) => ({ size: 'Size', drag: true, cols: [['Color', c.home]] })],
   ['speed', 'Speed', ['wide', 'road'], (k, c) => ({ size: 'Size', max: k === 'wide' ? 220 : 300, drag: true, cols: [['Color', c.ink]] })],
@@ -722,7 +819,7 @@ export const MAP_PARTS = [
   ['turn', 'Turn arrow', ['wide', 'tilt', 'road'], (k, c) => ({ size: 'Size', drag: true, cols: k === 'road' ? NEARING(c) : [['Color', k === 'tilt' ? c.ink : c.route]] })],
   ['dist', 'Way to the turn', ['wide', 'tilt', 'road'], (k, c) => ({ size: 'Size', drag: true, cols: k === 'road' ? NEARING(c) : [['Color', c.ink], ...(k === 'tilt' ? [['Unit', c.ink]] : [])] })],
   ['street', 'Street', ['wide', 'tilt', 'road'], (k, c) => ({ size: 'Size', drag: true, cols: [...(k === 'tilt' || k === 'road' ? [null] : [['Plate', c.accent]]), ['Text', k === 'tilt' ? c.dim : k === 'road' ? c.street : c.sign]],
-    v: ['Longest', { wide: 210, tilt: 268, road: 296 }[k], 60, 440, 'px'] })],
+    v: ['Longest', (ROUND ? { wide: 210, tilt: 268, road: 296 } : { wide: 520, tilt: 620, road: 520 })[k], 60, ROUND ? 440 : 900, 'px'] })],
   // (the look Road's own: the white arrow on the road and the metres beside it, the dark outline round all the letters, "No GPS" / "New route")
   ['road', 'Arrow on the road', ['road'], (k, c) => ({ size: 'Size', cols: [['Color', c.arrow], ['Outline', c.arrowout]], v: ['Length', 60, 20, 160, 'px'] })],
   ['neardist', 'Metres by the arrow', ['road'], (k, c) => ({ size: 'Size', max: 250, drag: true, cols: NEARING(c) })],
@@ -732,7 +829,7 @@ export const MAP_PARTS = [
 const MAP_OWN = { dx: 0, dy: 0, scale: 1, color: '', color2: '', v: -1, hidden: false, gone: false };  // (gone: deleted from this look — the map's panel gives it back)
 // How a new map stands (22 Dec 2026: the user's own arrangement in the studio, "leave it so by default") — over what
 // gpsmap.h draws with nothing said; Reset brings a part back to it
-const MAP_DEF = {
+const MAP_DEF = !ROUND ? { road: { car: { scale: 1.5 }, route: { scale: 1.5 } }, tilt: { car: { scale: 1.3 }, route: { scale: 1.4 } }, wide: { car: { scale: 1.4 }, route: { scale: 1.4 } } } : {  // (the 7-inch, 24 Dec 2026: as gpsmap.h has it)
   road: {
     map: { dx: 45, dy: 16 },
     car: { scale: 1.6 },
@@ -789,7 +886,19 @@ const MAP_CARDS = { look: { name: 'Interface', text: 'Interface', subtitle: 'how
   theme: { name: 'Theme', text: 'Theme', subtitle: 'its colours', icon: 'drop', color: '#62C2FF' } };
 export const hasMapPicks = (p) => p.screens.some((s) => s.layers.some((l) => l.type === 'mappick'));
 // Both pickers: their screens, their cards in gallery g at place `at` (a project full of screens — nothing)
-export function addMapPicks(p, g, at = g.layers.length) {
+export function addMapPicks(p, g, at = g?.layers.length) {
+  if (!ROUND) {  // (the 7-inch: one screen with both, mappick_rect.h — the swipe up on the home, or a card of the gallery it has)
+    if (p.screens.length + 1 > MAX_SCREENS) return 0;
+    const h = p.screens[0], ids = new Set(p.screens.map((s) => s.id));
+    let id = 'mappick';
+    for (let k = 2; ids.has(id); k++) id = `mappick${k}`;
+    const s = { id, name: 'Map look', x: h.x, y: h.y + TH + GAP, layers: [] };
+    while (p.screens.some((q) => Math.abs(q.x - s.x) < TW && Math.abs(q.y - s.y) < TH)) s.x += TW + GAP;
+    s.layers.push(newLayer('mappick', { pick: 'both' }, s)), p.screens.push(s);
+    if (g) g.layers.splice(at, 0, Object.assign(newLayer('card', null, g), MAP_CARDS.look, { tap: { to: id, fx: 'a16' } }));
+    else p.main = id;
+    return 1;
+  }
   if (p.screens.length + 2 > MAX_SCREENS) return 0;
   const cards = [];
   for (const [i, pick] of ['look', 'theme'].entries()) {
@@ -926,7 +1035,7 @@ export const ICONS = {
   volume: 0xF028, contrast: 0xF042, gamepad: 0xF11B, camera: 0xF030, coffee: 0xF0F4, run: 0xF70C, snow: 0xF2DC,
   drop: 0xF043, cloud: 0xF0C2, fire: 0xF06D, star: 0xF005, bulb: 0xF0EB, car: 0xF1B9, plane: 0xF072, stopwatch: 0xF2F2,
   image: 0xF03E, chat: 0xF086, wrench: 0xF0AD, lock: 0xF023, menu: 0xF0C9, tv: 0xF26C, mic: 0xF130,
-  chip: 0xF2DB, memory: 0xF538, thermo: 0xF2C9, download: 0xF019,
+  chip: 0xF2DB, memory: 0xF538, thermo: 0xF2C9, download: 0xF019, palette: 0xF53F,
 };
 // The Android 16 transition (lib/Halo: halo_nav_open) — a card's link
 export const A16 = { name: 'Push', sub: 'as on HaloWatch: the screen comes in from the right growing from 0.8, the gallery shrinks to 0.85, moves left and dims' };
@@ -1063,7 +1172,9 @@ export const GAP = 260;   // between screens on the map
 export let PAGES = 1;                 // the pages of a screen with the Weather screen's parts: one a city (emit keeps it)
 export const PAGE_STEP = TW + GAP;  // on the map its pages stand in a row, as far apart as screens
 export const STEP_PAGES = ['Today', 'This week'];  // the Steps screen's pages (stepscreen.h)
-export const MAX_SCREENS = 24;        // what the engine has room for (studio.py: MAX_SCREENS)
+export const MAX_SCREENS = 24;        // a project's screens, the watch faces of the deck apart (screensLeft)
+export const MAX_FACES = 24;          // … and these (studio.py, engine/studio_api.h: room for both, 48)
+export const screensLeft = () => MAX_SCREENS - screens().filter((s) => !s.wf).length;
 // A screen that pages sideways: the Weather screen (a city a page) or the Steps screen (today, the week)
 export const weatherPaged = (s) => !!s && s.layers.some((l) => PAGED.has(l.type));
 export const STEPS_PARTS = new Set(['stnum', 'stcap', 'stfoot', 'stchart']);  // the Steps screen's (stepscreen.h)
@@ -1143,7 +1254,7 @@ async function fetchKit(p) {
     const r = await fetch(`/api/youtube/project?p=${encodeURIComponent(p.from.slice(8))}`, { cache: 'no-store' });
     if (!r.ok) return;
     const k = await r.json();
-    setApart(k), dropPlaceholders(k), splitSteps(k), headFirst(k), radioParts(k), flowParts(k), vacuumParts(k), timerParts(k), talkScreen(k), talkParts(k), mapParts(k);
+    setApart(k), dropPlaceholders(k), splitSteps(k), headFirst(k), radioParts(k), flowParts(k), vacuumParts(k), timerParts(k), talkScreen(k), talkParts(k), mapParts(k), deckRules(k);
     yt.kit = k;
   } catch (e) { /* no kit: the palette stays as it was without one (nothing offered) */ }
 }
@@ -1231,13 +1342,13 @@ export const mainScreen = () => {
   return s && s !== home() ? s : null;
 };
 
-// A layer that can open a screen: on the watch face (any of its layers: halo_nav_face_open) or a card or the button
-// of the gallery on any screen (halo_nav_open)
-export const canLink = (l, s = screenOf(l.id)) => s === home() ? !KINDS[l.type].fixed && l.type !== 'mpart' : TAPS.has(l.type) || RADIO_LINKED.has(l.type);
-// Which screens it can open: not the face, not the gallery, not its own
+// A layer that can open a screen: on the watch face (any of its layers: halo_nav_face_open — on a face of the deck too: it
+// is the home when it is on) or a card or the button of the gallery on any screen (halo_nav_open)
+export const canLink = (l, s = screenOf(l.id)) => s === home() || s.wf ? !KINDS[l.type].fixed && l.type !== 'mpart' : TAPS.has(l.type) || RADIO_LINKED.has(l.type);
+// Which screens it can open: not the face (nor one of the deck), not the gallery, not its own
 export const targetsFor = (l) => {
   const s = screenOf(l.id);
-  return screens().filter((q) => q !== home() && q !== mainScreen() && q !== s);
+  return screens().filter((q) => q !== home() && !q.wf && q !== mainScreen() && q !== s);
 };
 // Links: visible layers that open a screen — {layer, from, to, fx}; fx 'a16' — from the gallery's card or button
 export function links() {
@@ -1246,16 +1357,21 @@ export function links() {
     for (const l of s.layers) {
       const to = l.tap && screenById(l.tap.to);
       if (!to || l.hidden || !canLink(l, s) || !targetsFor(l).includes(to)) continue;
-      out.push({ layer: l, from: s, to, fx: s === home() ? l.tap.fx : 'a16' });
+      out.push({ layer: l, from: s, to, fx: s === home() || s.wf ? l.tap.fx : 'a16' });
     }
   }
   return out;
 }
 // How the board gets to screen t from the face: [] — it is the face; steps — {main: true} (a swipe up: the gallery)
 // or {from, layer} (a tap on that layer of that screen: over the face, or onto the gallery's stack — up to 4 deep, as
-// lib/Halo's); null — nothing opens it. A screen a face's layer opens — over the face, the shortest way
+// lib/Halo's); null — nothing opens it. A screen a face's layer opens — over the face, the shortest way. A face of the
+// deck — the way to the deck, then it there
 export function wayTo(t) {
   if (t === home()) return [];
+  if (t.wf) {
+    const deck = deckScreen(), way = deck && wayTo(deck);
+    return way && [...way, { from: deck, face: t }];
+  }
   const all = links(), face = all.find((k) => k.from === home() && k.to === t);
   if (face) return [{ from: home(), layer: face.layer }];
   const m = mainScreen();
@@ -1497,6 +1613,124 @@ export function faceLayers(f, s) {
   return out;
 }
 
+// ---------- A whole ready face (WFACE_FACES) takes the place of the one before (24 Dec 2026, the user's word) ----------
+// What a watch face is made of; the quick settings, the Agent, a gallery's cards, an app's parts are not its: they stay
+const FACE_GROUPS = new Set(['face', 'widget', 'clock', 'wface', 'agent', 'presence', 'piece']);
+export const ofFace = (l) => l.type === 'arc' || FACE_GROUPS.has(KINDS[l.type]?.group);
+// Where it goes: the open screen when there is nothing but a face on it (a new screen, a second face), else the home
+export const faceScreen = () => { const s = activeScreen(); return !isGallery(s) && s.layers.every(ofFace) ? s : home(); };
+// What a layer of a face tells — what the old face's weather opened (Go to), the new one's weather opens
+const TELLS = [['clock', /clock/], ['weather', /^wx|weather|forecast/], ['battery', /bat/], ['date', /date|week|day/]];
+const tellsOf = (l) => (l.type === 'wface' ? WFACE_PARTS.find(([k]) => k === l.part)?.[5] : TELLS.find(([, re]) => re.test(`${l.type} ${l.what ?? ''}`))?.[0]);
+const takeTaps = (ls, old) => {
+  for (const o of old) {
+    const l = o.tap && screenById(o.tap.to) && ls.find((q) => !q.tap && tellsOf(q) === tellsOf(o));
+    if (l) l.tap = { ...o.tap };
+  }
+};
+// Puts the preset's layers (key) on screen s in place of its face's: one undo step. Its layers; null — it stands there as it is
+export function putFace(s, key) {
+  const old = s.layers.filter(ofFace), tmp = { id: '', layers: [...s.layers] };  // (new ids: not the ones of the layers that go)
+  const ls = FACE_PRESETS[key].parts.map(([kind, look]) => { const l = newLayer(kind, look, tmp); return tmp.layers.push(l), l; });
+  takeTaps(ls, old);
+  const plain = (a) => JSON.stringify(a.map(({ id, ...l }) => l));
+  if (plain(old) === plain(ls)) return null;
+  change(() => {
+    s.layers = [...s.layers.filter((l) => !ofFace(l)), ...ls], delete s.face;  // (no saved face's any more)
+    if (s.wf) s.wf = key, s.name = faceName(key);  // (one of the deck's: Watch faces, below)
+  }, { structure: true });
+  return ls;
+}
+
+// ---------- Watch faces (App → Watch faces; the 2.06 held wide; facepick.h, 24 Dec 2026) ----------
+// The faces picked there are changed on the watch itself: a deck of small cards behind a card of the gallery
+// (web/mockups/watch206-picker.html, look 3). Each is a screen of its own — its layers are set as the home's are —, marked
+// `wf`: which ready face it was; the deck — a screen with the one layer "facepick". The home's own face is always there,
+// the first one. The first face picked brings the deck and its card, the last one gone takes them away (deckRules)
+KIND_INDEX.facepick = 85;
+KINDS.facepick = { group: 'section', fixed: true, name: 'Watch faces', sub: 'The faces picked in App → Watch faces: a deck of small cards on the watch, a tap puts one on', subtitle: '' };
+const DECK_CARD = { name: 'Watch faces', text: 'Watch faces', subtitle: 'swipe to change', icon: 'palette', color: '#FF9FC6' };
+// Their names on the glass, where the studio's are too long for it
+const FACE_SHORT = { pFaceEdge: 'Edge strips', pFaceDay: 'Day ring', pFacePlanet: 'Sunrise', pFaceArrows: 'Arrows', pFaceHands: 'Capsules',
+  pFaceMonth: 'Month', pFaceDots: 'Dots', pFaceNeon: 'Neon' };
+const faceName = (key) => FACE_SHORT[key] || FACE_PRESETS[key]?.name || '';
+export const isDeck = (s) => !!s?.layers.some((l) => l.type === 'facepick');
+export const deckScreen = (p = state.project) => p.screens.find(isDeck) || null;
+export const deckFaces = (p = state.project) => p.screens.filter((s) => s.wf);
+// Which ready face the home has ('' — none of them): by the part no other one has
+export const homeFace = (p = state.project) => WFACE_FACES.map(([k]) => k).find((k) => {
+  const { by, parts } = FACE_PRESETS[k];
+  return p.screens[0].layers.some((l) => l.type === 'wface' && !l.hidden && l.part === parts[by || 0][1].part);
+}) || '';
+const without = (p, gone) => {  // (these screens out of the project, the cards that open them, the links to them)
+  p.screens = p.screens.filter((s) => !gone.includes(s));
+  const to = (l) => l.tap && gone.some((s) => s.id === l.tap.to);
+  for (const s of p.screens) {
+    s.layers = s.layers.filter((l) => !(l.type === 'card' && to(l)));
+    for (const l of s.layers) if (to(l)) l.tap = null;
+  }
+  if (gone.some((s) => s.id === p.main)) p.main = null;
+};
+// What always holds: no deck without its faces, no faces without the deck; the home's own face by its name there. After
+// every change of the structure and when a project opens → how much of it had to be put right
+function deckRules(p) {
+  let n = 0;
+  const h = p.screens[0];
+  if (h.wf) delete h.wf, n++;
+  if (isDeck(h)) h.layers = h.layers.filter((l) => l.type !== 'facepick'), n++;  // (a screen of its own: the home never goes with it)
+  const deck = deckScreen(p);
+  const faces = deckFaces(p), gone = deck && !faces.length ? [deck] : deck ? [] : faces;
+  if (gone.length) without(p, gone), n++;
+  const l = deck?.layers.find((q) => q.type === 'facepick'), name = faceName(homeFace(p));
+  if (l && l.subtitle !== name) l.subtitle = name, n++;
+  return n;
+}
+// A ready face into the deck — or out of it, when it is there; g — the gallery the deck's card goes to. One undo step →
+// {face, card}: its screen, the card if it is new; {gone: true}; null — no room
+export function pickFace(key, g) {
+  const there = deckFaces().find((s) => s.wf === key);
+  if (there) return change((p) => without(p, [there]), { structure: true }), { gone: true };
+  let deck = deckScreen(), card = null, face = null;
+  if (deckFaces().length >= MAX_FACES || (!deck && screensLeft() <= 0)) return null;
+  change((p) => {
+    if (!deck) {
+      const [x, y] = freeSpot(g || home(), p.screens);
+      deck = { id: nextId('screen'), name: DECK_CARD.text, x, y, layers: [] };
+      for (let k = 2; p.screens.some((q) => q.name === deck.name); k++) deck.name = `${DECK_CARD.text} ${k}`;
+      deck.layers.push(newLayer('facepick', null, deck)), p.screens.push(deck);
+    }
+    if (g && !p.screens.some((s) => s.layers.some((l) => l.type === 'card' && l.tap?.to === deck.id))) {
+      card = Object.assign(newLayer('card', null, g), DECK_CARD, { tap: { to: deck.id, fx: 'a16' } });
+      g.layers.splice(listIndex(g, listed(g).length), 0, card);
+    }
+    const [x, y] = faceSpot(p);
+    // (its id is its preset's: taken out and put back it is the same one to the watch, which keeps its pick by it)
+    const id = 'wf' + key.replace(/^pFace/, '');
+    face = { id: screenById(id) ? nextId(id) : id, name: faceName(key), x, y, layers: [], wf: key };
+    for (const [kind, look] of FACE_PRESETS[key].parts) face.layers.push(newLayer(kind, look, face));
+    takeTaps(face.layers, home().layers.filter(ofFace));
+    p.screens.push(face);
+  }, { structure: true });
+  return { face, card };
+}
+// A face of the deck becomes the home's own, the home's goes into the deck in its place
+export function faceToHome(s) {
+  const h = home(), own = h.layers.filter(ofFace), key = homeFace(), name = faceName(key) || `${h.name} face`;
+  change((p) => {
+    h.layers = [...h.layers.filter((l) => !ofFace(l)), ...s.layers], delete h.face;
+    if (own.length) s.layers = own, s.wf = key || 'own', s.name = name;
+    else p.screens = p.screens.filter((q) => q !== s);
+  }, { structure: true });
+}
+// The deck's order: face s to the place of `ref` (before it, or after)
+export function moveFace(s, ref, after) {
+  if (s === ref) return;
+  change((p) => {
+    p.screens.splice(p.screens.indexOf(s), 1);
+    p.screens.splice(p.screens.indexOf(ref) + (after ? 1 : 0), 0, s);
+  }, { structure: true });
+}
+
 // HaloWatch's Settings sections (settings.h): a card in the gallery, as HaloWatch's Settings rows, and its screen
 export const SECTIONS = {
   // (Display's card is Brightness, in Gallery › General › Display; Battery's — in Gallery › General: SECTION_PATH)
@@ -1607,7 +1841,7 @@ export function subGallery(g, name, key = null) {
   const found = g.layers.filter((l) => l.type === 'card' && l.tap).map((l) => screenById(l.tap.to))
     .find((q) => isGallery(q) && titleOf(q) === name);
   if (found) return found;
-  if (screens().length >= MAX_SCREENS) return null;
+  if (screensLeft() <= 0) return null;
   let s = null, nm = name;
   for (let k = 2; screens().some((q) => q.name === nm); k++) nm = `${name} ${k}`;
   change((p) => {
@@ -1629,7 +1863,7 @@ export function subGallery(g, name, key = null) {
 export function gamesGallery(g, key = null) {
   const found = screens().find((s) => isGallery(s) && s.layers.some((l) => l.type === 'title' && l.text === 'Games'));
   if (found) return found;
-  if (screens().length >= MAX_SCREENS) return null;
+  if (screensLeft() <= 0) return null;
   let s = null;
   let name = 'Games';
   for (let k = 2; screens().some((q) => q.name === name); k++) name = `Games ${k}`;
@@ -1652,7 +1886,7 @@ export function addSection(g, kind, key = null) {
   const d = SECTIONS[kind], live = !ROUND && kind === 'wxscreen';
   // (Power made by About already, or an unlinked singleton app screen: the new card opens that one)
   const own = (kind === 'charge' || KINDS[kind]?.fixed) && screens().find((s) => s.layers.some((l) => l.type === kind));
-  if (!own && screens().length + (kind === 'radio' && ROUND ? RADIO_SCREENS.length : 0) >= MAX_SCREENS) return null;  // (the round Radio: 4 screens)
+  if (!own && screensLeft() <= (kind === 'radio' && ROUND ? RADIO_SCREENS.length : 0)) return null;  // (the round Radio: 4 screens)
   const card = newLayer('card', null, g);
   Object.assign(card, { name: d.text, text: d.text, subtitle: d.subtitle, icon: d.icon, color: d.color });
   if (own) {
@@ -1703,7 +1937,7 @@ export function addSection(g, kind, key = null) {
 // of that kind), the battery's — Power (the project's own, if it has one, else a new one). One undo step (key)
 export function addAbout(g, key = null) {
   const power = screens().find((s) => s.layers.some((l) => l.type === 'charge'));
-  if (screens().length + ABOUT_CARDS.length + (power ? 0 : 1) > MAX_SCREENS) return null;
+  if (screensLeft() < ABOUT_CARDS.length + (power ? 0 : 1)) return null;
   const named = (text) => {
     let name = text;
     for (let k = 2; screens().some((s) => s.name === name); k++) name = `${text} ${k}`;
@@ -1764,9 +1998,12 @@ export function change(fn, { history = true, key = null, structure = false } = {
   }
   fn(state.project);
   if (structure) mapParts(state.project);  // (a map added, deleted, another look of it: its parts)
+  const was = state.screen, deck = structure && deckRules(state.project);  // (the deck and its faces: one without the other)
+  if (deck) fixSelection();
   save();  // (first: whatever happens in the panels, the change is kept)
   emit('project');
   if (structure) emit('structure');
+  if (deck && state.screen !== was) state.page = 0, emit('screen');  // (the open screen went with them)
 }
 
 // The empty screens the editor used to make by itself for a card or More without a link (until 4 Nov 2026): named
@@ -1841,6 +2078,16 @@ function freeSpot(from, all) {
     }
   }
   return [from.x + span(from) + GAP, from.y];
+}
+// … for a face of the deck: they stand together, four in a row, right of everything else (where the first ones are)
+function faceSpot(p) {
+  const faces = deckFaces(p), rest = p.screens.filter((s) => !s.wf), m = GAP / 2;
+  const x0 = faces.length ? Math.min(...faces.map((s) => s.x)) : Math.max(...rest.map((s) => s.x + span(s))) + 2 * GAP;
+  const y0 = faces.length ? Math.min(...faces.map((s) => s.y)) : Math.min(...rest.map((s) => s.y));
+  for (let i = 0; ; i++) {
+    const x = x0 + (i % 4) * (TW + GAP), y = y0 + Math.floor(i / 4) * (TH + GAP);
+    if (!p.screens.some((q) => x < q.x + span(q) + m && x + TW + m > q.x && y < q.y + TH + m && y + TH + m > q.y)) return [x, y];
+  }
 }
 
 // The start of a drag: one undo step for all of it
@@ -2082,7 +2329,7 @@ async function fetchProject(pid) {
   }
   state.screen = p.screens[0].id;
   await fetchKit(p);
-  if (dropPlaceholders(p) + splitSteps(p) + headFirst(p) + radioParts(p) + flowParts(p) + vacuumParts(p) + timerParts(p) + talkScreen(p) + talkParts(p) + mapParts(p)) save();
+  if (dropPlaceholders(p) + splitSteps(p) + headFirst(p) + radioParts(p) + flowParts(p) + vacuumParts(p) + timerParts(p) + talkScreen(p) + talkParts(p) + mapParts(p) + deckRules(p)) save();
   state.page = 0;
   state.sel = null;
   try {

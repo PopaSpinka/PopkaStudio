@@ -231,7 +231,7 @@ def join_projects(old, new):
         shutil.rmtree(old)
 
 
-VERSION = "3.13"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.14"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -285,6 +285,7 @@ KINDS["gpsmap"] = 80  # (gpsmap.h FL_GPSMAP: the GPS map — the round 1.75 G's,
 KINDS["piece"] = 81  # (piece.h FL_PIECE: a piece of development/<name>/ — the layer's "piece" says which, pieces.py)
 KINDS["kpart"] = 82  # (talk.h FL_KPART: a part of the Agent's screens — TALK_KPARTS)
 KINDS["mappick"] = 84  # (mappick.h FL_MAPPICK: the GPS map's picker on the board — "pick": the look or the theme)
+KINDS["facepick"] = 85  # (facepick.h FL_FACEPICK: Watch faces — the deck of the faces picked in App → Watch faces, on the watch)
 KINDS["mpart"] = 83  # (gpsmap.h GMP_*: a part of the GPS map — GPSMAP_PARTS; it never reaches the board as a layer: map_parts)
 # The weather widgets (wxwidgets.h; web/mockups/weather-widgets.html, the variants the user kept on 14 Nov 2026): the
 # round board's; only those a project has go into its firmware (FN_WXW: a bit a widget, from wxdigits)
@@ -402,7 +403,7 @@ GPSMAP_PART_FONTS = {"homedist": {"road": ("gm_t22",), "": ("gm_n26",)},
                      "street": {"road": ("gm_t28", "gm_t22"), "": ("gm_t22",)}}
 GPSMAP_PART_OWN = {"dx": 0, "dy": 0, "scale": 1, "color": "", "color2": "", "v": -1, "hidden": False, "gone": False}  # (as the look has it; gone — deleted from this look)
 LOOKS["mpart"] = GPSMAP_LOOKS
-GPSMAP_FILES = ("gpsmap.h", "gpsmap_data.h", "mappick.h")
+GPSMAP_FILES = ("gpsmap.h", "gpsmap_data.h", "mappick.h", "mappick_rect.h")
 # Its themes (gpsmap.h TH_* — the same order; 22 Dec 2026, web/mockups/navthemes.html): each look has its own (the layer's
 # "th_road", "th_tilt", "th_wide" — p3's hundreds and up); a project from before them — what it looked like
 GPSMAP_THEMES = ("standard", "day", "neon", "roadster", "fallout", "cyber", "gtanight", "gtaday")
@@ -414,7 +415,32 @@ WFACE_PARTS = ("wxrow", "batpill", "wxstack", "datestack", "pxclock", "pxdate", 
                "pct", "wclock",
                # (the four styles of watch206-faces-styles10.html: cyberpunk, terminal, dots and glyphs, neon sign)
                "cyclock", "cydate", "cybat", "cywx", "cydeco", "tmtabs", "tmclock", "tmdate", "tmwx", "tmpwr",
-               "dtclock", "dtdate", "dtpct", "dtglyph", "dtwx", "dtword", "nnclock", "nndate", "nnwx", "nnbat")
+               "dtclock", "dtdate", "dtpct", "dtglyph", "dtwx", "dtword", "nnclock", "nndate", "nnwx", "nnbat",
+               # (24 Dec 2026: the pieces of the fourteen faces of dots, strips and glyphs — wfglyph.h; the user's picks
+               # from web/mockups/watch206-faces-nothing.html)
+               "dottime", "talltime", "thintime", "coil", "arrows", "starclock", "orbits", "hands", "tiletime",
+               "dotline", "textdate", "rimweek", "discdate", "month", "dotsky", "linesky", "tilesky", "discdeg",
+               "slashbat", "sqbat", "rimbat", "ringbat", "planetbat", "starbat", "orbbat", "rimdots", "tilebat",
+               "rimhours", "hill", "dayrim", "seconds", "ribbon", "orbsun", "planet", "nightsky")
+# Those wfglyph.h draws (FN_WFACE 2): all of these, and the strips of before; the rest bring gl_wf_* fonts (FN_WFACE 1)
+WFACE_GLYPHS = {"dtglyph", *WFACE_PARTS[WFACE_PARTS.index("dottime"):]}
+# What a part lets one choose (state.js WFACE_SHOWS, WFACE_CAN — the same order): what of it is shown (the first — by
+# itself), which end of its line stands still, its dots, a black plate behind, its length, the degrees to the picture (%)
+WFACE_TIME, WFACE_DATE = ("all", "h", "m"), ("all", "daynum", "nummon", "day", "num", "mon")
+WFACE_SHOWS = {"dottime": WFACE_TIME, "talltime": WFACE_TIME, "thintime": WFACE_TIME, "arrows": ("room", "full"),
+               "planet": ("room", "full"),
+               "dotline": WFACE_DATE, "textdate": ("long", *WFACE_DATE, "stack"), "dotsky": ("all", "pic", "deg"),
+               "linesky": ("all", "word", "pic", "deg", "stack")}
+WFACE_ALIGN = ("middle", "left", "right")
+WFACE_CAN = {"walign": ("dottime", "talltime", "thintime", "dotline", "textdate", "dotsky", "linesky"),
+             "wdots": ("dottime", "talltime", "dotline", "dotsky", "tiletime", "tilesky", "discdate", "discdeg"),
+             "wplate": ("dotline", "textdate", "dotsky", "linesky"), "wlen": ("dtglyph",), "wdeg": ("dotsky",)}
+# The letters of such a part: its own font at its size (the size at 100 %, the letters, the weight); the sky's word — a
+# second one. The mockup's cut — the optical size 18 whatever the size (the font's own at 148 px is a third thinner), 170
+# and 560 there; a little heavier here: a computer's screen draws letters bolder than a panel does
+WFACE_FONTS = {"thintime": (148, 'digits ":"', 190), "textdate": (25, "latin digits", 620), "linesky": (27, 'digits "°-−"', 620),
+               "month": (19, "digits", 1000), "ribbon": (24, "digits", 620)}
+WFACE_WORD = (25, "latin", 620)
 # Vacuum's looks (vacuum.h VC_LOOK_*; web/mockups/watch206-vacuum2.html 6A and 9A, picked 30 Nov 2026): p2, its index
 VACUUM_LOOKS = ("popka", "pages")
 LOOKS["vacuum"] = VACUUM_LOOKS
@@ -555,7 +581,7 @@ def uses_steps(layer, rect=False):
     return (not rect or rect == "watch") and (kind in ("steps", "stepring", "infoline") or kind in STEPS_SCREEN
             or (kind == "curve" and layer.get("what") in ("steps", "datesteps")))
 FX = {"zoom": "HALO_FX_ZOOM", "fade": "HALO_FX_FADE", "slide": "HALO_FX_SLIDE"}  # lib/Halo: halo_nav_face_open
-MAX_SCREENS, MAX_LAYERS = 24, 32  # what the page's engine has room for (engine/studio_api.h)
+MAX_SCREENS, MAX_LAYERS = 48, 32  # what the page's engine has room for (engine/studio_api.h)
 # The watch's Functions (firmware/PopkaWatch/power.h; the page: state.js FUNCTIONS — the same): Always On when idle
 # (after idle s, the panel at bright of 255), what BOOT and PWR do (on: False — nothing) — act: "off" (the screen off),
 # "aod" (Always On at once; the button again — back) or "lock" (Always On, locked; a long press of that button unlocks)
@@ -720,6 +746,8 @@ DEFAULTS = {
     "themeset": {"name": "Theme"},
     # Settings › Update on the watch (updset.h): the slider into Update mode — a PopkaWatch on a board with the updater
     "updset": {"name": "Update"},
+    # Watch faces on the watch (facepick.h): the deck of the faces picked in the studio — a screen each, marked "wf"
+    "facepick": {"name": "Watch faces", "subtitle": ""},  # (its second line: which ready face the home has — state.js deckRules)
     # Agent (talk.h; App → Agent, the 2.06's home): hold a finger on the face — ask, the answer comes (a demo for now)
     # Its screen (the studio's Agent screen, pages Question and Answer): the question's and the answer's sizes (their
     # fonts), the top question's size, the margins — px; -1 — talk.h's own (the 2.06 wide's mockup, in proportion)
@@ -736,7 +764,8 @@ DEFAULTS = {
                  "color2": "#FF9EC4", "demo": True, "scale": 1},
     # A watch face's part (wface.h; Layers → Watch faces, the 2.06): which, its size, its ink, the dim ink (the frame's
     # track), the accent
-    "wface": {"name": "Watch face part", "part": "wxrow", "scale": 1, "color": "#FFF8EE", "color2": "#8D8A84", "color3": "#FFB547"},
+    "wface": {"name": "Watch face part", "part": "wxrow", "scale": 1, "color": "#FFF8EE", "color2": "#8D8A84", "color3": "#FFB547",
+              "wshow": "", "walign": "middle", "wdots": "round", "wplate": False, "wlen": 0, "wdeg": 0},  # (only those its part has: wface_own)
     "vpart": {"name": "Vacuum part", "part": "title", "scale": 1, "color": "#FFF8EE", "color2": "#6B6E74", "color3": "#D9C7A6"},
     # Timer's part (timer.h TP_*): which, its size, its stretch (a plate's width and height, a ring's thickness, a tick's
     # length — ×), its corners (px; -1 — the mockup's), its colors
@@ -882,7 +911,7 @@ ICONS = {"chevron": 0xF054, "bell": 0xF0F3, "music": 0xF001, "sun": 0xF185, "gea
          "gamepad": 0xF11B, "camera": 0xF030, "coffee": 0xF0F4, "run": 0xF70C, "snow": 0xF2DC, "drop": 0xF043,
          "cloud": 0xF0C2, "fire": 0xF06D, "star": 0xF005, "bulb": 0xF0EB, "car": 0xF1B9, "plane": 0xF072,
          "stopwatch": 0xF2F2, "image": 0xF03E, "chat": 0xF086, "wrench": 0xF0AD, "lock": 0xF023, "menu": 0xF0C9,
-         "tv": 0xF26C, "mic": 0xF130, "chip": 0xF2DB, "memory": 0xF538, "thermo": 0xF2C9, "download": 0xF019}
+         "tv": 0xF26C, "mic": 0xF130, "chip": 0xF2DB, "memory": 0xF538, "thermo": 0xF2C9, "download": 0xF019, "palette": 0xF53F}
 # HaloWatch's fonts of the gallery (its halo.conf: t_title, t24, t20, ic24) — in every PopkaWatch, as gl_*
 GALLERY_FONTS = [
     "font  gl_title  GoogleSansFlex.ttf  34  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # the gallery: titles, stubs",
@@ -1437,10 +1466,18 @@ ROUND_APP_FONTS["gpsmap"] = [
     "icon  gm_ic_finish    MaterialSymbolsRounded.ttf  75  0xf06e",
     "icon  gm_ic_home      MaterialSymbolsRounded.ttf  30  0xe88a",
     "icon  gm_ic_homeb     MaterialSymbolsRounded.ttf  84  0xe88a"]
+# The 7-inch board's map (gpsmap.h GM_RECT, 24 Dec 2026): the same names, bigger letters
+GPSMAP_RECT_SIZES = {"gm_n26": 40, "gm_t15": 26, "gm_t22": 32, "gm_c132": 230, "gm_d56": 96, "gm_d66": 132, "gm_d54": 84, "gm_t28": 38,
+                     "gm_t18": 30, "gm_ic_home": 44}
+RECT_APP_FONTS["gpsmap"] = [re.sub(r"^(\w+\s+(\S+)\s+\S+\s+)(\d+)", lambda m: m[1] + str(GPSMAP_RECT_SIZES.get(m[2], m[3])), line)
+                            for line in ROUND_APP_FONTS["gpsmap"]]
+RECT_APP_FONTS["gpsmap"] += ["font  gm_sh_ic  fa-solid-900.ttf  26  0xf1b9 0xf074 0xf04b 0xf015   # the map's panel: a car, shuffle, play, a house (shade_rect.h)"]
 # (mappick.h: the pictures of the themes and the looks — tools/map_pictures.py; ~0.8 MB)
 ROUND_APP_FONTS["mappick"] = [
     f"pal   mp_{n:9} {shlex.quote(os.path.join(FIRMWARE, 'mappick', n + '.png').replace(chr(92), '/'))}"
     for n in ("night", "day", "neon", "roadster", "fallout", "cyber", "gtanight", "gtaday", "wide", "tilt")]
+RECT_APP_FONTS["mappick"] = ROUND_APP_FONTS["mappick"] + [  # (mappick_rect.h)
+    "font  mp_t22  GoogleSansFlex.ttf  19  latin digits  @wght=620,wdth=100,ROND=100   # the map's themes: their names"]
 SQUARE_APP_FONTS["vacuum"] = WATCH_APP_FONTS["vacuum"]  # (the square 4B's since 3 Dec 2026 — VC_SQ: the same fonts)
 # Phone (phone.h): the button's and the paired line's words, Font Awesome's check for the steps and the big one — the
 # 2.06's and the round boards', the same
@@ -1453,6 +1490,11 @@ WATCH_APP_FONTS["phone"] = ROUND_APP_FONTS["phone"] = PHONE_FONTS
 WATCH_APP_FONTS["updset"] = ["font  gl_up_ic26  fa-solid-900.ttf    26  0xf2db 0xf1eb   # Update: the rows' icons",
                              "font  gl_up_ic34  fa-solid-900.ttf    34  0xf019   # Update: the knob's arrow"]
 WATCH_APP_FONTS[("aodset", "themeset")] = ["font  gl_ao_ic22  fa-solid-900.ttf    22  0xf186 0xf017 0xf07e 0xf256 0xf53f   # Always On, Theme: the pills' icons"]
+# Watch faces (facepick.h): the name under the deck, the tick (Font Awesome's check), the name on the gallery's card
+WATCH_APP_FONTS["facepick"] = [
+    "font  gl_fp_t26   GoogleSansFlex.ttf  26  latin punct \"é\"  @wght=620,wdth=104,ROND=100   # Watch faces: the face's name",
+    "font  gl_fp_n22   GoogleSansFlex.ttf  22  latin punct \"é\"  @wght=660,ROND=100   # Watch faces: the gallery's card — the face that is on",
+    "font  gl_fp_ic20  fa-solid-900.ttf    20  0xf00c   # Watch faces: the tick"]
 # Agent (talk.h): the question in five weights (a word fills from the thin one to the bold one), the answer and its
 # letters with their glow baked (a new letter's flash)
 # letters with their glow baked (a new letter's flash) — at the sizes of the project's Agent (its Question size and
@@ -1562,6 +1604,41 @@ LIMITS = {"size": (8, 300, int), "weight": (1, 1000, int), "width": (25, 151, in
 SPARKLES = {"off": 0, "around": 1, "screen": 2}  # what is around a pixel art picture (pixelart.h: p2)
 
 
+def wface_own(layer):
+    """A watch face's part: which — one there is; of its choices — only those the part has, each a known one (the rest go:
+    a layer of before stays as it was)."""
+    if layer["part"] not in WFACE_PARTS:
+        layer["part"] = DEFAULTS["wface"]["part"]
+    part, shows = layer["part"], WFACE_SHOWS.get(layer["part"], ())
+    if not shows or layer["wshow"] not in shows or layer["wshow"] == shows[0]:
+        del layer["wshow"]
+    if part not in WFACE_CAN["walign"] or layer["walign"] not in WFACE_ALIGN[1:]:
+        del layer["walign"]
+    if part not in WFACE_CAN["wdots"] or layer["wdots"] != "square":
+        del layer["wdots"]
+    if part not in WFACE_CAN["wplate"] or not layer["wplate"]:
+        del layer["wplate"]
+    else:
+        layer["wplate"] = True
+    for key, lo, hi in (("wlen", 100, 460), ("wdeg", 40, 250)):  # (0 — by itself)
+        try:
+            v = int(round(float(layer[key]))) if part in WFACE_CAN[key] else 0
+        except (TypeError, ValueError):
+            v = 0
+        if v > 0:
+            layer[key] = min(max(v, lo), hi)
+        else:
+            del layer[key]
+
+
+def wface_numbers(layer):
+    """A watch face's part's own choices as the firmware reads them (wfglyph.h; state.js wfaceNumbers — the same): p, p3."""
+    shows = WFACE_SHOWS.get(layer["part"], ())
+    p3 = (shows.index(layer["wshow"]) if layer.get("wshow") in shows else 0) + 16 * WFACE_ALIGN.index(layer.get("walign", "middle"))
+    p3 += 64 * int(layer.get("wdots") == "square") + 128 * int(bool(layer.get("wplate")))
+    return layer.get("wlen", 0) or layer.get("wdeg", 0), p3
+
+
 def new_layer(kind, n=0):
     layer = {"id": f"{kind}{n}", "type": kind, "hidden": False, "dx": 0, "dy": 0}
     layer.update(json.loads(json.dumps(DEFAULTS[kind])))
@@ -1667,7 +1744,7 @@ def clean_layer(raw):
                 elif key in ("color", "color2"):
                     q[key] = v if re.fullmatch(r"#[0-9a-fA-F]{6}", str(v)) else ""
                 else:
-                    lo, hi = (-1, 500) if key == "v" else LIMITS[key][:2]
+                    lo, hi = (-1, 900) if key == "v" else LIMITS[key][:2]
                     try:
                         v = min(max(float(v), lo), hi)
                     except (TypeError, ValueError):
@@ -1689,15 +1766,15 @@ def clean_layer(raw):
             layer[key] = layer[key] if layer[key] in names else DEFAULTS["gpsmap"][key]
         for key, was in GPSMAP_THEMES_WERE.items():
             layer[key] = was if key not in raw else layer[key] if layer[key] in GPSMAP_THEMES else DEFAULTS["gpsmap"][key]
-    if kind == "mappick" and layer["pick"] not in ("look", "theme"):
+    if kind == "mappick" and layer["pick"] not in ("look", "theme", "both"):
         layer["pick"] = "theme"
     if kind == "piece":  # (one that is not here, or is broken, is no layer: the page keeps it apart — state.js setApart)
         p = all_pieces().get(str(layer["piece"]))
         if not p or p["form"] != "layer" or p["error"]:
             return None
         layer["vals"] = pieces.values(p, layer["vals"])
-    if kind == "wface" and layer["part"] not in WFACE_PARTS:
-        layer["part"] = DEFAULTS["wface"]["part"]
+    if kind == "wface":
+        wface_own(layer)
     if kind == "morph":  # (its own fonts have Cyrillic: up to 60 letters, one line of them)
         layer["text"] = utf8_cut("".join(c for c in " ".join(str(layer["text"]).split()) if c >= " ")[:MORPH_TEXT], 180)
         for key, names in (("picture", MORPH_PICS), ("weather", MORPH_WX), ("flight", MORPH_FLY), ("palette", MORPH_PALS),
@@ -1978,8 +2055,13 @@ def clean_screens(project):
         for layer in layers:  # (the Weather's look: in its paged layers' p3 — layer_numbers)
             if layer["type"] in WX_PAGED:
                 layer["wlook"] = wlook
+        if popkawatch(project):  # (PopkaWatch: no battery chip in the panel — shade.js shadeLines the same; 24 Dec 2026)
+            for layer in layers:
+                if layer["type"] == "shade":
+                    layer["status"] = {**(layer.get("status") or {}), "where": "n"}
+        face = {"wf": raw["wf"]} if out and re.fullmatch(r"[\w-]{1,40}", str(raw.get("wf") or "")) else {}  # (a watch face of the deck: which preset it was)
         out.append({"id": str(raw.get("id", f"screen{len(out)}")), "name": str(raw.get("name", "Screen")),
-                    "layers": layers, **({"look": look} if look else {}), **({"wlook": wlook} if wlook else {})})
+                    "layers": layers, **({"look": look} if look else {}), **({"wlook": wlook} if wlook else {}), **face})
     return out or [{"id": "face", "name": "Watch face", "layers": []}]
 
 
@@ -2480,8 +2562,9 @@ class LiveLink:
         """For the board's layers: their lines ((screen, layer) -> line: its numbers, or "-" — hide it: gone or hidden
         here) and what only a Load brings (the names: a new layer, one changed beyond its numbers, the order)."""
         screens = localize(project, clean_screens(project))
-        map_parts(screens)
+        map_parts(screens, is_rect(project.get("board"), orientation_of(project)))
         part_scales(screens)
+        face_deck(screens, is_rect(project.get("board"), orientation_of(project)))  # (Watch faces: its list — a new face, a name)
         by_id = {scr["id"]: scr for scr in screens}
         lines, needs, have = {}, [], set()
         for si, (sid, blayers) in enumerate(board["screens"]):
@@ -2491,7 +2574,7 @@ class LiveLink:
                 layer = mine.get(lid)
                 if layer is None or layer["hidden"]:
                     lines[(si, li)] = LiveLink.line(f"{si} {li} {kind} -")
-                elif KINDS.get(layer["type"]) != kind or live_key(layer, si == 0, is_rect(project.get("board"), orientation_of(project))) != key:
+                elif KINDS.get(layer["type"]) != kind or live_key(layer, si == 0 or "wf" in by_id[sid], is_rect(project.get("board"), orientation_of(project))) != key:
                     needs.append(layer["name"])
                 else:
                     n = layer_numbers(layer)
@@ -2844,6 +2927,8 @@ def font_spec(layer, rect=False):
         return f"GoogleSansFlex.ttf  {size}  {f[2]}  @wght={f[1]}" + (",wdth=104" if f[1] == 620 else "") + ",ROND=100"
     if kind == "tpart":  # (Timer's part with words: its base font at its size; at 100 % — the built-in one)
         return timer_font(layer, 1)
+    if kind == "wface":
+        return wface_font(WFACE_FONTS.get(layer.get("part")), layer)
     chars = CHARS_RECT if rect else CHARS
     if kind not in chars:
         return None
@@ -2853,6 +2938,46 @@ def font_spec(layer, rect=False):
         size, weight, width = layer["size"], layer["weight"], layer["width"]
     axes = f"wght={weight}" + (f",wdth={width}" if width != 100 else "") + ",ROND=100"
     return f"GoogleSansFlex.ttf  {size}  {chars[kind]}  @{axes}" + ("  +else=Nunito.ttf:700" if kind in RADIO_WORDS else "")
+
+
+FACE_EXTRAS = ("shade", "talk", "kpart")  # (what of the home is not a face — facepick.h fp_extra, state.js FACE_EXTRAS)
+
+
+def face_deck(screens, rect):
+    """Watch faces (facepick.h): the deck's layer gets its list as its text — a line a face: its screen, its number in the
+    project (hex: the same after a Load, so the watch keeps its pick), its name. The home's own face is the first, by the
+    name of the ready face it is (the deck's second line), else the home's; one of the picked that is the same as it —
+    not twice (engine.js faceList does the same for the page). -> the deck's layer (None — no deck)."""
+    deck = next((layer for scr in screens for layer in scr["layers"] if layer["type"] == "facepick"), None)
+    if not deck:
+        return None
+
+    def looks(scr):  # (a face by what is seen of it)
+        return [[layer["type"], sorted(layer_numbers(layer).items(), key=str), font_spec(layer, rect), font2_spec(layer, rect),
+                 layer.get("text"), layer.get("subtitle")] for layer in scr["layers"] if not layer["hidden"] and layer["type"] not in FACE_EXTRAS]
+
+    def number(text):  # (FNV-1a)
+        n = 2166136261
+        for b in text.encode("utf-8"):
+            n = ((n ^ b) * 16777619) & 0xFFFFFFFF
+        return n
+    own = looks(screens[0])
+    twin = next((scr for scr in screens[1:] if scr.get("wf") and own and looks(scr) == own), None)
+    rows = []
+    for i, scr in enumerate(screens):
+        if (i and not scr.get("wf")) or (twin and scr is twin):
+            continue
+        name = "".join(c for c in (scr["name"] if i else twin["name"] if twin else deck.get("subtitle") or scr["name"]) if " " <= c <= "~" or "\u0400" <= c <= "\u04ff" or c == "é").strip()
+        rows.append(f"{i} {number(scr['id']):x} {utf8_cut(name, 39) or 'Face'}")
+    deck["text"] = "\n".join(rows)
+    return deck
+
+
+def wface_font(base, layer):
+    """The letters of a watch face's part at its size as a halo.conf line without the name (None — it has none)."""
+    if not base:
+        return None
+    return f"GoogleSansFlex.ttf  {min(300, max(8, int(base[0] * float(layer.get('scale', 1)) + 0.5)))}  {base[1]}  @wght={base[2]},opsz=18,ROND=100"
 
 
 def timer_font(layer, n):
@@ -2866,18 +2991,18 @@ def timer_font(layer, n):
     return f"{m[0]}  {max(8, int(m[1] * k + 0.5))}  {m[2]}"
 
 
-def map_part_font(part, look, scale, n):
+def map_part_font(part, look, scale, n, rect=False):
     """The map's part's font n (0, 1) in a look as a halo.conf line without the name: its base (GPSMAP_PART_FONTS) at the
     part's size; None — it has none, or at 100 %: the look's own."""
     of = GPSMAP_PART_FONTS.get(part, {})
     names = of.get(look) or of.get("", ())
     if n >= len(names) or abs(scale - 1) < 0.005:
         return None
-    m = next(re.match(r"font\s+\w+\s+(\S+)\s+(\d+)\s+(.*?)\s+#", line) for line in ROUND_APP_FONTS["gpsmap"] if line.split()[1] == names[n])
+    m = next(re.match(r"font\s+\w+\s+(\S+)\s+(\d+)\s+(.*?)\s+#", line) for line in (RECT_APP_FONTS if rect else ROUND_APP_FONTS)["gpsmap"] if line.split()[1] == names[n])
     return f"{m[1]}  {min(300, max(8, int(int(m[2]) * scale + 0.5)))}  {m[3]}"
 
 
-def map_parts(screens):
+def map_parts(screens, rect=False):
     """The GPS map's parts (kind "mpart") off the screens and into their map's own layer: "_mp" — what they say, as
     gpsmap.h set_parts reads it (state.js mapPartsText writes the same for the page), "_mpf" — the fonts it counts."""
     for scr in screens:
@@ -2897,7 +3022,7 @@ def map_parts(screens):
                 nums = [GPSMAP_PARTS.index(layer["part"]), li, int(round(q["dx"])), int(round(q["dy"])), int(round(q["scale"] * 100)),
                         *(int(q[c][1:], 16) if q[c] else -1 for c in ("color", "color2")), int(q["v"]), 0 if q["hidden"] or q["gone"] else 1]
                 for n in (0, 1):
-                    spec = map_part_font(layer["part"], look, float(q["scale"]), n)
+                    spec = map_part_font(layer["part"], look, float(q["scale"]), n, rect)
                     if spec and spec not in specs:
                         specs.append(spec)
                     nums.append(specs.index(spec) if spec else -1)
@@ -2911,6 +3036,8 @@ def font2_spec(layer, rect=False):
         return sc_font(layer, 1, rect)
     if layer["type"] == "tpart":  # (its second font: an icon, a smaller word)
         return timer_font(layer, 2)
+    if layer["type"] == "wface":  # (the sky's word)
+        return wface_font(WFACE_WORD if layer.get("part") == "linesky" and layer.get("wshow") == "word" else None, layer)
     if layer["type"] == "vpart":  # (a room's area)
         f2 = VACUUM_PARTS.get(layer.get("part"), (0, 0, None, None))[3]
         if not f2:
@@ -3072,6 +3199,12 @@ def cached(key, make):
 C3_KINDS = ("vacuum", "vpart", "steps", "weekarc", "dotclock", "infoline", "stchart", "sclock", "rrays", "wxbaro", "wxpixel", "wxweek", "wface")  # those that have a third color (FaceLayer.color3)
 
 
+def wface_parts(layers):
+    """FN_WFACE: 1 — a part with wface.h's own fonts, 2 — one of wfglyph.h's, 3 — both, 0 — none."""
+    parts = {layer["part"] for layer in layers if layer["type"] == "wface"}
+    return int(bool(parts - WFACE_GLYPHS)) + 2 * int(bool(parts & WFACE_GLYPHS))
+
+
 def layer_numbers(layer):
     """FaceLayer's numbers (face.h) for a layer: moved by dx, dy; the size k; color, color2, the letter spacing; p (the
     goal, the stars' count, a radius, a picture's turn, the date frame's gap); color3; p2, p3 — what each kind keeps there."""
@@ -3106,7 +3239,7 @@ def layer_numbers(layer):
     elif kind == "sclock":  # a clock of sclock.h: its look
         p2 = SC_NAMES.index(layer["look"])
     elif kind == "wface":  # a watch face's part (wface.h WF_*): which
-        p2 = WFACE_PARTS.index(layer["part"])
+        p2, (wf_p, p3) = WFACE_PARTS.index(layer["part"]), wface_numbers(layer)
     elif kind == "gpsmap":  # the GPS map (gpsmap.h): the zoom, the car's pace (× 1, × 3)
         p2, p3 = GPSMAP_ZOOMS.index(layer["zoom"]), (1, 3)[GPSMAP_PACES.index(layer["pace"])]
         p3 += 10 * GPSMAP_LOOKS.index(layer["look"])
@@ -3166,6 +3299,8 @@ def layer_numbers(layer):
                + 1048576 * FLOW_ASIZES.index(layer.get("aqsize", "100")) + 8388608 * FLOW_ASIZES.index(layer.get("aasize", "100")))  # (fw_wxset)
         return {"dx": layer["dx"], "dy": layer["dy"], "k": layer.get("scale", 1), "c": pix, "c2": wxv, "sp": 0,
                 "p": layer["speed"], "c3": layer["ease_in"] + 256 * layer["ease_out"] + 65536 * layer["dots"], "p2": p2, "p3": p3}
+    if kind == "wface":  # (its length, or the degrees to the picture: wfglyph.h)
+        p = wf_p
     if kind == "tpart":  # (timer.h tm_parts_read: the corners in p)
         return {"dx": layer["dx"], "dy": layer["dy"], "k": layer.get("scale", 1), "c": color("color"), "c2": color("color2"),
                 "sp": 0, "p": tpart_numbers(layer)[2], "c3": color("color3"), "p2": p2, "p3": p3}
@@ -3250,7 +3385,7 @@ def write_sketch(project, folder, meta=None):
     """firmware/PopkaWatch with the project's screens into folder: layers.h, assets/halo.conf, icons, src/. meta — the
     project's id and revision (a Load): into config.h, for the board's hello (hello.h)."""
     screens = localize(project, clean_screens(project))
-    map_parts(screens)  # (before the hidden ones go: a part of the map hidden is said too)
+    map_parts(screens, is_rect(project.get("board"), orientation_of(project)))  # (before the hidden ones go: a part of the map hidden is said too)
     lacks = set(passport(project.get("board")).get("without", []))  # (the round board: no Video — it needs the P4)
     for scr in screens:
         scr["layers"] = [layer for layer in scr["layers"] if (not layer["hidden"] or layer["type"] in ("vpart", "tpart", "kpart")) and layer["type"] not in lacks]
@@ -3270,6 +3405,7 @@ def write_sketch(project, folder, meta=None):
         for scr in screens:
             scr["layers"] = [layer for layer in scr["layers"] if layer["type"] != "mappick"]
     part_scales(screens)
+    deck = face_deck(screens, is_rect(project.get("board"), orientation_of(project)))  # (Watch faces: its list)
     index = {scr["id"]: i for i, scr in enumerate(screens)}
     main = main_index(project, screens)
     os.makedirs(os.path.join(folder, "assets"), exist_ok=True)
@@ -3278,7 +3414,7 @@ def write_sketch(project, folder, meta=None):
                      "pixelart.h", "parrot.h", "bt.h", "bridge.h", "wxfetch.h", "settings.h", "stepscreen.h", "widgets.h", "widgets_rect.h", "wxwidgets.h",
                      "music.h", "music_sd.h", "player.h", "pomodoro.h", "pomodoro_rect.h", "timer.h", "apphead.h", "phone.h", "wlink.h", "aodset.h", "theme.h", "themeset.h", "updset.h", "vacuum.h", "vacuum_px.h", "sound.h", "volume.h", "recorder.h", "radio.h", "radio_net.h", "radio_rect.h", "video.h", "video_hw.h", "video_net.h", "snake.h", "games.h", "game_dots.h",
                      "game_space.h", "game_iso.h", "live.h", "device.h", "hello.h", "ota.h", "energy.h", "boots.h", "gallery_wide.h", "gallery_value.h", "wifiscan.h", "shade_rect.h", "shade_watch.h",
-                     "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h", "presence.h", *GPSMAP_FILES, "receiver.h", "wface.h", "talk.h", "updmode.h", "piece.h"):
+                     "sclock.h", "agent.h", "morph.h", "flow.h", "pixelfonts.h", "shift.h", "presence.h", *GPSMAP_FILES, "receiver.h", "wface.h", "wfglyph.h", "wfglyph_data.h", "facepick.h", "talk.h", "updmode.h", "piece.h"):
             shutil.copy(os.path.join(FIRMWARE, name), os.path.join(folder, name))
     fonts, icons = {}, {}  # spec -> name, (set, scale) -> name
     all_layers = [layer for scr in screens for layer in scr["layers"]]
@@ -3342,6 +3478,11 @@ def write_sketch(project, folder, meta=None):
                 talk = next((layer for layer in all_layers if layer["type"] == "talk"), None)
                 conf += talk_fonts(talk.get("tk_qsize", 31), talk.get("tk_asize", 26)) if talk else []
                 continue
+            if key == "wface" and not wface_parts(all_layers) & 1:  # (wfglyph.h's pieces: their layers' own fonts)
+                continue
+            if key == "facepick" and deck and re.search("[\u0400-\u04ff]", deck["text"]):  # (a Russian name in an English watch)
+                conf += [cyrillic(line) for line in lines]
+                continue
             if any(layer["type"] in kinds for layer in all_layers) or ("vacuum" in kinds and shade_vac):
                 conf += (lines if lines in SQUARE_APP_FONTS.values() or lines in WATCH_APP_FONTS.values()
                          else COMPACT_APP_FONTS[key] if small and key in COMPACT_APP_FONTS else fit(lines))
@@ -3364,7 +3505,7 @@ def write_sketch(project, folder, meta=None):
         for path in make_icons(iset, scale, os.path.join(folder, "assets"), name):
             conf.append(f"image {os.path.splitext(os.path.basename(path))[0]}  assets/{os.path.basename(path)}")
     if lang_letters(project) or os.path.abspath(folder) == os.path.abspath(FIRMWARE) or any(  # (Russian words, or a
-            re.search("[\u0400-\u04ff]", f"{layer.get('text')}{layer.get('subtitle')}") for layer in all_layers if layer["type"] != "morph"):  # Russian name: the
+            re.search("[\u0400-\u04ff]", f"{layer.get('text')}{layer.get('subtitle')}") for layer in all_layers if layer["type"] not in ("morph", "facepick")):  # Russian name: the
         conf = [cyrillic(line) if line.startswith("font") else line for line in conf]  # letters; the template — the page's)
     for p in made:  # (a piece's own fonts and pictures, at its layer's size; the Russian letters — if its words or the watch need them)
         ru = clean_functions(project)["lang"]["on"] or any(re.search("[\u0400-\u04ff]", str(v)) for layer in all_layers
@@ -3497,8 +3638,9 @@ def write_sketch(project, folder, meta=None):
            f"#define FN_MAPDEMO {int(any(it.get('tap') == 'mapdemo' for layer in all_layers for it in (layer.get('items') or []) if isinstance(it, dict)))}",
            "// Pieces (piece.h): what lives in development/<name>/ — the project has one",
            f"#define FN_PIECES {1 if made else 0}",
-           "// Watch face parts (wface.h): the project has one",
-           f"#define FN_WFACE {int(any(layer['type'] == 'wface' for layer in all_layers))}",
+           "// Watch face parts: 1 — wface.h's own, with their fonts; 2 — wfglyph.h's; 3 — both; 0 — none",
+           f"#define FN_WFACE {wface_parts(all_layers)}",
+           f"#define FN_FACEPICK {1 if deck else 0}  // Watch faces: the deck of the picked ones on the watch (facepick.h)",
            f"#define FN_THEME {1 if fn['theme']['on'] else 0}  // Theme: the whole interface in one colour (theme.h)",
            f"#define FN_THEME_COLOR 0x{fn['theme']['color'][1:].upper()} // Theme (theme.h): its colour, brightness (%), schedule",
            f"#define FN_THEME_BRIGHT {fn['theme']['bright']}", f"#define FN_THEME_SCHED {1 if fn['theme']['sched'] else 0}",
@@ -3541,7 +3683,7 @@ def write_sketch(project, folder, meta=None):
                  ", ".join(f"&{name}_{k}" for k in icon_names(iset)) + "};")
     # Live (live.h): what this firmware has — for the page to send each layer's numbers to its place and to tell what
     # only a Load brings: the shape; each screen's id and its layers' ids, kinds and keys (live_key)
-    live_map = ";".join(f"{scr['id']}=" + ",".join(f"{layer['id']}:{KINDS[layer['type']]}:{live_key(layer, i == 0, rect)}"
+    live_map = ";".join(f"{scr['id']}=" + ",".join(f"{layer['id']}:{KINDS[layer['type']]}:{live_key(layer, i == 0 or 'wf' in scr, rect)}"
                                                    for layer in scr["layers"]) for i, scr in enumerate(screens))
     h += ["// Live (live.h): what this firmware has, for the editor's Live to check its project against",
           f"#define LIVE_SHAPE {c_string(live_shape(project, screens))}", f"#define LIVE_MAP {c_string(live_map)}"]
@@ -3550,7 +3692,8 @@ def write_sketch(project, folder, meta=None):
         h += ["// The quick settings panel as built in the editor (shade_watch.h: the command qs)",
               "#define QS_LINES " + ", ".join(c_string(line) for line in qs_lines(shade, index))]
     for i, scr in enumerate(screens):
-        h += ["", f"// {scr['name']}" + (" — the home" if i == 0 else ""), f"static FaceLayer screen{i}_layers[] = {{"]
+        h += ["", f"// {scr['name']}" + (" — the home" if i == 0 else " — a watch face" if "wf" in scr else ""),
+              f"static {'const ' if deck else ''}FaceLayer screen{i}_layers[] = {{"]
         for layer in scr["layers"]:
             kind = layer["type"]
             n = layer_numbers(layer)
@@ -3558,7 +3701,7 @@ def write_sketch(project, folder, meta=None):
             ic = icons[icon_set(layer, rect)] if icon_set(layer, rect) else "nullptr"
             # Links: from the watch face (halo_nav_face_open) and from the gallery's cards and button (halo_nav_open);
             # neither opens the face, the gallery or (a card) its own screen
-            tap = layer["tap"] if i == 0 or kind in TAPS or kind in RADIO_LINKED or kind == "display" else None
+            tap = layer["tap"] if i == 0 or "wf" in scr or kind in TAPS or kind in RADIO_LINKED or kind == "display" else None
             to = index.get(tap["to"], -1) if tap else -1
             if to in (0, main, i if i else -1):
                 to = -1
@@ -3572,11 +3715,11 @@ def write_sketch(project, folder, meta=None):
             elif kind == "rbtn":  # (the Radio's button: its word and icon; p2 — what it opens)
                 text = (f", {c_string(layer.get('text') or '')}, nullptr, {c_string(chr(ICONS[layer['icon']]))}, 0x{n['c3']:06X}, "
                         f"nullptr, {cfloat(n['p2'])}, {cfloat(n['p3'])}")
-            elif kind == "wface":  # (a watch face's part: the accent in color3; p2 — which)
-                text = f", nullptr, nullptr, nullptr, 0x{n['c3']:06X}, nullptr, {cfloat(n['p2'])}, {cfloat(n['p3'])}"
             elif kind == "piece":  # (a piece: its words, its name; its fields packed — pieces.numbers)
                 text = (f", {c_string(n['t'])}, {c_string(n['u'])}, {c_string(layer['piece'])}, 0x{n['c3']:06X}, nullptr, "
                         f"{cfloat(n['p2'])}, {cfloat(n['p3'])}")
+            elif kind == "facepick":  # (Watch faces: the list — face_deck)
+                text = f", {c_string(layer['text'])}, nullptr, nullptr, 0x000000, nullptr, 0.0f, 0.0f"
             elif kind == "presence":  # (who is home: the two names; p2 — the look, p3 — the demo)
                 text = (f", {c_string(layer['text'])}, {c_string(layer['subtitle'])}, nullptr, 0x000000, nullptr, "
                         f"{cfloat(n['p2'])}, {cfloat(n['p3'])}")
@@ -3596,12 +3739,19 @@ def write_sketch(project, folder, meta=None):
         h += ["};"]
         if not rect:  # (a rectangle's board adds PSRAM to the heap only after the constructors: layers_alloc, from setup())
             h += [f"static FaceRun (&screen{i}_run)[{max(1, len(scr['layers']))}] = face_runs<{max(1, len(scr['layers']))}>();"]
-    h += ["", "static FaceScreen screens[SCREEN_N] = {"]
     # the name: shown by a screen without layers (as HaloWatch's stub of a card) — in the gallery's font: Latin only
-    h += [f"    {{screen{i}_layers, {'nullptr' if rect else f'screen{i}_run'}, {len(scr['layers'])}, "
-          f"{c_string(''.join(c for c in scr['name'] if ' ' <= c <= '~')[:39])}}},  // {scr['name']}" for i, scr in enumerate(screens)]
-    h.append("};")
-    if rect:
+    latin = lambda scr: c_string("".join(c for c in scr["name"] if " " <= c <= "~")[:39])  # noqa: E731
+    if deck:  # (a screen a face: too many for the internal memory — face.h face_table: this list in flash, the screens in PSRAM)
+        h += ["", "static const FaceIn SCREENS_IN[SCREEN_N] = {"]
+        h += [f"    {{screen{i}_layers, {len(scr['layers'])}, {latin(scr)}}},  // {scr['name']}" for i, scr in enumerate(screens)]
+        h += ["};", "#define SCREENS_MADE 1", "static FaceScreen *screens;", "", "static void layers_alloc() {",
+              "  screens = face_table(SCREENS_IN, SCREEN_N);", "}"]
+    else:
+        h += ["", "static FaceScreen screens[SCREEN_N] = {"]
+        h += [f"    {{screen{i}_layers, {'nullptr' if rect else f'screen{i}_run'}, {len(scr['layers'])}, {latin(scr)}}},  // {scr['name']}"
+              for i, scr in enumerate(screens)]
+        h.append("};")
+    if rect and not deck:
         h += ["", "static void layers_alloc() {"]
         h += [f"  screens[{i}].run = face_alloc({max(1, len(scr['layers']))});" for i, scr in enumerate(screens)]
         h.append("}")
@@ -6183,15 +6333,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 rect = is_rect(data.get("board"), data.get("way"))  # (its side: a board's sides may differ)
                 if data.get("type") == "mpart":  # (a part of the GPS map: its look, its size, which of its fonts)
                     try:
-                        spec = map_part_font(data.get("part"), data.get("look"), min(max(float(data.get("scale", 1)), 0.2), 3), int(data.get("n", 0)))
+                        spec = map_part_font(data.get("part"), data.get("look"), min(max(float(data.get("scale", 1)), 0.2), 3), int(data.get("n", 0)), rect)
                     except (TypeError, ValueError):
                         spec = None
                     if not spec:
                         return self.send(400, {"error": "no font"})
                     return self.send(200, cached(("font", spec), lambda: font_blob(spec)), "application/octet-stream")
-                layer, part = clean_layer(data | ({"part": data["vpart"]} if data.get("type") in ("vpart", "tpart") and data.get("vpart") else {})), data.get("part")
-                if layer and layer["type"] in ("vpart", "tpart") and part not in ("icon", "font3", "font4"):
-                    part = None  # (its "part" is which part of Vacuum or Timer it is, not which of its fonts)
+                layer, part = clean_layer(data | ({"part": data["vpart"]} if data.get("type") in ("vpart", "tpart", "wface") and data.get("vpart") else {})), data.get("part")
+                if layer and layer["type"] in ("vpart", "tpart", "wface") and part not in ("icon", "font3", "font4"):
+                    part = None  # (its "part" is which part of Vacuum, Timer or a watch face it is, not which of its fonts)
                 if layer and layer["type"] in ("vpart", "tpart") and isinstance(data.get("fscale"), (int, float)):
                     layer["fscale"] = min(max(float(data["fscale"]), 0.1), 9)  # (its size × its block's)
                 spec = (talk_font(part, layer["tk_qsize"], layer["tk_asize"]) if layer and layer["type"] == "talk" and part in TALK_PARTS
@@ -6514,7 +6664,7 @@ def main():
         with open(sys.argv[sys.argv.index("--rect-conf") + 1], "w", encoding="utf-8") as f:
             f.write(cyj(RECT_FONTS + [line for lines in RECT_APP_FONTS.values() for line in lines]) + "\n")
         return
-    small = (compact_fonts(RECT_FONTS + [line for key, lines in RECT_APP_FONTS.items() if key not in COMPACT_APP_FONTS for line in lines])
+    small = (compact_fonts(RECT_FONTS + [line for key, lines in RECT_APP_FONTS.items() if key not in COMPACT_APP_FONTS and key not in ("gpsmap", "mappick") for line in lines])
              + COMPACT_FONTS + [line for lines in COMPACT_APP_FONTS.values() for line in lines])
     if "--compact-conf" in sys.argv:  # (engine/build.sh: a small rectangle's — the same, at its sizes, and its own)
         with open(sys.argv[sys.argv.index("--compact-conf") + 1], "w", encoding="utf-8") as f:

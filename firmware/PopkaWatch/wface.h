@@ -19,9 +19,11 @@
 //           plaque, the battery's cells, the weather on a cut plaque, "SYS//OK" with a blinking block
 //   WF_TM*  terminal: the tabs, the mono clock with a cursor blinking once a second, the rows DATE, WX, PWR
 //   WF_DT*  dots and glyphs: the time of round dots, the date, the percent, the glyph strips (the long one — the
-//           battery, the short one breathes in four steps, the red dot blinks), the weather in dots, the sky's word
+//           battery, the short one breathes in four steps, the red dot blinks — drawn by wfglyph.h), the weather in dots, the
+//           sky's word
 //   WF_NN*  neon sign: tube letters (outlines with a glow baked into the font: halo_assets.py +tube) — the clock (its
 //           last digit flickers now and then), the date, the weather, the battery
+// and the fourteen faces of dots, strips and glyphs (24 Dec 2026): their 35 pieces — wfglyph.h (from WF_DOTTIME on).
 // What moves steps a few times a second at most, in a small place, and stands still in Always On and on the way there
 // (fc_calm) — as the stars and the agent do.
 // The layer (FaceLayer): dx, dy — moved from the screen's middle; k — its size; color — its ink, color2 — the dim ink
@@ -29,16 +31,30 @@
 // Light for the watch: Halo's items (only what changed goes to the panel), its numbers are read once a second, nothing
 // moves by itself — the face is redrawn when the minute, the weather or the battery changes. It reads the clock, the
 // weather the firmware already has (weather.h) and the power chip's battery (halo_battery): no wake-ups, no radio of
-// its own. Fonts: studio.py WATCH_APP_FONTS["wface"] (gl_wf_*). Included from face.h (HAS_WFACE: FN_WFACE in config.h —
-// a project with the layer; the editor's page always).
+// its own. Fonts: studio.py WATCH_APP_FONTS["wface"] (gl_wf_*); a piece of wfglyph.h with letters — its layer's own font.
+// Included from face.h (HAS_WFACE: FN_WFACE in config.h — a project with the layer; the editor's page always).
 
 enum : uint8_t { WF_WXROW, WF_BATPILL, WF_WXSTACK, WF_DATESTACK, WF_PXCLOCK, WF_PXDATE, WF_PXBAT, WF_PXWX, WF_DATELINE,
                  WF_FRAME, WF_PCT, WF_WCLOCK,
                  WF_CYCLOCK, WF_CYDATE, WF_CYBAT, WF_CYWX, WF_CYDECO, WF_TMTABS, WF_TMCLOCK, WF_TMDATE, WF_TMWX, WF_TMPWR,
                  WF_DTCLOCK, WF_DTDATE, WF_DTPCT, WF_DTGLYPH, WF_DTWX, WF_DTWORD, WF_NNCLOCK, WF_NNDATE, WF_NNWX, WF_NNBAT,
+                 // (wfglyph.h: the clocks, the dates, the weather, the battery, the rest)
+                 WF_DOTTIME, WF_TALLTIME, WF_THINTIME, WF_COIL, WF_ARROWS, WF_STARCLOCK, WF_ORBITS, WF_HANDS, WF_TILETIME,
+                 WF_DOTLINE, WF_TEXTDATE, WF_RIMWEEK, WF_DISCDATE, WF_MONTH, WF_DOTSKY, WF_LINESKY, WF_TILESKY, WF_DISCDEG,
+                 WF_SLASHBAT, WF_SQBAT, WF_RIMBAT, WF_RINGBAT, WF_PLANETBAT, WF_STARBAT, WF_ORBBAT, WF_RIMDOTS, WF_TILEBAT,
+                 WF_RIMHOURS, WF_HILL, WF_DAYRIM, WF_SECONDS, WF_RIBBON, WF_ORBSUN, WF_PLANET, WF_NIGHTSKY,
                  WF_PARTS };
-static const uint8_t WF_ITEMS[WF_PARTS] = {3, 5, 3, 2, 110, 1, 11, 120, 2, 16, 1, 1,
-                                           2, 7, 9, 8, 2, 8, 2, 2, 3, 12, 110, 1, 1, 4, 70, 1, 2, 1, 2, 5};
+// Which of them this firmware has (FN_WFACE): 1 — those above with their twenty fonts (0.5 MB), 2 — wfglyph.h's (with
+// WF_DTGLYPH: it has no letters), 3 — both
+#ifdef __EMSCRIPTEN__
+#define WF_LETTERS 1
+#define WF_GLYPHS 1
+#else
+#define WF_LETTERS (FN_WFACE & 1)
+#define WF_GLYPHS (FN_WFACE & 2)
+#endif
+static const uint8_t WF_ITEMS[WF_DOTTIME] = {3, 5, 3, 2, 110, 1, 11, 120, 2, 16, 1, 1,
+                                           2, 7, 9, 8, 2, 8, 2, 2, 3, 12, 110, 1, 1, 0, 70, 1, 2, 1, 2, 5};
 static const uint32_t WF_OFF = 0x2A2823, WF_GREEN = 0x6DD58C, WF_RED = 0xFF6B5E;
 // The Dock (power.h: Always On with the cable's power): every part in one colour. dock_k: 0 — the parts' own colours …
 // 1 — the dock's; a colour keeps its brightness (its brightest channel): white — the dock's colour in full, grey —
@@ -52,6 +68,7 @@ static inline uint32_t wf_tint(uint32_t c) {
   const int k = (int)(dock_k * 256), tr = (int)(d >> 16 & 255) * m >> 16, tg = (int)(d >> 8 & 255) * m >> 16, tb = (int)(d & 255) * m >> 16;
   return (uint32_t)(r + ((tr - r) * k >> 8)) << 16 | (uint32_t)(g + ((tg - g) * k >> 8)) << 8 | (uint32_t)(b + ((tb - b) * k >> 8));
 }
+#if WF_LETTERS
 extern const HaloFont gl_wf_t27, gl_wf_b26, gl_wf_b34, gl_wf_n50, gl_wf_t22, gl_wf_m23, gl_wf_n20, gl_wf_w94, gl_wf_ic34,
     gl_wf_ic46, gl_wf_cy172, gl_wf_cy21, gl_wf_cy25, gl_wf_m17, gl_wf_m19, gl_wf_m122, gl_wf_m21, gl_wf_nn146, gl_wf_nn30,
     gl_wf_nn34;  // (studio.py WATCH_APP_FONTS)
@@ -64,6 +81,7 @@ static const HaloFont *const WF_FONT[WFF_N] = {&gl_wf_t27, &gl_wf_b26, &gl_wf_b3
 static const bool WF_DIGITS[WFF_N] = {0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 1};
 static float wf_mid[WFF_N], wf_ic_mid[2];
 static bool wf_mids;
+#endif
 
 // The sky: partly, clear, cloudy, rain, snow — Material Symbols' outlined glyphs (gl_wf_ic*), the word
 enum : uint8_t { WFS_PARTLY, WFS_SUN, WFS_CLOUD, WFS_RAIN, WFS_SNOW, WFS_N };
@@ -85,6 +103,7 @@ static inline const char *wf_dow(int d) { return TR(FL_WFACE, WF_DOW[d], WF_DOW_
 static inline const char *wf_dow3(int d) { return TR(FL_WFACE, WF_DOW3[d], RU_WD2[d]); }
 static inline const char *wf_mon3(int m) { return TR(FL_WFACE, WF_MON3[m], RU_MON3[m]); }
 
+#if WF_LETTERS
 // 5 × 7 glyphs of squares (a row a string, '#' — a square): the digits, ':', the minus, the plus, the degree
 static const char *const WF_PX_DIGIT[10][7] = {
     {".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."}, {"..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."},
@@ -102,6 +121,7 @@ static const char *const WF_PX_SKY[WFS_N][10] = {
     {"....###....", "...#####...", ".#########.", "###########", "###########", ".#########.", nullptr},
     {"....###....", "...#####...", ".#########.", "###########", ".#########.", "...........", "..#..#..#..", ".#..#..#...", nullptr},
     {"....###....", "...#####...", ".#########.", "###########", ".#########.", "...........", "..#...#...#", "...........", "#...#...#..", nullptr}};
+#endif
 
 // What the parts show now: read once a second for all of them
 struct WfNow {
@@ -111,8 +131,51 @@ struct WfNow {
   bool chg;
   uint8_t sky;
   char deg[8];  // "-3°", "--°"
+  // (wfglyph.h: the seconds, the hour with its minutes, the sun)
+  uint32_t sec_ms;       // the frames' clock at this second's start
+  int sec;
+  float hr, rise, set;   // the hour now, the sunrise and the sunset where the watch is, by the clock on the wall
+  bool day;
+  float part;            // how much of the day (at night — of the night) is gone: 0 … 1
 };
 static WfNow wf_now;
+#ifdef __EMSCRIPTEN__
+static int wf_made_up = 86;  // the page's battery, % (under 0 — so much and charging): the command wface
+static void wf_command(const char *a) { wf_made_up = *a ? atoi(a) : 86, wf_now.at = 0; }
+#endif
+#if WF_GLYPHS
+// When the sun rises and sets today at the weather's first city: the day of the year and the place on the globe, good to a
+// few minutes; once a day. No city yet — New York's latitude, noon at twelve
+static void wf_sun(time_t now) {
+  static int32_t of = -1;
+  static float at_lat, at_lon;
+  const struct tm &t = wf_now.t;
+  float lat = 40.7f, lon = 1000;
+#ifndef __EMSCRIPTEN__  // (the editor's page: a made-up day)
+  if (wx_city[0].lat != 0 || wx_city[0].lon != 0) lat = wx_city[0].lat, lon = wx_city[0].lon;
+#endif
+  const int32_t day = (t.tm_year * 366 + t.tm_yday) * 2 + (t.tm_isdst > 0);
+  if (day == of && lat == at_lat && lon == at_lon) return;
+  of = day, at_lat = lat, at_lon = lon;
+  const float B = 2 * HALO_PI * (t.tm_yday - 80) / 365, late = 9.87f * sinf(2 * B) - 7.53f * cosf(B) - 1.5f * sinf(B);  // (min)
+  float noon = 12 + (t.tm_isdst > 0) - late / 60;
+  if (lon <= 180) {  // (the clock's offset from Greenwich)
+    struct tm g;
+    gmtime_r(&now, &g);
+    int off = (t.tm_hour - g.tm_hour) * 60 + t.tm_min - g.tm_min;
+    if (t.tm_yday != g.tm_yday) off += (t.tm_year != g.tm_year ? t.tm_year > g.tm_year : t.tm_yday > g.tm_yday) ? 1440 : -1440;
+    noon = 12 - lon / 15 + off / 60.0f - late / 60;
+  }
+  const float lat_r = fmaxf(-65, fminf(65, lat)) * (HALO_PI / 180);  // (nearer the poles there are days with no sunset)
+  const float decl = -23.44f * (HALO_PI / 180) * cosf(2 * HALO_PI / 365 * (t.tm_yday + 11));
+  const float half = acosf(fmaxf(-1, fminf(1, -tanf(lat_r) * tanf(decl)))) * (12 / HALO_PI) + 0.08f;  // (the disc, the air: 5 min)
+  wf_now.rise = fmaxf(0.1f, fminf(23, noon - half)), wf_now.set = fmaxf(wf_now.rise + 0.5f, fminf(23.9f, noon + half));
+}
+static float wf_seconds(uint32_t ms) {  // this minute's seconds with their part (ms — the frames' clock now)
+  const uint32_t d = ms - wf_now.sec_ms;
+  return wf_now.sec + (d < 999 ? d * 0.001f : 0.999f);
+}
+#endif
 // Read again once a real second, by the wall clock — not by halo_ms: that is the frames' clock, it steps at most 0.1 s a
 // frame, and Always On draws a frame or two a minute — the minute was read again only every ~10 minutes (10 Dec 2026,
 // on the hand: Always On showed :33 at :40, a tap brought :40; the log: most minute wake-ups drew nothing)
@@ -122,9 +185,17 @@ static void wf_read() {
   const int was = wf_now.at ? wf_now.t.tm_min : -1;
   wf_now.at = (uint32_t)now ? (uint32_t)now : 1;
   localtime_r(&now, &wf_now.t);
+#if WF_GLYPHS
+  wf_sun(now);
+  wf_now.sec = wf_now.t.tm_sec, wf_now.sec_ms = halo_ms();
+  wf_now.hr = wf_now.t.tm_hour + wf_now.t.tm_min / 60.0f;
+  const float hr = wf_now.hr, up = wf_now.rise, down = wf_now.set;
+  wf_now.day = hr >= up && hr < down;
+  wf_now.part = wf_now.day ? (hr - up) / (down - up) : (hr < down ? hr + 24 - down : hr - down) / (24 - down + up);
+#endif
   if (fc_calm && was >= 0 && was != wf_now.t.tm_min) fc_aod_shown++;  // (Always On's check: face.h)
 #ifdef __EMSCRIPTEN__
-  wf_now.pct = 86, wf_now.chg = false;  // (the editor's made-up battery)
+  wf_now.pct = abs(wf_made_up), wf_now.chg = wf_made_up < 0;  // (the editor's made-up battery)
 #else
   const HaloBattery b = halo_battery();  // (the power chip's last reading: no bus traffic of its own)
   wf_now.pct = b.ok && b.percent >= 0 ? (b.percent > 100 ? 100 : b.percent) : -1, wf_now.chg = b.charging;
@@ -141,13 +212,23 @@ static inline uint32_t wf_bat_col(uint32_t own) {  // charging — green, low �
   return wf_now.chg ? WF_GREEN : wf_now.pct >= 0 && wf_now.pct < 20 ? WF_RED : own;
 }
 
+struct GfList;  // (wfglyph.h: up to a thousand dots and strips)
 struct WfRun {
   uint8_t part, n;
   bool vis, sig_ok;
   uint32_t sig;  // what the last layout was made of (wf_sig): the same — nothing to lay out again (9 Dec 2026)
-  char a[16], b[32], c[8];  // (b: Russian — two bytes a letter)
+  char a[16], b[48], c[8];  // (b: Russian — two bytes a letter)
   HaloItem *it;  // n of them, after the struct
+  // (wfglyph.h: its list, after the items; the middles of its own fonts; a date out from under the minute hand, and when
+  // it went)
+  GfList *g;
+  float mid, mid2;
+  bool aside;
+  uint32_t gone;
 };
+#if WF_GLYPHS
+#include "wfglyph.h"
+#endif
 
 static void wf_layer_free(FaceRun &R) {
   WfRun *P = R.wf;
@@ -160,7 +241,17 @@ static void wf_layer_build(const FaceScreen &S, int i) {
   const FaceLayer &L = S.layers[i];
   FaceRun &R = S.run[i];
   const int part = L.p2 < 0 ? 0 : L.p2 > WF_PARTS - 1 ? WF_PARTS - 1 : (int)(L.p2 + 0.5f);
-  const size_t size = sizeof(WfRun) + WF_ITEMS[part] * sizeof(HaloItem);
+#if WF_GLYPHS
+  const int items = gf_has(part) ? gf_spec(part).items : WF_ITEMS[part];
+  const size_t size = sizeof(WfRun) + items * sizeof(HaloItem) + gf_room_of(part);
+#else
+  if (part >= WF_DOTTIME || part == WF_DTGLYPH) return;  // (not in this firmware)
+  const int items = WF_ITEMS[part];
+  const size_t size = sizeof(WfRun) + items * sizeof(HaloItem);
+#endif
+#if !WF_LETTERS
+  if (!gf_has(part)) return;
+#endif
 #ifdef __EMSCRIPTEN__
   void *m = calloc(1, size);
 #else
@@ -169,15 +260,21 @@ static void wf_layer_build(const FaceScreen &S, int i) {
 #endif
   if (!m) return;
   WfRun &P = *(R.wf = (WfRun *)m);
-  P.part = part, P.n = WF_ITEMS[part], P.it = (HaloItem *)(&P + 1);
+  P.part = part, P.n = items, P.it = (HaloItem *)(&P + 1);
   for (int j = 0; j < P.n; j++) new (&P.it[j]) HaloItem();
+#if WF_GLYPHS
+  if (gf_has(part)) gf_build(L, P, P.it + items);
+#endif
+#if WF_LETTERS
   if (!wf_mids) {
     wf_mids = true;
     for (int f = 0; f < WFF_N; f++) wf_mid[f] = halo_text_mid(*WF_FONT[f], WF_DIGITS[f] ? "0258" : "ABEFHKMNT0258");
     wf_ic_mid[0] = halo_text_mid(gl_wf_ic34, WF_SKY_IC[WFS_CLOUD]) , wf_ic_mid[1] = halo_text_mid(gl_wf_ic46, WF_SKY_IC[WFS_CLOUD]);
   }
+#endif
 }
 
+#if WF_LETTERS
 // ---------- Items (through the view) ----------
 static void wf_rect(HaloItem &it, float x0, float y0, float x1, float y1, float r, uint32_t col, float a, const HaloView &v) {
   it.kind = HI_RRECT, it.x = (x0 + x1) * 0.5f, it.y = (y0 + y1) * 0.5f, it.w = x1 - x0, it.h = y1 - y0, it.r = r;
@@ -292,7 +389,6 @@ static uint32_t wf_tick(int part, uint32_t ms) {
   switch (part) {
     case WF_CYCLOCK: { const uint32_t ph = ms % 5000; return ph < 4600 ? 0 : 1 + ((ph - 4600) / 134 > 2 ? 2 : (ph - 4600) / 134); }
     case WF_CYDECO: case WF_TMCLOCK: return (ms / 500) & 1;
-    case WF_DTGLYPH: return ((ms / 750) & 3) * 2 + ((ms / 1000) & 1);
     case WF_NNCLOCK: { const uint32_t ph = ms % 6000; return ph >= 180 && ph < 300 ? 1 : ph >= 480 && ph < 600 ? 2 : ph >= 3120 && ph < 3240 ? 3 : 0; }
     default: return 0;
   }
@@ -321,8 +417,13 @@ static uint32_t wf_sig(const FaceLayer &L, int part, float a, const HaloView &v,
   for (size_t i = 0; i < sizeof k; i++) h = (h ^ b[i]) * 16777619u;
   return h;
 }
+#endif
 
 static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
+#if WF_GLYPHS
+  if (S.run[i].wf && gf_has(S.run[i].wf->part)) return gf_layout(S, i, a, v);
+#endif
+#if WF_LETTERS
   const FaceLayer &L = S.layers[i];
   FaceRun &R = S.run[i];
   WfRun *Pp = R.wf;
@@ -555,15 +656,6 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
     case WF_DTPCT:
       wf_text(P.it[n++], WFF_M21, P.a, ax - wf_width(WFF_M21, P.a, s, 3) / 2, ay, s, ink, a, v, 3);
       break;
-    case WF_DTGLYPH: {  // 378 wide: the battery's strip, 10, a strip of 64 breathing in four steps, 10, the red dot
-      static const float BREATH[4] = {1, 0.6f, 0.25f, 0.6f};
-      const float x = ax - 189 * s, y0 = ay - 6 * s, y1 = ay + 6 * s, r = 6 * s;
-      wf_rect(P.it[n++], x, y0, x + 282 * s, y1, r, 0x262626, a, v);
-      wf_rect(P.it[n++], x, y0, x + fmaxf(12, 282 * pc) * s, y1, r, wf_bat_col(ink), N.pct > 0 ? a : 0, v);
-      wf_rect(P.it[n++], x + 292 * s, y0, x + 356 * s, y1, r, ink, a * (fc_calm ? 1 : BREATH[(ms / 750) & 3]), v);
-      wf_dot(P.it[n++], x + 372 * s, ay, r, acc, (ms / 1000) & 1 ? 0 : a, v);
-      break;
-    }
     case WF_DTWX: {  // the sky's icon, 16, the degrees in round dots (cells of 6, 1.5 between)
       const float cell = 6 * s, gap = 1.5f * s, wi = halo_text_width(gl_wf_ic34, WF_SKY_IC[N.sky]) * s;
       const float wt = wf_px_cells(N.deg) * cell - gap, x = ax - (wi + 16 * s + wt) / 2;
@@ -612,10 +704,14 @@ static void wf_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
   for (int j = n; j < P.n; j++)
     if (P.it[j].shown || P.it[j].alpha > 0) P.it[j].alpha = 0, halo_view_commit(P.it[j], v);
   for (int j = 0; j < n; j++) box_add(R.box, P.it[j]);
+#endif
 }
 
 static void wf_draw(const FaceScreen &S, int i) {
   const WfRun *P = S.run[i].wf;
   if (!P || !P->vis) return;
+#if WF_GLYPHS
+  if (gf_has(P->part)) return gf_draw_part(*P);
+#endif
   for (int j = 0; j < P->n; j++) halo_item_draw(P->it[j]);
 }

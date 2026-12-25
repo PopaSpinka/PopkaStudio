@@ -181,12 +181,21 @@ static void gw_circle(HaloItem &it, float cx, float cy, float r, float sc, uint3
   it.on_black = on_black, it.on = nullptr;
 }
 
+#if HAS_FACEPICK
+extern const HaloFont gl_fp_n22;
+static const char *fp_card_sub(const FaceLayer &L);  // (facepick.h: Watch faces' card — the name of the face that is on)
+static bool fp_opens(const FaceLayer &L);            // (… is it that card)
+#endif
 // Where each tile stands (gal_rebuild): two columns, a tall tile every fourth (and the live weather) — each into the
 // shorter column; the page's height
 static float gw_place(const FaceScreen &S, RgCell *cell, int n) {
   float hl = 0, hr = 0;
   for (int c = 0; c < n; c++) {
+#if HAS_FACEPICK  // (Watch faces: a name under its title, no number for a tall tile — always a small one)
+    const bool big = (c % 4 == 0 && !fp_opens(S.layers[cell[c].layer])) || (c == 0 && rg_live(S.layers[cell[c].layer]));
+#else
     const bool big = c % 4 == 0 || (c == 0 && rg_live(S.layers[cell[c].layer]));
+#endif
     const float h = big ? 210 : 100;
     const bool right = hr < hl;
     cell[c].x = right ? GW_COL_R : GW_COL_L, cell[c].y = GW_BENTO_TOP + (right ? hr : hl), cell[c].w = GW_COL_W, cell[c].h = h;
@@ -374,7 +383,11 @@ static void gw_card(const FaceScreen &S, int i, GalRun &g, int c, float a, const
   HaloItem *it = R.g;
   const bool live = c == 0 && rg_live(L);
   const char *icon = live ? RG_WX_GLYPH[wx_day(0).kind & 3] : gl_str(L.icon);
+#if HAS_FACEPICK
+  const char *title = gl_str(L.text), *sub = fp_card_sub(L) ? fp_card_sub(L) : gl_str(L.sub), *val = g.val[c];
+#else
   const char *title = gl_str(L.text), *sub = gl_str(L.sub), *val = g.val[c];
+#endif
   const bool hv = val[0] != 0;
   const uint32_t acc = L.color;
   const float k = 1 - 0.05f * halo_clamp01(g.press[c].s.x);  // a press: the tile a little smaller
@@ -388,6 +401,10 @@ static void gw_card(const FaceScreen &S, int i, GalRun &g, int c, float a, const
   } else if (y <= HALO_H && y + h >= 0) {
     const float cx = q.x + w * 0.5f, cy = y + h * 0.5f, hw = w * 0.5f, hh = h * 0.5f;
     if (h < 150) {
+#if HAS_FACEPICK
+      const char *const on = fp_card_sub(L);
+      const bool hv = on || val[0];
+#endif
       gw_rrect(it[0], cx, cy, w, h, GW_BENTO_R, k, L.color2, a);
 #ifdef HALO_WATCH  // held tall (a column 186 wide): the icon at the top left, the number at the top right, the title under them
       gw_circle(it[1], cx + (40 - hw) * k, cy + (36 - hh) * k, 24, k, acc, a);
@@ -399,6 +416,13 @@ static void gw_card(const FaceScreen &S, int i, GalRun &g, int c, float a, const
       gw_text(it[2], gl_w_ic30, icon, gw_m_ic30, 1, it[1].x, cy, k, GW_INK, a, &it[1]);
       gw_text(it[3], gl_t24, title, gw_m_t24, 0, cx + (84 - hw) * k, cy - (hv ? 14 : 0) * k, k * gw_fit(title, w - 96), GW_TEXT, a, &it[0]);
       if (hv) gw_text(it[4], gl_gw_n22, val, gw_m_n22, 0, cx + (84 - hw) * k, cy + 16 * k, k, acc, a, &it[0]);
+#if HAS_FACEPICK
+      if (on) {  // (a name, not a number: letters, as wide as it can be)
+        const float tw = (float)halo_text_width(gl_fp_n22, on);
+        it[4].font = &gl_fp_n22, it[4].text = on, it[4].scale = tw > w - 96 ? k * fmaxf(0.7f, (w - 96) / tw) : k;
+        it[4].y = cy + 16 * k + (gl_fp_n22.line / 2.0f - gw_m_n22) * it[4].scale;
+      }
+#endif
 #endif
     } else {
 #ifdef HALO_WATCH  // held tall (a column 186 wide): the icon above the title — beside it a long one ran into it

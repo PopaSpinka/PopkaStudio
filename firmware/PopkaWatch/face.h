@@ -129,7 +129,8 @@ enum : uint8_t {
                 // colors — the screen's Agent draws it (talk.h TKP_*); itself it draws nothing
   FL_MPART,     // a part of the GPS map (the arrow, the route, the panel, the speed…; gpsmap.h GMP_*): the studio's page
                 // only — its frame in the editor; the board gets what the parts say as one string (config.h GPSMAP_PARTS)
-  FL_MAPPICK    // the GPS map's picker, a screen of its own: Interface or Theme — p2 (mappick.h)
+  FL_MAPPICK,   // the GPS map's picker, a screen of its own: Interface or Theme — p2 (mappick.h)
+  FL_FACEPICK   // Watch faces: the deck of the faces picked in the studio, a screen of its own (facepick.h; the 2.06 held wide)
 };
 static inline bool fl_wxw(uint8_t k) {  // a weather widget (wxwidgets.h)
   return k >= FL_WXDIGITS && k <= FL_WXWEEK;
@@ -163,7 +164,12 @@ static inline bool fl_rpart(uint8_t k) {  // a part of the Radio's main screen
 #endif
 // GPS map (gpsmap.h): in a firmware whose project has it (FN_GPSMAP, config.h), always in the round page; its data —
 // gpsmap_data.h (the centre of Manhattan from OpenStreetMap)
-#if defined(HALO_ROUND) && __has_include("gpsmap_data.h") && (defined(__EMSCRIPTEN__) || (defined(FN_GPSMAP) && FN_GPSMAP))
+#if defined(HALO_ROUND) || (defined(HALO_P4_LCD7) && !defined(HALO_P4_TALL))  // (the 7-inch, held wide: 24 Dec 2026)
+#define GM_GLASS 1
+#else
+#define GM_GLASS 0
+#endif
+#if GM_GLASS && __has_include("gpsmap_data.h") && (defined(__EMSCRIPTEN__) || (defined(FN_GPSMAP) && FN_GPSMAP))
 #define HAS_GPSMAP 1
 #endif
 #ifndef HAS_GPSMAP
@@ -203,6 +209,13 @@ template <class T> static T &pw_cold() {  // (zeros; before setup() too: this co
 #define HAS_WFACE 1
 #else
 #define HAS_WFACE 0
+#endif
+// Watch faces (facepick.h): in a firmware whose project has the deck (FN_FACEPICK, config.h), always in the page of the
+// watch held wide
+#if HAS_WFACE && defined(HALO_WATCH_WIDE) && defined(HALO_BOARD_AMOLED206) && (defined(__EMSCRIPTEN__) || (defined(FN_FACEPICK) && FN_FACEPICK))
+#define HAS_FACEPICK 1
+#else
+#define HAS_FACEPICK 0
 #endif
 // Agent (talk.h): in a firmware whose project has it (FN_TALK, config.h), always in a rectangular watch's page (its
 // fonts are the watch's: WATCH_APP_FONTS)
@@ -406,6 +419,24 @@ static FaceRun *face_alloc(int n) {
   for (int i = 0; i < n; i++) new (p + i) FaceRun();
   return p;
 }
+// A project with Watch faces (facepick.h) has a screen a face — up to forty: 164 bytes each and 76 a layer, internal memory
+// the phone's visits have not got to spare. Its screens are a list in flash (layers.h: FaceIn), made into PSRAM here
+struct FaceIn {
+  const FaceLayer *layers;
+  int n;
+  const char *name;
+};
+static FaceScreen *face_table(const FaceIn *in, int n) {
+  FaceScreen *S = (FaceScreen *)heap_caps_calloc(n, sizeof(FaceScreen), MALLOC_CAP_SPIRAM);
+  for (int i = 0; i < n; i++) {
+    new (S + i) FaceScreen();
+    const int m = in[i].n > 0 ? in[i].n : 1;
+    S[i].layers = (FaceLayer *)heap_caps_malloc(m * sizeof(FaceLayer), MALLOC_CAP_SPIRAM);
+    memcpy((void *)S[i].layers, in[i].layers, m * sizeof(FaceLayer));
+    S[i].run = face_alloc(m), S[i].n = in[i].n, S[i].name = in[i].name;
+  }
+  return S;
+}
 #endif
 #include "layers.h"  // screens[SCREEN_N]: 0 — the watch face, then the screens it opens
 // Steps — only in a firmware with a Steps layer (FN_STEPS, written by the editor), always in the editor's page
@@ -435,7 +466,11 @@ static FaceRun *face_alloc(int n) {
 #define HAS_SHADE 0
 #endif
 
+#ifdef SCREENS_MADE  // (layers.h of a project with Watch faces: made in layers_alloc())
+static FaceScreen *&face_scr = screens;
+#else
 static FaceScreen *face_scr = screens;  // (the editor's page swaps in its own: engine/studio_api.h)
+#endif
 static int face_scr_n = SCREEN_N;
 static int face_over = -1;  // the screen open over the face now
 #define NAV_LEVELS 5        // the gallery and up to 4 screens over it (lib/Halo: NAV_MAX)
@@ -601,6 +636,14 @@ static bool face_over_others(const FaceScreen &S, int i);  // (below: does a lay
 #include "pixelart.h"  // pixel art
 #if defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)
 #include "gallery_value.h"  // a gallery card's number in the looks of the rectangular watch (gallery_wide.h)
+#endif
+#if HAS_FACEPICK  // (it builds, lays out and draws whole screens: a picked face, the cards' pictures)
+static void face_layer_build(const FaceScreen &S, int i);
+static void face_layer_clear(FaceRun &R);
+static bool face_layer_rebuild(const FaceLayer &was, const FaceLayer &L);
+static void screen_layout(int s, const HaloView &v);
+static void screen_draw(int s);
+#include "facepick.h"    // Watch faces
 #endif
 #if HAS_SHADE  // (shade_rect.h or shade_watch.h, at the end of this file)
 static int shade_index(const FaceScreen &S);
@@ -790,6 +833,9 @@ static void face_layer_build(const FaceScreen &S, int i) {
 #if HAS_WFACE
   if (L.kind == FL_WFACE) return wf_layer_build(S, i);
 #endif
+#if HAS_FACEPICK
+  if (L.kind == FL_FACEPICK) return fp_layer_build(S, i);
+#endif
 #if HAS_MORPH
   if (L.kind == FL_MORPH) return mo_layer_build(S, i);
 #endif
@@ -900,6 +946,9 @@ static bool face_layer_rebuild(const FaceLayer &was, const FaceLayer &L) {
 #if HAS_GPSMAP
   if (L.kind == FL_MPART || L.kind == FL_MAPPICK) return was.kind != L.kind;
 #endif
+#if HAS_FACEPICK
+  if (L.kind == FL_FACEPICK) return was.kind != L.kind;
+#endif
 #if HAS_PIECES
   if (L.kind == FL_PIECE) return was.kind != L.kind;  // (a piece reads its numbers every frame; another one — studio_set)
 #endif
@@ -952,6 +1001,12 @@ static void face_build() {
 #endif
 #if HAS_PIECES
   halo_command("piece", pc_command);  // piece <its name> <words> — to that piece (piece.h: command())
+#endif
+#if HAS_FACEPICK
+  halo_command("faces", fp_command);  // faces — the deck: what is in it, the pictures; faces N — face N on (facepick.h)
+#endif
+#if HAS_WFACE && defined(__EMSCRIPTEN__)
+  halo_command("wface", wf_command);  // wface 40 — the page's battery at 40 %, wface -40 — charging (wface.h)
 #endif
   halo_command("wx", [](const char *a) { fc_cmd_wx = *a ? atoi(a) : -2; });  // wx N — a demo day; wx — the real weather
   halo_command("demo", [](const char *) { fc_cmd_demo = true; });
@@ -1015,8 +1070,15 @@ static void face_tick(float dt) {
       face_set_all(FL_DATE, fc_date, !fc_still);
     }
   }
-  for (int k = 0; k < face_scr_n; k++)
-    for (int i = 0; i < face_scr[k].n; i++) halo_roll_update(face_scr[k].run[i].roll, dt);
+  // The rolling digits of every screen — while any rolls (standing still, only to be looked at, they took 0.3 ms of every
+  // frame on the 2.06: hundreds of layers in the PSRAM); a look four times a second all the same
+  static bool rolls = true;
+  static uint32_t sets;
+  if (rolls || sets != halo_roll_sets || now_check) {
+    rolls = false, sets = halo_roll_sets;
+    for (int k = 0; k < face_scr_n; k++)
+      for (int i = 0; i < face_scr[k].n; i++) rolls |= halo_roll_update(face_scr[k].run[i].roll, dt);
+  }
   wx_tick(dt);
   wg_tick();
 #if HAS_SCLOCK
@@ -1052,7 +1114,11 @@ static void screen_layout(int s, const HaloView &v_in) {
 static void screen_layout(int s, const HaloView &v) {
 #endif
   if (s < 0 || s >= face_scr_n) return;
+#if HAS_FACEPICK
+  FaceScreen &S = fp_shot ? *fp_shot : face_scr[s];  // (a face laid out for its card's picture: facepick.h)
+#else
   FaceScreen &S = face_scr[s];
+#endif
 #if HAS_TALK
   if (s == 0 && tk_away()) tk_layout(S, -1, 1, HaloView());  // (the Agent on a screen of its own: over the home all the same)
 #endif
@@ -1173,6 +1239,12 @@ static void screen_layout(int s, const HaloView &v) {
       continue;
     }
 #endif
+#endif
+#if HAS_FACEPICK
+    if (L.kind == FL_FACEPICK) {
+      fp_layout(S, i, L.hidden ? 0 : 1, v);
+      continue;
+    }
 #endif
 #if HAS_WFACE
     if (L.kind == FL_WFACE) {
@@ -1312,7 +1384,11 @@ static void screen_layout(int s, const HaloView &v) {
 // first of them in the list)
 static void screen_draw(int s) {
   if (s < 0 || s >= face_scr_n) return;
+#if HAS_FACEPICK
+  const FaceScreen &S = fp_shot ? *fp_shot : face_scr[s];
+#else
   const FaceScreen &S = face_scr[s];
+#endif
 #if HAS_TALK
   if (!S.n && s == 0 && tk_away()) return tk_draw(S, tk_layer);  // (an empty home: only the Agent over it)
 #endif
@@ -1411,6 +1487,10 @@ static void screen_draw(int s) {
       mp_draw(S, i);
 #endif
 #endif
+#if HAS_FACEPICK
+    } else if (L.kind == FL_FACEPICK) {
+      fp_draw(S, i);
+#endif
 #if HAS_WFACE
     } else if (L.kind == FL_WFACE) {
       wf_draw(S, i);
@@ -1486,9 +1566,15 @@ static int screen_pages(const FaceScreen &S) {
 
 // ---------- The face and the screen over it (lib/Halo's navigation, as on HaloWatch) ----------
 static void face_layout(const HaloView &v) {
+#if HAS_FACEPICK
+  if (fp_growing()) return fp_grow_layout();  // (a face picked in the deck, on its way to the whole glass: facepick.h)
+#endif
   screen_layout(0, v);
 }
 static void face_draw() {
+#if HAS_FACEPICK
+  if (fp_growing()) return fp_grow_draw();
+#endif
   screen_draw(0);
 }
 // Opened: the values in place (no rolling), the first page — as HaloWatch's weather_enter; the list from its top — as
@@ -1506,6 +1592,9 @@ static void screen_enter(int s) {
 #if HAS_MAPPICK
   mp_enter(S);
 #endif
+#if HAS_FACEPICK
+  fp_enter(S);
+#endif
 }
 // Still and on top: paging, if it has pages; the list, if it has one (depth — in lib/Halo's stack, -1 — over the face)
 static void screen_update(int s, float dt, int depth) {
@@ -1516,6 +1605,9 @@ static void screen_update(int s, float dt, int depth) {
   settings_update(S, dt);
 #if HAS_MAPPICK
   mp_update(S, dt);
+#endif
+#if HAS_FACEPICK
+  fp_update(S, dt);
 #endif
 #ifndef HALO_ROUND
   dv_rect_update(S, dt);
@@ -1581,6 +1673,9 @@ static bool layer_rect(const FaceScreen &S, int i, float &x, float &y, float &w,
 // Only while the face is on screen and still: a layer with a link opens its screen over the face (the top one under the
 // finger); a tap anywhere else does nothing
 static void face_update(float) {
+#if HAS_FACEPICK
+  if (fp_growing()) return;
+#endif
   const HaloFinger &f = halo_finger;
   if (!f.tap || f.owner) return;
   const FaceScreen &S = face_scr[0];

@@ -17,7 +17,7 @@ You pick the board when you create a project, and each project is for one board.
 | [WT32-SC01 Plus](#wireless-tag-wt32-sc01-plus) | | | | | | |
 | [LCD 4B](#waveshare-lcd-4b) | ✓ | ✓ | | | | |
 | [GUITION 4848S040](#guition-esp32-4848s040) | | | | | | |
-| [P4 LCD 7B](#waveshare-p4-lcd-7b) | | ✓ | | | | |
+| [P4 LCD 7B](#waveshare-p4-lcd-7b) | | ✓ | | | | ✓ |
 
 A tick means that PopkaStudio uses it on that board. All of them have Wi-Fi. Video plays on the 7″ board only.
 
@@ -132,4 +132,5 @@ A 7″ screen, 1024 × 600, on the ESP32-P4, with a speaker, microphones and a m
 
 - Wide or tall (600 × 1024, USB at the bottom): you choose when you create a project. Every screen has a layout for both.
 - The only board with Video: clips from a microSD card or from your computer over Wi-Fi. Wide only for now.
+- PopkaMaps, wide only, at about 30 frames per second: **Layers → Maps**.
 - Both versions of the chip, v1.x and v3, are recognized automatically.

@@ -65,7 +65,11 @@ static void live_cmd(const char *a) {
   }
 #endif
   const long s = strtol(a, &e, 10), i = strtol(e, &e, 10), kind = strtol(e, &e, 10);
+#if HAS_FACEPICK  // (the home's own layers, whatever face is on: facepick.h)
+  if (s < 0 || s >= face_scr_n || i < 0 || i >= fp_project(s).n || fp_project(s).layers[i].kind != kind) return;
+#else
   if (s < 0 || s >= face_scr_n || i < 0 || i >= face_scr[s].n || face_scr[s].layers[i].kind != kind) return;
+#endif
   LiveSet q{};
   q.s = s, q.i = i;
   while (*e == ' ') e++;
@@ -113,7 +117,11 @@ static void live_tick() {
   bool all = false;
   for (int j = 0; j < n; j++) {
     const LiveSet &q = live_take[j];
+#if HAS_FACEPICK
+    FaceScreen &S = fp_screen(q.s);
+#else
     FaceScreen &S = face_scr[q.s];
+#endif
     FaceLayer &L = S.layers[q.i];
     const FaceLayer was = L;
     if (q.hide) {
@@ -125,6 +133,9 @@ static void live_tick() {
     if (face_layer_rebuild(was, L)) face_layer_build(S, q.i), all = true;
     if (was.hidden != L.hidden) all = true;
     if (fl_gallery(L.kind)) gal_rebuild(S), all = true;  // (the list: its cards' heights, a card hidden)
+#if HAS_FACEPICK
+    fp_live(q.s, q.i, was);  // (its card's picture; the home, if that face is on)
+#endif
   }
   if (all) halo_damage_all();
   pw_cmd_wake = true;  // (asleep or dim: awake to show it; awake — idle from now)

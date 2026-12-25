@@ -354,6 +354,56 @@ static int sh_apps(uint8_t *out, bool all) {
   return n;
 }
 
+#if HAS_GPSMAP
+// ---------- The map's panel (24 Dec 2026, the user: "not the same buttons — Need for Speed, a free ride, just play") ----------
+// On a home with the GPS map (gpsmap.h), whatever look is set: a sheet at the top, the live map under it — brightness and
+// four buttons. It comes as the strip does
+enum : uint8_t { SM_NFS = 60, SM_ROAM, SM_PLAY, SM_HOME, SM_N = 4 };
+#define SM_H 250.0f
+extern const HaloFont gm_sh_ic;
+static HaloSpring sm_on[SM_N];
+static float sm_mid[SM_N];
+static const char *const SM_ICON[SM_N] = {"\xEF\x86\xB9", "\xEF\x81\xB4", "\xEF\x81\x8B", "\xEF\x80\x95"};  // car, shuffle, play, house
+static bool sh_has_map() {
+  for (int i = 0; i < face_scr[0].n; i++)
+    if (face_scr[0].layers[i].kind == FL_GPSMAP && !face_scr[0].layers[i].hidden) return true;
+  return false;
+}
+static bool sm_state(int k) {
+  return k == 0 ? gm_nfs_is_on() : k == 1 ? gm_roam_is_on() : k == 2 ? gm_demo_is_on() && !gm_roam_is_on() : gm_homemark_is_on();
+}
+static void sm_put(uint32_t acc, uint32_t on_acc, uint32_t trk, bool live) {
+  sh_rrect(0, -32, HALO_W, SM_H + 32, 32, 0x181C20);
+  sh_slider_put(SL_BRIGHT, 28, 30, HALO_W - 56, 60, sh_value(SL_BRIGHT), SH_IC_SUN, acc, on_acc, trk, live);
+  const char *const name[SM_N] = {"NFS", TR(FL_SHADE, "Free ride", "Без цели"), TR(FL_SHADE, "Play", "Поездка"), TR(FL_SHADE, "Home", "Дом")};
+  const float w = (HALO_W - 56 - 3 * 14) / 4.0f, h = 100, y = 116;
+  for (int k = 0; k < SM_N; k++) {
+    const float x = 28 + k * (w + 14), o = sm_on[k].x, cy = y + h / 2, tx = x + 86;
+    const uint32_t bg = sh_mix(SH_TILE, acc, o), fg = sh_mix(SH_TEXT, on_acc, o);
+    sh_rrect(x, y, w, h, h / 2 + (24 - h / 2) * o, bg);
+    sh_circle(x + 46, cy, 27, sh_mix(0x383C40, sh_mix(acc, 0x000000, 0.09f), o));
+    sh_text(gm_sh_ic, sm_mid[k], SM_ICON[k], x + 46, cy, fg, 1);
+    sh_text(gl_sh_t22, sh_mid_t22, name[k], tx, cy - 12, fg);
+    sh_text(gl_sh_t18, sh_mid_t18, sm_state(k) ? TR(FL_SHADE, "On", "Вкл") : TR(FL_SHADE, "Off", "Выкл"), tx, cy + 16, sh_mix(fg, bg, 0.3f));
+    sh_hit(x, y - 6, x + w, y + h + 6, SM_NFS + k, live);
+  }
+  sh_rrect(CX - 26, SM_H - 16, 52, 5, 2.5f, 0x5D6067);
+  sh_card[0] = 0, sh_card[1] = 0, sh_card[2] = HALO_W, sh_card[3] = SM_H;
+}
+static void sm_act(int k) {
+  if (k == 0) gm_nfs_set(!gm_nfs_is_on());
+  else if (k == 1) gm_roam_toggle();
+  else if (k == 3) gm_homemark_toggle();
+  else {  // Play: the trips with a route; out of the free ride — to them
+    if (gm_roam_is_on()) {
+      gm_roam_toggle();
+      if (gm_demo_is_on()) return;
+    }
+    gm_demo_toggle();
+  }
+}
+#endif
+
 // ---------- The four looks (laid out at p: 0 — closed, 1 — open) ----------
 static float sh_seg(float e, float a, float b) {
   return halo_clamp01((e - a) / (b - a));
@@ -659,6 +709,9 @@ static void sh_strip(float p, uint32_t acc, uint32_t on_acc, uint32_t trk, bool 
     return;
   }
 #endif
+#if HAS_GPSMAP
+  if (sh_has_map()) return sm_put(acc, on_acc, trk, live);
+#endif
   sh_rrect(0, -28, HALO_W, 164, 28, 0x181C20);
   const bool vol = true;
   sh_slider_put(SL_BRIGHT, 28, 36, vol ? 280 : 576, 64, sh_value(SL_BRIGHT), SH_IC_SUN, acc, on_acc, trk, live);
@@ -684,6 +737,9 @@ static uint8_t sh_look_of(const FaceLayer &L) {
   return SH_STRIP;  // (the square's one look)
 #elif defined(HALO_COMPACT)
   return SH_FULL;  // (the other looks are drawn for a 7-inch screen)
+#endif
+#if HAS_GPSMAP
+  if (sh_has_map()) return SH_STRIP;
 #endif
   return (uint8_t)constrain((int)lroundf(L.p2), 0, 3);
 }
@@ -809,6 +865,9 @@ static void shade_layer_build() {  // (face_build: once)
   sh_mid_ic[SI_N] = halo_text_mid(gl_sh_ic26, SH_IC_VOL), sh_mid_ic[SI_N + 1] = halo_text_mid(gl_sh_ic26, SH_IC_PAUSE);
   sh_mid_ic[SI_N + 2] = halo_text_mid(gl_sh_ic26, SH_IC_SUN), sh_mid_ic[SI_N + 3] = halo_text_mid(gl_sh_ic26, SH_IC_NOTE);
   for (int k = 0; k < 4; k++) sh_mid_ic[SI_N + 4 + k] = halo_text_mid(gl_sh_ic26, SH_WX_IC[k]);
+#if HAS_GPSMAP
+  for (int k = 0; k < SM_N; k++) sm_mid[k] = halo_text_mid(gm_sh_ic, SM_ICON[k]), halo_spring_set(sm_on[k], sm_state(k) ? 1 : 0);
+#endif
   for (int i = 0; i < SI_N; i++) halo_spring_set(sh_on[i], sh_state(i) ? 1 : 0);
   sh_bright_load();
   vol_build();  // (the speaker's volume: the slider and Mute)
@@ -873,10 +932,16 @@ static void shade_anim(float dt) {
     sh_on[w].target = sh_state(w) ? 1 : 0;
     halo_spring_run(sh_on[w], K_SH_MORPH, dt);
   }
+#if HAS_GPSMAP
+  for (int k = 0; k < SM_N; k++) sm_on[k].target = sm_state(k) ? 1 : 0, halo_spring_run(sm_on[k], K_SH_MORPH, dt);
+#endif
   sh_bright_tick(dt);
 }
 
 static void sh_act(uint8_t what, const ShHit &h) {
+#if HAS_GPSMAP
+  if (what >= SM_NFS && what < SM_NFS + SM_N) return sm_act(what - SM_NFS);
+#endif
   switch (what) {
     case SI_AOD: shade_power(what); break;
     case SI_WIFI: if (sh_wifi) shade_power(what); break;  // (no Wi-Fi in the firmware: the tile says Off, nothing to do)

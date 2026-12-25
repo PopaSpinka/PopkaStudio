@@ -6,7 +6,7 @@
  "date": "2026-12-09",
  "color": "#ff4a3d",
  "has": [
-  "Dot watch face",
+  "20 watch faces",
   "Quick settings",
   "Weather from iPhone",
   "Always On",
@@ -21,11 +21,11 @@
  "models": [
   {
    "name": "Case",
-   "url": "https://makerworld.com/en/models/3784951-popkawatch#profileId-4360903"
+   "url": "https://makerworld.com/en/models/3784951"
   },
   {
    "name": "Wall stand",
-   "url": "https://makerworld.com/en/models/3784904-popkawatch-ikea-scadis-stand",
+   "url": "https://makerworld.com/en/models/3784904",
    "note": "IKEA SKÅDIS"
   }
  ],

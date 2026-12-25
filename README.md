@@ -36,9 +36,13 @@ The ESP32 tools take about 7 GB and 5–20 minutes. [What it installs, updates, 
 
 | ![PopkaMaps](docs/screenshots/popkamaps.webp) | ![PopkaWatch](docs/screenshots/popkawatch.webp) |
 | --- | --- |
-| **PopkaMaps** for the AMOLED 1.75<br>[Video](https://www.youtube.com/shorts/8k8irdwMmoA) · Board: [1.75](https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm?&aff_id=115935) or [1.75C](https://www.waveshare.com/esp32-s3-touch-amoled-1.75c.htm?&aff_id=115935) | **PopkaWatch** for the AMOLED 2.06<br>[Video](https://www.youtube.com/watch?v=w9fAmMABi1w) · [Board](https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm?&aff_id=115935) · [Case](https://makerworld.com/en/models/3784951-popkawatch#profileId-4360903) · [Wall stand](https://makerworld.com/en/models/3784904-popkawatch-ikea-scadis-stand) · [Charger](https://www.amazon.com/dp/B0FF1TRLVW?th=1) |
+| **PopkaMaps** for the AMOLED 1.75<br>[Video](https://www.youtube.com/shorts/8k8irdwMmoA) · Board: [1.75](https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm?&aff_id=115935) or [1.75C](https://www.waveshare.com/esp32-s3-touch-amoled-1.75c.htm?&aff_id=115935) · [Bike mount](https://makerworld.com/en/models/3907343) | **PopkaWatch** for the AMOLED 2.06<br>[Video](https://www.youtube.com/watch?v=w9fAmMABi1w) · [Board](https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm?&aff_id=115935) · [Case](https://makerworld.com/en/models/3784951-popkawatch#profileId-4360903) · [Wall stand](https://makerworld.com/en/models/3784904-popkawatch-ikea-scadis-stand) · [Charger](https://www.amazon.com/dp/B0FF1TRLVW?th=1) |
 
 <sub>The board links in this table are affiliate links: part of the sale goes to PopkaStudio.</sub>
+
+**PopkaWatch comes with 20 watch faces.** Swipe to look through them on the watch and tap the one you like:
+
+![The 20 watch faces of PopkaWatch](docs/screenshots/faces.webp)
 
 ## Make your own
 

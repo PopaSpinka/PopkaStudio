@@ -18,7 +18,7 @@
 // The 2.06 (3 Dec 2026, web/mockups/watch206-shade-status.html, B): the status line is the firmware's own — at the bottom
 // the battery's chip, the phone's beside it with System → App — nothing in it to set; its default panel is the brightness
 import WORDS_RU from './words-ru.json' with { type: 'json' };
-import { TW, TH, WATCH, ROUND } from './screen.js';
+import { TW, TH, WATCH, ROUND, POPKAWATCH } from './screen.js';
 
 // The 2.06, and since 2 Dec 2026 the round boards (web/mockups/round-shade-custom.html: 1B items anywhere inside the
 // glass, 2A the arc slider, 3C the status line along the top arc, 4A their old Wear OS panel is the default as items)
@@ -140,7 +140,8 @@ export function shadeLines(l, screens, projRu = false) {
     return QS_ACTIONS.some(([v]) => v && v === a) ? a : '-';
   };
   const st = shadeStatus(l), pieces = (ps) => (ps || []).filter((p) => QS_PIECES.some(([k]) => k === p)).join(',') || '-';
-  const out = ['reset', `st ${st.where || 'b'} ${st.bat || 'i'} ${Math.round(st.size || 18)} ${col(st.ink)} ${col(st.chip)} ${pieces(st.left)} ${pieces(st.right)}`];
+  // (PopkaWatch: no battery chip in the panel — studio.py clean_screens the same)
+  const out = ['reset', `st ${POPKAWATCH ? 'n' : st.where || 'b'} ${st.bat || 'i'} ${Math.round(st.size || 18)} ${col(st.ink)} ${col(st.chip)} ${pieces(st.left)} ${pieces(st.right)}`];
   const pages = pagesOf(l).slice(0, 6), pi = new Map(pages.map((p, k) => [p.id, k])), main = pi.get('main') ?? 0;
   if (pages.length > 1) {
     out.push(`pg ${pages.length} ${main}` + pages.map((p) => '|' + clean(say(p.name)).slice(0, 15)).join(''));
