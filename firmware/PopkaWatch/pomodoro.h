@@ -47,8 +47,8 @@ extern const HaloFont gl_pm_n84, gl_pm_n40, gl_pm_ic30;
 #define PMF_TIME (PmFont{gl_pm_n84, HALO_SZ(84.0f)})
 #define PMF_VAL (PmFont{gl_pm_n40, HALO_SZ(40.0f)})
 #define PMF_IC (PmFont{gl_pm_ic30, HALO_SZ(30.0f)})
-#define PMF_T20 (PmFont{gl_t20, 20})
-#define PMF_T24 (PmFont{gl_t24, 24})
+#define PMF_T20 (PmFont{gl_t20, HALO_SZ(20.0f)})
+#define PMF_T24 (PmFont{gl_t24, HALO_SZ(24.0f)})
 #endif
 
 #define PM_TEXT 0xFFF8EE

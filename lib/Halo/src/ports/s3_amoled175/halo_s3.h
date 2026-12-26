@@ -173,14 +173,6 @@
 #define HALO_TOUCH_ADDR 0x15
 #define HALO_RTC_PCF85063 1
 #define HALO_BATTERY_BQ27220 1  // the battery gauge (I2C 0x55), not a PMIC
-#define HALO_SD_MMC 1           // four-bit SDMMC slot
-#define HALO_SD_CLK 15
-#define HALO_SD_CMD 14
-#define HALO_SD_D0 16
-#define HALO_SD_D1 17
-#define HALO_SD_D2 12
-#define HALO_SD_D3 13
-#define HALO_SD_CS -1           // (SD_MMC: no chip-select pin)
 #else
 #define HALO_PIN_SD0 4
 #define HALO_PIN_SD1 5
