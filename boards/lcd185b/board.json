@@ -329,7 +329,8 @@
   },
   "fqbn": "esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi,FlashMode=qio,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc,UploadSpeed=921600",
   "partitions": "partitions.csv",
-  "app_max": 6291456,
+  "app_max": 3145728,
+  "ota": true,
   "music_at": 6356992,
   "fonts_k": 0.7725,
   "community": {
