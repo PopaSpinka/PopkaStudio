@@ -12,16 +12,16 @@
      "id": "gpsmap1",
      "type": "gpsmap",
      "hidden": false,
-     "dx": -38,
+     "dx": -103,
      "dy": 12,
      "name": "GPS map",
-     "zoom": "near",
-     "pace": "fast",
+     "zoom": "far",
+     "pace": "normal",
      "tap": null,
      "look": "road",
-     "th_road": "neon",
+     "th_road": "standard",
      "th_tilt": "standard",
-     "th_wide": "neon"
+     "th_wide": "standard"
     },
     {
      "id": "mpart1",
@@ -37,7 +37,6 @@
      "look": "road",
      "part": "map",
      "v": -1,
-     "gone": false,
      "looks": {
       "tilt": {
        "dx": 0,
@@ -46,13 +45,13 @@
        "color": "",
        "color2": "",
        "v": -1,
-       "hidden": false,
-       "gone": false
+       "hidden": false
       }
-     }
+     },
+     "gone": false
     },
     {
-     "id": "mpart19",
+     "id": "mpart23",
      "type": "mpart",
      "name": "Outline",
      "hidden": false,
@@ -69,7 +68,7 @@
      "gone": false
     },
     {
-     "id": "mpart14",
+     "id": "mpart16",
      "type": "mpart",
      "name": "Arrow on the road",
      "hidden": false,
@@ -82,8 +81,8 @@
      "look": "road",
      "part": "road",
      "v": 39,
-     "gone": false,
-     "looks": {}
+     "looks": {},
+     "gone": false
     },
     {
      "id": "mpart2",
@@ -99,7 +98,6 @@
      "look": "road",
      "part": "car",
      "v": -1,
-     "gone": false,
      "looks": {
       "tilt": {
        "dx": 0,
@@ -108,10 +106,10 @@
        "color": "",
        "color2": "",
        "v": -1,
-       "hidden": false,
-       "gone": false
+       "hidden": false
       }
-     }
+     },
+     "gone": false
     },
     {
      "id": "mpart3",
@@ -127,7 +125,6 @@
      "look": "road",
      "part": "route",
      "v": 0,
-     "gone": false,
      "looks": {
       "tilt": {
        "dx": 0,
@@ -136,10 +133,10 @@
        "color": "",
        "color2": "",
        "v": 51,
-       "hidden": false,
-       "gone": false
+       "hidden": false
       }
-     }
+     },
+     "gone": false
     },
     {
      "id": "mpart4",
@@ -155,25 +152,8 @@
      "look": "road",
      "part": "end",
      "v": -1,
-     "gone": false,
-     "looks": {}
-    },
-    {
-     "id": "mpart5",
-     "type": "mpart",
-     "name": "Home mark",
-     "hidden": false,
-     "dx": 0,
-     "dy": 0,
-     "tap": null,
-     "scale": 1,
-     "color": "",
-     "color2": "",
-     "look": "road",
-     "part": "home",
-     "v": 10,
-     "gone": false,
-     "looks": {}
+     "looks": {},
+     "gone": false
     },
     {
      "id": "mpart6",
@@ -189,7 +169,6 @@
      "look": "road",
      "part": "panel",
      "v": -1,
-     "gone": false,
      "looks": {
       "tilt": {
        "dx": 15,
@@ -198,13 +177,13 @@
        "color": "",
        "color2": "",
        "v": 225,
-       "hidden": false,
-       "gone": false
+       "hidden": false
       }
-     }
+     },
+     "gone": false
     },
     {
-     "id": "mpart7",
+     "id": "mpart8",
      "type": "mpart",
      "name": "Home icon",
      "hidden": false,
@@ -217,11 +196,11 @@
      "look": "road",
      "part": "homeicon",
      "v": -1,
-     "gone": false,
-     "looks": {}
+     "looks": {},
+     "gone": false
     },
     {
-     "id": "mpart8",
+     "id": "mpart9",
      "type": "mpart",
      "name": "Way home",
      "hidden": true,
@@ -234,11 +213,11 @@
      "look": "road",
      "part": "homedist",
      "v": -1,
-     "gone": false,
-     "looks": {}
+     "looks": {},
+     "gone": false
     },
     {
-     "id": "mpart9",
+     "id": "mpart10",
      "type": "mpart",
      "name": "Speed",
      "hidden": false,
@@ -251,11 +230,11 @@
      "look": "road",
      "part": "speed",
      "v": -1,
-     "gone": false,
-     "looks": {}
+     "looks": {},
+     "gone": false
     },
     {
-     "id": "mpart10",
+     "id": "mpart11",
      "type": "mpart",
      "name": "km/h",
      "hidden": false,
@@ -268,11 +247,11 @@
      "look": "road",
      "part": "kmh",
      "v": -1,
-     "gone": false,
-     "looks": {}
+     "looks": {},
+     "gone": false
     },
     {
-     "id": "mpart11",
+     "id": "mpart12",
      "type": "mpart",
      "name": "Turn arrow",
      "hidden": false,
@@ -285,7 +264,6 @@
      "look": "road",
      "part": "turn",
      "v": -1,
-     "gone": false,
      "looks": {
       "tilt": {
        "dx": 37,
@@ -294,13 +272,13 @@
        "color": "",
        "color2": "",
        "v": -1,
-       "hidden": false,
-       "gone": false
+       "hidden": false
       }
-     }
+     },
+     "gone": false
     },
     {
-     "id": "mpart12",
+     "id": "mpart13",
      "type": "mpart",
      "name": "Way to the turn",
      "hidden": false,
@@ -313,7 +291,6 @@
      "look": "road",
      "part": "dist",
      "v": -1,
-     "gone": false,
      "looks": {
       "tilt": {
        "dx": 14,
@@ -322,13 +299,13 @@
        "color": "",
        "color2": "",
        "v": -1,
-       "hidden": false,
-       "gone": false
+       "hidden": false
       }
-     }
+     },
+     "gone": false
     },
     {
-     "id": "mpart13",
+     "id": "mpart15",
      "type": "mpart",
      "name": "Street",
      "hidden": false,
@@ -341,7 +318,6 @@
      "look": "road",
      "part": "street",
      "v": 282,
-     "gone": false,
      "looks": {
       "tilt": {
        "dx": 0,
@@ -350,13 +326,13 @@
        "color": "",
        "color2": "",
        "v": -1,
-       "hidden": false,
-       "gone": false
+       "hidden": false
       }
-     }
+     },
+     "gone": false
     },
     {
-     "id": "mpart15",
+     "id": "mpart17",
      "type": "mpart",
      "name": "Metres by the arrow",
      "hidden": false,
@@ -369,13 +345,30 @@
      "look": "road",
      "part": "neardist",
      "v": -1,
-     "gone": false,
-     "looks": {}
+     "looks": {},
+     "gone": false
     },
     {
-     "id": "mpart18",
+     "id": "mpart22",
      "type": "mpart",
      "name": "Message",
+     "hidden": false,
+     "dx": -45,
+     "dy": -42,
+     "tap": null,
+     "scale": 1.18,
+     "color": "",
+     "color2": "",
+     "look": "road",
+     "part": "note",
+     "v": -1,
+     "looks": {},
+     "gone": false
+    },
+    {
+     "id": "mpart5",
+     "type": "mpart",
+     "name": "Home mark",
      "hidden": false,
      "dx": 0,
      "dy": 0,
@@ -384,10 +377,10 @@
      "color": "",
      "color2": "",
      "look": "road",
-     "part": "note",
-     "v": -1,
-     "gone": false,
-     "looks": {}
+     "part": "home",
+     "v": 10,
+     "looks": {},
+     "gone": false
     },
     {
      "id": "shade1",
@@ -454,6 +447,69 @@
        "icon": "arrows-rotate",
        "text": "Free",
        "tap": "roam"
+      },
+      {
+       "k": "b",
+       "x": 34,
+       "y": 272,
+       "w": 126,
+       "h": 70,
+       "shape": "p",
+       "isize": 26,
+       "tsize": 20,
+       "label": "i",
+       "color": "#2B2B2B",
+       "on": "#FFB020",
+       "ink": "#BABABA",
+       "onink": "#1A0D00",
+       "morph": true,
+       "sub": "",
+       "hold": "",
+       "icon": "house",
+       "text": "Home",
+       "tap": "maphome"
+      },
+      {
+       "k": "b",
+       "x": 170,
+       "y": 272,
+       "w": 126,
+       "h": 70,
+       "shape": "p",
+       "isize": 26,
+       "tsize": 20,
+       "label": "i",
+       "color": "#2B2B2B",
+       "on": "#FFB020",
+       "ink": "#BABABA",
+       "onink": "#1A0D00",
+       "morph": true,
+       "sub": "",
+       "hold": "",
+       "icon": "play",
+       "text": "Demo",
+       "tap": "mapdemo"
+      },
+      {
+       "k": "b",
+       "x": 306,
+       "y": 272,
+       "w": 126,
+       "h": 70,
+       "shape": "p",
+       "isize": 26,
+       "tsize": 20,
+       "label": "i",
+       "color": "#2B2B2B",
+       "on": "#FFB020",
+       "ink": "#BABABA",
+       "onink": "#1A0D00",
+       "morph": true,
+       "sub": "",
+       "hold": "",
+       "icon": "traffic-light",
+       "text": "Signs",
+       "tap": "mapsigns"
       }
      ],
      "status": {

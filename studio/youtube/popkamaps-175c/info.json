@@ -1,11 +1,12 @@
 {
  "title": "PopkaMaps",
- "tagline": "A neon street map on a round AMOLED: the car drives real Manhattan streets by itself",
+ "tagline": "A street map on a round AMOLED: the car drives real Manhattan streets by itself",
  "date": "2026-12-18",
  "color": "#62c2ff",
  "has": [
   "Self-driving demo",
   "Turn arrows",
+  "Traffic lights and stop signs",
   "3 map looks",
   "NFS mode",
   "Free ride",

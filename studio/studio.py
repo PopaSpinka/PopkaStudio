@@ -231,7 +231,7 @@ def join_projects(old, new):
         shutil.rmtree(old)
 
 
-VERSION = "3.15"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.16"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -1267,7 +1267,7 @@ QS_ICONS = {
     "person-walking": 0xf554, "heart": 0xf004, "bolt": 0xf0e7, "plane": 0xf072, "gear": 0xf013, "fan": 0xf863, "plug": 0xf1e6,
     "tv": 0xf26c, "door-open": 0xf52b, "key": 0xf084, "star": 0xf005, "eye": 0xf06e, "eye-slash": 0xf070,
     "circle-half-stroke": 0xf042, "hand": 0xf256, "gamepad": 0xf11b, "robot": 0xf544, "calendar": 0xf133, "phone": 0xf095,
-    "envelope": 0xf0e0, "headphones": 0xf025, "camera": 0xf030, "location-dot": 0xf3c5, "cloud-sun": 0xf6c4,
+    "envelope": 0xf0e0, "headphones": 0xf025, "camera": 0xf030, "location-dot": 0xf3c5, "traffic-light": 0xf637, "cloud-sun": 0xf6c4,
     "temperature-half": 0xf2c9, "droplet": 0xf043, "fire": 0xf06d, "mug-hot": 0xf7b6, "car": 0xf1b9, "mobile-screen": 0xf3cf,
     "arrows-rotate": 0xf021, "sliders": 0xf1de, "battery-full": 0xf240, "shoe-prints": 0xf54b, "laptop-code": 0xf5fc,
 }
@@ -1287,7 +1287,7 @@ WATCH_SHADE_FONTS = [
     "font  gl_qs_n18   GoogleSansFlex.ttf  18  digits \":%°- \" @wght=660,ROND=100   # Shade: the status line's numbers",
     "font  gl_qs_n24   GoogleSansFlex.ttf  24  digits \":%°- \" @wght=660,ROND=100   # Shade: the big numbers",
 ]
-QS_ACTIONS = ("wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme", "nfs", "mapc", "roam", "maphome", "mapdemo", "mapgps")  # (the GPS map, gpsmap.h: nfs — NFS ⇄ classic, mapc — classic, roam — the free ride)
+QS_ACTIONS = ("wifi", "mute", "aod", "off", "lock", "vol", "studio", "theme", "nfs", "mapc", "roam", "maphome", "mapdemo", "mapgps", "mapsigns")  # (the GPS map, gpsmap.h: nfs — NFS ⇄ classic, mapc — classic, roam — the free ride)
 QS_PIECES = ("time", "date", "bat", "pct", "wifi", "bt", "steps", "wx", "mute", "chg", "aod")
 
 

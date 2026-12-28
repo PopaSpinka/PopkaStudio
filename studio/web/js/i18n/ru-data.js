@@ -21,6 +21,7 @@ const YT_HAS = {
   'Wireless updates': 'Обновление по Wi-Fi',
   'Self-driving demo': 'Машина едет сама',
   'Turn arrows': 'Стрелки поворотов',
+  'Traffic lights and stop signs': 'Светофоры и знаки STOP',
   '3 map looks': '3 вида карты',
   'NFS mode': 'Режим NFS',
   'Racers': 'Гонщики',
@@ -94,8 +95,8 @@ const dict = {
   'A smartwatch on the AMOLED 2.06 — the one I wear every day': 'Умные часы на AMOLED 2.06 — те, что я ношу каждый день',
   '3D model': '3D-модель',
   ...YT_HAS,
-  'A neon street map on a round AMOLED: the car drives real Manhattan streets by itself':
-    'Неоновая карта на круглом AMOLED: машина сама едет по настоящим улицам Манхэттена',
+  'A street map on a round AMOLED: the car drives real Manhattan streets by itself':
+    'Карта на круглом AMOLED: машина сама едет по настоящим улицам Манхэттена',
   'Case': 'Корпус',
   'Wall stand': 'Настенный держатель',
   'Bike mount': 'Велокрепление',

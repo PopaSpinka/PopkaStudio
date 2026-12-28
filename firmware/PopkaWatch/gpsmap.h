@@ -110,9 +110,20 @@ static bool roam = false;
 enum : uint8_t { TH_NIGHT, TH_DAY, TH_NEON, TH_ROADSTER, TH_FALLOUT, TH_CYBER, TH_GTA_NIGHT, TH_GTA_DAY, TH_N };
 static uint8_t theme = TH_NEON, theme_want = TH_NEON;
 static bool theme_mine = true;  // (the project's own theme is on: the colours set in the studio are its)
+// Traffic lights and stop signs (27 Dec 2026, the user: "put them on the map, exactly in the middle of the crossing"):
+// map_signs of the built-in map (experiments/GpsMapDemo/make_signs.py); with the phone's tiles the phone sends the route's
+// own (navlink.h 'K', signs_blob). The shade's button
+// Signs — SI_MAPSIGNS, `gmap signs [0|1]`; kept in flash. The round boards' for now: the 7-inch was not measured with them
+#if defined(MAP_SIGNS) && !GM_RECT
+#define GM_SIGNS 1
+#else
+#define GM_SIGNS 0
+#endif
+static bool signs_on = true;
 static bool home_on = true;   // (home's mark on the map: the shade's button Home — SI_MAPHOME, `gmap mark`; kept in flash)
-// (a project without that button — the YouTube tab's as released — drives by itself as before: FN_MAPDEMO, config.h)
-#if defined(FN_MAPDEMO) && FN_MAPDEMO
+// (a project without that button — the YouTube tab's as released — drives by itself as before: FN_MAPDEMO, config.h; with the
+// button but no phone in it — the YouTube tab's since 27 Dec 2026 — too: nothing else would move the car)
+#if defined(FN_MAPDEMO) && FN_MAPDEMO && FN_WXBLE
 #define GM_DEMO_DEF false
 #else
 #define GM_DEMO_DEF true
@@ -299,6 +310,28 @@ static void round_route(RouteWork &RW) {
 }
 
 static bool rt_ext = false;  // the route on the screen was made elsewhere (take_ext, below): the board does not remake it
+// A turn of the route at sj: the angle over 14 m each side, the street it is onto. One corner often has two joints a few
+// metres apart (a wide street, a slip of the map) and both measure it: one turn, not two — its angle from before the first
+// to after the last (two real corners the same way, over a divided street — a turn back), its place where it bends most
+// (27 Dec 2026, the user's photo: two arrows one on the other at a crossing)
+#define GM_ONE 15.0f  // m
+static float man_in = 0;  // (where the last turn's first joint is)
+static float turn_at(float s0, float s1) {
+  float ax, ay, bx, by, cx, cy, dx, dy;
+  rat(s0 - 14, ax, ay), rat(s0, bx, by), rat(s1, cx, cy), rat(s1 + 14, dx, dy);
+  return wrap(atan2f(dy - cy, dx - cx) - atan2f(by - ay, bx - ax));
+}
+static void add_turn(float sj, float a, uint16_t name) {
+  Man *L = rt.nman ? &rt.man[rt.nman - 1] : nullptr;
+  if (!L || sj - L->s >= GM_ONE || (L->a > 0) != (a > 0)) {
+    man_in = sj, rt.man[rt.nman++] = {sj, a, name, M_TURN};
+    return;
+  }
+  float w = turn_at(man_in, sj);
+  if ((w > 0) != (a > 0)) w += a > 0 ? 2 * PI_F : -2 * PI_F;  // (a turn back, a little over a half)
+  if (fabsf(a) > 1.25f * fabsf(L->a)) L->s = sj;
+  L->a = w, L->name = name;
+}
 static bool make_route(int s, int t) {
   RouteWork &RW = *rw;
   rt_ext = false;
@@ -339,11 +372,9 @@ static bool make_route(int s, int t) {
     const int j = RW.at[RW.joints[k]];
     if (j + 1 >= rt.n) continue;
     const float sj = rt.d[j];
-    float ax, ay, bx, by, cx, cy;
-    rat(sj - 14, ax, ay), rat(sj, bx, by), rat(sj + 14, cx, cy);
-    const float a = wrap(atan2f(cy - by, cx - bx) - atan2f(by - ay, bx - ax));
+    const float a = turn_at(sj, sj);
     const uint16_t nin = map_edges[rt.e[j]].name, nout = map_edges[rt.e[j + 1]].name;
-    if (fabsf(a) > 0.55f || (nin != nout && fabsf(a) > 0.3f)) rt.man[rt.nman++] = {sj, a, nout, M_TURN};
+    if (fabsf(a) > 0.55f || (nin != nout && fabsf(a) > 0.3f)) add_turn(sj, a, nout);
   }
   rt.man[rt.nman++] = {rt.len, 0, 0, M_ARRIVE};
   return true;
@@ -717,12 +748,11 @@ static void take_ext() {
     const int j = RW.at[i];
     if (j + 1 >= rt.n) continue;
     const float sj = rt.d[j];
-    if (sj - last < 15 || rt.len - sj < 8) continue;  // (one corner drawn with two points: one turn)
-    float ax, ay, bx, by, cx, cy;
-    rat(sj - 14, ax, ay), rat(sj, bx, by), rat(sj + 14, cx, cy);
-    const float a = wrap(atan2f(cy - by, cx - bx) - atan2f(by - ay, bx - ax));
+    if (rt.len - sj < 8) continue;
+    const float a = turn_at(sj, sj);
+    if (sj - last < GM_ONE && (a > 0) != (rt.man[rt.nman - 1].a > 0)) continue;  // (a jog of the line within one corner)
     const uint16_t nin = e_name(rt.e[j]), nout = e_name(rt.e[j + 1]);
-    if (fabsf(a) > 0.55f || ((nin != nout || (tl_on && nt)) && fabsf(a) > 0.3f)) rt.man[rt.nman++] = {sj, a, nout, M_TURN}, last = sj;
+    if (fabsf(a) > 0.55f || ((nin != nout || (tl_on && nt)) && fabsf(a) > 0.3f)) add_turn(sj, a, nout), last = rt.man[rt.nman - 1].s;
   }
   rt.man[rt.nman++] = {rt.len, 0, 0, M_ARRIVE};
   rt.home = fl & 2, rt_ext = true;
@@ -733,6 +763,22 @@ static void take_ext() {
   nv_settled = false, nv_taken_t = nv_t;
   nav_tell(1);
 }
+#if GM_SIGNS && GM_TILES
+// The route's traffic lights and stop signs from the phone (navlink.h 'K'; MapSigns.swift): 12 bytes each, in the route's
+// order — [lat i32] [lon i32] (degrees × 10⁷) [how far along the route u16: 65535 — its end] [kind u8] [the crossing's reach
+// u8 m]. Written by the Bluetooth task, read by the frame: sg_rx_seq is odd while it is being written
+#define GM_SIGN_IN 512
+struct SignIn { uint16_t id; int n; uint8_t d[GM_SIGN_IN * 12]; };
+static SignIn *sg_rx;
+static volatile uint32_t sg_rx_seq;
+static void signs_blob(const uint8_t *d, int len, uint16_t id) {
+  if (!sg_rx) return;
+  __atomic_add_fetch(&sg_rx_seq, 1, __ATOMIC_SEQ_CST);
+  sg_rx->id = id, sg_rx->n = len / 12 < GM_SIGN_IN ? len / 12 : GM_SIGN_IN;
+  memcpy(sg_rx->d, d, sg_rx->n * 12);
+  __atomic_add_fetch(&sg_rx_seq, 1, __ATOMIC_SEQ_CST);
+}
+#endif
 // The same from the phone, whole (navlink.h PL_MAP 'R' — a bicycle's route by Apple's maps): [lat i32, lon i32: degrees
 // × 10⁷] [points u16] [turns u16] then points − 1 steps (dlat i16, dlon i16: degrees × 10⁶) and the turns' points (u16)
 static void ext_blob(const uint8_t *d, int len, uint16_t id, uint8_t flags) {
@@ -754,7 +800,7 @@ static void ext_blob(const uint8_t *d, int len, uint16_t id, uint8_t flags) {
   ext_seq++;
   portEXIT_CRITICAL(&nav_mux);
 }
-// The commands (gmap rb | rp | rm | re | where): w — the word, a — the whole line
+// The commands (gmap rb | rp | rm | re | rs | where): w — the word, a — the whole line
 static bool ext_command(const char *w, const char *a) {
   if (!ex) return false;
   if (!strcmp(w, "rb")) {
@@ -796,6 +842,22 @@ static bool ext_command(const char *w, const char *a) {
     for (int i = 1; i < n; i++) ex->e[i] = tl_on ? 0 : street_of(ex->x[i - 1], ex->y[i - 1], ex->x[i], ex->y[i]);
     ex->e[0] = ex->e[1];
     ext_seq++;
+#if GM_SIGNS && GM_TILES
+  } else if (!strcmp(w, "rs")) {  // gmap rs <id> [<lat> <lon> <along 0–65535> <kind> <reach>]: that route's signs — begun anew, or one more
+    unsigned id = 0, at = 0, kind = 0, far = 0;
+    double la = 0, lo = 0;
+    const int n = sscanf(a, "%*s %u %lf %lf %u %u %u", &id, &la, &lo, &at, &kind, &far);
+    if (!sg_rx || n < 1) return true;
+    __atomic_add_fetch(&sg_rx_seq, 1, __ATOMIC_SEQ_CST);
+    if (n < 6) sg_rx->id = id, sg_rx->n = 0;
+    else if (sg_rx->id == id && sg_rx->n < GM_SIGN_IN) {
+      uint8_t *p = sg_rx->d + sg_rx->n++ * 12;
+      const int32_t v[2] = {(int32_t)lround(la * 1e7), (int32_t)lround(lo * 1e7)};
+      const uint16_t s = at;
+      memcpy(p, v, 8), memcpy(p + 8, &s, 2), p[10] = kind, p[11] = far;
+    }
+    __atomic_add_fetch(&sg_rx_seq, 1, __ATOMIC_SEQ_CST);
+#endif
   } else if (!strcmp(w, "where")) {
     float x, y;
     rat(nv_mode == NV_LIVE ? gps.s_disp : sim_s, x, y);
@@ -2238,8 +2300,14 @@ static void job_go();
 static float home_x, home_y;
 // (the tiles' world moved under the rider by whole steps: everything that is a place in it moves along — the frame's
 // task, the job stopped. The rings: by whole numbers of their cells, so what they hold stays where it lies)
+#if GM_SIGNS
+static void signs_shift(float dx, float dy);
+#endif
 static void tl_shift_world(float dx, float dy) {
   for (int i = 0; i < rt.n; i++) rt.x[i] += dx, rt.y[i] += dy;
+#if GM_SIGNS
+  signs_shift(dx, dy);
+#endif
   sn_x += dx, sn_y += dy;
   nv_fx += dx, nv_fy += dy, fr_x += dx, fr_y += dy, gps.fx += dx, gps.fy += dy, home_x += dx, home_y += dy;
   portENTER_CRITICAL(&nav_mux);
@@ -3841,41 +3909,48 @@ static __attribute__((optimize("O2"))) void road_frame(float s, float dt, float 
 }
 // The arrow on the road (build_live: over the route, under the rider): the route's own piece from 53 px before the turn —
 // or from him — to 60 after it, a head at its end. Every turn in sight has its own (22 Dec 2026): it comes in with the
-// road from beyond the edge, and goes only under the rider. Two close together share the way between them
-static void road_arrow_at(float ms, float before, float after, bool box);
+// road from beyond the edge, and goes only under the rider. Two arrows never touch (27 Dec 2026, the user: "one steps on
+// the other — one longer arrow is more to the point"): where the way between two turns has the room, they share it with
+// the route seen between them; where it has not, the turns are one long arrow through all of them, its head after the last
+static void road_arrow_at(float m0, float m1, float before, float after, bool box);
 static __attribute__((optimize("O2"))) void road_arrow() {
   const PartV &R = pt[GMP_ROAD];
   if (look != LK_ROAD || !R.on || rd_off || rd_lost || roam) return;
   const float z = C->v_z > 0.1f ? C->v_z : 0.1f, fwd = R.v >= 0 ? R.v : 60;
-  if (rd_fake) return road_arrow_at(rd_ms, 53, fwd, true);
-  float was = -1e9f;
-  for (int k = 0; k < rt.nman; k++) {
-    if (rt.man[k].kind != M_TURN) continue;
-    const float ms = rt.man[k].s;
-    if (ms > v_s + 480 / z) break;
-    float next = 1e9f;
-    for (int j = k + 1; j < rt.nman; j++)
-      if (rt.man[j].kind == M_TURN) { next = rt.man[j].s; break; }
-    const float back = (ms - was) * z / 2 - 12, on = (next - ms) * z / 2 - 12;
-    was = ms;
-    if (ms + fwd / z < v_s) continue;
-    road_arrow_at(ms, fmaxf(4, fminf(53, back)), fmaxf(10, fminf(fwd, on)), k == v_man);
+  if (rd_fake) return road_arrow_at(rd_ms, rd_ms, 53, fwd, true);
+  const float ends = 28 * R.k + 15;  // px: the head past its line's end, the next one's round start, their edges, 8 px of the route
+  const float least = ends + 48;     // (22 before a turn and 26 after one: shorter is no arrow)
+  const auto share = [&](float gap) { return fminf(1, fmaxf(0, gap * z - ends) / (53 + fwd)); };
+  float in = 1;  // (how much of its length the way from the turn before leaves)
+  const int nt = rt.nman > 0 && rt.man[rt.nman - 1].kind != M_TURN ? rt.nman - 1 : rt.nman;
+  for (int k = 0; k < nt; k++) {
+    const int k0 = k;
+    const float m0 = rt.man[k].s;
+    if (m0 > v_s + 480 / z) break;
+    while (k + 1 < nt && (rt.man[k + 1].s - rt.man[k].s) * z < least) k++;
+    const float m1 = rt.man[k].s, out = k + 1 < nt ? share(rt.man[k + 1].s - m1) : 1, was = in;
+    in = out;
+    if (m1 + fwd / z < v_s) continue;
+    // (a road that winds for longer than the glass: as far as the glass, no farther)
+    road_arrow_at(m0, m1, 53 * was, fwd * out, v_man >= k0 && v_man <= k);
   }
 }
-static __attribute__((optimize("O2"))) void road_arrow_at(float ms, float before, float after, bool box) {
+static __attribute__((optimize("O2"))) void road_arrow_at(float m0, float m1, float before, float after, bool box) {
   const PartV &R = pt[GMP_ROAD];
   Ctx &X = *C;
   const float z = X.v_z > 0.1f ? X.v_z : 0.1f;
-  const float a = fmaxf(ms - before / z, v_s), b = fminf(ms + after / z, rt.len);
+  const float a = fmaxf(m0 - before / z, v_s);
+  float b = fminf(fminf(m1 + after / z, rt.len), a + 700 / z);
   if (b - a < 4 / z) return;
   float P[48][2];
   int n = 0;
   float x, y;
   rat(a, x, y), to_screen(x, y, P[0][0], P[0][1]), n = 1;
-  for (int i = ridx(a) + 1; i < rt.n && rt.d[i] < b && n < 46; i++) {
+  for (int i = ridx(a) + 1; i < rt.n && rt.d[i] < b; i++) {
     to_screen(rt.x[i], rt.y[i], x, y);
     const float dx = x - P[n - 1][0], dy = y - P[n - 1][1];
     if (dx * dx + dy * dy < 30) continue;
+    if (n >= 46) { b = rt.d[i]; break; }  // (no room for more of its bends: its head here)
     if (n > 1) {  // (straight on from the piece before: that one longer, not one more — each is worked out in every row)
       const float px = P[n - 1][0] - P[n - 2][0], py = P[n - 1][1] - P[n - 2][1], c = px * dy - py * dx;
       if (c * c < 0.0012f * (px * px + py * py) * (dx * dx + dy * dy) && px * dx + py * dy > 0) n--;
@@ -4230,6 +4305,17 @@ static void set_home_mark(bool on, bool keep) {
   }
 #endif
 }
+static void set_signs(bool on, bool keep) {
+  if (on == signs_on) return;
+  signs_on = on;
+  halo_damage_all();
+#ifndef __EMSCRIPTEN__
+  if (keep) {
+    Preferences pf;
+    if (pf.begin("gmap", false)) pf.putBool("signs", signs_on), pf.end();
+  }
+#endif
+}
 // The theme of a look (gm_pick_theme, `gmap theme`): kept over the project's as long as the project's stays the same
 static void set_theme(int lk, int n, bool keep) {
   if (lk < 0 || lk > 2 || n < 0 || n >= TH_N) return;
@@ -4268,7 +4354,19 @@ static void ride_over() {
   else roam = rb.roam;
   LOG("gmap ride: everything as it was\n");
 }
+// (`gmap turns`: rb.st 9 — in the frames' own task, a way is never changed under a frame; and through ride_step: one more
+// call in every frame cost 0.5 ms of it, 27 Dec 2026)
+static volatile int tn_seed = 0;
+static volatile float tn_at = 0;
+static void turns_step() {
+  rb.st = 0;
+  if (tn_seed > 0 && nv_mode == NV_DEMO) rs = (uint32_t)tn_seed * 2654435761u | 1, trips = 0, next_route(home_node), sim_s = tn_at, sim_v = sim_a = sim_t = 0, gps.reset = true;
+  LOG("gmap turns:");
+  for (int k = 0; k < rt.nman; k++) LOG(" %.0f/%.2f", rt.man[k].s, rt.man[k].a);
+  LOG("\n");
+}
 static void ride_step() {  // (each frame, before it is worked out)
+  if (rb.st == 9) return turns_step();
   if (!rb.st) return;
   const uint32_t now = millis();
   if (rb.st == 1) {
@@ -4374,13 +4472,16 @@ static bool init() {
 #ifndef __EMSCRIPTEN__
   {
     Preferences pf;
-    if (pf.begin("gmap", true)) nfs = pf.getBool("nfs", false), roam = pf.getBool("roam", false), home_on = pf.getBool("homemk", true), demo_on = pf.getBool("demo", GM_DEMO_DEF), gps_on = pf.getBool("gps", false), pf.end();
+    if (pf.begin("gmap", true)) nfs = pf.getBool("nfs", false), roam = pf.getBool("roam", false), home_on = pf.getBool("homemk", true), signs_on = pf.getBool("signs", true), demo_on = pf.getBool("demo", GM_DEMO_DEF), gps_on = pf.getBool("gps", false), pf.end();
   }
 #endif
   look = nfs ? LK_NFS : look_pick;
   apply_look();
   rw = ps<RouteWork>(1), inner = ps<int>(MAP_NODES);
 #ifdef MAP_LAT0
+#if GM_SIGNS && GM_TILES
+  sg_rx = ps<SignIn>(1);  // (the phone's signs: 6 KB)
+#endif
   ex = ps<ExtRoute>(1);  // (the agent's route as it comes: 26 KB)
 #endif
   bld = ps<MapPoly>(MAP_BLD), bld_pts = ps<int16_t>(sizeof map_bld_pts / 2);
@@ -4528,6 +4629,273 @@ static bool aside_holds(int lk) {
   return ok;  // (the zoom on its way, the shade open: it waits)
 }
 #endif
+#if GM_SIGNS
+// The signs in sight, laid out once a frame (frame): upright whichever way the map is turned, at the two close zooms —
+// far out they would lie on each other. k — the size, a — how much of it is there
+struct SignPic;
+struct SignV { float x, y, k, a; uint8_t kind; const SignPic *pic; int16_t x0, y0, y1; int a32; };  // (pic: ready — at x0, y0 .. y1)
+#define GM_SIGN_MAX 24
+static SignV sg_v[GM_SIGN_MAX];
+static int sg_n = 0;
+// Only those of the route's own crossings, and only while there is a route (27 Dec 2026, the user): sg_on, s — how far along
+// it each is. Worked out anew when the route is another one, a few signs a frame: all 280 gone over every frame, out of
+// flash, were 0.16 ms of the layout
+struct SignOn { float s, x, y; uint8_t kind; };
+#if GM_TILES
+#define GM_SIGN_ON GM_SIGN_IN
+#else
+#define GM_SIGN_ON 96
+#endif
+static SignOn *sg_on = nullptr;
+static int sg_done = 0, sg_ons = 0;
+static bool sg_live = false;  // (sg_on holds the phone's)
+static void sign_add(float s, float x, float y, uint8_t kind) {  // in the route's order
+  if (sg_ons >= GM_SIGN_ON) return;
+  int i = sg_ons++;
+  for (; i > 0 && sg_on[i - 1].s > s; i--) sg_on[i] = sg_on[i - 1];
+  sg_on[i] = {s, x, y, kind};
+}
+#if GM_TILES
+static void signs_shift(float dx, float dy) {  // (the tiles' world moved: tl_shift_world)
+  if (sg_live)
+    for (int i = 0; i < sg_ons; i++) sg_on[i].x += dx, sg_on[i].y += dy;
+}
+// The phone's, for the route on the screen: the phone picked them and says how far along each is; here — the place on the
+// board's own line (its corners are rounded, it is a little shorter), looked for near that. A few a frame
+static __attribute__((optimize("O2"))) bool signs_live() {
+  static SignIn *in;  // (the frame's own copy)
+  static uint32_t seq;
+  static float len;
+  static uint16_t id;
+  if (!sg_rx || !rt_ext || (!in && !(in = ps<SignIn>(1)))) return false;
+  const uint32_t q = __atomic_load_n(&sg_rx_seq, __ATOMIC_SEQ_CST);
+  if (q != seq && !(q & 1)) {
+    in->id = sg_rx->id, in->n = sg_rx->n;
+    memcpy(in->d, sg_rx->d, in->n * 12);
+    if (__atomic_load_n(&sg_rx_seq, __ATOMIC_SEQ_CST) != q) in->n = 0;  // (written meanwhile: again the next frame)
+    else seq = q;
+    sg_live = false;
+  }
+  if (!in->n || in->id != nv_did) return false;
+  if (!sg_live || len != rt.len || id != nv_did) sg_live = true, len = rt.len, id = nv_did, sg_done = sg_ons = 0;
+  for (int k = 0; k < 4 && sg_done < in->n; k++, sg_done++) {
+    const uint8_t *p = in->d + sg_done * 12;
+    int32_t la, lo;
+    uint16_t at16;
+    memcpy(&la, p, 4), memcpy(&lo, p + 4, 4), memcpy(&at16, p + 8, 2);
+    float x, y;
+    w_ll_xy(la * 1e-7, lo * 1e-7, x, y);
+    const float s0 = at16 * rt.len / 65535, far = p[11] + 6;
+    int a = 0, b = rt.n - 1;
+    while (b - a > 1) { const int m = (a + b) / 2; if (rt.d[m] < s0 - 120) a = m; else b = m; }
+    float best = far * far, at = -1;
+    for (int i = a; i < rt.n - 1 && rt.d[i] < s0 + 120; i++) {
+      const float ax = rt.x[i], ay = rt.y[i], dx = rt.x[i + 1] - ax, dy = rt.y[i + 1] - ay, L2 = dx * dx + dy * dy;
+      if (L2 <= 0) continue;
+      float u = ((x - ax) * dx + (y - ay) * dy) / L2;
+      u = u < 0 ? 0 : u > 1 ? 1 : u;
+      const float px = ax + dx * u - x, py = ay + dy * u - y, d = px * px + py * py;
+      if (d < best) best = d, at = rt.d[i] + (rt.d[i + 1] - rt.d[i]) * u;
+    }
+    if (at >= 0) sign_add(at, x, y, p[10] ? 1 : 0);
+  }
+  return true;
+}
+#endif
+static __attribute__((optimize("O2"))) bool signs_route() {
+  static float was[6] = {-1};
+  if (!sg_on && !(sg_on = ps<SignOn>(GM_SIGN_ON))) return false;
+  if (!rt.n || rt.len < 1 || roam || opt_noroute || nv_free || (nv_mode == NV_LIVE && nv_out_state() == 6)) return false;
+#if GM_TILES
+  if (tl_on) return signs_live();
+  if (sg_live) sg_live = false, was[0] = -1;
+#endif
+  const float now[6] = {(float)rt.n, rt.len, rt.x[0], rt.y[0], rt.x[rt.n - 1], rt.y[rt.n - 1]};
+  if (memcmp(was, now, sizeof was)) {
+    memcpy(was, now, sizeof was), sg_done = sg_ons = 0;
+  }
+  for (int k = 0; k < 16 && sg_done < MAP_SIGNS; k++, sg_done++) {
+    const float x = map_signs[sg_done].x * INV_U, y = map_signs[sg_done].y * INV_U, far = map_signs[sg_done].r;
+    float best = far * far, at = -1;  // (r: the crossing's own reach — a wide street's middle is off the route's line)
+    for (int i = 0; i < rt.n - 1; i++) {
+      const float ax = rt.x[i], ay = rt.y[i], dx = rt.x[i + 1] - ax, dy = rt.y[i + 1] - ay, L2 = dx * dx + dy * dy;
+      if (L2 <= 0) continue;
+      float u = ((x - ax) * dx + (y - ay) * dy) / L2;
+      u = u < 0 ? 0 : u > 1 ? 1 : u;
+      const float px = ax + dx * u - x, py = ay + dy * u - y, d = px * px + py * py, s = rt.d[i] + (rt.d[i + 1] - rt.d[i]) * u;
+      if (d < best || (at >= 0 && s > at + 60 && d < far * far)) best = d, at = s;  // (passed twice: the last time)
+    }
+    if (at >= 0) sign_add(at, x, y, map_signs[sg_done].kind);
+  }
+  return true;
+}
+static __attribute__((optimize("O2"))) void signs_frame() {
+  Ctx &F0 = ctx_frame;
+  sg_n = 0;
+  const float za = (cam_z - 0.95f) / 0.4f, A = za < 0 ? 0 : za > 1 ? 1 : za;
+  if (!signs_on || A <= 0 || F0.v_z < 0.1f || !signs_route()) return;
+  const float big = cam_z <= 1.6f ? 1 : cam_z >= 3.6f ? 1.3f : 1 + (cam_z - 1.6f) * 0.15f;
+  // (the world's square round the rider that can be on the glass; Tilt sees farther)
+  const float rr = (look == LK_TILT ? 760 : 480) / F0.v_z, wx = F0.v_px, wy = F0.v_py;
+  const PartV &pc = pt[GMP_CAR];
+  // (a long way has hundreds: only the stretch round the rider is looked at)
+  const float s0 = v_s - (look == LK_NFS ? 900 : 20), s1 = v_s + 1200;
+  int i0 = 0, i1 = sg_ons;
+  while (i0 < i1) { const int m = (i0 + i1) / 2; if (sg_on[m].s < s0) i0 = m + 1; else i1 = m; }
+  for (int i = i0; i < sg_ons && sg_on[i].s < s1 && sg_n < GM_SIGN_MAX; i++) {
+    const SignOn &g = sg_on[i];
+    if (g.x < wx - rr || g.x > wx + rr || g.y < wy - rr || g.y > wy + rr) continue;
+    float x, y, k = 1, a = A;
+    if (look != LK_NFS) a *= fmaxf(0, fminf(1, 1 - (v_s - g.s) / 18));  // (passed: gone with the route — NFS keeps both behind the arrow)
+    to_screen(g.x, g.y, x, y);
+    if (look == LK_TILT) {
+      if (!tilt_pt(x, y, x, y, k) || y < tl_y0) continue;
+      a *= fmaxf(0, fminf(1, (k - 0.34f) / 0.16f)), k = k > 1.15f ? 1.15f : k;
+    }
+    k *= big * gm_vs;
+    if (a <= 0.02f || x < LD.x0 - 20 || y < -20 || y > HALO_H + 20) continue;
+    const float cx = x - CX, cy = y - CY;
+    if (cx * cx + cy * cy > 253.0f * 253.0f) continue;
+    if (y >= 0 && y < HALO_H) a *= fade_b[(int)y] / 256.0f;
+    sg_v[sg_n++] = {x, y, k, a, g.kind, nullptr, 0, 0, 0, 0};
+    const float dx = F0.v_ox + pc.dx - x, dy = F0.v_cary + pc.dy - y, q = 30 * pc.k + 18 * k;  // (the rider over them)
+    if (pc.on && gm_a >= 0.999f && dx * dx + dy * dy < q * q) car_top = true;
+  }
+}
+static void sign_shapes(const SignV &g, int ya, int yb, float A) {
+  const float k = g.k, a = g.a * A, x = g.x, y = g.y;
+  const bool mono = TH.scan;  // (Fallout: one colour of the old monitor)
+  if (g.kind == 0) {
+    halo_rrect(x - 9.5f * k, y - 18 * k, x + 9.5f * k, y + 18 * k, 8 * k, mono ? C_INK : 0xF4F4F4, a);
+    halo_rrect(x - 7.5f * k, y - 16 * k, x + 7.5f * k, y + 16 * k, 6.5f * k, 0x15171C, a);
+    halo_circle(x, y - 9.6f * k, 4.2f * k, mono ? C_INK : 0xFF3B30, a);
+    halo_circle(x, y, 4.2f * k, mono ? C_INK : 0xFFC400, a);
+    halo_circle(x, y + 9.6f * k, 4.2f * k, mono ? C_INK : 0x2FD35A, a);
+    return;
+  }
+  for (int p = 0; p < 2; p++) {  // the octagon: white, the red one inside it
+    const float r = (p ? 13.5f : 15.5f) * k, c = r * 0.586f;
+    const uint16_t px = rgb565(p ? (mono ? 0x15171C : 0xE0242B) : (mono ? C_INK : 0xFFFFFF));
+    for (int yy = (int)(y - r) > ya ? (int)(y - r) : ya; yy <= yb; yy++) {
+      const float t = yy + 0.5f - y + r;
+      if (t <= 0) continue;
+      if (t >= 2 * r) break;
+      const float in = t < c ? c - t : t > 2 * r - c ? t - (2 * r - c) : 0;
+      span(gm_row(yy), x - r + in, x + r - in, hb.x0, hb.x1, spread(px), HALO_PX(px), (int)(a * 32 + 0.5f));
+    }
+  }
+  const float q = 22 * k / halo_text_width(gm_t22, "STOP");
+  halo_text(gm_t22, "STOP", x - 11 * k, y - halo_text_mid(gm_t22, "STOP") * q, mono ? C_INK : 0xFFFFFF, a, 0, q);
+}
+// Ready pictures of the signs (27 Dec 2026: by shapes seven of them were 1.1 ms a frame on each core — 58.4 → 53.4
+// frames a second): a size each 1/24, made when first needed, kept. A row is runs of one colour: colour | coverage 0..32
+// << 16 | pixels << 24, coverage 0 — skipped. Read from PSRAM in order and short: the map's turn throws it out of the cache
+// every frame, so a pixel each cost a sign 0.13 ms (four bytes a pixel) and 0.06 ms (one, through a palette)
+// Made as it is drawn — over black and over white: what differs is what shows through
+#define GM_SGQ 38
+struct SignPic { int16_t w, h; uint16_t at[65]; uint32_t run[]; };  // the sign's middle in its middle
+static SignPic *sg_pic[2][2][GM_SGQ];          // [Fallout][kind][size]
+static uint16_t *sg_tmp = nullptr;
+static __attribute__((optimize("O2"))) SignPic *sign_make(int kind, int q) {
+  const float k = q / 24.0f;
+  const int n = 2 * ((int)(19 * k) + 2), w1 = kind ? n : 2 * ((int)(9.5f * k) + 2), cut = (n - w1) / 2;  // (a light is narrow)
+  if (!sg_tmp && !(sg_tmp = ps<uint16_t>(64 * 64 * 2))) return nullptr;
+  SignPic *p = n <= 64 ? (SignPic *)heap_caps_malloc(sizeof(SignPic) + w1 * n * 4, MALLOC_CAP_SPIRAM) : nullptr;
+  if (!p) return nullptr;
+  p->w = w1, p->h = n;
+  int nr = 0;
+  const HaloBand band = hb;
+  const SignV g = {n / 2.0f, n / 2.0f, k, 1, (uint8_t)kind};
+  for (int w = 0; w < 2; w++) {
+    uint16_t *o = sg_tmp + w * 64 * 64;
+    for (int i = 0; i < 64 * 64; i++) o[i] = w ? 0xFFFF : 0;
+    hb.buf = o, hb.w = 64, hb.bx = 0, hb.x0 = 0, hb.x1 = n - 1;
+    for (int y = 0; y < n; y += HALO_ROWS) {
+      hb.buf = o + y * 64, hb.y = y, hb.rows = n - y < HALO_ROWS ? n - y : HALO_ROWS;
+      sign_shapes(g, y, y + hb.rows - 1, 1);
+    }
+  }
+  hb = band;
+  for (int y = 0; y < n; y++) {
+    p->at[y] = nr;
+    for (int x = cut; x < cut + w1; x++) {
+      const uint16_t b = HALO_PX(sg_tmp[y * 64 + x]), w = HALO_PX(sg_tmp[64 * 64 + y * 64 + x]);
+      const int a6 = 63 - (((w >> 5) & 63) - ((b >> 5) & 63)), a = a6 <= 1 ? 0 : a6 >= 62 ? 32 : (a6 * 32 + 31) / 63;
+      const auto un = [&](int v, int top) { const int c = a ? (v * 32 + a / 2) / a : 0; return c > top ? top : c; };
+      const uint32_t v = a ? (uint32_t)a << 16 | un(b >> 11, 31) << 11 | un((b >> 5) & 63, 63) << 5 | un(b & 31, 31) : 0;
+      if (nr > p->at[y] && (p->run[nr - 1] & 0xFFFFFF) == v) p->run[nr - 1] += 1u << 24;
+      else p->run[nr++] = v | 1u << 24;
+    }
+    if (nr > p->at[y] && !(p->run[nr - 1] & 0xFF0000)) nr--;  // (nothing to the row's end)
+  }
+  p->at[n] = nr;
+  SignPic *q1 = (SignPic *)heap_caps_realloc(p, sizeof(SignPic) + nr * 4, MALLOC_CAP_SPIRAM);
+  return q1 ? q1 : p;
+}
+static void GM_HOT __attribute__((optimize("O2"))) sign_blit(const SignV &g, int ya, int yb) {
+  const SignPic *p = g.pic;
+  const int a = g.a32, l = hb.x0, h = hb.x1;
+  if (g.x0 > h || g.x0 + p->w <= l) return;
+  for (int y = g.y0 > ya ? g.y0 : ya; y <= yb && y <= g.y1; y++) {
+    uint16_t *row = gm_row(y);
+    int x = g.x0;
+    for (const uint32_t *s = p->run + p->at[y - g.y0], *e = p->run + p->at[y - g.y0 + 1]; s < e; s++) {
+      const uint32_t v = *s;
+      const int x1 = x + (int)(v >> 24), c = (int)(v >> 16 & 63) * a >> 5, o1 = x1 <= h ? x1 : h + 1;
+      if (c >= 32) {
+        const uint16_t px = HALO_PX((uint16_t)v);
+        for (int o = x > l ? x : l; o < o1; o++) row[o] = px;
+      } else if (c) {
+        const uint32_t c32 = spread((uint16_t)v);
+        for (int o = x > l ? x : l; o < o1; o++) row[o] = HALO_PX(blend565(HALO_PX(row[o]), c32, c));
+      }
+      x = x1;
+    }
+  }
+}
+static inline int sign_q(float k) { return (int)(k * 24 + 0.5f); }
+// The two pictures on show at rest (a light, a stop: ~3 KB) — in internal RAM: the bands wait for PSRAM longer than they
+// draw. Changed in the layout, when no band reads them
+static SignPic *sg_in[2];
+static const SignPic *sg_of[2];
+static const SignPic *sign_near(const SignPic *p, int kind) {
+#ifndef __EMSCRIPTEN__
+  if (sg_of[kind] == p) return sg_in[kind] ? sg_in[kind] : p;
+  if (look == LK_TILT || cam_z != opt_zoom || gm_vs != 1) return p;  // (sizes on the way: as they are)
+  heap_caps_free(sg_in[kind]), sg_in[kind] = nullptr, sg_of[kind] = p;
+  const size_t n = sizeof(SignPic) + p->at[p->h] * 4;
+  if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < 30 * 1024) return p;  // (Bluetooth needs it more)
+  if ((sg_in[kind] = (SignPic *)heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT))) memcpy(sg_in[kind], p, n);
+  return sg_in[kind] ? sg_in[kind] : p;
+#else
+  return p;
+#endif
+}
+static void signs_ready() {  // (the layout: the pictures this frame lacks — two at most, the rest by shapes till then)
+  const float A = gm_a < 0 ? 0 : gm_a > 1 ? 1 : gm_a;
+  for (int i = 0, made = 0; i < sg_n; i++) {
+    SignV &g = sg_v[i];
+    const int q = sign_q(g.k);
+    if (q >= 1 && q < GM_SGQ) {
+      SignPic *&p = sg_pic[TH.scan][g.kind][q];
+      if (!p && made < 2) p = sign_make(g.kind, q), made++;
+      g.pic = p ? sign_near(p, g.kind) : nullptr;
+    }
+    if (g.pic) g.x0 = (int)floorf(g.x + 0.5f) - g.pic->w / 2, g.y0 = (int)floorf(g.y + 0.5f) - g.pic->h / 2, g.y1 = g.y0 + g.pic->h - 1;
+    else g.y0 = (int)(g.y - 20 * g.k) - 1, g.y1 = (int)(g.y + 20 * g.k) + 1;
+    g.a32 = (int)(g.a * A * 32 + 0.5f);
+  }
+}
+static void GM_HOT signs_draw(int ya, int yb, float A) {
+  for (int i = 0; i < sg_n; i++) {
+    const SignV &g = sg_v[i];
+    if (g.y1 < ya || g.y0 > yb) continue;
+    if (g.pic) sign_blit(g, ya, yb);
+    else sign_shapes(g, ya, yb, A);
+  }
+}
+#endif
+
 static __attribute__((optimize("O2"))) void frame(float dt) {
   uint32_t fc0 = GM_CC0();
   theme_of_look();
@@ -4773,6 +5141,9 @@ static __attribute__((optimize("O2"))) void frame(float dt) {
     const float dx = F0.v_ox + pc.dx - home_sx, dy = F0.v_cary + pc.dy - home_sy, q = 30 * pc.k + 26 * pt[GMP_HOME].k;
     car_top = home_vis && pc.on && gm_a >= 0.999f && dx * dx + dy * dy < q * q;
   }
+#if GM_SIGNS
+  signs_frame(), signs_ready();
+#endif
   // The pictures: a ring a zoom, each following a point on the route ahead of where the screen's middle is at its zoom
   // (the rider is off the middle in most looks: the middle's place in the world is each zoom's own) — where the car
   // will be in ~10 s, at most GM_AHEAD px off. The frame reads the ring nearest to the camera's zoom that holds the
@@ -5297,6 +5668,9 @@ static void draw_band() {
   if (gta) ph.k *= RD_RIM_R / 19;
   else if (look == LK_ROAD) ph.k *= RD_HOME;
   else if (GM_RECT) ph.k *= RD_HOME;
+#if GM_SIGNS
+  if (sg_n) signs_draw(ya, yb, A);
+#endif
   if (dest_vis) GM_BOX(GMP_END, dest_sx - 9 * pe.k, dest_sy - 9 * pe.k, dest_sx + 9 * pe.k, dest_sy + 9 * pe.k);
   if (dest_vis && in(dest_sy - 10 * pe.k, dest_sy + 10 * pe.k)) {
     const uint32_t c0 = part_col(GMP_END, 0, C_ROUTE), c1 = part_col(GMP_END, 1, look == LK_ROAD ? C_ROUTE : C_BG1);
@@ -5433,6 +5807,20 @@ static void command(const char *a) {
     set_home_mark(on < 0 ? !home_on : on != 0, true);
     LOG("gmap mark: %d, at %.1f %.1f\n", home_on, home_sx, home_sy);
   }
+  else if (!strcmp(w, "signs")) {  // gmap signs [0 | 1]: the traffic lights and stop signs, as the shade's button
+    int on = -1;
+    sscanf(a, "%*s %d", &on);
+    set_signs(on < 0 ? !signs_on : on != 0, true);
+#if GM_SIGNS
+    float off = 0;  // (the farthest of them from the route's line)
+    for (int i = 0; i < sg_ons; i++) {
+      float x, y;
+      rat(sg_on[i].s, x, y), off = fmaxf(off, hypotf(x - sg_on[i].x, y - sg_on[i].y));
+    }
+    LOG("gmap signs: %d, %d in sight, %d on the route of %d%s, at most %.0f m off its line; near: %d + %d B\n", signs_on, sg_n, sg_ons, sg_live ? sg_done : MAP_SIGNS, sg_live ? " from the phone" : "", off,
+        sg_in[0] ? (int)sizeof(SignPic) + sg_in[0]->at[sg_in[0]->h] * 4 : 0, sg_in[1] ? (int)sizeof(SignPic) + sg_in[1]->at[sg_in[1]->h] * 4 : 0);
+#endif
+  }
   else if (!strcmp(w, "speed")) opt_speed = constrain(v, 0.0f, 10.0f);
   else if (!strcmp(w, "street")) {  // (debug) gmap street E 149th Street Bridge: that name instead of the real one (none — the real one)
     const char *q = strchr(a, ' ');
@@ -5443,6 +5831,12 @@ static void command(const char *a) {
     sscanf(a, "%*s %*f %d", &end);
     for (int k = 0; k < rt.nman; k++)
       if (end ? k == rt.nman - 1 : rt.man[k].s - v > sim_s) { sim_s = fmaxf(rt.man[k].s - v, 0), gps.reset = true; break; }
+  }
+  else if (!strcmp(w, "turns")) {  // (debug) gmap turns 9 [s]: the demo's way number 9, the car s metres along it; its turns: where, the angle
+    int sd = 0;
+    float at = 0;
+    if (sscanf(a, "%*s %d %f", &sd, &at) < 1) sd = 0;
+    if (!rb.st) tn_at = at, tn_seed = sd, rb.st = 9;
   }
   else if (!strcmp(w, "ride")) {  // (measure: ride_step)
     float s = 0, z = 1.6f, sp = 1, fr = 0;
@@ -5638,6 +6032,11 @@ static void gm_gps_toggle() {
 static bool gm_homemark_is_on() { return gm::home_on; }
 static void gm_homemark_toggle() {
   if (gm::ready) gm::set_home_mark(!gm::home_on, true);
+}
+// The shade's button Signs (SI_MAPSIGNS): the traffic lights and stop signs on / off
+static bool gm_signs_is_on() { return gm::signs_on; }
+static void gm_signs_toggle() {
+  if (gm::ready) gm::set_signs(!gm::signs_on, true);
 }
 // The theme of the look on show, picked on the board (mappick.h)
 static void gm_pick_theme(int n) {

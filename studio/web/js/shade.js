@@ -35,7 +35,7 @@ export const QS_ICONS = [
   ['person-walking', 0xf554], ['heart', 0xf004], ['bolt', 0xf0e7], ['plane', 0xf072], ['gear', 0xf013], ['fan', 0xf863], ['plug', 0xf1e6],
   ['tv', 0xf26c], ['door-open', 0xf52b], ['key', 0xf084], ['star', 0xf005], ['eye', 0xf06e], ['eye-slash', 0xf070],
   ['circle-half-stroke', 0xf042], ['hand', 0xf256], ['gamepad', 0xf11b], ['robot', 0xf544], ['calendar', 0xf133], ['phone', 0xf095],
-  ['envelope', 0xf0e0], ['headphones', 0xf025], ['camera', 0xf030], ['location-dot', 0xf3c5], ['cloud-sun', 0xf6c4],
+  ['envelope', 0xf0e0], ['headphones', 0xf025], ['camera', 0xf030], ['location-dot', 0xf3c5], ['traffic-light', 0xf637], ['cloud-sun', 0xf6c4],
   ['temperature-half', 0xf2c9], ['droplet', 0xf043], ['fire', 0xf06d], ['mug-hot', 0xf7b6], ['car', 0xf1b9], ['mobile-screen', 0xf3cf],
   ['arrows-rotate', 0xf021], ['sliders', 0xf1de], ['battery-full', 0xf240], ['shoe-prints', 0xf54b], ['laptop-code', 0xf5fc],
 ];
@@ -45,6 +45,7 @@ export const glyph = (name) => (ICON_CP[name] ? String.fromCodePoint(ICON_CP[nam
 // What a tap or a hold does (shade_watch.h QA_*, SI_*); a screen of the project — 's:<id>'
 export const QS_ACTIONS = [['', 'Nothing'], ['wifi', 'Wi-Fi: sync now'], ['mute', 'Mute'], ['aod', 'Always On'], ['off', 'Screen off'],
   ['lock', 'Lock'], ['vol', 'Volume screen'], ['studio', 'Studio'], ['theme', 'Theme: one colour'], ['nfs', 'Map: NFS ⇄ Classic'], ['mapc', 'Map: classic mode'], ['roam', 'Map: free ride, no route'], ['maphome', 'Map: home mark'], ['mapdemo', 'Map: demo ride'],
+  ['mapsigns', 'Map: traffic lights and stops'],
 ];
 // The status line's pieces (shade_watch.h QP_NAME)
 export const QS_PIECES = [['time', 'Time'], ['date', 'Date'], ['bat', 'Battery'], ['pct', 'Battery %'], ['wifi', 'Wi-Fi'], ['bt', 'Bluetooth'],

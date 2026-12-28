@@ -49,6 +49,8 @@ For the AMOLED 1.75 and 1.75C, and for the 7″ board held wide. It is a demo ri
 - **NFS mode:** only the streets and the route.
 - **Eight themes:** Standard and Standard Day, Neon Blue, Roadster, Fallout, Cyberpunk, GTA 6 Night and GTA 6 Day. The view and the theme can be changed on the watch.
 - **Three zooms:** tap the map for the next one.
+- **Traffic lights and stop signs** (round boards) stand at the crossings of your route on the two closer zooms. A button in the quick settings turns them off.
+- **Turns close together** are one long arrow on the road, so arrows never overlap.
 - **On the 7″ board** the map has its own layout and runs at about 30 frames per second. Swipe up for the view and the theme, down for brightness and modes.
 - **Every part is a layer:** the arrow, the route, the speed, the street name.
 

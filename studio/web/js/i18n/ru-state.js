@@ -727,6 +727,7 @@ const D = {
   'Map: NFS ⇄ Classic': 'Карта: NFS ⇄ обычный',
   'Map: free ride, no route': 'Карта: свободная езда без маршрута',
   'Map: demo ride': 'Карта: демо-поездка',
+  'Map: traffic lights and stops': 'Карта: светофоры и стопы',
   'Map: home mark': 'Карта: значок дома',
   'Map picker': 'Выбор карты',
   'On the board: the map\'s interface or its theme, a carousel': 'На плате: вид карты или её тема, карусель',
