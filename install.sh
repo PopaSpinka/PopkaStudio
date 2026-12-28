@@ -6,7 +6,7 @@
 #   or, in a copy you cloned:  ./install.sh          (run it again any time to update: your own changes to its files
 #                                                     come along — studio/keep.py; `popkastudio back` — the version before)
 #
-# It installs: uv (Python and its libraries numpy, Pillow, pyserial), arduino-cli and the ESP32 core 3.3.11 (to build
+# It installs: uv (Python and its libraries numpy, Pillow, pyserial, fontTools), arduino-cli and the ESP32 core 3.3.11 (to build
 # and upload the firmware), the fonts, and the command `popkastudio`.
 set -euo pipefail
 
@@ -76,7 +76,7 @@ if ! command -v uv >/dev/null; then
 fi
 say "Python and its libraries"
 uv venv --quiet --python 3.12 --allow-existing .venv
-uv pip install --quiet --python .venv/bin/python numpy pillow pyserial
+uv pip install --quiet --python .venv/bin/python numpy pillow pyserial fonttools
 PY="$DIR/.venv/bin/python"
 
 # ---------- 3. arduino-cli and the ESP32 core (Load: build and upload the firmware) ----------

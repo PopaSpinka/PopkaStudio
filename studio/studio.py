@@ -231,7 +231,7 @@ def join_projects(old, new):
         shutil.rmtree(old)
 
 
-VERSION = "3.16"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.16.1"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code

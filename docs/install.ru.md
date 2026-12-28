@@ -20,7 +20,7 @@ popkastudio
 
 Что ставится:
 
-- `~/PopkaStudio` — студия, её собственный Python с numpy, Pillow и pyserial ([uv](https://docs.astral.sh/uv/)), [arduino-cli](https://arduino.github.io/arduino-cli/) и шрифты.
+- `~/PopkaStudio` — студия, её собственный Python с numpy, Pillow, pyserial и fontTools ([uv](https://docs.astral.sh/uv/)), [arduino-cli](https://arduino.github.io/arduino-cli/) и шрифты.
 - `~/Library/Arduino15` на Mac, `~/.arduino15` на Linux — ядро ESP32 3.3.11 и его инструменты. Они весят больше всего: около 7 ГБ, 5–20 минут.
 
 На Linux один раз спросит пароль — чтобы открыть вам USB-порт. После этого выйдите из системы и войдите снова.

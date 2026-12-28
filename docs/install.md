@@ -20,7 +20,7 @@ It opens **http://localhost:8466** in your browser. If the terminal doesn't know
 
 What it installs:
 
-- `~/PopkaStudio`: the studio, its own Python with numpy, Pillow and pyserial ([uv](https://docs.astral.sh/uv/)), [arduino-cli](https://arduino.github.io/arduino-cli/) and the fonts.
+- `~/PopkaStudio`: the studio, its own Python with numpy, Pillow, pyserial and fontTools ([uv](https://docs.astral.sh/uv/)), [arduino-cli](https://arduino.github.io/arduino-cli/) and the fonts.
 - `~/Library/Arduino15` on a Mac, `~/.arduino15` on Linux: the ESP32 core 3.3.11 and its tools. This is the big part, about 7 GB and 5–20 minutes.
 
 On Linux it asks for your password once, so that you can use the USB port. Log out and back in after that.
