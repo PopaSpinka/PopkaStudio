@@ -39,6 +39,15 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONTS = os.path.join(ROOT, "tools/fonts")
 
+
+def short(path):
+    """Путь от корня репозитория; на другом диске (Windows: скетч во временной папке) — как есть."""
+    try:
+        return os.path.relpath(path, ROOT)
+    except ValueError:
+        return path
+
+
 SETS = {
     "digits": "0123456789",
     "latin": "".join(chr(c) for c in range(0x20, 0x7F)),
@@ -467,8 +476,8 @@ def main():
         f.write(head + "#pragma once\n#include <Halo.h>\n\n" + "\n".join(out.h) + "\n")
     with open(os.path.join(src, "halo_assets.cpp"), "w", encoding="utf-8") as f:
         f.write(head + '#include "halo_assets.h"\n\n' + "\n\n".join(out.c) + "\n")
-    print(f"in all {total / 1024:.0f} KB of flash → {os.path.relpath(src, ROOT)}/halo_assets.*, previews — "
-          f"{os.path.relpath(preview, ROOT)}/")
+    print(f"in all {total / 1024:.0f} KB of flash → {short(src)}/halo_assets.*, previews — "
+          f"{short(preview)}/")
 
 
 if __name__ == "__main__":
