@@ -28,6 +28,7 @@ export const POPKAWATCH = project?.kind === 'popkawatch' && !!base?.popkawatch;
 export const HIDDEN = new Set([...(BOARD.hide || []), ...(POPKAWATCH ? base.popkawatch.hide || [] : [])]);  // which way up (null — a board with one way)
 export const TW = BOARD.w, TH = BOARD.h;  // the screen on the map and in the engine, board pixels
 export const CX = TW / 2, CY = TH / 2;
+export const widthOf = (id) => boards.find((b) => b.id === id)?.w;  // (another board's screen: a panel's file from it — shade.js toDisc)
 export const ROUND = BOARD.shape === 'round';
 // A rectangle's round corners (the passport's "corner", board px, either way up): what the glass shows — the 2.06's
 // panel lights a 33.087 × 40.511 mm area of 410 × 502 pixels with 4 × R9.2 mm corners (80.7 µm a pixel: 114 px; the

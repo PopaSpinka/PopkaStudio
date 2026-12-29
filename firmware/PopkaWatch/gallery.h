@@ -22,18 +22,18 @@
 #define HALO_GAL_LOOKS 1
 #endif
 
-#define DP 2.0f  // 1 dp of Wear OS ≈ 2 px of this screen
+#define DP HALO_SZ(2.0f)  // 1 dp of Wear OS ≈ 2 px of this screen
 #define GL_TEXT 0xFFF8EE  // warm white
 #define GL_DIM 0x9E9E9E   // the line under a card's title
-#define GL_HEAD_H 64.0f   // a title
-#define GL_ITEM_H 104.0f  // a card with a line under its title: 52 dp
-#define GL_ITEM_W 410.0f
+#define GL_HEAD_H HALO_SZ(64.0f)   // a title
+#define GL_ITEM_H HALO_SZ(104.0f)  // a card with a line under its title: 52 dp
+#define GL_ITEM_W HALO_SZ(410.0f)
 // The button at the bottom edge (EdgeButton): grows from below as the list reaches its end — its height follows the
 // scroll, a jump of more than 16 dp without scrolling goes by a 400/1 spring; under 30 dp its background fades, under
 // 38 dp its text (EdgeButton.kt). The list's last card ends at 333 at the end of the list, 20 px above the button
-#define EB_FULL 107.0f  // full height
-#define EB_R 227.0f     // the bottom follows the screen's circle 3 dp in
-#define EB_W 300.0f
+#define EB_FULL HALO_SZ(107.0f)  // full height
+#define EB_R HALO_SZ(227.0f)     // the bottom follows the screen's circle 3 dp in
+#define EB_W HALO_SZ(300.0f)
 // How it stands by the number of cards (5 Nov 2026, the user's wish): one card or none — no button at all (the list
 // ends as without it, nothing to tap); two — full height from the start, still (the list doesn't scroll); three and
 // more — HaloWatch's: it grows as the list reaches its end
@@ -190,7 +190,7 @@ static void gal_rebuild(FaceScreen &S) {
   // between the cards (4 Nov, the user's wish; HaloWatch has 20 px: 333); without it — HaloWatch's 333
   const uint8_t mode = edge < 0 || cards <= 1 ? EB_NONE : cards == 2 ? EB_STILL : EB_GROWS;
   if (mode == EB_NONE) edge = -1;  // (no button: nothing to tap)
-  const float end = edge >= 0 ? CX + EB_R - EB_FULL - 8 : 333;
+  const float end = edge >= 0 ? CX + EB_R - EB_FULL - HALO_SZ(8.0f) : HALO_SZ(333.0f);
   GalRun *g = S.gal;
   bool same = g && g->eb_mode == mode && g->list.n == n && !memcmp(g->item, item, n) && (!n || g->list.bottom == end);
   for (int k = 0; same && k < n; k++) same = g->list.h[k] == heights[k];
@@ -201,7 +201,7 @@ static void gal_rebuild(FaceScreen &S) {
   new (g) GalRun();
   g->edge = edge, g->eb_mode = mode;
   memcpy(g->item, item, n);
-  if (n) halo_list_init(g->list, heights, n, 64, end, S.layers[item[0]].kind == FL_TITLE);
+  if (n) halo_list_init(g->list, heights, n, HALO_SZ(64.0f), end, S.layers[item[0]].kind == FL_TITLE);
   // Still (two cards): the list stands where it ends — 8 px above the button — and doesn't scroll. From HaloWatch's
   // top (64) a title and two cards end 7 px into the button, and only a scroll to the end set the gap right
   if (n && mode == EB_STILL && halo_list_min(g->list) < g->list.top)
@@ -322,18 +322,18 @@ static void gal_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       const HaloListFx &f = g->list.fx[k];
       const bool vis = halo_list_item_visible(g->list, k);
       const float s = f.s, h = GL_ITEM_H * s, w = GL_ITEM_W * s, x0 = CX - w / 2, y0 = f.top;
-      const float p = halo_clamp01(g->press[k].s.x), ac = vis ? f.a_c * a : 0, ix = x0 + 56 * s, iy = y0 + h / 2;
+      const float p = halo_clamp01(g->press[k].s.x), ac = vis ? f.a_c * a : 0, ix = x0 + HALO_SZ(56.0f) * s, iy = y0 + h / 2;
       // The card: pressed — less rounded (the shape "squeezes": 26 dp -> 18 dp)
       HaloItem &bg = it[0];
       bg.kind = HI_RRECT, bg.x = CX, bg.y = y0 + h / 2, bg.w = GL_ITEM_W, bg.h = GL_ITEM_H, bg.scale = s;
-      bg.r = 52 + (36 - 52) * p, bg.color = L.color2, bg.alpha = vis ? f.a_bg * a : 0, bg.on_black = true;
+      bg.r = HALO_SZ(52.0f + (36.0f - 52.0f) * p), bg.color = L.color2, bg.alpha = vis ? f.a_bg * a : 0, bg.on_black = true;
       // The icon's circle — opaque over the card, the icon and the text — with the content's transparency
       HaloItem &dc = it[1];
-      dc.kind = HI_CIRCLE, dc.x = ix, dc.y = iy, dc.r = 32, dc.scale = s, dc.color = L.color, dc.alpha = ac;
+      dc.kind = HI_CIRCLE, dc.x = ix, dc.y = iy, dc.r = HALO_SZ(32.0f), dc.scale = s, dc.color = L.color, dc.alpha = ac;
       dc.on_black = true;
       gl_text_mid(it[2], gl_ic24, gl_str(L.icon), gl_mid_icon, ix, iy, s, 0x1B1B1F, ac, &dc);
-      gl_text_base(it[3], gl_t24, gl_str(L.text), x0 + 104 * s, y0 + 46 * s, s, GL_TEXT, ac, &bg);
-      gl_text_base(it[4], gl_t20, gl_card_sub(L), x0 + 104 * s, y0 + 80 * s, s, GL_DIM, ac, &bg);
+      gl_text_base(it[3], gl_t24, gl_str(L.text), x0 + HALO_SZ(104.0f) * s, y0 + HALO_SZ(46.0f) * s, s, GL_TEXT, ac, &bg);
+      gl_text_base(it[4], gl_t20, gl_card_sub(L), x0 + HALO_SZ(104.0f) * s, y0 + HALO_SZ(80.0f) * s, s, GL_DIM, ac, &bg);
       for (int j = 0; j < 5; j++) halo_view_commit(it[j], v);
       R.ax = CX, R.ay = y0 + h / 2;
       break;

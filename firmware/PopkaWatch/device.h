@@ -585,13 +585,14 @@ static void dc_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
     const bool vis = halo_list_item_visible(g->list, k);
     const float s = f.s, cy = f.top + GL_ITEM_H * s / 2, ac = vis ? f.a_c * a : 0, p = halo_clamp01(g->press[k].s.x);
     if (vis && a > 0 && v.a > 0.01f) dv_seen(what);
-    auto X = [&](float dx) { return CX + dx * s; };
-    auto Y = [&](float dy) { return cy + dy * s; };
+    const float g1 = HALO_SZ(1.0f) * s;  // (the card's own places and shapes: in the round 466's pixels; its letters — by their fonts)
+    auto X = [&](float dx) { return CX + dx * g1; };
+    auto Y = [&](float dy) { return cy + dy * g1; };
     HaloItem &bg = it[n++];
-    bg.kind = HI_RRECT, bg.x = CX, bg.y = cy, bg.w = GL_ITEM_W, bg.h = GL_ITEM_H, bg.scale = s, bg.r = 52 + (36 - 52) * p;
+    bg.kind = HI_RRECT, bg.x = CX, bg.y = cy, bg.w = GL_ITEM_W, bg.h = GL_ITEM_H, bg.scale = s, bg.r = HALO_SZ(52 + (36 - 52) * p);
     bg.color = L.color2, bg.alpha = vis ? f.a_bg * a : 0, bg.on_black = true, bg.on = nullptr;
     HaloItem &ic = it[n++];
-    ic.kind = HI_CIRCLE, ic.x = X(-159), ic.y = Y(-21), ic.r = 18, ic.scale = s, ic.color = dv_mix(L.color2, L.color, 0.2f);
+    ic.kind = HI_CIRCLE, ic.x = X(-159), ic.y = Y(-21), ic.r = 18, ic.scale = g1, ic.color = dv_mix(L.color2, L.color, 0.2f);
     ic.alpha = ac, ic.on_black = true, ic.on = nullptr;
     dv_text(it[n++], gl_ic24, gl_str(L.icon), gl_mid_icon, X(-159), Y(-21), 0.7f * s, L.color, ac, 1, &ic);
     dv_text(it[n++], gl_t20, gl_str(L.text), dv_mid_t20, X(-131), Y(-21), s, DV_DIM, ac, 0, &bg);
@@ -603,9 +604,9 @@ static void dc_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       if (!fc_calm || d->chart.cur < 0) dv_chart(*d, what, (int)(x1 - x0), (int)(y1 - y0), false);
       HaloItem &m = it[n++];
       m.kind = HI_MASK, m.mask = d->chart.cur >= 0 ? &d->chart.m[d->chart.cur] : nullptr, m.color = L.color;
-      m.x = X((x0 + x1) / 2), m.y = Y((y0 + y1) / 2), m.scale = s, m.alpha = m.mask ? ac : 0, m.on = &bg, m.on_black = false;
+      m.x = X((x0 + x1) / 2), m.y = Y((y0 + y1) / 2), m.scale = g1, m.alpha = m.mask ? ac : 0, m.on = &bg, m.on_black = false;
       HaloItem &e = it[n++];
-      e.kind = HI_CIRCLE, e.x = X(x1), e.y = Y(y0 + d->chart.last_y), e.r = 4, e.scale = s, e.color = L.color;
+      e.kind = HI_CIRCLE, e.x = X(x1), e.y = Y(y0 + d->chart.last_y), e.r = 4, e.scale = g1, e.color = L.color;
       e.alpha = m.mask ? ac : 0, e.on_black = true, e.on = nullptr;
     } else if (what == DV_MEM) {
       static const char *const LAB[2] = {"RAM", "PSRAM"};
@@ -614,10 +615,10 @@ static void dc_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
         const float y = j ? 24 : 2, bx = x0 + 66, bw = x1 - bx, fw = fmaxf(7, bw * halo_clamp01(used[j]));
         dv_text(it[n++], gl_c16, LAB[j], dv_mid_c16, X(x0), Y(y), s, DV_DIM, ac, 0, &bg);
         HaloItem &t = it[n++];
-        t.kind = HI_RRECT, t.x = X(bx + bw / 2), t.y = Y(y), t.w = bw, t.h = 7, t.r = 3.5f, t.scale = s;
+        t.kind = HI_RRECT, t.x = X(bx + bw / 2), t.y = Y(y), t.w = bw, t.h = 7, t.r = 3.5f, t.scale = g1;
         t.color = dv_mix(L.color2, DV_TEXT, 0.1f), t.alpha = ac, t.on_black = true, t.on = nullptr;
         HaloItem &u = it[n++];
-        u.kind = HI_RRECT, u.x = X(bx + fw / 2), u.y = Y(y), u.w = fw, u.h = 7, u.r = 3.5f, u.scale = s;
+        u.kind = HI_RRECT, u.x = X(bx + fw / 2), u.y = Y(y), u.w = fw, u.h = 7, u.r = 3.5f, u.scale = g1;
         u.color = j ? DV_PSRAM : L.color, u.alpha = ac, u.on_black = true, u.on = nullptr;
       }
     } else if (what == DV_BAT) {
@@ -629,31 +630,31 @@ static void dc_layout(const FaceScreen &S, int i, float a, const HaloView &v) {
       const bool has = b.ok && b.present && b.percent >= 0;
       HaloItem &r = it[n++];
       r.kind = HI_RING, r.x = X(x1 - 26), r.y = Y(7), r.r = 22, r.w = 7, r.v = has ? b.percent / 100.0f : 0;
-      r.scale = s, r.color = L.color, r.color2 = dv_mix(L.color2, L.color, 0.2f), r.alpha = ac, r.on_black = true, r.on = nullptr;
+      r.scale = g1, r.color = L.color, r.color2 = dv_mix(L.color2, L.color, 0.2f), r.alpha = ac, r.on_black = true, r.on = nullptr;
       dv_text(it[n++], gl_ic24, "\xEF\x83\xA7", gl_mid_icon, X(x1 - 26), Y(7), 0.55f * s, L.color, b.charging ? ac : 0, 1, &bg);
     } else if (what == DV_SND) {
       const float pitch = (x1 - x0) / DV_NB;
       for (int j = 0; j < DV_NB; j++) {
         const float h = 4 + 34 * dv_band[j];
         HaloItem &q = it[n++];
-        q.kind = HI_RRECT, q.x = X(x0 + pitch * (j + 0.5f)), q.y = Y(y1 - h / 2), q.w = 5, q.h = h, q.r = 2.5f, q.scale = s;
+        q.kind = HI_RRECT, q.x = X(x0 + pitch * (j + 0.5f)), q.y = Y(y1 - h / 2), q.w = 5, q.h = h, q.r = 2.5f, q.scale = g1;
         q.color = dv_mix(DV_LIL, L.color, dv_band[j]), q.alpha = ac, q.on_black = true, q.on = nullptr;
       }
     } else {  // the motion: a level — a ring, a cross, the bubble going to the high side
       const float cx = x1 - 26, cyy = 7, k2 = 60;
       HaloItem &r = it[n++];
-      r.kind = HI_RING, r.x = X(cx), r.y = Y(cyy), r.r = 22, r.w = 2, r.v = 1, r.scale = s;
+      r.kind = HI_RING, r.x = X(cx), r.y = Y(cyy), r.r = 22, r.w = 2, r.v = 1, r.scale = g1;
       r.color = dv_mix(L.color2, DV_TEXT, 0.16f), r.color2 = 0, r.alpha = ac, r.on_black = true, r.on = nullptr;
       for (int j = 0; j < 2; j++) {
         HaloItem &c = it[n++];
-        c.kind = HI_RRECT, c.x = X(cx), c.y = Y(cyy), c.w = j ? 1.5f : 44, c.h = j ? 44 : 1.5f, c.r = 0.75f, c.scale = s;
+        c.kind = HI_RRECT, c.x = X(cx), c.y = Y(cyy), c.w = j ? 1.5f : 44, c.h = j ? 44 : 1.5f, c.r = 0.75f, c.scale = g1;
         c.color = dv_mix(L.color2, DV_TEXT, 0.08f), c.alpha = ac, c.on_black = true, c.on = nullptr;
       }
       float bx = -dv_ay * k2, by = -dv_ax * k2;
       const float m = sqrtf(bx * bx + by * by);
       if (m > 15) bx *= 15 / m, by *= 15 / m;
       HaloItem &b = it[n++];
-      b.kind = HI_CIRCLE, b.x = X(cx + bx), b.y = Y(cyy + by), b.r = 7, b.scale = s, b.color = L.color, b.alpha = ac;
+      b.kind = HI_CIRCLE, b.x = X(cx + bx), b.y = Y(cyy + by), b.r = 7, b.scale = g1, b.color = L.color, b.alpha = ac;
       b.on_black = true, b.on = nullptr;
     }
     R.ax = CX, R.ay = cy;
@@ -673,19 +674,19 @@ static void dc_draw(const FaceScreen &, int) {}
 #endif
 
 // ---------- A card's own screen (FL_DEVICE) and Power (FL_CHARGE) ----------
-#define DV_TITLE_Y 92.0f
-#define DV_BIG_Y 160.0f
-#define DV_SUB_Y 212.0f
-#define DV_INFO_Y 346.0f
-#define DV_CH_X0 130.0f  // the chart, the bars, the level: x 130..336, y 238..318
-#define DV_CH_X1 336.0f
-#define DV_CH_Y0 238.0f
-#define DV_CH_Y1 318.0f
-#define DV_ARC_R 212.0f
-#define DV_ARC_W 12.0f
-#define DV_LAB_R 212.0f
-#define CH_RING_R 224.0f
-#define CH_RING_W 7.0f
+#define DV_TITLE_Y HALO_SZ(92.0f)
+#define DV_BIG_Y HALO_SZ(160.0f)
+#define DV_SUB_Y HALO_SZ(212.0f)
+#define DV_INFO_Y HALO_SZ(346.0f)
+#define DV_CH_X0 HALO_SZ(130.0f)  // the chart, the bars, the level: x 130..336, y 238..318
+#define DV_CH_X1 HALO_SZ(336.0f)
+#define DV_CH_Y0 HALO_SZ(238.0f)
+#define DV_CH_Y1 HALO_SZ(318.0f)
+#define DV_ARC_R HALO_SZ(212.0f)
+#define DV_ARC_W HALO_SZ(12.0f)
+#define DV_LAB_R HALO_SZ(212.0f)
+#define CH_RING_R HALO_SZ(224.0f)
+#define CH_RING_W HALO_SZ(7.0f)
 #define CH_SEGS 8  // the level in 45° pieces: as it grows, only the piece with its end is drawn again
 static const float DV_DEG = HALO_PI / 180;
 
@@ -1202,12 +1203,12 @@ static void ch_layout(DvRun &d, const HaloView &v) {
   const uint32_t sc = d.tone == 1 ? DV_GREEN : d.tone == 2 ? DV_RED : DV_DIM;
   const bool bolt = b.usb && b.charging;
   const float tw = halo_text_width(gl_t20, d.state), x0 = CX - (tw + (bolt ? 26 : 0)) / 2;
-  dv_text(it[n++], gl_ic24, "\xEF\x83\xA7", gl_mid_icon, x0 + 8, 112, 0.7f, sc, bolt ? 1 : 0, 1, &halo_black);
-  dv_text(it[n++], gl_t20, d.state, dv_mid_t20, x0 + (bolt ? 26 : 0), 112, 1, sc, 1, 0, &halo_black);
+  dv_text(it[n++], gl_ic24, "\xEF\x83\xA7", gl_mid_icon, x0 + HALO_SZ(8.0f), HALO_SZ(112.0f), 0.7f, sc, bolt ? 1 : 0, 1, &halo_black);
+  dv_text(it[n++], gl_t20, d.state, dv_mid_t20, x0 + (bolt ? HALO_SZ(26.0f) : 0), HALO_SZ(112.0f), 1, sc, 1, 0, &halo_black);
   if (has) snprintf(d.big, sizeof(d.big), "%d%%", (int)lroundf(shown));
   else snprintf(d.big, sizeof(d.big), "--");
-  dv_text(it[n++], gl_n80, d.big, dv_mid_n80, CX, 180, 1, has ? DV_TEXT : DV_DIM, 1, 1, &halo_black);
-  dv_text(it[n++], gl_t20, d.info, dv_mid_t20, CX, 238, 1, DV_DIM, 1, 1, &halo_black);
+  dv_text(it[n++], gl_n80, d.big, dv_mid_n80, CX, HALO_SZ(180.0f), 1, has ? DV_TEXT : DV_DIM, 1, 1, &halo_black);
+  dv_text(it[n++], gl_t20, d.info, dv_mid_t20, CX, HALO_SZ(238.0f), 1, DV_DIM, 1, 1, &halo_black);
   // USB, the system, the power chip
 #ifdef HALO_NO_POWER_CHIP
   static const char *const COL[3] = {"USB", "CHARGER", "CHIP"};
@@ -1222,14 +1223,18 @@ static void ch_layout(DvRun &d, const HaloView &v) {
 #endif
   const char *val[3] = {d.lab_s[0], d.lab_s[1], d.sub};
   for (int j = 0; j < 3; j++) {
-    const float x = CX + (j - 1) * 98;
-    dv_text(it[n++], gl_c16, TR(FL_CHARGE, COL[j], COL_RU[j]), dv_mid_c16, x, 290, 1, DV_DIM, 1, 1, &halo_black);
-    dv_text(it[n++], gl_t20, val[j], dv_mid_t20, x, 318, 1, DV_TEXT, 1, 1, &halo_black);
+    const float x = CX + (j - 1) * HALO_SZ(98.0f);
+    dv_text(it[n++], gl_c16, TR(FL_CHARGE, COL[j], COL_RU[j]), dv_mid_c16, x, HALO_SZ(290.0f), 1, DV_DIM, 1, 1, &halo_black);
+    dv_text(it[n++], gl_t20, val[j], dv_mid_t20, x, HALO_SZ(318.0f), 1, DV_TEXT, 1, 1, &halo_black);
   }
 #ifdef HALO_NO_POWER_CHIP  // (its charger, and the battery read from an ADC pin)
-  dv_text(it[n++], gl_c16, TR(FL_CHARGE, "ETA6098 \xC2\xB7 LI-ION 3.7 V", "ETA6098 \xC2\xB7 LI-ION 3.7 В"), dv_mid_c16, CX, 366, 1, DV_DIM, 1, 1, &halo_black);
+#if defined(HALO_BOARD_LCD185B)
+  dv_text(it[n++], gl_c16, TR(FL_CHARGE, "BQ27220 \xC2\xB7 LI-ION 3.7 V", "BQ27220 \xC2\xB7 LI-ION 3.7 \xD0\x92"), dv_mid_c16, CX, HALO_SZ(366.0f), 1, DV_DIM, 1, 1, &halo_black);
 #else
-  dv_text(it[n++], gl_c16, TR(FL_CHARGE, "AXP2101 \xC2\xB7 LI-ION 3.7 V", "AXP2101 \xC2\xB7 LI-ION 3.7 В"), dv_mid_c16, CX, 366, 1, DV_DIM, 1, 1, &halo_black);
+  dv_text(it[n++], gl_c16, TR(FL_CHARGE, "ETA6098 \xC2\xB7 LI-ION 3.7 V", "ETA6098 \xC2\xB7 LI-ION 3.7 В"), dv_mid_c16, CX, HALO_SZ(366.0f), 1, DV_DIM, 1, 1, &halo_black);
+#endif
+#else
+  dv_text(it[n++], gl_c16, TR(FL_CHARGE, "AXP2101 \xC2\xB7 LI-ION 3.7 V", "AXP2101 \xC2\xB7 LI-ION 3.7 В"), dv_mid_c16, CX, HALO_SZ(366.0f), 1, DV_DIM, 1, 1, &halo_black);
 #endif
   dv_commit(d, n, v, nullptr);
 }

@@ -30,10 +30,10 @@
 #define PL_ON_SURFACE 0xF6EDFF   // text
 #define PL_SMALL 0x3B393D        // the small buttons
 #define PL_LIKE 0xFF8BCB
-#define PL_TITLE_Y 85.0f
-#define PL_ARTIST_Y 123.0f
+#define PL_TITLE_Y HALO_SZ(85.0f)
+#define PL_ARTIST_Y HALO_SZ(123.0f)
 #ifdef HALO_ROUND
-#define PL_TITLE_W 311.0f
+#define PL_TITLE_W HALO_SZ(311.0f)
 #define PL_F_TITLE gl_title
 #define PL_F_ARTIST gl_t24
 #elif defined(HALO_WATCH) || defined(HALO_WATCH_WIDE)  // (player_rect.h: the rectangular watch's header — the round
@@ -56,9 +56,9 @@ static void pr_build();
 extern const HaloFont gl_r_t56, gl_r_t32, gl_r_n24, gl_r_ic36;  // assets: RECT_APP_FONTS in studio.py
 static void pr_build();
 #endif
-#define PL_SIDE_H 108.0f
-#define PL_SMALL_Y 367.0f
-#define PL_RING_HW 4.0f
+#define PL_SIDE_H HALO_SZ(108.0f)
+#define PL_SMALL_Y HALO_SZ(367.0f)
+#define PL_RING_HW HALO_SZ(4.0f)
 
 static int pl_cur, pl_prev;
 static bool pl_playing, pl_active, pl_liked;
@@ -456,12 +456,12 @@ static void pl_change_track(int dir) {
 #ifdef HALO_ROUND
 // The row's cells (ButtonGroup): widths from the press springs
 static void pl_cells(float w[3], float x[3]) {
-  w[0] = 153, w[1] = 160, w[2] = 153;
-  const float gl = pl_grp[0].s.x * 24, gr = pl_grp[2].s.x * 24, gm = pl_grp[1].s.x * 12;
+  w[0] = HALO_SZ(153.0f), w[1] = HALO_SZ(160.0f), w[2] = HALO_SZ(153.0f);
+  const float gl = pl_grp[0].s.x * HALO_SZ(24.0f), gr = pl_grp[2].s.x * HALO_SZ(24.0f), gm = pl_grp[1].s.x * HALO_SZ(12.0f);
   w[0] += gl, w[1] -= gl;
   w[2] += gr, w[1] -= gr;
   w[1] += 2 * gm, w[0] -= gm, w[2] -= gm;
-  x[0] = w[0] / 2 + 10, x[1] = w[0] + w[1] / 2, x[2] = w[0] + w[1] + w[2] / 2 - 10;
+  x[0] = w[0] / 2 + HALO_SZ(10.0f), x[1] = w[0] + w[1] / 2, x[2] = w[0] + w[1] + w[2] / 2 - HALO_SZ(10.0f);
 }
 #endif
 
@@ -535,11 +535,11 @@ static void player_update(float dt) {
   pl_cells(w, x);
   if (f.pressed && !f.owner) {
     pl_armed = pl_small_armed = -1;
-    if (fabsf(f.y0 - CX) < 80)
+    if (fabsf(f.y0 - CX) < HALO_SZ(80.0f))
       for (int i = 0; i < 3; i++)
         if (fabsf(f.x0 - x[i]) < w[i] / 2) pl_armed = i;
     for (int i = 0; i < 2; i++)
-      if (fabsf(f.x0 - (i ? 315.5f : 150.5f)) < 50 && fabsf(f.y0 - PL_SMALL_Y) < 38) pl_small_armed = i;
+      if (fabsf(f.x0 - (i ? HALO_SZ(315.5f) : HALO_SZ(150.5f))) < HALO_SZ(50.0f) && fabsf(f.y0 - PL_SMALL_Y) < HALO_SZ(38.0f)) pl_small_armed = i;
   }
   if (f.dragging) pl_armed = pl_small_armed = -1;
   if (f.tap && pl_armed >= 0) {
@@ -580,8 +580,8 @@ static void pl_damage(PlDmg &d, uint32_t h, float x0, float y0, float x1, float 
 }
 
 static void pl_ring_shape(ShapeK &k, bool ring, float w_pill, float h_pill, float s) {
-  if (pl_playing) k.a = ring ? 72.84f : 60.84f, k.b = ring ? 3.50f : 3.44f;
-  else k.a = ring ? 76 : 64, k.b = 0;
+  if (pl_playing) k.a = HALO_SZ((ring ? 72.84f : 60.84f)), k.b = HALO_SZ((ring ? 3.50f : 3.44f));
+  else k.a = HALO_SZ((ring ? 76 : 64)), k.b = 0;
   k.a *= s, k.b *= s, k.ia = 1 / k.a;
   k.pw = w_pill / 2 * s, k.ph = h_pill / 2 * s, k.m = halo_clamp01(pl_center.s.x);
 }
@@ -601,7 +601,7 @@ static void player_layout(const HaloView &v) {
   for (int i = 0; i < 2; i++) {
     const int c = i ? 2 : 0;
     HaloItem &b = pl_side[i];
-    b.kind = HI_RRECT, b.x = x[c], b.y = CX, b.w = w[c] - 48, b.h = PL_SIDE_H, b.r = PL_SIDE_H / 2, b.scale = 1;
+    b.kind = HI_RRECT, b.x = x[c], b.y = CX, b.w = w[c] - HALO_SZ(48.0f), b.h = PL_SIDE_H, b.r = PL_SIDE_H / 2, b.scale = 1;
     b.color = PL_PRIMARY_DIM, b.alpha = pa, b.on_black = true;
     halo_view_commit(b, v);
     HaloItem &ic = pl_side_ic[i];
@@ -612,8 +612,8 @@ static void player_layout(const HaloView &v) {
   }
   // The big button: shapes, ring sectors and caps — once a frame (drawn in player_draw)
   const bool mid = pl_last == 1;
-  pl_ring_shape(BK.kb, false, mid ? 152 : 104, 128, s);
-  pl_ring_shape(BK.kr, true, mid ? 176 : 128, 152, s);
+  pl_ring_shape(BK.kb, false, HALO_SZ((mid ? 152 : 104)), HALO_SZ(128), s);
+  pl_ring_shape(BK.kr, true, HALO_SZ((mid ? 176 : 128)), HALO_SZ(152), s);
   BK.cx = halo_view_x(v, x[1]), BK.cy = halo_view_y(v, CX);
   const ShapeK &r = BK.kr, &k = BK.kb;
   const bool pr = r.m > 0.001f;
@@ -627,7 +627,7 @@ static void player_layout(const HaloView &v) {
   BK.rk.fill = sector_make(ends[0], ends[1]), BK.rk.track = sector_make(ends[2], ends[3]);
   for (int e = 0; e < 4; e++) {  // the ends' centers — on the ring's middle line
     const float ux = sinf(ends[e]), uy = -cosf(ends[e]);
-    float rr = 76 * s;
+    float rr = HALO_SZ(76) * s;
     for (int it = 0; it < 3; it++) rr -= shape_dist(BK.kr, ux * rr, uy * rr);
     BK.rk.cap[e][0] = BK.cx + ux * rr, BK.rk.cap[e][1] = BK.cy + uy * rr;
   }
@@ -644,9 +644,9 @@ static void player_layout(const HaloView &v) {
   halo_view_commit(bi, v);
   // The small buttons: volume and like (pressed — corners 32 → 16)
   for (int i = 0; i < 2; i++) {
-    const float p = halo_clamp01(pl_small[i].s.x), cx = i ? 315.5f : 150.5f;
+    const float p = halo_clamp01(pl_small[i].s.x), cx = i ? HALO_SZ(315.5f) : HALO_SZ(150.5f);
     HaloItem &b = pl_sm[i];
-    b.kind = HI_RRECT, b.x = cx, b.y = PL_SMALL_Y, b.w = 88, b.h = 64, b.r = 32 + (16 - 32) * p, b.scale = 1;
+    b.kind = HI_RRECT, b.x = cx, b.y = PL_SMALL_Y, b.w = HALO_SZ(88.0f), b.h = HALO_SZ(64.0f), b.r = HALO_SZ(32.0f + (16.0f - 32.0f) * p), b.scale = 1;
     b.color = PL_SMALL, b.alpha = pa, b.on_black = true;
     halo_view_commit(b, v);
     const float lm = halo_clamp01(pl_like_m.x), bounce = i ? 1 + 0.15f * fmaxf(0, pl_like_m.x - 1) * 4 : 1;
@@ -659,7 +659,7 @@ static void player_layout(const HaloView &v) {
   for (float q : {(float)pl_cur, (float)pl_prev, pl_change_t < 0.45f ? pl_change_t : 9.0f, pl_marquee_x, pa * v.a,
                   v.x, v.y, s})
     ht = pl_mix(ht, q);
-  const float tx0 = halo_view_x(v, CX - 200), tx1 = halo_view_x(v, CX + 200);
+  const float tx0 = halo_view_x(v, CX - HALO_SZ(200.0f)), tx1 = halo_view_x(v, CX + HALO_SZ(200.0f));
   pl_damage(pl_dmg_text, pa * v.a > 0.004f ? ht | 1 : 1, tx0, halo_view_y(v, PL_TITLE_Y - 30), tx1,
             halo_view_y(v, PL_ARTIST_Y + 22));
   if (pl_marquee_x > 0 || pl_change_t < 0.45f || pl_playing) halo_subpixel = true;
@@ -697,7 +697,7 @@ static void pl_texts(float alpha) {
   // A new track: the old lines slide out and fade, the new ones slide in (±12.5 % of the width, 300 ms; delays
   // 0 / 60 ms for the title, 30 / 90 ms for the artist)
   for (int line = 0; line < 2; line++) {
-    const float y = line ? PL_ARTIST_Y : PL_TITLE_Y, mid = line ? pl_mid_a : pl_mid_t, wmax = line ? 331 : PL_TITLE_W;
+    const float y = line ? PL_ARTIST_Y : PL_TITLE_Y, mid = line ? pl_mid_a : pl_mid_t, wmax = line ? HALO_SZ(331.0f) : PL_TITLE_W;
     const float d_out = line ? 0.03f : 0, d_in = line ? 0.09f : 0.06f, sh = 0.125f * wmax * pl_change_dir;
     const HaloFont &f = line ? gl_t24 : gl_title;
     for (int which = 0; which < 2; which++) {

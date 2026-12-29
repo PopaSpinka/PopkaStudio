@@ -20,7 +20,7 @@ import { thumb } from './previews.js';
 import {
   SHADE_OWN, shadeItems, shadeStatus, ownItems, applyPreset, builtinPresets, presetOf, convertItems, sideNow, freeSpot, glyph, QS_ICONS, arcBox, intoGlass,
   QS_ACTIONS, QS_PIECES, PIECE_ICON, SHAPES, SLIDER_LOOKS, BRANDS, pagesOf as qsPagesOf, editPage, setEditPage, onPage, fromLines, iconFromFile, ownPicture,
-  marksOf, MARK_SIZE,
+  marksOf, MARK_SIZE, sz, toDisc,
 } from './shade.js';
 import { openWifi, needWifi } from './wifi.js';
 import { made, pieces, pieceOf, layerPieces, shelfScreens, showScreen, fits as pieceFits, pieceName, pieceAbout, say, valueOf, troubleOf, placeOf, newPiece, copyPiece, openFolder } from './pieces.js';
@@ -2755,7 +2755,7 @@ function shadeProps(stage, l) {
   if (sel?.part === 'status' && ROUND) return shadeStatusProps(l, edit);  // (the 2.06's is the firmware's own: nothing to set)
   const vacBox = (look) => VAC_BOX(look);  // (the vacuum: a cell, the slider, the taffy)
   const addItem = (k, look) => {
-    const [w, hgt] = k === 'v' ? vacBox(look) : ROUND ? (k === 's' ? [320, 78] : k === 'm' ? [300, 160] : [122, 102])  // (the round board: inside the glass)
+    const [w, hgt] = k === 'v' ? vacBox(look) : ROUND ? (k === 's' ? [320, 78] : k === 'm' ? [300, 160] : [122, 102]).map(sz)  // (the round board: inside the glass)
       : k === 's' ? [TW - (TW > TH ? 44 : 28), TW > TH ? 84 : 90] : k === 'm' ? [TW - (TW > TH ? 44 : 28), TW > TH ? 150 : 168]
         : TW > TH ? [146, 100] : [122, 108];
     let at = 0;
@@ -2764,7 +2764,7 @@ function shadeProps(stage, l) {
       const [x, y] = freeSpot(l.items.filter((o) => onPage(o, pg)), w, hgt);
       at = l.items.length;
       l.items.push({ ...(k === 'v' ? { k: 'v', x, y, w, h: hgt, look } : k === 'm' ? { k: 'm', x, y, w, h: hgt } : k === 's' ? { k: 's', x, y, w, h: hgt, look: 'fill', what: 'v' }
-        : { k: 'b', x, y, w, h: hgt, shape: 'p', icon: 'star', isize: 30, tsize: 19, label: 'n', text: '', sub: '', tap: '', hold: '', morph: true }),
+        : { k: 'b', x, y, w, h: hgt, shape: 'p', icon: 'star', isize: sz(30), tsize: sz(19), label: 'n', text: '', sub: '', tap: '', hold: '', morph: true }),
       ...(pg !== 'main' ? { pg } : {}) });
     });
     select({ type: 'layer', id: l.id, item: at });
@@ -2893,7 +2893,7 @@ function shadeItemProps(l, i, edit) {
           const o = l.items[i], was = o.look || 'seg', bottom = o.y + o.h / 2 > CY;
           o.look = v;
           if (v === 'arc' && was !== 'arc') Object.assign(o, arcBox(bottom));
-          else if (v !== 'arc' && was === 'arc') Object.assign(o, intoGlass({ ...o, x: 73, y: bottom ? 300 : 80, w: 320, h: 78 }));
+          else if (v !== 'arc' && was === 'arc') Object.assign(o, intoGlass({ ...o, x: sz(73), y: sz(bottom ? 300 : 80), w: sz(320), h: sz(78) }));
         }))),
       place,
       qsGroup('Colors', col('Bar', 'color', () => auto().box), col('Fill', 'on', () => auto().on), col('Icon', 'ink', () => auto().ink)),
@@ -2995,8 +2995,9 @@ function qsImport(l) {
   const input = h('input', { type: 'file', accept: '.json,application/json', style: 'display: none' });
   input.addEventListener('change', async () => {
     try {
-      const p = JSON.parse(await input.files[0].text());
+      let p = JSON.parse(await input.files[0].text());
       if (!Array.isArray(p.items)) throw new Error('not a panel');
+      p = toDisc(p);
       change(() => applyPreset(l, p), { structure: true });
       if (await qsSaveMine({ add: { ...p, id: 'sh' + Date.now().toString(36), name: p.name || 'Imported' } })) saved.note = T`${p.name || 'The panel'}: imported`;
     } catch (e) {

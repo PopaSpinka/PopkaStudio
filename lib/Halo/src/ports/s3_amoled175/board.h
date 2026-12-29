@@ -22,6 +22,9 @@
 #elif defined(HALO_BOARD_LCD183)
 #define HALO_W 240
 #define HALO_H 284
+#elif defined(HALO_BOARD_LCD185B)
+#define HALO_W 360
+#define HALO_H 360
 #else
 #define HALO_W 466
 #define HALO_H 466
@@ -137,6 +140,15 @@
 #define HALO_SD_CMD 1
 #define HALO_SD_D0 3
 #define HALO_SD_CS -1   // (no CS pin: the card is there all the same — music.h, player.h)
+#elif defined(HALO_BOARD_LCD185B)
+#define HALO_SD_MMC 1   // the LCD 1.85B's microSD: SD_MMC, all four data lines wired to the ESP32 (HALO_SD_D1: music_sd.h)
+#define HALO_SD_CLK 15
+#define HALO_SD_CMD 14
+#define HALO_SD_D0 16
+#define HALO_SD_D1 17
+#define HALO_SD_D2 12
+#define HALO_SD_D3 13
+#define HALO_SD_CS -1
 #endif
 #if defined(HALO_BOARD_AMOLED18)
 #define HALO_ONE_MIC 1  // the 1.8: one microphone (the ES8311's), not two — what About says
@@ -150,4 +162,12 @@
 // The LCD 1.83: no TE line from its panel (an ST7789 on plain SPI: halo_display_st7789.cpp) — the frames' step is a
 // 60 Hz timer's, so the frame engine has no pass to race or follow: every frame is drawn ahead (halo_frame.cpp)
 #define HALO_NO_TE 1
+#elif defined(HALO_BOARD_LCD185B) && !defined(__EMSCRIPTEN__)
+// The LCD 1.85B: no TE line from its panel (an ST77916 on QSPI: halo_display_st77916.cpp) — as on the LCD 1.83, the
+// frames' step is a 60 Hz timer's, every frame drawn ahead
+#define HALO_NO_TE 1
+#endif
+#if defined(HALO_BOARD_LCD185B)
+// BQ27220 is a fuel gauge, not a PMIC: no system voltage or power-chip temperature on the board's screens
+#define HALO_NO_POWER_CHIP 1
 #endif

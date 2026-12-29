@@ -30,7 +30,7 @@ import {
 import { Engine, engines, paints } from './engine.js';
 import { T } from './i18n.js';
 import { BOARD, TW, TH, CX, CY, ROUND, CORNER } from './screen.js';
-import { SHADE_OWN, shadeItems, shadeStatus, ownItems, editPage, onPage, intoGlass, marksOf, pagesOf as qsPagesOf } from './shade.js';
+import { SHADE_OWN, shadeItems, shadeStatus, ownItems, editPage, onPage, intoGlass, marksOf, sz, pagesOf as qsPagesOf } from './shade.js';
 
 const SNAP = 6, HANDLE = 5, SAVE_KEY = ROUND ? 'popka.view' : `popka.view.${BOARD.id}`;  // (each shape its own zoom)
 // Round the screen's middle: curved text, the week, the forecast (they turn: angle) and the rings (radius only). Dragged,
@@ -1073,9 +1073,9 @@ export class Stage {
     const st = shadeStatus(l);
     if (st.where === 'n') return null;
     const wide = TW > TH;
-    if (ROUND && st.where === 't') return [CX - 130, 6, CX + 130, 52];  // (the round board: along the top arc)
+    if (ROUND && st.where === 't') return [CX - sz(130), sz(6), CX + sz(130), sz(52)];  // (the round board: along the top arc)
     if (st.where === 't') return [16, (wide ? 30 : 32) - 18, TW - 16, (wide ? 30 : 32) + 18];
-    const w = Math.max(ROUND ? 150 : 96, 44 + (st.left || []).length * 34), y = ROUND ? 387 : wide ? 370 : 448;
+    const w = Math.max(ROUND ? sz(150) : 96, 44 + (st.left || []).length * 34), y = ROUND ? sz(387) : wide ? 370 : 448;
     return [CX - w / 2, y - 23, CX + w / 2, y + 23];
   }
   shadeDown(mx, my) {
@@ -1126,7 +1126,7 @@ export class Stage {
     }
     const it = l.items[d.i];
     if (!it) return;
-    const others = l.items.filter((o, k) => k !== d.i && onPage(o, editPage(l))), s = home(), M = ROUND ? 42 : TW > TH ? 22 : 14;
+    const others = l.items.filter((o, k) => k !== d.i && onPage(o, editPage(l))), s = home(), M = ROUND ? sz(42) : TW > TH ? 22 : 14;
     const xs = [M, TW - M, CX, ...others.flatMap((o) => [o.x, o.x + o.w, o.x + o.w / 2])];
     const ys = [TW > TH ? 28 : 40, TH - (TW > TH ? 20 : 30), CY, ...others.flatMap((o) => [o.y, o.y + o.h, o.y + o.h / 2])];
     const r = SNAP / state.view.z + 1;

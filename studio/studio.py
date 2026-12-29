@@ -231,7 +231,7 @@ def join_projects(old, new):
         shutil.rmtree(old)
 
 
-VERSION = "3.16.1"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.17"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -6699,9 +6699,11 @@ def main():
         with open(sys.argv[at + 1], "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
         return
-    if "--round-conf" in sys.argv:  # (engine/build.sh: the round board's own, beyond the template's)
-        with open(sys.argv[sys.argv.index("--round-conf") + 1], "w", encoding="utf-8") as f:
-            f.write(cyj(line for lines in ROUND_APP_FONTS.values() for line in lines) + "\n")
+    if "--round-conf" in sys.argv:  # (engine/build.sh: the round board's own, beyond the template's; a smaller round one's — at its share K)
+        at = sys.argv.index("--round-conf")
+        lines, k = [line for lines in ROUND_APP_FONTS.values() for line in lines], float(sys.argv[at + 2]) if len(sys.argv) > at + 2 else 0
+        with open(sys.argv[at + 1], "w", encoding="utf-8") as f:
+            f.write(cyj(compact_fonts(lines, k) if k else lines) + "\n")
         return
     if "--template" in sys.argv:
         print(write_sketch(halowatch_project(), FIRMWARE))

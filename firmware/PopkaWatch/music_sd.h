@@ -23,6 +23,7 @@
 #undef H
 #ifdef HALO_SD_MMC  // (the 1.8: SD_MMC, one data line — the card's CS is on its I/O expander)
 #include <SD_MMC.h>
+#include <driver/gpio.h>
 #define MS_FS SD_MMC
 #else
 #include <SPI.h>
@@ -232,7 +233,12 @@ static bool ms_wav_probe(File &f, MsFile &m, MuTrack &t) {
 
 // The card: mounted, its tracks listed into mu_tracks (by name) — true: it has some
 static bool ms_scan() {
-#ifdef HALO_SD_MMC
+#if defined(HALO_SD_MMC) && defined(HALO_SD_D1)  // (the LCD 1.85B: four data lines; without the pull-ups — "no card")
+  for (int p : {HALO_SD_CLK, HALO_SD_CMD, HALO_SD_D0, HALO_SD_D1, HALO_SD_D2, HALO_SD_D3})
+    gpio_set_pull_mode((gpio_num_t)p, GPIO_PULLUP_ONLY);
+  SD_MMC.setPins(HALO_SD_CLK, HALO_SD_CMD, HALO_SD_D0, HALO_SD_D1, HALO_SD_D2, HALO_SD_D3);
+  if (!SD_MMC.begin("/sd", false, false, SDMMC_FREQ_DEFAULT, 2)) return LOG("sd: no card\n"), false;
+#elif defined(HALO_SD_MMC)
   SD_MMC.setPins(HALO_SD_CLK, HALO_SD_CMD, HALO_SD_D0);
   if (!SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, 2)) return LOG("sd: no card\n"), false;
 #else

@@ -30,7 +30,7 @@
 #define RC_DIM 0x9E9E9E
 #ifdef HALO_ROUND
 #define RC_N 37     // columns
-#define RC_P 9      // their pitch (and the rows')
+#define RC_P HALO_SZ(9.0f)      // their pitch (and the rows')
 #define RC_ROWS 7   // rows from the middle, it included
 #else
 #define RC_N 63     // (recorder_rect.h: variant R4)
@@ -39,19 +39,19 @@
 #endif
 #define RC_X0 (CX - (RC_N - 1) * RC_P / 2)
 #define RC_XR (RC_X0 + (RC_N - 1) * RC_P)
-#define RC_Y 222.0f
-#define RC_CARD_W 374.0f
-#define RC_CARD_H 140.0f
+#define RC_Y HALO_SZ(222.0f)
+#define RC_CARD_W HALO_SZ(374.0f)
+#define RC_CARD_H HALO_SZ(140.0f)
 #define RC_SLICE 0.075f  // s a column: 9 px / 75 ms = 120 px/s, 2 px a frame
 #define RC_MAX_S 60
 #define RC_MAX_SLICES ((int)(RC_MAX_S / RC_SLICE) + 4)
 #define RC_RATE 22050      // the bus (sound.h): the music's rate
 #define RC_DB_HI -14.0f    // the wave's top: this loud — all 7 rows (or 24 dB over the room's noise, if that is louder)
 #define RC_LAG 0.1f        // the wave runs this late: the microphones give samples in blocks — the slices are there
-#define RC_TITLE_Y 62.0f
-#define RC_TIME_Y 112.0f
-#define RC_BTN_Y 374.0f
-static const float RC_BX[3] = {115, 233, 351}, RC_BR[3] = {42, 54, 42};
+#define RC_TITLE_Y HALO_SZ(62.0f)
+#define RC_TIME_Y HALO_SZ(112.0f)
+#define RC_BTN_Y HALO_SZ(374.0f)
+static const float RC_BX[3] = {HALO_SZ(115.0f), CX, HALO_SZ(351.0f)}, RC_BR[3] = {HALO_SZ(42.0f), HALO_SZ(54.0f), HALO_SZ(42.0f)};
 static const char RC_PLAY_S[] = "\xEF\x81\x8B", RC_PAUSE_S[] = "\xEF\x81\x8C", RC_VOL_S[] = "\xEF\x80\xA8";
 #define RC_HP 0.9777f    // the high-pass: 1 / (1 + 2π · 80 Hz / 22 050)
 #define RC_FADE 220      // samples: 10 ms in, 10 ms out

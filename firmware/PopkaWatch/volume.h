@@ -74,7 +74,7 @@ static bool vol_update(float dt) {
   HaloFinger &f = halo_finger;
   vol_active = true;
   if (!vol_screen_up()) return false;
-  if (f.pressed) vol_armed = fabsf(f.x0 - CX) < 66 && fabsf(f.y0 - 118) < 54 ? 0 : fabsf(f.x0 - CX) < 66 && fabsf(f.y0 - 348) < 54 ? 1 : -1;
+  if (f.pressed) vol_armed = fabsf(f.x0 - CX) < HALO_SZ(66.0f) && fabsf(f.y0 - HALO_SZ(118.0f)) < HALO_SZ(54.0f) ? 0 : fabsf(f.x0 - CX) < HALO_SZ(66.0f) && fabsf(f.y0 - HALO_SZ(348.0f)) < HALO_SZ(54.0f) ? 1 : -1;
   if (f.dragging) vol_armed = -1;
   if (f.tap) {
     if (vol_armed >= 0) vol_set(vol_level + (vol_armed ? -1 : 1)), vol_idle_in = 3;
@@ -94,16 +94,16 @@ static float vol_layout(const HaloView &v) {
   for (int i = 0; i < 2; i++) {
     HaloItem &it = vol_arc[i];
     const float from = i ? a1 + g : a0 + g, to = i ? a0 + A - g : a1 - g;
-    it.kind = HI_ARC, it.x = CX, it.y = CX, it.r = 223, it.w = 12, it.scale = 1, it.a0 = from, it.a1 = to;
+    it.kind = HI_ARC, it.x = CX, it.y = CX, it.r = HALO_SZ(223.0f), it.w = HALO_SZ(12.0f), it.scale = 1, it.a0 = from, it.a1 = to;
     it.color = i ? VOL_TRACK : VOL_FILL, it.alpha = va > 0.01f && to - from > 0.01f ? va : 0, it.on_black = true;
     halo_view_commit(it, v);
   }
   // The volume screen: "+" at the top, "−" at the bottom, the icon in the middle; grows from 0.92 (fade through)
   const float sc = 0.92f + 0.08f * f_vol;
   for (int i = 0; i < 2; i++) {
-    const float p = halo_clamp01(vol_btn[i].s.x), my = CX + ((i ? 348.0f : 118.0f) - CX) * sc;
+    const float p = halo_clamp01(vol_btn[i].s.x), my = CX + ((i ? HALO_SZ(348.0f) : HALO_SZ(118.0f)) - CX) * sc;
     HaloItem &b = vol_b[i];
-    b.kind = HI_RRECT, b.x = CX, b.y = my, b.w = 120 * sc, b.h = 96 * sc, b.r = (48 + (16 - 48) * p) * sc, b.scale = 1;
+    b.kind = HI_RRECT, b.x = CX, b.y = my, b.w = HALO_SZ(120.0f) * sc, b.h = HALO_SZ(96.0f) * sc, b.r = HALO_SZ(48.0f + (16.0f - 48.0f) * p) * sc, b.scale = 1;
     b.color = VOL_BTN, b.alpha = f_vol, b.on_black = true;
     halo_view_commit(b, v);
     gl_text_mid(vol_b_ic[i], gl_ic24, i ? VOL_MINUS : VOL_PLUS, vol_mid_i, CX, my, sc, VOL_PRIMARY, f_vol, sc == 1 ? &b : nullptr);

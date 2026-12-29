@@ -339,7 +339,7 @@ static void wg_layout(const FaceScreen &S, int i, float a, const HaloView &v0) {
       char st[16], deg[8];
       wg_commas(st, wg_steps());
       wx_deg(deg, sizeof(deg), d.now);
-      const float y = 372;
+      const float y = HALO_SZ(372.0f);
       ay = y;
       if (fmt != IF_ICONS) {
         if (fmt == IF_WORDS)  // (three rows: «-12° малооблачно · 16,420 шагов» is 50 bytes)
@@ -391,27 +391,27 @@ static void wg_layout(const FaceScreen &S, int i, float a, const HaloView &v0) {
         else if (!h) snprintf(wg_s[j], 24, "12A");
         else if (h <= 12) snprintf(wg_s[j], 24, "%d", h);
         else snprintf(wg_s[j], 24, "%dP", h - 12);
-        wg_text(R.g[j * 3], *L.font, wg_s[j], R.mid, CX + (r + 38) * sn, CX - (r + 38) * cs, L.color2, a, L.spacing, v);
+        wg_text(R.g[j * 3], *L.font, wg_s[j], R.mid, CX + (r + HALO_SZ(38.0f)) * sn, CX - (r + HALO_SZ(38.0f)) * cs, L.color2, a, L.spacing, v);
         const HaloImage *im = L.icons ? L.icons[(c.t0 ? c.hk[k] : d.kind) & 3] : nullptr;
         if (im) image_at(R.g[j * 3 + 1], *im, CX + r * sn, CX - r * cs, 1, a), halo_view_commit(R.g[j * 3 + 1], v);
         wx_deg(wg_s[5 + j], 24, c.t0 && c.ht[k] != WX_NONE ? c.ht[k] : d.now);
-        wg_text(R.g[j * 3 + 2], *L.font, wg_s[5 + j], R.mid, CX + (r - 40) * sn, CX - (r - 40) * cs, L.color, a, L.spacing, v);
+        wg_text(R.g[j * 3 + 2], *L.font, wg_s[5 + j], R.mid, CX + (r - HALO_SZ(40.0f)) * sn, CX - (r - HALO_SZ(40.0f)) * cs, L.color, a, L.spacing, v);
       }
       ax = CX + r * sinf(L.p3 * (HALO_PI / 180)), ay = CX - r * cosf(L.p3 * (HALO_PI / 180));
       break;
     }
     case FL_DATEFRAME: {
       if (!R.g || !L.font) break;
-      const float half = (L.p > 0 ? L.p : 160) / 2, cy = 226;
+      const float half = (L.p > 0 ? L.p : HALO_SZ(160.0f)) / 2, cy = HALO_SZ(226.0f);
       const bool ru = lang_ru(FL_DATEFRAME);  // («ВОСКРЕСЕНЬЕ» 22 bytes, «14 СЕНТЯБРЯ» 19: a row of 24 holds them)
       snprintf(wg_s[0], 24, "%s", ok ? (ru ? RU_WD_FULL : WEEKDAY_FULL)[t.tm_wday] : "---");
       if (ok) snprintf(wg_s[1], 24, "%d %s", t.tm_mday, (ru ? RU_MON_DATE : MONTH_FULL)[t.tm_mon]);
       else snprintf(wg_s[1], 24, "---");
-      wg_text(R.g[0], *L.font, wg_s[0], R.mid, CX, cy - half - 26, L.color, a, L.spacing, v);
-      wg_text(R.g[3], *L.font, wg_s[1], R.mid, CX, cy + half + 28, L.color, a, L.spacing, v);
+      wg_text(R.g[0], *L.font, wg_s[0], R.mid, CX, cy - half - HALO_SZ(26.0f), L.color, a, L.spacing, v);
+      wg_text(R.g[3], *L.font, wg_s[1], R.mid, CX, cy + half + HALO_SZ(28.0f), L.color, a, L.spacing, v);
       for (int j = 1; j <= 2; j++) {
         HaloItem &l = R.g[j];
-        l.kind = HI_RRECT, l.x = CX, l.y = cy + (j == 1 ? -half : half), l.w = 160, l.h = 1.5f, l.r = 0, l.scale = 1;
+        l.kind = HI_RRECT, l.x = CX, l.y = cy + (j == 1 ? -half : half), l.w = HALO_SZ(160.0f), l.h = HALO_SZ(1.5f), l.r = 0, l.scale = 1;
         l.color = L.color2, l.alpha = a, l.on_black = true;
         halo_view_commit(l, v);
       }
@@ -420,7 +420,7 @@ static void wg_layout(const FaceScreen &S, int i, float a, const HaloView &v0) {
     }
     case FL_DOTCLOCK: {
       if (!R.g) break;
-      const float pitch = 13 * L.k, dot = 5 * L.k, cy = 189;
+      const float pitch = 13 * L.k, dot = 5 * L.k, cy = HALO_SZ(189.0f);
       const char *s = fc_time;  // "10:08"
       float x = CX - (25 * pitch) / 2 + pitch / 2;
       int n = 0;

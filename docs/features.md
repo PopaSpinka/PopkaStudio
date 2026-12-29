@@ -13,7 +13,7 @@ The studio shows only what fits the board you picked. The board pages say [what 
 - **Try.** The whole watch runs in the browser, with the mouse as your finger.
 - **Live.** Every change shows on the board as you make it.
 - **Load.** PopkaStudio builds the firmware from your project and writes it to the board. A part you don't use isn't in the firmware at all.
-- **Over Wi-Fi.** On the AMOLED 2.06 and 1.75C, Load and Live work without a cable too.
+- **Over Wi-Fi.** On the AMOLED 2.06 and 1.75C, Load and Live work without a cable too; on the LCD 1.85B, Load does.
 - **It knows your board.** The dot next to the board's name is green when this project is on it, blue for PopkaStudio firmware from another project or version, yellow for someone else's. **Save its firmware** keeps a copy of what was there before you.
 - **English and Russian.** EN · RU on the start window switches the studio, **System → Language** switches the words on the watch.
 

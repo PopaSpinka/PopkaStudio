@@ -15,11 +15,11 @@
 
 #define SP_A 40      // steps round
 #define SP_R 8       // orbits
-#define SP_R0 52.0f  // the first orbit's inner edge, px
-#define SP_DR 20.4f  // an orbit's width, px
+#define SP_R0 HALO_SZ(52.0f)  // the first orbit's inner edge, px
+#define SP_DR HALO_SZ(20.4f)  // an orbit's width, px
 #ifdef HALO_ROUND
 #define SP_STARS 170
-#define SP_SKY 236           // the stars: out to here
+#define SP_SKY (int)HALO_SZ(236.0f)           // the stars: out to here
 #define SP_H(v) (v)          // the hole's size
 #define SP_S(v) (v)          // its disc's blobs
 #define SP_BAND_REST gm_rest()

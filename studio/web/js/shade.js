@@ -18,13 +18,15 @@
 // The 2.06 (3 Dec 2026, web/mockups/watch206-shade-status.html, B): the status line is the firmware's own — at the bottom
 // the battery's chip, the phone's beside it with System → App — nothing in it to set; its default panel is the brightness
 import WORDS_RU from './words-ru.json' with { type: 'json' };
-import { TW, TH, WATCH, ROUND, POPKAWATCH } from './screen.js';
+import { TW, TH, CX, WATCH, ROUND, POPKAWATCH, widthOf } from './screen.js';
 
 // The 2.06, and since 2 Dec 2026 the round boards (web/mockups/round-shade-custom.html: 1B items anywhere inside the
 // glass, 2A the arc slider, 3C the status line along the top arc, 4A their old Wear OS panel is the default as items)
 export const SHADE_OWN = WATCH || ROUND;
 export const sideNow = () => (ROUND ? 'round' : TW > TH ? 'wide' : 'tall');
-const SIZE = { wide: [502, 410], tall: [410, 502], round: [466, 466] };
+const DISC = 466;  // the round numbers here are a 466 px disc's; a smaller one (the LCD 1.85B: 360) takes its part of them
+export const sz = (v) => (ROUND ? Math.trunc(v * TW / DISC) : v);  // (shade_watch.h: (int)HALO_SZ — the same; on a 466 the number itself)
+const SIZE = { wide: [502, 410], tall: [410, 502], round: ROUND ? [TW, TH] : [DISC, DISC] };
 
 // The icons a button may have (studio.py QS_ICONS — the same names; Bluetooth is Font Awesome's brands)
 export const QS_ICONS = [
@@ -56,16 +58,16 @@ export const SHAPES = [['c', 'Circle'], ['r', 'Rounded'], ['p', 'Pill'], ['s', '
 export const SLIDER_LOOKS = [['seg', 'Segments'], ['fill', 'Fill'], ['col', 'Column'], ...(ROUND ? [['arc', 'Arc']] : [])];
 // An arc slider's box (the round board): its frame along the glass, at the top or the bottom — 52 px thick, ±50°
 // (shade_watch.h qs_arc_fit finds the arc back from it)
-export const arcBox = (bottom) => (bottom ? { x: 57, y: 333, w: 352, h: 122 } : { x: 57, y: 11, w: 352, h: 122 });
+export const arcBox = (bottom) => { const x = sz(57), y = sz(333), h = sz(122); return { x, y: bottom ? y : TH - y - h, w: TW - 2 * x, h }; };
 
 // Today's panel (3A) as items — shade_watch.h qs_default, studio.py qs_default_items: the same numbers
 export function shadeDefault(side = sideNow()) {
-  const [sx, sy, sw, sh, bx, by, bw, bh, dx, dy] = side === 'round' ? [73, 52, 320, 78, 42, 140, 122, 102, 130, 110]
+  const [sx, sy, sw, sh, bx, by, bw, bh, dx, dy] = side === 'round' ? [73, 52, 320, 78, 42, 140, 122, 102, 130, 110].map(sz)
     : side === 'wide' ? [22, 34, 458, 84, 22, 130, 146, 100, 156, 110] : [14, 58, 382, 90, 14, 168, 122, 108, 130, 120];
   const items = [{ k: 's', x: sx, y: sy, w: sw, h: sh, look: 'seg', what: 'b' }];
   if (side !== 'round') return items;  // (the 2.06 since 3 Dec 2026: the brightness alone — studio.py, shade_watch.h the same)
   [['wifi', 'wifi'], ['volume-xmark', 'mute'], ['clock', 'aod'], ['power-off', 'off'], ['lock', 'lock'], ['volume-high', 'vol']].forEach(([icon, tap], k) =>
-    items.push({ k: 'b', x: bx + (k % 3) * dx, y: by + Math.floor(k / 3) * dy, w: bw, h: bh, shape: 'p', icon, isize: 30, tsize: 19, label: 'n', tap, morph: true }));
+    items.push({ k: 'b', x: bx + (k % 3) * dx, y: by + Math.floor(k / 3) * dy, w: bw, h: bh, shape: 'p', icon, isize: sz(30), tsize: sz(19), label: 'n', tap, morph: true }));
   return items;
 }
 export const statusDefault = () => ({ where: 'b', bat: 'i', size: 18, ink: '', chip: '', left: ['bat', 'pct', 'wifi'], right: [] });
@@ -98,6 +100,12 @@ export function convertItems(items, from, to) {
   const [W0, H0] = SIZE[from] || SIZE.tall, [W1, H1] = SIZE[to] || SIZE.tall;
   const kx = W1 / W0, ky = H1 / H0;
   return items.map((it) => ({ ...it, x: Math.round(it.x * kx), y: Math.round(it.y * ky), w: Math.round(it.w * kx), h: Math.round(it.h * ky) }));
+}
+// A panel's file from a disc of another size (it says its board): its items, icons and letters at this one's
+export function toDisc(p) {
+  const k = ROUND && p.side === 'round' ? TW / (widthOf(p.board) || TW) : 1;
+  if (k === 1) return p;
+  return { ...p, items: p.items.map((it) => ({ ...it, ...Object.fromEntries(['x', 'y', 'w', 'h', 'isize', 'tsize'].filter((f) => it[f] !== undefined).map((f) => [f, Math.round(it[f] * k)])) })) };
 }
 
 // ---------- The built-in presets: Default alone (Pills, Tiles, Minimal removed 2 Dec 2026 — the user's own saved ones stay) ----------
@@ -285,16 +293,16 @@ export function ownPicture(o, size = 26) {
 
 // ---------- The round board (1B): an item inside the glass — its box less its round corners within the circle ----------
 // (shade_watch.h qs_inside: the same); an arc lies along the glass itself
-const R0 = 233 - 4;
+const R0 = CX - 4;
 const corners = (it) => { const k = Math.min(it.w, it.h) * 0.3; return [[it.x + k, it.y + k], [it.x + it.w - k, it.y + k], [it.x + k, it.y + it.h - k], [it.x + it.w - k, it.y + it.h - k]]; };
-export const inGlass = (it) => it.look === 'arc' || corners(it).every(([x, y]) => Math.hypot(x - 233, y - 233) <= R0 + 0.5);
+export const inGlass = (it) => it.look === 'arc' || corners(it).every(([x, y]) => Math.hypot(x - CX, y - CX) <= R0 + 0.5);
 // Pulled in towards the middle by what sticks out (a move on the round board)
 export function intoGlass(it) {
   if (!ROUND || it.look === 'arc') return it;
   let { x, y } = it;
   for (let n = 0; n < 3; n++) {
     let far = 0, fx = 0, fy = 0;
-    for (const [cx, cy] of corners({ ...it, x, y })) { const d = Math.hypot(cx - 233, cy - 233); if (d > far) far = d, fx = cx - 233, fy = cy - 233; }
+    for (const [cx, cy] of corners({ ...it, x, y })) { const d = Math.hypot(cx - CX, cy - CX); if (d > far) far = d, fx = cx - CX, fy = cy - CX; }
     if (far <= R0) break;
     const pull = (far - R0) / far;
     x -= fx * pull, y -= fy * pull;

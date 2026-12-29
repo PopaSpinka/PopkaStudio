@@ -12,6 +12,7 @@ Made by **[PopaSpinka](https://github.com/PopaSpinka)** together with **Claude**
 - **[dimonmontana](https://github.com/dimonmontana)** — the WT32-SC01 Plus, the first community board, and the start of the gallery that opens from the side.
 - **[megane999](https://github.com/megane999)** — the GUITION ESP32-4848S040 board.
 - **[xandlom](https://github.com/xandlom)** — the ESP32-S3-GEEK board and its one-button navigation.
+- **[zimixin](https://github.com/zimixin)** — the LCD 1.85B board, with music from its microSD card and Load over Wi-Fi.
 - **[YKatrechko](https://github.com/YKatrechko)** — the Pomodoro app, Music from a microSD card on the AMOLED 1.75, and tests of the 1.75 without the “C”.
 - **[wufwufmakc](https://github.com/wufwufmakc)** — PopkaStudio on Windows.
 - **[caseyjkey](https://github.com/caseyjkey)** — Load over Wi-Fi on the round 1.75C.
@@ -82,7 +83,7 @@ The code is written from scratch. The motion follows published open-source numbe
 | Helix MP3 decoder (Radio, and Music from a microSD card; part of the ESP32 Arduino core, not in this repository) | RealNetworks; [esp-libhelix-mp3](https://github.com/chmorgan/esp-libhelix-mp3) | RPSL 1.0 / RCSL |
 | Music: 20-second excerpts of [Musopen](https://musopen.org) recordings | see [firmware/music](../firmware/music/README.md) | public domain, CC0 |
 | ES8311 codec register sequence (`lib/Halo/src/halo_audio.cpp`) | based on Espressif's es8311 driver | Apache 2.0 |
-| Board pins and display start-up sequence | based on Waveshare's examples ([AMOLED-1.75C](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75C), [AMOLED-1.75](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75), [AMOLED-1.43C](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.43C), [LCD-1.83](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-1.83), [LCD-4B](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-4B) and its [board support package](https://github.com/waveshareteam/Waveshare-ESP32-components)) | Apache 2.0 |
+| Board pins and display start-up sequence | based on Waveshare's examples ([AMOLED-1.75C](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75C), [AMOLED-1.75](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75), [AMOLED-1.43C](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.43C), [LCD-1.83](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-1.83), [LCD-1.85B](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-1.85B), [LCD-4B](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-4B) and its [board support package](https://github.com/waveshareteam/Waveshare-ESP32-components)) | Apache 2.0 |
 | GUITION ESP32-4848S040 pins and display start-up table (`lib/Halo/src/ports/s3_guition4848`) | based on [Arduino_GFX](https://github.com/moononournation/Arduino_GFX)'s ST7701 type-9 table and its ESP32-4848S040 example | BSD |
 | [ArduinoJson](https://arduinojson.org) (`lib/ArduinoJson`) | Benoît Blanchon | MIT |
 | [Emscripten](https://emscripten.org) runtime (`studio/web/build`) | Emscripten authors | MIT |

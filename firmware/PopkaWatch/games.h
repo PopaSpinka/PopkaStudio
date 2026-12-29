@@ -114,9 +114,9 @@ static void gm_parts_tick(float dt, bool bounce) {
     p.vx *= kd, p.vy = p.vy * kd + p.g * dt, p.x += p.vx * dt, p.y += p.vy * dt, p.life -= dt;
     if (bounce) {
       const float dx = p.x - CX, dy = p.y - CX, d2 = dx * dx + dy * dy;
-      if (d2 > 228 * 228) {
+      if (d2 > HALO_SZ(228) * HALO_SZ(228)) {
         const float d = halo_sqrt(d2), nx = dx / d, ny = dy / d, dot = p.vx * nx + p.vy * ny;
-        p.vx -= 1.7f * dot * nx, p.vy -= 1.7f * dot * ny, p.x = CX + nx * 227, p.y = CX + ny * 227;
+        p.vx -= 1.7f * dot * nx, p.vy -= 1.7f * dot * ny, p.x = CX + nx * HALO_SZ(227), p.y = CX + ny * HALO_SZ(227);
       }
     }
     if (p.life > 0) gm_parts[m++] = p;
