@@ -137,15 +137,31 @@ button.danger { color: var(--bad); }
 .boot-pic { display: block; width: 100%; height: auto; margin: 0 0 10px; }
 .boot-pic text { font: 600 12px "Google Sans Flex", system-ui, sans-serif; }
 .boot-pic .dim { fill: #6c6d74; } .boot-pic .on { fill: #8fb6ff; }
-/* The board's check in its menu: a button, then rows — what it is */
-.board-check { margin-top: 2px; padding-top: 10px; border-top: 1px solid var(--line); }
-.board-pop .board-check > button { padding: 4px 8px; margin-left: -8px; color: #8fb6ff; }
+/* The board's check in its menu: a button, then rows — what it is; at the right of it — its memory (memory.js) */
+.board-check { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: 2px; padding-top: 10px; border-top: 1px solid var(--line); }
+.board-pop .board-check > button { padding: 4px 8px; margin: 0 -8px; color: #8fb6ff; }
 .board-pop .board-check > button:disabled { color: var(--faint); opacity: 1; }
-.check-rows { display: grid; gap: 4px; margin-top: 6px; }
+.check-rows { flex: 0 0 100%; display: grid; gap: 4px; margin-top: 6px; }
 .check-rows:empty { display: none; }
 .check-row { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 8px; font-size: 12px; }
 .check-row span:first-child { color: var(--dim); }
 .check-row span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The Memory window (memory.js): a line and a bar each, how full it is; the board's tasks folded under them */
+.mem-again { position: absolute; top: 16px; right: 46px; z-index: 2; }
+.mem-note { margin: 0; padding: 0 4px 12px; color: var(--dim); }
+.mem-rows { display: grid; gap: 16px; padding: 4px 4px 12px; }
+.mem-rows[hidden], .mem-row[hidden] { display: none; }
+.mem-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; }
+.mem-row b { font-weight: 600; }
+.mem-row i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--panel-3); overflow: hidden; }
+.mem-row i::before { content: ""; display: block; width: var(--full, 0); height: 100%; border-radius: 3px; background: var(--accent); transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.mem-row.tight i::before { background: var(--warn); }
+.mem-tasks { padding: 0 4px; border-top: 1px solid var(--line); }
+.mem-tasks summary { padding: 10px 0; color: var(--dim); font-size: 12px; cursor: pointer; }
+.mem-tasks > div { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 20px; max-height: 220px; padding-bottom: 8px; overflow-y: auto; font-size: 12px;
+  scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.mem-tasks > div :not(:nth-child(3n + 1)) { color: var(--dim); text-align: right; }
+.mem-tasks > div .low { color: var(--warn); }
 .check-rows .save-fw { justify-self: start; margin: 4px 0 0 -8px; padding: 4px 8px; color: #8fb6ff; }
 .ask-btns { display: flex; justify-content: flex-end; gap: 6px; }
 .grp .ask-pop button.ghost { padding: 5px 12px; color: var(--dim); }

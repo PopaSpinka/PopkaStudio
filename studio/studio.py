@@ -231,7 +231,7 @@ def join_projects(old, new):
         shutil.rmtree(old)
 
 
-VERSION = "3.17"  # PopkaStudio's version (the About window; the release notes)
+VERSION = "3.18"  # PopkaStudio's version (the About window; the release notes)
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import halo_assets as ha  # noqa: E402 — the board's font and image code
@@ -2769,6 +2769,24 @@ def board_command(cmd, until, seconds, port=""):
             return board_read(s, seconds, until)
         finally:
             s.close()
+
+
+def board_memory(port=""):
+    """How full the board on USB is (the page's Memory: web/js/memory.js) — its command sys (lib/Halo: halo_core.cpp), the
+    board goes on as it was. Bytes: {"used", "of"} — the program on it and the room for it, the chip's own memory, the
+    PSRAM (None — it has none). A firmware before 3.18 doesn't say its program (None) nor how much memory of its own the
+    chip has: {"free"}. Its tasks: the stack each never touched, its share of a core since the last sys."""
+    text = board_command("sys", b"\ntemp ", 3, port)
+    m = re.search(r"memory: internal free (\d+) KB(?: of (\d+))? \(.*psram free (\d+) KB of (\d+)", text)
+    if not m:
+        raise LookupError("The board said nothing")
+    free, of, ps_free, ps_of = (int(n or 0) * 1024 for n in m.groups())
+    app = re.search(r"^program: (\d+) of (\d+) bytes", text, re.M)
+    tasks = re.findall(r"^  (\S.*?) +(?:\d+|any) +\d+ +(\d+) +([\d.]+)\s*$", text, re.M)
+    return {"program": {"used": int(app.group(1)), "of": int(app.group(2))} if app else None,
+            "ram": {"used": of - free, "of": of} if of else {"free": free},
+            "psram": {"used": ps_of - ps_free, "of": ps_of} if ps_of else None,
+            "tasks": [{"name": name, "stack": int(stack), "cpu": float(cpu)} for name, stack, cpu in tasks if not name.startswith("IDLE")]}
 
 
 def wifi_scan(port=""):
@@ -6466,6 +6484,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 except RuntimeError as e:
                     msg = str(e)
                     return self.send(500, {"error": msg.replace("BOOT: ", ""), "hint": "boot" if msg.startswith("BOOT: ") else ""})
+            if url.path == "/api/memory":  # {"port"} — how full the board is (it goes on as it was)
+                port = str(data.get("port") or "")
+                if port.startswith("wifi:"):
+                    return self.send(409, {"error": "The memory needs the board on USB"})
+                with job_lock:
+                    busy = job["state"] == "running"
+                if busy or port_user["what"]:
+                    return self.send(409, {"error": "The board is busy"})
+                try:
+                    return self.send(200, board_memory(port))
+                except LookupError as e:
+                    return self.send(409, {"error": str(e)})
+                except OSError:  # (another program has the port, or the cable went in the middle)
+                    return self.send(409, {"error": "The board is busy"})
             if url.path == "/api/backup":  # {"port"} — a copy of the firmware on it (a job: /api/job)
                 port = data.get("port") or next((p["port"] for p in usb_ports()), "")
                 if port.startswith("wifi:"):

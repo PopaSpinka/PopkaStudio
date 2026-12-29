@@ -27,7 +27,9 @@
 #include "../p4_lcd7/halo_p4.h"
 #endif
 
+#include <esp_image_format.h>
 #include <esp_log.h>
+#include <esp_ota_ops.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <freertos/task.h>
@@ -225,8 +227,9 @@ struct Command {
   const char *name;
   void (*fn)(const char *args);
 };
-// Room for the commands (the 2.06 with every function had 49 by 26 Nov 2026: one past 48 — dropped without a word)
-#define HC_COMMANDS 80
+// Room for the commands (the 2.06 with every function had 49 by 26 Nov 2026: one past 48 — dropped without a word; 81
+// with the tuner and the metronome by 28 Dec: one past 80)
+#define HC_COMMANDS 96
 static Command commands[HC_COMMANDS];
 static int command_count;
 
@@ -541,12 +544,19 @@ static void cmd_sys(const char *) {
   halo_serial_binary(true);  // ответ длинный — пусть порт подождёт, журнал не вклинивается
   Serial.printf("sys: up %.1f s, cpu %lu MHz, reset: %s\n", millis() / 1000.0f, (unsigned long)getCpuFrequencyMhz(),
                 reset_name(esp_reset_reason()));
-  Serial.printf("memory: internal free %u KB (largest %u KB, lowest ever %u KB), dma %u KB, psram free %u KB of %u\n",
-                heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024,
+  Serial.printf("memory: internal free %u KB of %u (largest %u KB, lowest ever %u KB), dma %u KB, psram free %u KB of %u\n",
+                heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024, heap_caps_get_total_size(MALLOC_CAP_INTERNAL) / 1024,
                 heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024,
                 heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024,
                 heap_caps_get_free_size(MALLOC_CAP_DMA) / 1024, heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024,
                 heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 1024);
+  // The program and the room for it (the studio's Memory window): its length by the heads of its segments, not all of it read
+  if (const esp_partition_t *app = esp_ota_get_running_partition()) {
+    const esp_partition_pos_t at = {app->address, app->size};
+    esp_image_metadata_t img;
+    if (esp_image_get_metadata(&at, &img) == ESP_OK)
+      Serial.printf("program: %lu of %lu bytes\n", (unsigned long)img.image_len, (unsigned long)app->size);
+  }
   float load[2] = {0, 0};
   Serial.println("tasks: name             core prio stack_free  cpu%");
   for (int i = 0; i < n; i++) {

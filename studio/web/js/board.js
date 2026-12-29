@@ -23,6 +23,7 @@ import { BOARD, WAY, screenIcon } from './screen.js';
 import { state, emit, on, change, saveAndRemember, projectName } from './state.js';
 import { T, RU } from './i18n.js';
 import { pieceOf, pieceName } from './pieces.js';
+import { openMemory } from './memory.js';
 
 const $ = (id) => document.getElementById(id);
 let ports = [], boards = [], all = [];  // (boards — the one a Load is for; all — every board there is)
@@ -408,7 +409,8 @@ let checking = false, checked = null, saved = '';
 const MB = (n) => T`${n} MB`;
 function showCheck() {
   const box = $('check-rows'), p = current(), c = checked || p?.check;
-  $('check-btn').disabled = checking || !p || phase === 'running';
+  $('check-btn').disabled = $('mem-btn').disabled = checking || !p || phase === 'running';
+  $('mem-btn').hidden = checking;  // (its words take the line)
   $('check-btn').textContent = checking ? 'Checking… the board restarts' : 'Check the board';
   const t = targetOf();
   const bound = (t.com || t.ip || t.mac) ? boundSummary(t) : '';  // (a whole screen has none)
@@ -518,6 +520,7 @@ export function initBoard() {
   $('flash').onclick = () => (phase !== 'running' ? loadNow() : null);
   $('board-btn').onclick = () => { toggle($('board-pop')); showCheck(); };
   $('check-btn').onclick = check;
+  $('mem-btn').onclick = () => { $('board-pop').hidden = true; openMemory($('board-port').value); };
   $('board-model').onchange = () => { mark(); showCheck(); };
   $('board-port').onchange = () => {
     userPickedPort = $('board-port').value;

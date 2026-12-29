@@ -167,6 +167,8 @@ const dict = {
   'A copy needs the board on USB': 'Для копии плата должна быть подключена по USB',
   'This board can\'t be loaded yet': 'На эту плату пока нельзя загрузить',
   'The watch said nothing': 'Часы ничего не ответили',
+  'The board said nothing': 'Плата ничего не ответила',
+  'The memory needs the board on USB': 'Чтобы увидеть память, подключите плату по USB',
   'The watch said: nothing': 'Часы ничего не ответили',
   'Cancelled': 'Отменено',
   'The watch didn\'t wake up: tap its screen and Load again': 'Часы не проснулись: коснитесь экрана и загрузите снова',
