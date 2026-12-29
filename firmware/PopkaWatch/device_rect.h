@@ -155,7 +155,11 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
           case DV_MEM:
             snprintf(d.big, sizeof d.big, "%d", (int)lroundf(dv_last(dv_free)));
             snprintf(l0, sizeof l0, "%s", TR(FL_DEVICE, "KB free", "КБ свободно"));
+#ifdef HALO_NO_PSRAM
+            snprintf(l1, sizeof l1, TR(FL_DEVICE, "lowest %d", "минимум %d"), (int)lroundf(dv_heap_low));
+#else
             snprintf(l1, sizeof l1, TR(FL_DEVICE, "PSRAM %d MB free", "PSRAM: %d МБ свободно"), (int)lroundf(dv_ps_free / 1024));
+#endif
             break;
           case DV_TEMP:
             snprintf(d.big, sizeof d.big, "%.1f\xC2\xB0", t);
@@ -506,7 +510,9 @@ static void da_big(DvRun &d, int what, char *l0, char *l1) {  // the number and 
     case DV_MEM:
       snprintf(d.big, sizeof d.big, "%d", (int)lroundf(dv_last(dv_free)));
       snprintf(l0, n, "%s", TR(FL_DEVICE, "KB free", "КБ свободно"));
-#ifdef HALO_COMPACT  // (the small rectangle: the line beside the number is short)
+#if defined(HALO_NO_PSRAM)
+      snprintf(l1, n, TR(FL_DEVICE, "lowest %d", "минимум %d"), (int)lroundf(dv_heap_low));
+#elif defined(HALO_COMPACT)  // (the small rectangle: the line beside the number is short)
       snprintf(l1, n, TR(FL_DEVICE, "PSRAM %d MB free", "PSRAM: %d МБ"), (int)lroundf(dv_ps_free / 1024));
 #else
       snprintf(l1, n, TR(FL_DEVICE, "PSRAM %d MB free", "PSRAM: %d МБ свободно"), (int)lroundf(dv_ps_free / 1024));

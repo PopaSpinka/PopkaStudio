@@ -24,6 +24,8 @@
 #define POPKA_BOARD "c6lcd147"
 #elif defined(HALO_BOARD_AMOLED18)
 #define POPKA_BOARD "amoled18"
+#elif defined(HALO_BOARD_RP2350_AMOLED18)
+#define POPKA_BOARD "rpamoled18"
 #elif defined(HALO_BOARD_AMOLED143C)
 #define POPKA_BOARD "amoled143c"
 #elif defined(HALO_BOARD_LCD183)

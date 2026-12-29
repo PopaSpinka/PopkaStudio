@@ -1,0 +1,216 @@
+{
+  "id": "rpamoled18",
+  "name": "Waveshare RP2350-Touch-AMOLED-1.8",
+  "short": "RP2350 AMOLED 1.8",
+  "maker": "Waveshare",
+  "title": "RP2350 AMOLED 1.8",
+  "screen": "368 × 448",
+  "spec": "1.8″ · 368 × 448",
+  "about": "The 1.8″ AMOLED on a Raspberry Pi RP2350 (the V2: CO5300 panel, CST820 touch) with a clock chip, a motion sensor, a speaker and a microphone. No Wi-Fi and no Bluetooth.",
+  "has": [
+    "Battery",
+    "Speaker",
+    "Microphone",
+    "Motion sensor",
+    "Clock chip"
+  ],
+  "usb": [
+    "2E8A:F00F",
+    "2E8A:0009",
+    "2E8A:000F"
+  ],
+  "chip": "RP2350",
+  "psram": 0,
+  "flash": 16,
+  "w": 368,
+  "h": 448,
+  "shape": "rect",
+  "corner": 102,
+  "drawn": "rect",
+  "compact": true,
+  "watch": true,
+  "engine": "build/amoled18",
+  "defines": [
+    "HALO_BOARD_RP2350_AMOLED18"
+  ],
+  "fqbn": "rp2040:rp2040:generic_rp2350:flash=16777216_2097152,freq=150,arch=arm,os=freertos,variantchip=RP2350A",
+  "app_max": 12582912,
+  "music_at": 12582912,
+  "home": "Home",
+  "faces_name": "Home",
+  "layers": [
+    "date",
+    "clock",
+    "curve",
+    "title",
+    "card",
+    "scroll",
+    "arc",
+    "display",
+    "pomodoro",
+    "agent",
+    "about",
+    "device",
+    "charge",
+    "steps",
+    "stchart",
+    "stfoot",
+    "stcap",
+    "stnum",
+    "stepscreen",
+    "battery",
+    "music",
+    "snkdots",
+    "snkspace",
+    "snkiso",
+    "shade",
+    "weekarc",
+    "dateframe",
+    "dotclock",
+    "sclock",
+    "stars",
+    "parrot",
+    "batring",
+    "stepring"
+  ],
+  "screens": [
+    "face",
+    "blankface",
+    "empty",
+    "gallery",
+    "foursides"
+  ],
+  "functions": [
+    "aod",
+    "buttons"
+  ],
+  "shades": [
+    "full"
+  ],
+  "without": [
+    "video",
+    "wifi",
+    "radio",
+    "recorder"
+  ],
+  "looks": {
+    "date": {
+      "size": 18,
+      "weight": 620,
+      "width": 104,
+      "spacing": 1,
+      "color": "#C9CACF"
+    },
+    "clock": {
+      "size": 112,
+      "color": "#FFF8EE"
+    },
+    "stars": {
+      "count": 90,
+      "scale": 0.8
+    },
+    "dateframe": {
+      "size": 16,
+      "weight": 620,
+      "width": 104,
+      "spacing": 4,
+      "gap": 124,
+      "color": "#C9CACF"
+    },
+    "sclock": {
+      "scale": 0.25,
+      "color2": "#FFF8EE"
+    },
+    "parrot": {
+      "scale": 0.28
+    },
+    "dotclock": {
+      "scale": 1.0
+    },
+    "curve": {
+      "size": 17,
+      "weight": 620,
+      "width": 104,
+      "spacing": 1,
+      "angle": 180
+    },
+    "arc": {
+      "size": 22,
+      "weight": 620,
+      "width": 104,
+      "spacing": 0,
+      "color": "#C9CACF"
+    },
+    "weekarc": {
+      "size": 13,
+      "weight": 620,
+      "width": 104,
+      "spacing": 0
+    },
+    "card": {
+      "color2": "#26292D"
+    },
+    "stnum": {
+      "size": 76,
+      "color": "#FFF8EE"
+    },
+    "stcap": {
+      "size": 18,
+      "color": "#9A9A9F"
+    },
+    "stfoot": {
+      "size": 26,
+      "color": "#FF8A80"
+    },
+    "stchart": {
+      "color": "#FF8A80",
+      "color2": "#4A4C52",
+      "color3": "#7A7A7A"
+    },
+    "steps": {
+      "scale": 0.72
+    },
+    "stepring": {
+      "radius": 215
+    }
+  },
+  "places": {
+    "parrot": {
+      "dx": 110,
+      "dy": 140
+    },
+    "steps": {
+      "dy": 308
+    }
+  },
+  "curves": [
+    "weekday",
+    "shortdate",
+    "daymonth",
+    "steps",
+    "datesteps",
+    "battery"
+  ],
+  "moves": {
+    "dotclock": {
+      "hidden": true
+    }
+  },
+  "art": "img/board-rpamoled18.webp",
+  "art_size": [
+    368,
+    448
+  ],
+  "community": {
+    "by": "khromov",
+    "url": "https://github.com/khromov"
+  },
+  "engine_defines": [
+    "HALO_BOARD_AMOLED18"
+  ],
+  "includes": [
+    "lib/Halo/src/ports/rp2350_amoled18/esp"
+  ],
+  "core": "rp2040:rp2040@6.5.0",
+  "core_url": "https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json"
+}

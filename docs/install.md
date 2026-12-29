@@ -21,7 +21,7 @@ It opens **http://localhost:8466** in your browser. If the terminal doesn't know
 What it installs:
 
 - `~/PopkaStudio`: the studio, its own Python with numpy, Pillow, pyserial and fontTools ([uv](https://docs.astral.sh/uv/)), [arduino-cli](https://arduino.github.io/arduino-cli/) and the fonts.
-- `~/Library/Arduino15` on a Mac, `~/.arduino15` on Linux: the ESP32 core 3.3.11 and its tools. This is the big part, about 7 GB and 5–20 minutes.
+- `~/Library/Arduino15` on a Mac, `~/.arduino15` on Linux: the ESP32 core 3.3.11 and its tools. This is the big part, about 7 GB and 5–20 minutes. The RP2350 board's tools (the Arduino core `rp2040:rp2040`, 1.7 GB) come here too, but only if you use that board: with its first Load, or when you save its firmware.
 
 On Linux it asks for your password once, so that you can use the USB port. Log out and back in after that.
 
@@ -73,6 +73,7 @@ The Wi-Fi password stays on your computer, in `studio/secrets/`, and goes only i
 ## If something goes wrong
 
 - **The board isn't in the list.** Try another cable, some only carry power. On Linux, log out and back in after installing. On Ubuntu, ModemManager can hold the port: `sudo systemctl stop ModemManager`. On Windows, close the Arduino IDE or a serial monitor: only one program at a time can use a COM port.
+- **The RP2350 board: “picotool can't open the board”.** Only **Check the board** and **Save its firmware** on Linux need this, Load doesn't. Put Raspberry Pi's [60-picotool.rules](https://github.com/raspberrypi/picotool/blob/master/udev/60-picotool.rules) into `/etc/udev/rules.d/` and plug the board in again.
 - **Load can't reach the board.** Hold **BOOT**, unplug the cable, plug it back in, let go of **BOOT** and press **Load again**. PopkaStudio shows these steps too.
 - **Load failed.** The log is under the Load button. Open an [issue](https://github.com/PopaSpinka/PopkaStudio/issues) and attach it.
 - **The board hangs.** Hold **PWR** for 8–10 seconds, then turn it on again.

@@ -2211,7 +2211,7 @@ function zoneOptions() {
 }
 function timeGroup() {
   return h('div', { class: 'group' }, h('h3', {}, 'Time'),
-    POPKAWATCH ? null : segmented('From', () => (fnOf('wifi').on ? 'wifi' : 'computer'), [['wifi', 'Wi-Fi'], ['computer', 'Computer']],
+    POPKAWATCH || lacks('wifi') ? null : segmented('From', () => (fnOf('wifi').on ? 'wifi' : 'computer'), [['wifi', 'Wi-Fi'], ['computer', 'Computer']],
       (v) => (v === 'wifi' ? openWifi() : setFn('wifi', { on: false }, { structure: true }))),
     choice('Zone', timeOf().zone, zoneOptions(), (v) => setTime({ zone: v })),
     segmented('Clock', () => (timeOf().h24 ? '24' : '12'), [['12', '12 h'], ['24', '24 h']], (v) => setTime({ h24: v === '24' })));

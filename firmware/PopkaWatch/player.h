@@ -326,7 +326,12 @@ static void shape_draw(float cx, float cy, const ShapeK &k, float rin, float rou
 
 // ---------- Icons into masks: drawn once at start, a mask per frame of their animations ----------
 #define PL_IC 64
-static HaloMask pl_m_pp[11], pl_m_skip[2][31];  // play/pause by tenths of the morph; skip: 30 frames + rest (both ways)
+static HaloMask pl_m_pp[11];  // play/pause by tenths of the morph
+#ifdef HALO_NO_PSRAM
+static HaloMask pl_m_skip[2][2];  // (no PSRAM: 62 frames are 135 KB — each way the frame shown and the one before: pl_skip_mask)
+#else
+static HaloMask pl_m_skip[2][31];  // skip: 30 frames + rest (both ways)
+#endif
 struct Poly6 {
   float nx[6], ny[6], nc[6];
 };
@@ -414,7 +419,12 @@ static void cv_skip(uint8_t *cv, float t, bool mirror) {  // Lottie M3Next; t �
 }
 static void cv_mask(HaloMask &m, const uint8_t *cv) {  // coverage → a 4-bit mask in PSRAM
   const int bpr = (PL_IC + 1) / 2;
+#ifdef HALO_NO_PSRAM  // (a mask made again: in its own place)
+  uint8_t *bits = m.bits ? (uint8_t *)m.bits : (uint8_t *)malloc(PL_IC * bpr + PL_IC * 2);
+  if (bits) memset(bits, 0, PL_IC * bpr + PL_IC * 2);
+#else
   uint8_t *bits = (uint8_t *)heap_caps_calloc(PL_IC * bpr + PL_IC * 2, 1, MALLOC_CAP_SPIRAM);
+#endif
   if (!bits) return;
   uint8_t *ext = bits + PL_IC * bpr;
   for (int y = 0; y < PL_IC; y++) {
@@ -429,6 +439,28 @@ static void cv_mask(HaloMask &m, const uint8_t *cv) {  // coverage → a 4-bit m
   }
   m = {PL_IC, PL_IC, 0, 0, 0, bits, ext};
 }
+
+// The skip button's frame: way d (0 — previous), t — s since its press
+#ifdef HALO_NO_PSRAM
+// Made when it is due (a fraction of a ms), into the mask that is not on the screen — so a new frame is a new mask, and
+// the item knows that it changed
+static const HaloMask *pl_skip_mask(int d, float t) {
+  static int8_t made[2] = {-1, -1}, at[2];
+  static uint8_t *cv;
+  const int f = t >= 0.5f ? 30 : min(29, (int)(t * 60));
+  if (made[d] == f) return &pl_m_skip[d][at[d]];
+  if (!cv && !(cv = (uint8_t *)malloc(PL_IC * PL_IC))) return &pl_m_skip[d][at[d]];
+  memset(cv, 0, PL_IC * PL_IC);
+  cv_skip(cv, f < 30 ? f / 60.0f : 9, d == 0);
+  made[d] = f, at[d] ^= 1;
+  cv_mask(pl_m_skip[d][at[d]], cv);
+  return &pl_m_skip[d][at[d]];
+}
+#else
+static const HaloMask *pl_skip_mask(int d, float t) {
+  return &pl_m_skip[d][t >= 0.5f ? 30 : min(29, (int)(t * 60))];
+}
+#endif
 
 // ---------- Sound and tracks ----------
 static void pl_set_playing(bool on) {
@@ -477,8 +509,10 @@ static void player_build() {
   const size_t CV = PL_IC * PL_IC;  // the coverage canvas: only while the masks are made (PSRAM, not static internal RAM)
   if (uint8_t *cv = (uint8_t *)heap_caps_malloc(CV, MALLOC_CAP_SPIRAM)) {
     for (int i = 0; i <= 10; i++) memset(cv, 0, CV), cv_playpause(cv, i / 10.0f), cv_mask(pl_m_pp[i], cv);
+#ifndef HALO_NO_PSRAM
     for (int d = 0; d < 2; d++)
       for (int f = 0; f <= 30; f++) memset(cv, 0, CV), cv_skip(cv, f < 30 ? f / 60.0f : 9, d == 0), cv_mask(pl_m_skip[d][f], cv);
+#endif
     free(cv);
   }
   for (int i = 0; i < mu_n; i++) {
@@ -606,7 +640,7 @@ static void player_layout(const HaloView &v) {
     halo_view_commit(b, v);
     HaloItem &ic = pl_side_ic[i];
     const float t = pl_skip_t[i];
-    ic.kind = HI_MASK, ic.mask = &pl_m_skip[i][t >= 0.5f ? 30 : min(29, (int)(t * 60))];  // [0] — previous (mirrored)
+    ic.kind = HI_MASK, ic.mask = pl_skip_mask(i, t);  // [0] — previous (mirrored)
     ic.x = x[c], ic.y = CX, ic.scale = 1, ic.color = PL_ON_PRIMARY, ic.alpha = pa, ic.on_black = false, ic.on = &b;
     halo_view_commit(ic, v);
   }

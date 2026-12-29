@@ -315,7 +315,7 @@ static void player_layout(const HaloView &v) {
     halo_view_commit(b, v);
     HaloItem &ic = pl_side_ic[i];
     const float t = pl_skip_t[i];
-    ic.kind = HI_MASK, ic.mask = &pl_m_skip[i][t >= 0.5f ? 30 : min(29, (int)(t * 60))];
+    ic.kind = HI_MASK, ic.mask = pl_skip_mask(i, t);
     ic.x = cx, ic.y = PR_BTN_Y, ic.scale = 1.1f, ic.color = PL_ON_SURFACE, ic.alpha = pa, ic.on_black = false, ic.on = nullptr;
     halo_view_commit(ic, v);
   }

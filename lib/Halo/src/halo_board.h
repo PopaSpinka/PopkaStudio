@@ -27,6 +27,8 @@
 #include "ports/s3_amoled175/board.h"
 #elif defined(HALO_BOARD_LCD185B)  // Waveshare ESP32-S3-Touch-LCD-1.85B: a 360 × 360 round ST77916 LCD on QSPI, 16 MB flash
 #include "ports/s3_amoled175/board.h"
+#elif defined(HALO_BOARD_RP2350_AMOLED18)  // Waveshare RP2350-Touch-AMOLED-1.8, V2: the 1.8's glass on a Raspberry Pi RP2350
+#include "ports/rp2350_amoled18/board.h"
 #elif defined(HALO_WEB_BOARD_P4) || CONFIG_IDF_TARGET_ESP32P4  // (HALO_WEB_BOARD_P4: the browser engine of this board)
 #include "ports/p4_lcd7/board.h"
 #elif defined(__EMSCRIPTEN__) || CONFIG_IDF_TARGET_ESP32S3
