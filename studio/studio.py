@@ -2364,6 +2364,214 @@ def board_read(s, seconds, until=None):
     return buf.decode("utf-8", "replace")
 
 
+# ---------- The device memory window (web/js/memory.js): the board's heap and flash (meminfo, sys) + the project's screens ----------
+# meminfo is lib/Halo/src/ports/esp32_common/halo_core.cpp (cmd_meminfo); sys - its cmd_sys.
+def _assets_sizes(folder):
+    cpp = os.path.join(folder, "src/halo_assets.cpp")
+    if not os.path.exists(cpp):
+        return {}
+    txt = open(cpp, encoding="utf-8").read()
+    sizes = {}
+    for m in re.finditer(r"(?:static\s+)?const\s+(uint8_t|uint16_t|uint32_t|int16_t|HaloMask)\s+(\w+)\[\]\s*=\s*\{(.*?)\};", txt, re.S):
+        typ, name, body = m.groups()
+        if typ == "HaloMask":
+            b = body.count("{") * 20
+        else:
+            vals = re.findall(r"0x[0-9a-fA-F]+|\b\d+\b", body)
+            b = len(vals) * {"uint8_t": 1, "uint16_t": 2, "uint32_t": 4, "int16_t": 2}[typ]
+        sizes[name] = b
+    assets = {}
+    for name, b in sizes.items():
+        m = re.match(r"^(.*)_(bits|ext|codes|glyphs|px|alpha|pal)$", name)
+        if m:
+            base = m.group(1)
+            assets[base] = assets.get(base, 0) + b
+    for m in re.finditer(r"const HaloFont (\w+) = \{", txt):  # (16 bytes each in the 32-bit firmware — the ELF's own size)
+        assets[m.group(1)] = assets.get(m.group(1), 0) + 16
+    for m in re.finditer(r"const HaloImage (\w+) = \{", txt):
+        assets[m.group(1)] = assets.get(m.group(1), 0) + 16
+    return assets
+
+
+# Layers that draw their own screen in the firmware's code, not from the layer's own font fields: the fonts and icons
+# their header uses count for the screen that holds the layer (as &font and iconsN in the layer list do).
+# Round, rectangle and wide headers are all listed: only the names this project's firmware really has count.
+APP_ASSETS = {
+    "FL_TITLE": ("gallery.h", "gallery_rect.h", "gallery_wide.h"),
+    "FL_CARD": ("gallery.h", "gallery_rect.h", "gallery_wide.h"),
+    "FL_EDGE": ("gallery.h", "gallery_rect.h", "gallery_wide.h"),
+    "FL_SCROLL": ("gallery.h", "gallery_rect.h", "gallery_wide.h"),
+    "FL_DEVCARD": ("device.h", "device_rect.h"), "FL_DEVICE": ("device.h", "device_rect.h"),
+    "FL_CHARGE": ("device.h", "device_rect.h"),
+    "FL_DISPLAY": ("settings.h", "settings_rect.h"), "FL_BATTERY": ("settings.h", "settings_rect.h"),
+    "FL_MUSIC": ("player.h", "player_rect.h"), "FL_RECORDER": ("recorder.h", "recorder_rect.h"),
+    "FL_POMODORO": ("pomodoro.h", "pomodoro_rect.h"),
+    "FL_RADIO": ("radio.h", "radio_rect.h"), "FL_RTIME": ("radio.h", "radio_rect.h"),
+    "FL_RNAME": ("radio.h", "radio_rect.h"), "FL_RSONG": ("radio.h", "radio_rect.h"),
+    "FL_RBTN": ("radio.h", "radio_rect.h"), "FL_RLINE": ("radio.h", "radio_rect.h"),
+    "FL_RRAYS": ("radio.h", "radio_rect.h"), "FL_RPLAY": ("radio.h", "radio_rect.h"),
+    "FL_RBROWSE": ("radio.h", "radio_rect.h"), "FL_RFOLDER": ("radio.h", "radio_rect.h"),
+    "FL_RVOLUME": ("radio.h", "radio_rect.h"),
+    "FL_SHADE": ("shade_watch.h", "shade_rect.h"),
+    "FL_TALK": ("talk.h",), "FL_KPART": ("talk.h",),
+    "FL_STEPS": ("stepscreen.h",), "FL_STNUM": ("stepscreen.h",), "FL_STCAP": ("stepscreen.h",),
+    "FL_STFOOT": ("stepscreen.h",), "FL_STCHART": ("stepscreen.h",),
+}
+
+
+def _project_screens_memory(project, folder):
+    lh = os.path.join(folder, "layers.h")
+    if not os.path.exists(lh):
+        return [], {}, 0
+    txt = open(lh, encoding="utf-8").read()
+    assets = _assets_sizes(folder)
+    meta = {}
+    conf = os.path.join(folder, "assets/halo.conf")
+    if os.path.exists(conf):
+        for line in open(conf, encoding="utf-8"):
+            try:
+                toks = shlex.split(line, comments=True)
+            except ValueError:
+                continue
+            if len(toks) >= 3 and toks[0] == "font":
+                meta[toks[1]] = f"{toks[2]} {toks[3]}px"
+            elif len(toks) >= 3 and toks[0] == "image":
+                meta[toks[1]] = os.path.basename(toks[2])
+            elif len(toks) >= 2 and toks[0] in ("pal", "icon", "mask"):
+                meta[toks[1]] = toks[2] if len(toks) > 2 else toks[0]
+    names = re.findall(r"\{\s*screen\d+_layers,\s*screen\d+_run,\s*\d+,\s*\"([^\"]*)\"\}", txt)
+    icons = {}
+    for m in re.finditer(r"icons(\d+)\[\d+\]\s*=\s*\{([^}]*)\}", txt):
+        icons["icons" + m.group(1)] = [x.strip().lstrip("&") for x in m.group(2).split(",") if x.strip()]
+    app_used = {}
+    for kind, files in APP_ASSETS.items():
+        have = set()
+        for fn in files:
+            p = os.path.join(folder, fn)
+            if os.path.exists(p):
+                txt_h = open(p, encoding="utf-8", errors="replace").read()
+                have |= {a for a in re.findall(r"\bgl_\w+\b", txt_h) if a in assets}
+        app_used[kind] = have
+    screens = []
+    for m in re.finditer(r"static FaceLayer screen(\d+)_layers\[\]\s*=\s*\{(.*?)\n\};", txt, re.S):
+        idx = int(m.group(1))
+        block = m.group(2)
+        used = set()
+        layers = 0
+        for ln in block.splitlines():
+            if "{" not in ln:
+                continue
+            layers += 1
+            for f in re.findall(r"&(font\w+|gl_\w+)", ln):
+                if f in assets:
+                    used.add(f)
+            for ic in re.findall(r"\b(icons\d+)\b", ln):
+                for a in icons.get(ic, []):
+                    if a in assets:
+                        used.add(a)
+        for k in set(re.findall(r"\bFL_[A-Z0-9_]+\b", block)):
+            used |= app_used.get(k, set())
+        nm = names[idx] if idx < len(names) else f"Screen {idx}"
+        total = sum(assets[a] for a in used)
+        screens.append({"name": nm, "layers": layers, "bytes": total,
+                        "assets": sorted(({"name": a, "bytes": assets[a], "file": meta.get(a, "")} for a in used), key=lambda x: -x["bytes"])})
+    screens.sort(key=lambda x: -x["bytes"])
+    return screens, assets, sum(assets.values())
+
+
+def _parse_meminfo(txt):
+    out = {}
+    m = re.search(r"meminfo: internal total (\d+) free (\d+) largest (\d+) lowest (\d+) dma (\d+)", txt)
+    if m:
+        out["internal"] = {k: int(m.group(i + 1)) for i, k in enumerate(("total_kb", "free_kb", "largest_kb", "lowest_kb", "dma_free_kb"))}
+    m = re.search(r"meminfo: psram total (\d+) free (\d+) largest (\d+)", txt)
+    if m:
+        out["psram"] = {k: int(m.group(i + 1)) for i, k in enumerate(("total_kb", "free_kb", "largest_kb"))}
+    m = re.search(r"meminfo: flash app (\d+) data (\d+) nvs (\d+)", txt)
+    if m:
+        out["flash"] = {k: int(m.group(i + 1)) for i, k in enumerate(("app_part_bytes", "data_bytes", "nvs_bytes"))}
+    # (boards with the assistant on the cloud print one more line: its buffers and stored texts)
+    m = re.search(r"meminfo: agent sessions (\d+) msgs (\d+) text (\d+) mem (\d+) ring (\d+) spk (\d+) msg (\d+) esc (\d+) store_data (\d+)", txt)
+    if m:
+        out["agent"] = {k: int(m.group(i + 1)) for i, k in enumerate(("sessions", "msgs", "text_bytes", "mem_bytes", "ring_bytes", "spk_bytes", "msg_bytes", "esc_bytes", "store_data_bytes"))}
+    return out
+
+
+def _parse_sys(txt):
+    out = {"tasks": []}
+    m = re.search(r"memory: internal free (\d+) KB \(largest (\d+) KB, lowest ever (\d+) KB\), dma (\d+) KB, psram free (\d+) KB of (\d+)", txt)
+    if m:
+        out["internal_free_kb"], out["internal_largest_kb"], out["internal_lowest_kb"], out["dma_kb"], out["psram_free_kb"], out["psram_total_kb"] = map(int, m.groups())
+    for ln in txt.splitlines():
+        m = re.match(r"^\s{2}(.+?)\s+(\d+|any)\s+(\d+)\s+(\d+)\s+([\d.]+)\s*$", ln)
+        if m:
+            out["tasks"].append({"name": m.group(1), "core": m.group(2), "prio": int(m.group(3)),
+                                 "stack_free": int(m.group(4)), "cpu": float(m.group(5))})
+        if ln.startswith("display:"):
+            out["display"] = ln[len("display:"):].strip()
+    out["tasks"].sort(key=lambda t: t["stack_free"])
+    return out
+
+
+def device_memory(port=""):
+    if not port:
+        port = next((p["port"] for p in usb_ports()), "")
+    if not port:
+        raise RuntimeError("No board on USB")
+    with board_lock:
+        s = board_open(port)
+        try:
+            s.reset_input_buffer()
+            s.write(b"meminfo\n")
+            mi = board_read(s, 1.4, b"meminfo: SEND")
+            s.reset_input_buffer()
+            s.write(b"sys\n")
+            sy = board_read(s, 1.2, b"temp ")
+            return {"port": port, "meminfo": _parse_meminfo(mi), "sys": _parse_sys(sy)}
+        finally:
+            s.close()
+
+
+def _built_bin(board):
+    """The last built app image of this board: build/PopkaWatch*/PopkaWatch.ino.bin (a Load's build folder)."""
+    root = os.path.join(ROOT, "build")
+    best, best_t = "", 0.0
+    if os.path.isdir(root):
+        for d in os.listdir(root):
+            ok = (d == "PopkaWatch" or d.startswith("PopkaWatch-amoled175")) if board == "amoled175" else \
+                 (d == f"PopkaWatch-{board}" or d.startswith(f"PopkaWatch-{board}-"))
+            p = os.path.join(root, d, "PopkaWatch.ino.bin")
+            if ok and os.path.exists(p):
+                t = os.path.getmtime(p)
+                if t > best_t:
+                    best, best_t = p, t
+    return best
+
+
+def memory_report(pid="main", port=""):
+    project = read_project(pid) or {}
+    folder = SKETCH
+    screens, assets, total_assets = _project_screens_memory(project, folder)
+    # is the sketch in build/ this project's? (the same screens, and not older than the project file)
+    fresh = bool(screens) and len(screens) >= len(project.get("screens") or [])
+    pp, lh = project_path(pid), os.path.join(folder, "layers.h")
+    if fresh and os.path.exists(pp) and os.path.exists(lh) and os.path.getmtime(lh) + 0.5 < os.path.getmtime(pp):
+        fresh = False
+    dev, err = {}, ""
+    try:
+        dev = device_memory(port)
+    except Exception as e:  # noqa: BLE001 — the project part is still shown without a board
+        err = str(e)[:200]
+    board = project.get("board") or "amoled175"
+    b = _built_bin(board)
+    app_bin = os.path.getsize(b) if b else 0
+    music_bin = os.path.getsize(MUSIC_BIN) if os.path.exists(MUSIC_BIN) else 0
+    flash_mb = int(passport(board).get("flash") or 0) if known_board(board) else 0
+    return {"screens": screens, "assets_total": total_assets, "build_fresh": fresh,
+            "app_bin_bytes": app_bin, "music_bin_bytes": music_bin,
+            "device": dev, "device_error": err, "flash_total_bytes": flash_mb * 1024 * 1024}
+
+
 # ---------- The quick settings panel's presets (the 2.06's own panel: shade.js; App → Shade) ----------
 # Saved ones — everyone's projects share them, per board: projects/.shades.json (private, as projects). Built-in ones
 # beyond the studio's own (shade.js builtinPresets) — studio/presets/shades.json: in the repository, they go out with a
@@ -6177,6 +6385,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(404, {"error": str(e)})
             except (OSError, RuntimeError) as e:  # (a full disk, Halo itself does not build)
                 return self.send(500, {"error": str(e)})
+        if url.path == "/api/memory":  # live board memory + the project's screens/assets (?p=, ?port=)
+            return self.send(200, memory_report(pid, (q.get("port") or [""])[0]))
         if url.path == "/api/wifi":
             return self.send(200, wifi_info())
         if url.path == "/api/geo":  # ?q= a city or a US ZIP

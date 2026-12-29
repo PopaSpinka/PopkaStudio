@@ -28,6 +28,7 @@
 #endif
 
 #include <esp_log.h>
+#include <esp_partition.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <freertos/task.h>
@@ -573,6 +574,30 @@ static void cmd_sys(const char *) {
   halo_serial_binary(false);
 }
 
+// The heap, the PSRAM and the flash partitions — the editor's Device memory window (studio: memory.js, /api/memory).
+static void cmd_meminfo(const char *) {
+  halo_serial_binary(true);  // ответ длинный — пусть порт подождёт, журнал не вклинивается
+  Serial.printf("meminfo: internal total %u free %u largest %u lowest %u dma %u\n",
+                (unsigned)(heap_caps_get_total_size(MALLOC_CAP_INTERNAL) / 1024),
+                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
+                (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_DMA) / 1024));
+  Serial.printf("meminfo: psram total %u free %u largest %u\n",
+                (unsigned)(heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 1024),
+                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
+                (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) / 1024));
+  const esp_partition_t *app = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, nullptr);
+  if (!app) app = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_ANY, nullptr);
+  const esp_partition_t *data = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_FAT, nullptr);
+  if (!data) data = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr);
+  const esp_partition_t *nvs = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, nullptr);
+  Serial.printf("meminfo: flash app %u data %u nvs %u\n", (unsigned)(app ? app->size : 0),
+                (unsigned)(data ? data->size : 0), (unsigned)(nvs ? nvs->size : 0));
+  Serial.print("meminfo: SEND\n");
+  halo_serial_binary(false);
+}
+
 static void cmd_trace(const char *a) {
   if (!strcmp(a, "on")) trace_enable(true), LOG("trace: on\n");
   else if (!strcmp(a, "off")) trace_enable(false), LOG("trace: off\n");
@@ -599,6 +624,7 @@ void hc_trace_setup() {
   halo_trace_name(TR_LAST, "bench", 'i');
   halo_command("trace", cmd_trace);
   halo_command("sys", cmd_sys);
+  halo_command("meminfo", cmd_meminfo);
 }
 
 #endif  // the ESP32 family

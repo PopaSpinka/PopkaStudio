@@ -15,6 +15,7 @@ import { initStart, startOpen, thumbSoon, openingFailed } from './start.js';
 import { wholeOpen, zoomWhole, fitWhole } from './whole.js';
 import { initAbout } from './about.js';
 import { initUpdate } from './update.js';
+import { initMemory } from './memory.js';
 import { initI18n, T } from './i18n.js';
 
 window.popkaUp = true;  // (every script is in: index.html looks for it)
@@ -34,6 +35,7 @@ async function start() {
   $('mode-slide').querySelectorAll('.slide-opt').forEach((b) => ro.observe(b));
   initAbout();
   initUpdate();  // (a newer PopkaStudio: the number on the heart)
+  initMemory();  // (device memory window: live SRAM/PSRAM/flash and the project's screens)
   initStart((fresh, other) => {
     if (state.mode === 'try' || (fresh && state.mode !== 'edit')) setMode('edit');  // (a new project: in Edit)
     if (fresh || other) {
