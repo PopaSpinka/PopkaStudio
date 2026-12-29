@@ -277,6 +277,9 @@ bool ht_begin() {
   ht_bus_lock();
   pmu = rd(PMU, 0x41, &en, 1);
   if (pmu) {
+    // ALDO1, 3.3 V — A3V3 of the schematic: the codec's analog side and the microphone. Off, the player plays and nothing is
+    // heard; the chip keeps it as the firmware before left it, so it is not taken for granted
+    pmu_put(0x92, (pmu_reg(0x92) & 0xE0) | 0x1C), pmu_put(0x90, pmu_reg(0x90) | 0x01);
     pmu_put(0x40, 0), pmu_put(0x41, 0xCC), pmu_put(0x42, 0);  // its interrupts: a cable in or out, PWR's short and long press
     pwr_read();                                                // (old flags away: the line up)
     pmu_put(0x30, pmu_reg(0x30) | 0x1D);  // its ADC: the battery, USB, the system, its temperature
