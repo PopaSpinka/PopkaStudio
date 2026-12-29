@@ -137,9 +137,13 @@ static void bus_stop() {
   dma_channel_abort(dma_tx), dma_channel_abort(dma_rx);
 }
 
-static void mic_codec(bool on) {  // the ADC: the analog microphone, 30 dB, its digital gain, its volume
-  if (on) es_w(0x14, 0x1A), es_w(0x15, 0x40), es_w(0x16, 0x24), es_w(0x17, 0xBF);
-  else es_w(0x17, 0x00);
+// The ADC. 0x11 is its bias, "internal use" in the datasheet; 0x7F is what Espressif's driver writes. With the chip's own 0x7C
+// every band sent to the panel (four lines at 75 MHz) shifts the microphone's level, and a moving screen buzzes in a recording:
+// 17 dB less with 0x7F — for 4 mA, so only while the microphone is on. The preamplifier at 15 dB, not at its most, 30: those
+// last 15 make the sound 3 dB louder and the hiss 11. The volume (0x17) gives the 3 dB back
+static void mic_codec(bool on) {
+  if (on) es_w(0x11, 0x7F), es_w(0x14, 0x15), es_w(0x15, 0x40), es_w(0x16, 0x24), es_w(0x17, 0xC5);
+  else es_w(0x17, 0x00), es_w(0x11, 0x7C);
 }
 static void codec_on() {  // (its MCLK runs already) the registers — ports/s3_amoled175/halo_audio.cpp
   es_w(0x00, 0x1F), es_w(0x00, 0x00), es_w(0x00, 0x80);
@@ -153,6 +157,7 @@ static void codec_on() {  // (its MCLK runs already) the registers — ports/s3_
   es_w(0x09, 0x0C), es_w(0x0A, 0x0C);
   es_w(0x0D, 0x01), es_w(0x0E, 0x02), es_w(0x12, 0x00), es_w(0x13, 0x10);
   es_w(0x1C, 0x6A), es_w(0x37, 0x08);
+  es_w(0x10, 0x13), es_w(0x11, 0x7C);  // the bias, as after a power-on (the chip keeps what the firmware before wrote)
   es_w(0x32, vol_reg(volume));
   if (mic_want) mic_codec(true);
 }
