@@ -163,7 +163,7 @@ static void dv_detail_layout(const FaceLayer &, DvRun &d, const HaloView &v) {
             break;
           case DV_TEMP:
             snprintf(d.big, sizeof d.big, "%.1f\xC2\xB0", t);
-            snprintf(l0, sizeof l0, "%s", TR(FL_DEVICE, "ESP32-S3 chip", "чип ESP32-S3"));
+            snprintf(l0, sizeof l0, "%s", TR(FL_DEVICE, DV_CHIP, DV_CHIP_RU));
             snprintf(l1, sizeof l1, TR(FL_DEVICE, "%d MHz", "%d МГц"), dv_mhz);
             break;
           default:
@@ -394,8 +394,8 @@ extern const HaloFont gl_r_n110, gl_r_n36, gl_r_t32, gl_r_ic36, gl_r_title;
 #define DA_ROW_VAL_Y (DA_WIDE ? 52.0f : 43.0f)
 #define DA_ROW_IN 46.0f                       // and from its left edge
 #define DA_FONT_LAB gl_c_t14
-#define DA_CHIP "ESP32-S3 chip"
-#define DA_CHIP_RU "чип ESP32-S3"
+#define DA_CHIP DV_CHIP
+#define DA_CHIP_RU DV_CHIP_RU
 #define DA_CARD 0x2D3236
 #define DA_ROWS 3
 extern const HaloFont gl_c_t14;

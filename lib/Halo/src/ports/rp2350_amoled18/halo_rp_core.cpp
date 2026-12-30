@@ -65,9 +65,18 @@ static void cycles_on() {  // this core's cycle counter (esp_cpu_get_cycle_count
   *(volatile uint32_t *)0xE0001000 |= 1;         // DWT_CTRL.CYCCNTENA
 }
 
+static bool count_start();
+static void *spare;  // held while the sketch makes its layers, let go in hc_begin: with no memory left at all the log cannot
+                     // even say so (printf takes some for a number with a point, and without it the board crashes)
 static void sketch_task(void *) {
   cycles_on();
   hc_flash_clock();
+  if (count_start()) {  // (it crashes before its screen starts, again and again: the port stays, a fixed firmware loads)
+    hc_begin("halo");
+    LOG("boot: the sketch is not run: it crashes before it gets going (out of memory?)\n");
+    for (;;) hc_loop(), delay(5);
+  }
+  spare = malloc(4096);
   if (halo_sketch_setup) halo_sketch_setup();
   for (;;)
     if (halo_sketch_loop) halo_sketch_loop();
@@ -143,10 +152,33 @@ static uint8_t start_stage, crashes;
 static void __not_in_flash_func(keep_state)() {
   watchdog_hw->scratch[0] = (uint32_t)KEEP_MAGIC << 16 | crashes << 8 | start_stage;
 }
-static const char *const STAGES[] = {"core", "display bus", "display panel", "display dma", "touch", "tasks", "first frame", "running"};
+enum { STAGE_RUNNING = 7, STAGE_SKETCH };
+static const char *const STAGES[] = {"core", "display bus", "display panel", "display dma", "touch", "tasks", "first frame", "running",
+                                     "the sketch's setup"};
 static uint32_t boot_ms;
-static bool safe, wd_on;
+static bool safe, wd_on, no_frames;
+static struct {
+  uint32_t why, pc, lr;
+  const char *stage;
+  bool fault, hung;
+} last;  // how the run before this one ended
 static volatile uint32_t frame_ms;  // the frame task was alive then
+
+// The first thing of a start: the run before, and a crash counted — not in hc_begin, which the sketch reaches only after it
+// has made its layers: running out of memory there was never counted, and the board restarted for good. true — do not run
+// the sketch at all: two crashes in a row before hc_begin, or four of any kind (without its screen it crashes too)
+static bool count_start() {
+  const uint32_t s0 = watchdog_hw->scratch[0];
+  const bool known = s0 >> 16 == KEEP_MAGIC;
+  const int at = known ? min<int>(s0 & 15, STAGE_SKETCH) : 0;
+  last.why = watchdog_hw->scratch[1], last.pc = watchdog_hw->scratch[2], last.lr = watchdog_hw->scratch[3], last.stage = STAGES[at];
+  last.fault = known && (last.why & KEEP_FAULT);
+  last.hung = known && !last.fault && !(last.why & KEEP_SOFT) && watchdog_enable_caused_reboot();
+  crashes = last.fault || last.hung ? (s0 >> 8 & 0xFF) + 1 : 0;
+  watchdog_hw->scratch[1] = 0;
+  start_stage = STAGE_SKETCH, keep_state();
+  return crashes >= (at == STAGE_SKETCH ? 2 : 4);
+}
 
 void esp_restart() {
   watchdog_hw->scratch[1] = KEEP_SOFT;
@@ -184,6 +216,9 @@ void hc_stage(int s) {
 }
 void hc_boot_done() {
   frame_ms = millis();
+}
+void hc_no_frames() {  // the display did not start: nothing else is wrong — the port and the log stay, no frames to wait for
+  no_frames = true;
 }
 bool hc_safe_mode() {
   return safe;
@@ -334,24 +369,19 @@ void hc_loop() {
   const uint32_t now = millis();
   static uint32_t heap_at;
   if (now - heap_at >= 1000) heap_at = now, heap_caps_get_free_size(MALLOC_CAP_DEFAULT);  // (its lowest: sys)
-  if (wd_on && (safe || now - frame_ms < 5000)) watchdog_update();
-  if (!safe && start_stage != 7 && now - boot_ms > 5000) crashes = 0, hc_stage(7);  // 5 s without a crash
+  if (wd_on && (safe || no_frames || now - frame_ms < 5000)) watchdog_update();
+  if (!safe && start_stage != STAGE_RUNNING && now - boot_ms > 5000) crashes = 0, hc_stage(STAGE_RUNNING);  // 5 s without a crash
 }
 
 void hc_begin(const char *name) {
+  free(spare), spare = nullptr;
   Serial.begin(115200);
   delay(300);
   LOG("%s start\n", name);
-  const uint32_t s0 = watchdog_hw->scratch[0], why = watchdog_hw->scratch[1];
-  const bool known = s0 >> 16 == KEEP_MAGIC, fault = known && (why & KEEP_FAULT), soft = known && (why & KEEP_SOFT);
-  const bool hung = known && !fault && !soft && watchdog_enable_caused_reboot();
-  const char *stage = STAGES[known ? s0 & 7 : 0];
-  crashes = fault || hung ? (s0 >> 8 & 0xFF) + 1 : 0;
-  if (fault)
-    LOG("boot: after a crash at stage «%s»: pc %08lx lr %08lx cfsr %08lx core %d, %d in a row\n", stage, (unsigned long)watchdog_hw->scratch[2],
-        (unsigned long)watchdog_hw->scratch[3], (unsigned long)(why & KEEP_CFSR), why & KEEP_CORE1 ? 1 : 0, crashes);
-  else if (hung) LOG("boot: after a hang at stage «%s» (the watchdog), %d in a row\n", stage, crashes);
-  watchdog_hw->scratch[1] = 0;
+  if (last.fault)
+    LOG("boot: after a crash at stage «%s»: pc %08lx lr %08lx cfsr %08lx core %d, %d in a row\n", last.stage, (unsigned long)last.pc,
+        (unsigned long)last.lr, (unsigned long)(last.why & KEEP_CFSR), last.why & KEEP_CORE1 ? 1 : 0, crashes);
+  else if (last.hung) LOG("boot: after a hang at stage «%s» (the watchdog), %d in a row\n", last.stage, crashes);
   safe = crashes >= 2;
   if (!tls_ok) safe = true, LOG("boot: the __thread data does not fit its block (TLS_BLOCK)\n");
   if (safe) LOG("boot: SAFE MODE — no display, touch or frames; flash a fixed firmware (log — this message)\n");
@@ -367,6 +397,15 @@ void hc_begin(const char *name) {
   });
   halo_command("restart", [](const char *) { LOG("restart: by hand\n"), delay(50), esp_restart(); });
   trace_setup();
+}
+
+// The sketch has no memory even for its layers: nothing can be shown, and a write through a null pointer goes nowhere here (the
+// boot ROM is at 0) — it would not even crash. The start ends here, with the port and the reason in the log
+void esprp_no_memory(const char *what) {
+  hc_begin("halo");
+  hc_no_frames();
+  LOG("boot: no memory for %s: the project is too big for this board, take some screens out\n", what);
+  for (;;) hc_loop(), delay(5);
 }
 
 // ---------- The trace (its format — the ESP32 boards': tools/trace.py) ----------

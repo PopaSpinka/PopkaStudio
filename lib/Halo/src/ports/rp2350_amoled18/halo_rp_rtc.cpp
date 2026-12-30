@@ -1,8 +1,7 @@
 // The RP2350 board's clock chip, a PCF85063 (I2C 0x51) on the power chip's always-on line: with a battery it keeps the
 // time while the board is off. At the start the system clock takes its time; after that the chip follows the system
 // clock's jumps (the computer's "time" after a Load), written in the middle of a second so that its seconds turn with the
-// system's. As ports/s3_amoled175/halo_rtc175g.cpp — and here it is the sleep's clock too: the RP2350's own low-power
-// oscillator is good to a few percent, so what it counted asleep is checked against the chip (hr_resync).
+// system's. As ports/s3_amoled175/halo_rtc175g.cpp. The sleep does not need it: the crystal and the timer go on.
 #if defined(HALO_BOARD_RP2350_AMOLED18) && !defined(__EMSCRIPTEN__)  // this board's port: other boards build their own
 #include "halo_rp.h"
 
@@ -13,6 +12,7 @@
 static HaloI2c rtc;
 static int64_t base_us, base_sys_us;  // the monotonic and the system clock read together: a jump is a change between them
 static bool write_due;
+static uint8_t write_fails;  // in a row
 static uint32_t tick_ms;
 
 static uint8_t bcd(uint8_t v) { return (v >> 4) * 10 + (v & 15); }
@@ -54,16 +54,6 @@ int64_t hr_read_us() {
   return s >= RTC_VALID ? s * 1000000 : 0;
 }
 
-// The chip says whole seconds, and its seconds turn with the system clock's: off by less than a second, the system clock
-// is right as far as anyone can tell; more — it is moved to the chip's nearest edge
-void hr_resync() {
-  const int64_t c = hr_read_us(), s = sys_us();
-  if (!c || s < (int64_t)RTC_VALID * 1000000 || write_due) return rebase();
-  if (s < c) sys_set(c);
-  else if (s > c + 999999) sys_set(c + 999999);
-  rebase();
-}
-
 static bool rtc_write(time_t t) {
   const int64_t days = t / 86400;
   const int s = t % 86400;
@@ -73,7 +63,9 @@ static bool rtc_write(time_t t) {
   bool ok = halo_i2c_write(rtc, 0x00, 0x20);  // STOP: the divider waits
   const uint8_t v[7] = {tobcd(s % 60), tobcd(s / 60 % 60), tobcd(s / 3600), tobcd(d), (uint8_t)((days + 4) % 7), tobcd(m), tobcd(y % 100)};
   for (int i = 0; i < 7; i++) ok &= halo_i2c_write(rtc, 0x04 + i, v[i]);
-  return ok & halo_i2c_write(rtc, 0x00, 0x00);
+  bool on = false;  // (whatever went wrong before: left stopped, the chip would stand still and still say a time)
+  for (int i = 0; i < 5 && !(on = halo_i2c_write(rtc, 0x00, 0x00)); i++) delay(2);
+  return ok && on;
 }
 
 void hr_begin() {
@@ -95,7 +87,7 @@ void hr_tick() {
   if (millis() - tick_ms >= 1000) {  // has the system clock jumped (> 0.5 s off the monotonic one)?
     tick_ms = millis();
     const int64_t off = sys_us() - (base_sys_us + (esp_timer_get_time() - base_us));
-    if (off > 500000 || off < -500000) write_due = true;
+    if (off > 500000 || off < -500000) write_due = true, write_fails = 0;
     rebase();
   }
   if (write_due && time(nullptr) >= RTC_VALID) {  // (0.492 s into a second: its first second after STOP is 0.508 s long)
@@ -103,6 +95,7 @@ void hr_tick() {
     if (us >= 492000 && us < 522000) {
       write_due = false;
       const bool ok = rtc_write((time_t)(s / 1000000));
+      if (!ok && ++write_fails < 5) write_due = true;  // (again in the next second)
       rebase();
       LOG("rtc: %s\n", ok ? "the clock chip follows the new time" : "writing the clock chip FAILED");
     }

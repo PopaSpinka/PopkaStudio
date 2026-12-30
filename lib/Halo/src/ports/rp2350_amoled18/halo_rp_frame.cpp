@@ -353,6 +353,10 @@ static void cmd_shot(const char *) {
   for (int y = 0; y < HALO_H; y += HALO_ROWS) {
     shot_y = y;
     for (const uint32_t t0 = millis(); shot_y >= 0 && millis() - t0 < 500;) delay(1);
+    if (shot_y >= 0) {  // (no frames: taken back before the band is given back — this task and the frames' share a core, so
+      shot_y = -1;      // it is not being drawn now)
+      break;
+    }
     const int n = min(HALO_ROWS, HALO_H - y) * HALO_W;
     for (int i = 0; i < n; i++) b[i] = __builtin_bswap16(b[i]), sum += b[i];
     if (!hc_serial_all((const uint8_t *)b, n * 2)) break;  // (nobody reads)
@@ -368,7 +372,7 @@ static void cmd_bench(const char *a) {
   if (!b) return;
   shot_buf = b, bench_n = constrain(atoi(a), 1, 20);
   for (const uint32_t t0 = millis(); bench_n > 0 && millis() - t0 < 5000;) delay(5);
-  delay(20);
+  bench_n = 0;  // (as in shot)
   free(b);
 }
 
@@ -415,7 +419,7 @@ bool halo_begin(HaloUpdate update, HaloDraw draw, const HaloConfig &c) {
   m_update = update, m_draw = draw;
   hc_begin(cfg.name);
   if (hc_safe_mode()) return false;
-  if (!hd_begin(cfg.buffers, cfg.brightness)) return hc_boot_done(), false;
+  if (!hd_begin(cfg.buffers, cfg.brightness)) return hc_no_frames(), false;
   hc_stage(4);
   if (cfg.touch) ht_begin();
   hr_begin();

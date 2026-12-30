@@ -7,7 +7,8 @@
 // write to the flash (the settings: tens of ms with everything stopped) is not heard.
 //
 // The sound comes from the sketch: the audio task (core 0) asks fill(buf, n) for mono samples and keeps ~70 ms of them
-// ahead of the DMA; fewer than n — silence. Silent for 150 ms — the amplifier is off (no hiss); for 5 s, and no
+// ahead of the DMA; fewer than n — silence. Silent for 150 ms (less at 27 kHz and up: 3840 frames) — the amplifier
+// is off (no hiss); for 5 s, and no
 // microphone — the bus stops and the codec sleeps till the next sound (a battery's few mA). The microphone: the same task
 // takes what has come into its own ring, halo_mic_read — from there.
 #if defined(HALO_BOARD_RP2350_AMOLED18) && !defined(__EMSCRIPTEN__)  // this board's port: other boards build their own
@@ -177,6 +178,7 @@ static void bus_up() {
 static void bus_park() {
   if (!up) return;
   up = false;
+  gpio_put(HALO_PIN_PA, 0);
   codec_off();
   bus_stop();
 }
@@ -224,7 +226,7 @@ static void audio_task(void *) {
     }
     const int n = fill_cb ? fill_cb(mono, FRAMES) : 0;
     if (n <= 0) {
-      if (pa && silent > rate * 15 / 100) gpio_put(HALO_PIN_PA, 0), pa = false;
+      if (pa && silent > min(rate * 15 / 100, RING * 2 - FRAMES)) gpio_put(HALO_PIN_PA, 0), pa = false;
       if (silent >= RING * 2) {  // the ring is all zeros: nothing to do till there is a sound
         if (up && !mic_run && millis() - quiet_ms > PARK_MS) bus_park();
         vTaskDelay(pdMS_TO_TICKS(10));

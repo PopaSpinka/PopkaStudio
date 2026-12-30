@@ -5489,6 +5489,8 @@ def run_loads(commands, port, on, wrong, too_big):
     """arduino-cli's compile and upload, their progress in the job. wrong(the compiler's errors) — what to say of them, a
     line ("" — nothing better than the log); too_big — what to say when it doesn't fit the board."""
     for cmd in commands:
+        if commands[-1][1] == "upload" and any(a.startswith("rp2040:") for a in cmd):  # (an RP2350: no other one in BOOT —
+            rp2350.alone(port)                                                          # before a minute of compiling, and after)
         if cmd[1] == "upload" and on.get("mac"):  # (the cable moved to another board while this compiled: the port's
             now = next((p["mac"] for p in usb_ports() if p["port"] == port), "")  # name may be the same — its MAC is not)
             if now and now.upper() != on["mac"].upper():
@@ -5585,6 +5587,8 @@ def flash_steps(project, port, meta=None):
             job_set(step="Music", progress=97)
             try:
                 board_music(port, job_log, passport(project.get("board")))
+            except rp2350.Stuck:  # (its screen is dark: that is no "done")
+                raise
             except Exception as e:  # noqa: BLE001 — the firmware is on the board; only the music is missing
                 job_log(f"Music: not written ({e})")
         time_step(port)

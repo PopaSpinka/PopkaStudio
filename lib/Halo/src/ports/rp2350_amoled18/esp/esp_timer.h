@@ -51,6 +51,7 @@ static inline uint32_t esp_random() {
   return get_rand_32();
 }
 void esp_restart();  // (halo_rp_core.cpp)
+[[noreturn]] void esprp_no_memory(const char *what);  // the start ends: the port and the log stay (the same)
 
 // ---------- FreeRTOS as ESP-IDF has it ----------
 // A lock with the interrupts off, the same core may take it again. Not FreeRTOS's own critical section: that one is one

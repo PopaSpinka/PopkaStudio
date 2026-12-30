@@ -19,6 +19,10 @@
 #include <hardware/irq.h>
 
 #define I2C_HZ 400000
+// How long a call may take: only a bus that hangs is meant. The SDK looks at the time before it looks whether the byte has gone,
+// so a task that a frame has put aside in the middle of a transfer (the loop's: up to ~20 ms) comes back "timed out" — with
+// 0.6 ms here the clock chip was now and then not written
+#define I2C_WAIT_US 100000
 static SemaphoreHandle_t bus_mx;
 
 void ht_bus_lock() {
@@ -32,10 +36,10 @@ void ht_i2c_clock() {
 }
 
 static bool wr(uint8_t addr, const uint8_t *b, int n, bool hold = false) {
-  return i2c_write_timeout_us(i2c1, addr, b, n, hold, 500 + 40 * n) == n;
+  return i2c_write_timeout_us(i2c1, addr, b, n, hold, I2C_WAIT_US) == n;
 }
 static bool rd(uint8_t addr, uint8_t reg, uint8_t *b, int n) {
-  return wr(addr, &reg, 1, true) && i2c_read_timeout_us(i2c1, addr, b, n, false, 500 + 40 * n) == n;
+  return wr(addr, &reg, 1, true) && i2c_read_timeout_us(i2c1, addr, b, n, false, I2C_WAIT_US) == n;
 }
 static bool rd_locked(uint8_t addr, uint8_t reg, uint8_t *b, int n) {
   ht_bus_lock();
@@ -49,7 +53,7 @@ HaloI2c halo_i2c(uint8_t addr) {
   uint8_t b;
   if (!bus_mx) return nullptr;
   ht_bus_lock();
-  const bool there = i2c_read_timeout_us(i2c1, addr, &b, 1, false, 1000) == 1;
+  const bool there = i2c_read_timeout_us(i2c1, addr, &b, 1, false, I2C_WAIT_US) == 1;  // (not there: it says no at once)
   ht_bus_unlock();
   return there ? (HaloI2c)(uintptr_t)addr : nullptr;
 }

@@ -137,7 +137,9 @@ void hd_wait_idle() {
   last_x = -1;  // the next frame's first band — always with its window
 }
 
+static int hd_level = -1;  // the brightness set last (panel_regs)
 void hd_set_brightness(uint8_t level) {
+  hd_level = level;
   own_cmd(0x51, &level, 1);
 }
 void hd_raw_cmd(uint8_t cmd, int data) {
@@ -233,6 +235,7 @@ static void panel_regs() {
   cmd1(0x53, 0x20);  // the brightness by 0x51
   cmd1(0x63, 0xFF), cmd1(0x36, 0x00), cmd1(0x20), cmd1(0x58, 0x00);
   cmd1(0x35, 0x00);  // TE: high in the pause between two passes
+  if (hd_level >= 0) cmd1(0x51, hd_level);
 }
 
 // Dark: Sleep In — the panel's converters, oscillator and scan stop, its memory keeps the picture (Display Off alone

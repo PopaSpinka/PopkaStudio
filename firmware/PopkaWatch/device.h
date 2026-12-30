@@ -32,6 +32,13 @@
 #endif
 
 enum : uint8_t { DV_CPU, DV_MEM, DV_BAT, DV_TEMP, DV_SND, DV_MOT, DV_N };  // what a card or a screen shows (p2)
+#ifdef HALO_RP2350  // (the chip's name on the temperature's screen and card)
+#define DV_CHIP "RP2350 chip"
+#define DV_CHIP_RU "чип RP2350"
+#else
+#define DV_CHIP "ESP32-S3 chip"
+#define DV_CHIP_RU "чип ESP32-S3"
+#endif
 #define DV_TEXT 0xFFF8EE
 #define DV_DIM 0x9E9E9E
 #define DV_RED 0xFF6B6B
@@ -747,7 +754,7 @@ static void dv_texts(DvRun &d, int what, float &fl, float &fr) {
 #ifdef HALO_NO_POWER_CHIP  // (the 1.43C: one thermometer, the chip's own — the other arc stays empty)
       fl = halo_clamp01((t - 20) / 60), fr = 0;
       snprintf(d.big, sizeof(d.big), "%.1f\xC2\xB0", t);
-      snprintf(d.sub, sizeof(d.sub), "%s", TR(FL_DEVICE, "ESP32-S3 chip", "чип ESP32-S3"));
+      snprintf(d.sub, sizeof(d.sub), "%s", TR(FL_DEVICE, DV_CHIP, DV_CHIP_RU));
       d.info[0] = 0;
       snprintf(l0, sizeof(l0), TR(FL_DEVICE, "CHIP \xC2\xB7 %d\xC2\xB0", "ЧИП \xC2\xB7 %d\xC2\xB0"), (int)lroundf(t));
       snprintf(l1, sizeof(l1), "%s", TR(FL_DEVICE, "NO POWER CHIP", "НЕТ ЧИПА ПИТАНИЯ"));
@@ -759,7 +766,7 @@ static void dv_texts(DvRun &d, int what, float &fl, float &fr) {
 #endif
       fl = halo_clamp01((t - 20) / 60), fr = halo_clamp01((pmu - 20) / 60);
       snprintf(d.big, sizeof(d.big), "%.1f\xC2\xB0", t);
-      snprintf(d.sub, sizeof(d.sub), "%s", TR(FL_DEVICE, "ESP32-S3 chip", "чип ESP32-S3"));
+      snprintf(d.sub, sizeof(d.sub), "%s", TR(FL_DEVICE, DV_CHIP, DV_CHIP_RU));
       snprintf(d.info, sizeof(d.info), TR(FL_DEVICE, "Power chip %.1f \xC2\xB0" "C", "Чип питания %.1f \xC2\xB0" "C"), pmu);
       snprintf(l0, sizeof(l0), TR(FL_DEVICE, "CHIP \xC2\xB7 %d\xC2\xB0", "ЧИП \xC2\xB7 %d\xC2\xB0"), (int)lroundf(t));
       snprintf(l1, sizeof(l1), TR(FL_DEVICE, "POWER \xC2\xB7 %d\xC2\xB0", "ПИТАНИЕ \xC2\xB7 %d\xC2\xB0"), (int)lroundf(pmu));

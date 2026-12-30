@@ -41,6 +41,7 @@ void hc_loop();
 void hc_stage(int s);  // the start's step: 0 core, 1 display bus, 2 panel, 3 dma, 4 touch, 5 tasks, 6 first frame, 7 running
 bool hc_safe_mode();   // crashed twice in a row: the start without the screen
 void hc_boot_done();
+void hc_no_frames();   // … and it did not: without the display
 bool hc_serial_all(const uint8_t *p, size_t n);  // n bytes to the port; false — nobody reads it
 void hc_alive();       // the frame task goes on: the watchdog waits (it is fed only while frames and loop both do)
 void hc_flash_clock();  // the flash read at its full speed: at the start, after each write to it, after a sleep
@@ -81,7 +82,6 @@ void ht_i2c_clock();       // the I2C's divider again, after the clocks were cha
 void hr_begin();
 void hr_tick();
 int64_t hr_read_us();      // the chip's time, µs since 1970 (whole seconds); 0 — it has none
-void hr_resync();          // after a sleep: the system clock against the chip's
 
 // ---------- Sleep, motion, buttons (halo_rp_power.cpp, halo_rp_frame.cpp) ----------
 void hp_begin();

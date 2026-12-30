@@ -415,7 +415,11 @@ static bool fl_rolls(const FaceLayer &L) {
 static FaceRun *face_alloc(int n, const FaceLayer *L) {
   static HaloRoll none;
   FaceRun *p = (FaceRun *)calloc(n, sizeof(FaceRun));
-  for (int i = 0; i < n; i++) new (p + i) FaceRun{fl_rolls(L[i]) ? *new HaloRoll() : none};
+  if (!p) esprp_no_memory("the screens' layers");
+  for (int i = 0; i < n; i++) {  // (no room for a roll: the shared one — the display, which needs more, will say so)
+    void *r = fl_rolls(L[i]) ? malloc(sizeof(HaloRoll)) : nullptr;
+    new (p + i) FaceRun{r ? *new (r) HaloRoll() : none};
+  }
   return p;
 }
 #else
