@@ -10,6 +10,7 @@ You pick the board when you create a project, and each project is for one board.
 | [AMOLED 1.75, ‑B, ‑G](#waveshare-amoled-175-175-b-and-175-g) | ✓ | ✓ | ✓ | | ✓ | ✓ |
 | [AMOLED 2.06](#waveshare-amoled-206) | ✓ | ✓ | ✓ | ✓ | ✓ | |
 | [AMOLED 1.8 V2](#waveshare-amoled-18-v2) | ✓ | ✓ | ✓ | | | |
+| [RP2350 AMOLED 1.8 V2](#waveshare-rp2350-amoled-18-v2) | ✓ | ✓ | ✓ | | | |
 | [AMOLED 1.43C](#waveshare-amoled-143c) | ✓ | ✓ | | | | |
 | [LCD 1.83](#waveshare-lcd-183) | ✓ | ✓ | ✓ | | | |
 | [LCD 1.85B](#waveshare-lcd-185b) | ✓ | ✓ | ✓ | ✓ | | |
@@ -20,7 +21,7 @@ You pick the board when you create a project, and each project is for one board.
 | [GUITION 4848S040](#guition-esp32-4848s040) | | | | | | |
 | [P4 LCD 7B](#waveshare-p4-lcd-7b) | | ✓ | | | | ✓ |
 
-A tick means that PopkaStudio uses it on that board. All of them have Wi-Fi. Video plays on the 7″ board only.
+A tick means that PopkaStudio uses it on that board. All of them have Wi-Fi, except the RP2350 one. Video plays on the 7″ board only.
 
 **Community boards** were added by people who own them. They tested them, I haven't: often I don't have that board. To add yours, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -59,6 +60,19 @@ Community board by [khromov](https://github.com/khromov). A rectangular 1.8″ A
 - Shows the 2.06's screens at its own size.
 - Music also plays MP3 and WAV files from the card's `/music` folder (FAT32).
 - Not tried yet: a real battery, charging, sleep, Wi-Fi, Bluetooth and Live.
+
+## Waveshare RP2350 AMOLED 1.8 V2
+
+Community board by [khromov](https://github.com/khromov), the first one here that is not an ESP32: a Raspberry Pi RP2350 with 520 KB of memory and 16 MB of flash. The glass is the AMOLED 1.8's, 368 × 448, with a speaker, a microphone, a motion sensor, a clock chip and a microSD slot. [Waveshare's page](https://www.waveshare.com/wiki/RP2350-Touch-AMOLED-1.8)
+
+- Only the V2 works: a CO5300 panel and a CST820 touch. The first version (SH8601, FT3168) isn't supported.
+- No Wi-Fi and no Bluetooth on the board, so there is no weather, no Radio and no Load over Wi-Fi. The time comes from the computer with a Load, and the clock chip keeps it.
+- No extra memory (PSRAM) either: Recorder isn't offered, and a project has room for fewer screens at once than on the ESP32-S3. **Memory** in the board's menu shows how much is left.
+- Its tools aren't part of the install. They download by themselves, once, with the first Load to this board or when you save its firmware: about 1.7 GB on the disk. Designing for it needs nothing extra.
+- If Load can't reach the board, hold **BOOT**, plug the cable in and let go. The board shows up as a drive, and Load works as usual.
+- In Always On and with the screen off the board really sleeps on the battery. A touch, picking it up, **PWR** or **BOOT** wakes it.
+- Not used yet: the microSD slot.
+- Not tried yet: a real battery and charging.
 
 ## Waveshare AMOLED 1.43C
 

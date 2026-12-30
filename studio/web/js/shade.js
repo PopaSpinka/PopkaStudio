@@ -18,7 +18,7 @@
 // The 2.06 (3 Dec 2026, web/mockups/watch206-shade-status.html, B): the status line is the firmware's own — at the bottom
 // the battery's chip, the phone's beside it with System → App — nothing in it to set; its default panel is the brightness
 import WORDS_RU from './words-ru.json' with { type: 'json' };
-import { TW, TH, CX, WATCH, ROUND, POPKAWATCH, widthOf } from './screen.js';
+import { TW, TH, CX, WATCH, ROUND, POPKAWATCH, lacks, widthOf } from './screen.js';
 
 // The 2.06, and since 2 Dec 2026 the round boards (web/mockups/round-shade-custom.html: 1B items anywhere inside the
 // glass, 2A the arc slider, 3C the status line along the top arc, 4A their old Wear OS panel is the default as items)
@@ -44,14 +44,16 @@ export const QS_ICONS = [
 const ICON_CP = Object.fromEntries(QS_ICONS);
 export const BRANDS = new Set(['bluetooth']);
 export const glyph = (name) => (ICON_CP[name] ? String.fromCodePoint(ICON_CP[name]) : '');
+// (a board without a radio — the RP2350's: what tells of Wi-Fi, Bluetooth or what they bring is not offered)
+const heard = ([v]) => !lacks('wifi') || !['wifi', 'bt', 'wx', 'studio'].includes(v);
 // What a tap or a hold does (shade_watch.h QA_*, SI_*); a screen of the project — 's:<id>'
 export const QS_ACTIONS = [['', 'Nothing'], ['wifi', 'Wi-Fi: sync now'], ['mute', 'Mute'], ['aod', 'Always On'], ['off', 'Screen off'],
   ['lock', 'Lock'], ['vol', 'Volume screen'], ['studio', 'Studio'], ['theme', 'Theme: one colour'], ['nfs', 'Map: NFS ⇄ Classic'], ['mapc', 'Map: classic mode'], ['roam', 'Map: free ride, no route'], ['maphome', 'Map: home mark'], ['mapdemo', 'Map: demo ride'],
   ['mapsigns', 'Map: traffic lights and stops'],
-];
+].filter(heard);
 // The status line's pieces (shade_watch.h QP_NAME)
 export const QS_PIECES = [['time', 'Time'], ['date', 'Date'], ['bat', 'Battery'], ['pct', 'Battery %'], ['wifi', 'Wi-Fi'], ['bt', 'Bluetooth'],
-  ['steps', 'Steps'], ['wx', 'Weather'], ['mute', 'Muted'], ['chg', 'Charging'], ['aod', 'Always On']];
+  ['steps', 'Steps'], ['wx', 'Weather'], ['mute', 'Muted'], ['chg', 'Charging'], ['aod', 'Always On']].filter(heard);
 export const PIECE_ICON = { time: 'clock', date: 'calendar', bat: 'battery-full', pct: 'battery-full', wifi: 'wifi', bt: 'bluetooth', steps: 'shoe-prints',
   wx: 'cloud-sun', mute: 'volume-xmark', chg: 'bolt', aod: 'clock' };
 export const SHAPES = [['c', 'Circle'], ['r', 'Rounded'], ['p', 'Pill'], ['s', 'Square']];
@@ -70,7 +72,7 @@ export function shadeDefault(side = sideNow()) {
     items.push({ k: 'b', x: bx + (k % 3) * dx, y: by + Math.floor(k / 3) * dy, w: bw, h: bh, shape: 'p', icon, isize: sz(30), tsize: sz(19), label: 'n', tap, morph: true }));
   return items;
 }
-export const statusDefault = () => ({ where: 'b', bat: 'i', size: 18, ink: '', chip: '', left: ['bat', 'pct', 'wifi'], right: [] });
+export const statusDefault = () => ({ where: 'b', bat: 'i', size: 18, ink: '', chip: '', left: lacks('wifi') ? ['bat', 'pct'] : ['bat', 'pct', 'wifi'], right: [] });
 export const shadeItems = (l) => l.items || shadeDefault();
 // The pages from the left (one — the main one alone); the page being edited (the editor's, not saved) and its items
 export const pagesOf = (l) => (l.pages?.length ? l.pages : [{ id: 'main', name: 'Main' }]);

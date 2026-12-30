@@ -238,6 +238,7 @@ import halo_assets as ha  # noqa: E402 — the board's font and image code
 import keep  # noqa: E402 — the user's own changes over an update, and the way back
 import p4v  # noqa: E402 — a video into a clip for the P4's Video app
 import pieces  # noqa: E402 — what people make: development/<name>/, each in a folder of its own
+import rp2350  # noqa: E402 — the RP2350 boards: their Arduino core, BOOT mode, picotool
 import screens  # noqa: E402 — those of them that are a whole firmware: one screen, a game
 import stream  # noqa: E402 — the Video app's clips over Wi-Fi from here (the Stream switch)
 
@@ -2095,6 +2096,11 @@ def face_shows_weather(project):
     return False
 
 
+def has_radio(board):
+    """Whether the board has Wi-Fi and Bluetooth: all the ESP32 ones do (its passport's "without" names "wifi" when not)."""
+    return "wifi" not in passport(board).get("without", [])
+
+
 def clean_functions(project):
     """The project's Functions, checked; missing ones — FUNCTIONS."""
     raw = project.get("functions") if isinstance(project.get("functions"), dict) else {}
@@ -2127,6 +2133,8 @@ def clean_functions(project):
         elif "room" in f:
             f["room"] = got.get("room") if got.get("room") in RX_ROOMS else f["room"]
             f["on"] = f["on"] and bool(passport(project.get("board")).get("receiver"))
+    if not has_radio(project.get("board")):  # (an RP2350 board: no Wi-Fi, no Bluetooth, whatever the project says)
+        out["wifi"]["on"] = out["bt"]["on"] = out["wx"]["on"] = False
     if not (out["aod"]["tap"] or out["aod"]["raise"] or out["aod"]["btn"]):  # (no way to wake: buttons do)
         out["aod"]["btn"] = True
     if out["wifi"]["on"] and out["bt"]["on"] and not passport(project.get("board")).get("coex"):
@@ -2331,6 +2339,8 @@ COM_SEEN = {"at": 0.0, "ports": set()}  # (Windows: the COM ports, asked at most
 
 def port_present(port):
     """The board's port is there (after a restart: back): a file on Mac and Linux (/dev/…), a COM name on Windows."""
+    if port == rp2350.BOOT_PORT:
+        return bool(rp2350.boot_drive())
     if not WINDOWS:
         return os.path.exists(port)
     try:
@@ -2894,6 +2904,10 @@ def board_music(port, log, board):
     if m and int(m.group(1)) > 0:
         return log(f"Music: {m.group(1)} tracks on the board")
     log("Music: writing the tracks (once, ~1 MB) …")
+    if rp2350.is_rp(board):
+        with tempfile.TemporaryDirectory(prefix="popka-music-") as tmp:
+            rp2350.write(port, MUSIC_BIN, board["music_at"], tmp)
+        return log("Music: written")
     chip = board["chip"].lower().replace("-", "")
     r = subprocess.run(esptool_cmd() + ["--chip", chip, "--port", port, "--baud", "921600", "write_flash",
                                          hex(board.get("music_at", MUSIC_AT)), MUSIC_BIN], capture_output=True, text=True)
@@ -3624,8 +3638,9 @@ def write_sketch(project, folder, meta=None):
            "// the networks the board sees), Bluetooth (bt.h); the time zone and the clock's 12 or 24 hours.",
            "#pragma once", f"#define FN_WIFI {1 if wifi else 0}",
            "// The networks scan for the editor's Wi-Fi window (wifiscan.h): never in a PopkaWatch project (no Wi-Fi there),",
-           "// nor with the GPS map and the phone link together (21 Dec 2026: the map left the link's Bluetooth no room)",
-           f"#define FN_WIFISCAN {0 if pw_kind or (wxble and any(layer['type'] == 'gpsmap' for layer in all_layers)) else 1}",
+           "// nor with the GPS map and the phone link together (21 Dec 2026: the map left the link's Bluetooth no room), nor",
+           "// on a board without a radio",
+           f"#define FN_WIFISCAN {0 if pw_kind or not has_radio(project.get('board')) or (wxble and any(layer['type'] == 'gpsmap' for layer in all_layers)) else 1}",
            "// Update mode (updmode.h): a PopkaWatch project loads over Wi-Fi through the updater in the other app slot",
            f"#define FN_UPDATER {1 if updater_in(project) else 0}",
            f"#define FN_BT {1 if fn['bt']['on'] and not radio and not (wxble or station) else 0}",
@@ -3774,7 +3789,7 @@ def write_sketch(project, folder, meta=None):
         h.append("};")
     if rect and not deck:
         h += ["", "static void layers_alloc() {"]
-        h += [f"  screens[{i}].run = face_alloc({max(1, len(scr['layers']))});" for i, scr in enumerate(screens)]
+        h += [f"  screens[{i}].run = face_alloc({max(1, len(scr['layers']))}, screen{i}_layers);" for i, scr in enumerate(screens)]
         h.append("}")
     with open(os.path.join(folder, "layers.h"), "w", encoding="utf-8") as f:
         f.write("\n".join(h) + "\n")
@@ -4492,7 +4507,7 @@ def usb_ports():
         ports = [{"port": p, "name": os.path.basename(p), "usb": "", "mac": ""}
                  for p in sorted(glob.glob("/dev/cu.usbmodem*") + glob.glob("/dev/ttyACM*") + glob.glob("/dev/cu.wchusbserial*")
                                  + glob.glob("/dev/cu.usbserial*"))]
-    return ports
+    return ports + rp2350.boot_port()  # (an RP2350 with its BOOT held: a drive, no port)
 
 
 # ---------- Who is on USB (docs/board-detect.md, step 1): each board that appears is asked "hello" once ----------
@@ -4585,6 +4600,8 @@ class BoardWatch:
             self.again.add(port)
 
     def ask(self, port):
+        if port == rp2350.BOOT_PORT:  # (no firmware runs there: nobody to ask)
+            return self.heard(port, "other")
         with self.lock:
             self.ports[port] = {"state": "checking"}
         try:
@@ -4882,7 +4899,7 @@ def copy_regions(parts, app, size):
 port_user = {"what": ""}  # (the check or a copy has the port: BoardWatch waits)
 BACKUPS = os.path.join(HERE, "backups")
 BOOT_TROUBLE = ("Failed to connect", "No serial data received", "Wrong boot mode", "Could not connect to an Espressif",
-                "Invalid head of packet", "Timed out waiting for packet", "Download mode")
+                "Invalid head of packet", "Timed out waiting for packet", "Download mode", "No drive to deploy")
 
 
 def boot_trouble(text):
@@ -4947,6 +4964,8 @@ def board_check(port):
     """What the board is — board_check_once, once more if it broke off between its reads (another program opened the
     port in a gap between two esptool runs and spoke into the loader: "the chip stopped responding" — seen with a
     second studio running, 6 Nov 2026); not again when the board can't reach its loader (BOOT: that won't change)."""
+    if (port_info(port).get("usb") or "").startswith("2E8A:"):
+        return rp_check(port)
     for attempt in (1, 2):
         try:
             return board_check_once(port)
@@ -4954,6 +4973,20 @@ def board_check(port):
             if attempt == 2 or str(e).startswith("BOOT: "):
                 raise
             time.sleep(1)
+
+
+def rp_check(port):
+    """The same of an RP2350 board (rp2350.py: picotool in esptool's place)."""
+    port_user["what"] = "check"
+    try:
+        with live.pause():
+            info = rp2350.check(port)
+    finally:
+        port_user["what"] = ""
+        boards.ask_again(port)
+    info.update({"fits": fits_of(info), "at": int(time.time())})
+    boards.remember_check(info["mac"], info)
+    return info
 
 
 def board_check_once(port):
@@ -5049,6 +5082,16 @@ def backup_job(port):
     port_user["what"] = "backup"
     loader = False
     try:
+        if (port_info(port).get("usb") or "").startswith("2E8A:"):  # (an RP2350: its whole flash, by picotool)
+            out = os.path.join(BACKUPS, f"{port_info(port).get('mac') or 'RP2350'}-{time.strftime('%Y%m%d-%H%M%S')}")
+            os.makedirs(out, exist_ok=True)
+            # (before its first Load too — the time to save what the board came with: picotool is of the same tools)
+            rp2350.ensure_core(next(b for b in BOARDS if rp2350.is_rp(b)), arduino_cli(), cli_env(), job_log, job_set)
+            job_set(step="Saving the flash", progress=2)
+            with live.pause():
+                rp2350.save(port, out, lambda pc: job_set(progress=2 + 0.97 * pc))
+            rel = os.path.relpath(out, ROOT)
+            return job_set(state="done", step=f"Saved in {rel}", progress=100, result=rel)
         with live.pause():
             job_set(step="Reading the partitions", progress=1)
             text = esptool_run(port, ["--before", "default-reset", "--after", "no-reset", "read-mac"])
@@ -5151,7 +5194,10 @@ def chip_fqbn_of(port, board):
 def build_defines(board, way=None):
     """What names a board to the compiler (its passport's "defines"): a chip family with more than one board is not told
     by the chip (lib/Halo/src/halo_board.h). Both of the core's lists are empty by default — nothing of its own is lost."""
-    flags = " ".join(f"-D{d}" for d in variant(board, way).get("defines", []))
+    v = variant(board, way)
+    # (its "includes": folders of PopkaStudio on the compiler's path — an RP2350 board's stand-ins for ESP-IDF's headers)
+    flags = " ".join([f"-D{d}" for d in v.get("defines", [])]
+                     + [f'"-I{no_spaces(os.path.join(ROOT, *i.split("/")))}"' for i in v.get("includes", [])])
     return ["--build-property", f"compiler.cpp.extra_flags={flags}", "--build-property", f"compiler.c.extra_flags={flags}"] if flags else []
 
 
@@ -5160,8 +5206,8 @@ def own_partitions(board):
     it): the core's hooks copy the fqbn scheme's table into the build folder before the build, this one runs after them
     and puts the board's in its place (the hooks go by number). No such key — the fqbn's scheme, as it is."""
     p = passport(board)
-    if not p.get("partitions"):
-        return []
+    if not p.get("partitions"):  # (no table, but a limit — an RP2350's: up to the player's tracks)
+        return ["--build-property", f"upload.maximum_size={p['app_max']}"] if p.get("app_max") else []
     csv = no_spaces(os.path.join(ROOT, "boards", p["id"], p["partitions"]))
     if WINDOWS:  # (no /bin/cp there; .windows too, in case the core has a hook of that number for Windows)
         copy = f'cmd /c copy /y "{csv}" "{{build.path}}\\partitions.csv"'
@@ -5189,6 +5235,7 @@ def load_commands(port, board="amoled175", way=None, sketch=None, out=None):
     sketch, out — another sketch and its build folder (a whole screen of development/)."""
     if not known_board(board):  # (the name goes into a folder's path)
         raise RuntimeError("No such board")
+    rp2350.ensure_core(passport(board), arduino_cli(), cli_env(), job_log, job_set)  # (a board of another chip: its core, once)
     fqbn, tail = chip_fqbn(port, board)
     # (the board's first way up keeps the folder it always had: a wide 7-inch project builds where it did before Tall came)
     first = way == passport(board).get("orientation")
@@ -5442,6 +5489,8 @@ def run_loads(commands, port, on, wrong, too_big):
     """arduino-cli's compile and upload, their progress in the job. wrong(the compiler's errors) — what to say of them, a
     line ("" — nothing better than the log); too_big — what to say when it doesn't fit the board."""
     for cmd in commands:
+        if commands[-1][1] == "upload" and any(a.startswith("rp2040:") for a in cmd):  # (an RP2350: no other one in BOOT —
+            rp2350.alone(port)                                                          # before a minute of compiling, and after)
         if cmd[1] == "upload" and on.get("mac"):  # (the cable moved to another board while this compiled: the port's
             now = next((p["mac"] for p in usb_ports() if p["port"] == port), "")  # name may be the same — its MAC is not)
             if now and now.upper() != on["mac"].upper():
@@ -5456,6 +5505,8 @@ def run_loads(commands, port, on, wrong, too_big):
                 continue  # 50 progress lines are no news
             if line.startswith("Sketch uses") or "Connecting" in line:
                 job_set(step="Uploading", progress=40)
+            if line.startswith(("Scanning for RP2", "Flashing ")):  # (an RP2350: a file copied to its drive — no percents)
+                job_set(step="Uploading", progress=50 if line[0] == "S" else 70)
             big = big or "Sketch too big" in line  # (the small boards' 3 MB for the program)
             if "error:" in line or "undefined reference" in line:
                 errors.append(line)
@@ -5468,6 +5519,15 @@ def pieces_wrong(log):
     """A piece of development/ that doesn't compile: its name and its line, not "the log above"."""
     have = all_pieces()
     return next((f"{have[pid]['name']}: {error}" for pid, error in pieces.blame(log, set(have)).items()), "")
+
+
+def port_after_boot(port):
+    """An RP2350 Loaded in BOOT has got its port now — which; any other — the port it had."""
+    end = time.time() + 12
+    while port == rp2350.BOOT_PORT and time.time() < end:
+        port = next((p["port"] for p in usb_ports() if p["usb"].startswith("2E8A:") and p["port"] != port), port)
+        time.sleep(0.3)
+    return port
 
 
 def time_step(port):
@@ -5512,6 +5572,7 @@ def flash_steps(project, port, meta=None):
             raise RuntimeError("This project has Wi-Fi off: the watch would stop listening — Load it by USB")
         run_loads(load_commands("/dev/null" if air else port, board, orientation_of(project))[:1 if air else 2], port, on, pieces_wrong,
                   "Too much for this board's memory: take out some clock styles, weather widgets or apps")
+        port = port_after_boot(port)
         if air:
             with live.pause():  # (Live over Wi-Fi lets go of the watch while its firmware comes; after — the new map)
                 ota_steps(port, load_commands("/dev/null", board, orientation_of(project))[0], t0)
@@ -5526,6 +5587,8 @@ def flash_steps(project, port, meta=None):
             job_set(step="Music", progress=97)
             try:
                 board_music(port, job_log, passport(project.get("board")))
+            except rp2350.Stuck:  # (its screen is dark: that is no "done")
+                raise
             except Exception as e:  # noqa: BLE001 — the firmware is on the board; only the music is missing
                 job_log(f"Music: not written ({e})")
         time_step(port)
@@ -5670,7 +5733,7 @@ def screen_job(p, board, way, port):
             run_loads(commands, port, board_there(port, board, p["name"]), screens.blame, "Too much for this board's memory")
             with job_lock:
                 screen_size(p, board, way, "\n".join(job["log"]))
-            time_step(port)
+            time_step(port_after_boot(port))
             job_set(state="done", step=f"On the board in {time.time() - t0:.0f} s", progress=100)
         except Exception as e:  # noqa: BLE001 — anything goes to the page
             load_failed(e)
@@ -5699,6 +5762,8 @@ def check_piece(pid, only=()):
             return 1
     else:
         on = [b["id"] for b in BOARDS if pieces.fits(p, b["id"])]
+        if "all" in only:  # (a board whose tools come with its first Load: not for a check of everything)
+            on = [b for b in on if b in only or rp2350.core_ready(passport(b), arduino_cli(), cli_env())]
         on = [b for b in only if b in on] if only and "all" not in only else on if only else on[:1]
     if not on or not all(known_board(b) for b in on):
         print(f"  it is for none of these boards: {', '.join(only or on)}")

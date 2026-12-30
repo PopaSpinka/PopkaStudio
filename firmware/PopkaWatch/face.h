@@ -321,7 +321,11 @@ struct WxRun {
 };
 // What a layer has while running: its letters (the weather: the temperature's) and the pill
 struct FaceRun {
+#ifdef HALO_NO_PSRAM  // (a board with half a megabyte in all: 4.3 KB of letters only for a layer that rolls — face_alloc)
+  HaloRoll &roll;  // (made as FaceRun{roll}: all the rest zero, as FaceRun() is elsewhere)
+#else
   HaloRoll roll;
+#endif
   HaloItem pill, icon_in, icon_out;  // (steps: the pill, the shoe, the ring)
   float pen, pad_r;   // the weather: the temperature's pen from the pill's left edge, and the pill after the text
   float box[4];       // where it was drawn in the last frame (x0, y0, x1, y1; x1 < x0 — nowhere)
@@ -401,6 +405,24 @@ struct FaceScreen {
 #ifndef __EMSCRIPTEN__
 #include <esp_heap_caps.h>
 #endif
+#ifdef HALO_NO_PSRAM
+// No PSRAM: thirty layers' rolls would be a third of the board's memory, and only a few layers roll — a gallery's cards,
+// titles, whole screens never do. Those share one roll with no letters in it
+static bool fl_rolls(const FaceLayer &L) {
+  return L.kind == FL_DATE || L.kind == FL_CLOCK || L.kind == FL_WEATHER || L.kind == FL_STEPS || (L.kind == FL_CARD && L.p2 > 0)
+         || L.kind == FL_SCLOCK;
+}
+static FaceRun *face_alloc(int n, const FaceLayer *L) {
+  static HaloRoll none;
+  FaceRun *p = (FaceRun *)calloc(n, sizeof(FaceRun));
+  if (!p) esprp_no_memory("the screens' layers");
+  for (int i = 0; i < n; i++) {  // (no room for a roll: the shared one — the display, which needs more, will say so)
+    void *r = fl_rolls(L[i]) ? malloc(sizeof(HaloRoll)) : nullptr;
+    new (p + i) FaceRun{r ? *new (r) HaloRoll() : none};
+  }
+  return p;
+}
+#else
 template <int N> static FaceRun (&face_runs())[N] {
 #ifdef __EMSCRIPTEN__
   FaceRun *p = new FaceRun[N]();
@@ -414,7 +436,7 @@ template <int N> static FaceRun (&face_runs())[N] {
 #if !defined(HALO_ROUND) && !defined(__EMSCRIPTEN__)
 // A rectangle's board: PSRAM joins the heap only in initArduino(), after the constructors — layers_alloc() (layers.h,
 // from setup()) makes these then
-static FaceRun *face_alloc(int n) {
+static FaceRun *face_alloc(int n, const FaceLayer * = nullptr) {
   FaceRun *p = (FaceRun *)heap_caps_calloc(n, sizeof(FaceRun), MALLOC_CAP_SPIRAM);
   if (!p) p = (FaceRun *)calloc(n, sizeof(FaceRun));
   for (int i = 0; i < n; i++) new (p + i) FaceRun();
@@ -439,6 +461,7 @@ static FaceScreen *face_table(const FaceIn *in, int n) {
   return S;
 }
 #endif
+#endif  // HALO_NO_PSRAM
 #include "layers.h"  // screens[SCREEN_N]: 0 — the watch face, then the screens it opens
 // Steps — only in a firmware with a Steps layer (FN_STEPS, written by the editor), always in the editor's page
 #if defined(__EMSCRIPTEN__) || (defined(FN_STEPS) && FN_STEPS)
@@ -793,8 +816,15 @@ static void face_layer_clear(FaceRun &R) {
   pc_layer_free(R);
 #endif
   // Afresh in its own place: no copy on the stack (it is ~4.8 KB; Live rebuilds a layer in the frame task — 6 KB)
+#ifdef HALO_NO_PSRAM
+  HaloRoll &roll = R.roll;
+  roll.~HaloRoll(), R.~FaceRun();
+  new (&roll) HaloRoll();
+  new (&R) FaceRun{roll};
+#else
   R.~FaceRun();
   new (&R) FaceRun();
+#endif
   R.box[0] = R.box[1] = 0, R.box[2] = R.box[3] = -1;
   R.ax = R.ay = NAN;  // not drawn yet
 }

@@ -251,7 +251,9 @@ static void games_build() {
 #ifdef HALO_ROUND
   gm_parts = (GmPart *)heap_caps_malloc(GM_PARTS * sizeof(GmPart), MALLOC_CAP_SPIRAM);
 #else
-  for (gm_k = 0; gm_k < 3; gm_k++) gm_parts = (GmPart *)heap_caps_malloc(GM_PARTS * sizeof(GmPart), MALLOC_CAP_SPIRAM);
+  static const bool HAVE[3] = {HAS_SNKDOTS, HAS_SNKSPACE, HAS_SNKISO};
+  for (gm_k = 0; gm_k < 3; gm_k++)
+    if (HAVE[gm_k]) gm_parts = (GmPart *)heap_caps_malloc(GM_PARTS * sizeof(GmPart), MALLOC_CAP_SPIRAM);
   gm_k = 0;
 #endif
 #if HAS_SNKDOTS

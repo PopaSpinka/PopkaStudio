@@ -47,6 +47,8 @@ const dict = {
     'Прямоугольная плата с IPS-LCD 1,83″ (панель ST7789P, тач CST816): часы реального времени, слот microSD, динамик и два микрофона.',
   'A rectangular 1.8″ AMOLED board (the V2: CO5300 panel, CST820 touch) with a clock chip, a microSD slot, a speaker and a microphone.':
     'Прямоугольная плата с AMOLED 1.8″ (версия V2: панель CO5300, сенсор CST820): часы реального времени, слот microSD, динамик и микрофон.',
+  'The 1.8″ AMOLED on a Raspberry Pi RP2350 (the V2: CO5300 panel, CST820 touch) with a clock chip, a motion sensor, a speaker and a microphone. No Wi-Fi and no Bluetooth.':
+    'AMOLED 1.8″ на Raspberry Pi RP2350 (версия V2: панель CO5300, сенсор CST820): часы реального времени, датчик движения, динамик и микрофон. Без Wi-Fi и Bluetooth.',
   'A rectangular AMOLED watch with a strap, a clock chip, a microSD slot and a vibration motor.':
     'Прямоугольные AMOLED-часы с ремешком, часами реального времени, слотом microSD и вибромотором.',
   'A tiny 1.47″ screen on the ESP32-C6: Wi-Fi 6 and Bluetooth 5 at the same time.': 'Крошечный экран 1.47″ на ESP32-C6: Wi-Fi 6 и Bluetooth 5 одновременно.',

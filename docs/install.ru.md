@@ -21,7 +21,7 @@ popkastudio
 Что ставится:
 
 - `~/PopkaStudio` — студия, её собственный Python с numpy, Pillow, pyserial и fontTools ([uv](https://docs.astral.sh/uv/)), [arduino-cli](https://arduino.github.io/arduino-cli/) и шрифты.
-- `~/Library/Arduino15` на Mac, `~/.arduino15` на Linux — ядро ESP32 3.3.11 и его инструменты. Они весят больше всего: около 7 ГБ, 5–20 минут.
+- `~/Library/Arduino15` на Mac, `~/.arduino15` на Linux — ядро ESP32 3.3.11 и его инструменты. Они весят больше всего: около 7 ГБ, 5–20 минут. Туда же встанут инструменты для платы на RP2350 (ядро Arduino `rp2040:rp2040`, 1,7 ГБ), но только если вы ею пользуетесь: при первой загрузке на неё или когда сохраняете её прошивку.
 
 На Linux один раз спросит пароль — чтобы открыть вам USB-порт. После этого выйдите из системы и войдите снова.
 
@@ -72,7 +72,7 @@ powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Pop
 
 ## Если что-то не так
 
-- **Платы нет в списке.** Попробуйте другой кабель: некоторые только заряжают. На Linux после установки выйдите из системы и войдите снова. В Ubuntu порт может держать ModemManager: `sudo systemctl stop ModemManager`. На Windows закройте Arduino IDE или монитор порта: COM-порт открывает только одна программа.
+- **Платы нет в списке.** Попробуйте другой кабель: некоторые только заряжают. На Linux после установки выйдите из системы и войдите снова. В Ubuntu порт может держать ModemManager: `sudo systemctl stop ModemManager`. Для платы на RP2350 кнопкам **Проверить плату** и **Сохранить её прошивку** на Linux нужен файл [60-picotool.rules](https://github.com/raspberrypi/picotool/blob/master/udev/60-picotool.rules) в `/etc/udev/rules.d/`; загрузке он не нужен. На Windows закройте Arduino IDE или монитор порта: COM-порт открывает только одна программа.
 - **Загрузка не достучалась до платы.** Зажмите **BOOT**, выньте кабель и вставьте снова, отпустите **BOOT** и нажмите **Загрузить ещё раз**. PopkaStudio сама покажет эти шаги.
 - **Загрузка не прошла.** Журнал — под кнопкой «Загрузить». Откройте [issue](https://github.com/PopaSpinka/PopkaStudio/issues) и приложите его.
 - **Плата зависла.** Зажмите **PWR** на 8–10 секунд, потом включите снова.
