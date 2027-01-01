@@ -66,9 +66,37 @@ static int last_x = -1, last_w, last_y;  // окно прошлой пачки
 // (HALO_FLIP) — x → its row 501 − x, y → its column y. A piece of a band is up to 64 of our columns, ~100 of our rows
 // (HALO_TALL_BANDS, halo_frame.cpp): the panel's rows — its pass is chased as on the round watch
 static uint16_t *spare;
+#ifdef HALO_S3_SIMD
+static void IRAM_ATTR __attribute__((noinline)) turn_two(const uint16_t *a, const uint16_t *b, uint32_t *to, int blocks, int next, const uint16_t *at) {
+  halo_s3_turn2(a, b, to, blocks, next, at);
+}
+// The same as turn_cols' loop, two of our rows at a time: column i of eight goes i lines down the panel's piece (held the
+// other way — up: the lowest of the eight is where the addresses start)
+static void IRAM_ATTR turn_band(const uint16_t *src, uint16_t *dst, int w, int rows, int k0, int k1) {
+  const int line = rows / 2;  // (a panel's row, in pairs)
+  alignas(16) uint16_t at[8];
+  for (int k = k0; k + 1 < k1; k += 2) {
+    const uint16_t *s0 = src + k * w, *s1 = s0 + w;
+#ifdef HALO_FLIP
+    if (k == k0) for (int i = 0; i < 8; i++) at[i] = (uint16_t)((7 - i) * line);
+    turn_two(s0, s1, (uint32_t *)(dst + (w - 8) * rows + k), w >> 3, -8 * line * 4, at);
+#else
+    if (k == k0) for (int i = 0; i < 8; i++) at[i] = (uint16_t)(i * line);
+    turn_two(s1, s0, (uint32_t *)(dst + (rows - 2 - k)), w >> 3, 8 * line * 4, at);
+#endif
+  }
+}
+#endif
 // Columns r0..r1, rows k0..k1 − 1 of a band (w × rows, ours) into dst, the panel's way: two of our rows at a time — two
 // pixels side by side in the panel's row, one 32-bit store (rows and k0 are even: the damage is even — odd)
 static void IRAM_ATTR turn_cols(const uint16_t *src, uint16_t *dst, int w, int rows, int r0, int r1, int k0, int k1) {
+#ifdef HALO_S3_SIMD
+  // A whole band (64 columns: each row at 16 bytes) — eight columns at once; the last one (54) goes the plain way below
+  if (r0 == 0 && r1 == w - 1 && !(w & 7) && !((uintptr_t)src & 15)) {
+    turn_band(src, dst, w, rows, k0, k1);
+    return;
+  }
+#endif
   for (int k = k0; k + 1 < k1; k += 2) {
     const uint16_t *s0 = src + k * w, *s1 = s0 + w;
 #ifdef HALO_FLIP  // (our row k → its column k; our column r → its row w − 1 − r)
