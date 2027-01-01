@@ -26,6 +26,7 @@
 #pragma GCC optimize("O3", "fast-math")
 
 #include "halo_board.h"  // the screen and the hot-code attribute of the board being built
+#include "halo_s3_simd.h"  // the S3's vector loops (HALO_S3_SIMD; empty for the other chips and for the page)
 
 // ---------- Запуск ----------
 struct HaloConfig {
@@ -255,6 +256,15 @@ static inline void halo_blend(uint16_t *p, int r5, int g6, int b5, int a) {
 }
 #ifdef HALO_FAST_VEIL  // a board with its own loop for this: p[i] = p[i] * (256 - A) / 256 + color * A / 256 (the port's file)
 void halo_fast_veil(uint16_t *p, int n, uint16_t color, int A);
+#endif
+// px = (px · na + f) / 32 over x0..x1 of row y, cut by the 4×4 pattern's threshold (each channel's mean is exact): a colour
+// at 1 − na / 32 over what is drawn (fa — the colour × its alpha in 1/32 of a 565 level, in the fields 0x07E0F81F), or a
+// fade to na / 32 (fa = 0; black stays black). In the vector unit where the chip has one — the same pixels (halo_draw.cpp)
+void halo_mix_span(uint16_t *row, int y, int x0, int x1, uint32_t na, uint32_t fa);
+#ifdef HALO_S3_SIMD
+// n pixels from p: w0, w1, w0, w1 … — two pixels a word, 16 bytes a store. Tasks only, as all of halo_s3_simd.h
+void halo_set_span(uint16_t *p, int n, uint32_t w0, uint32_t w1);
+#define HALO_SET_LONG 95  // (x1 − x0: a shorter run is as quick by two pixels a store)
 #endif
 // Залить x0..x1 строки одним цветом — по два пикселя за запись
 static inline void halo_span(uint16_t *row, int x0, int x1, uint16_t c) {

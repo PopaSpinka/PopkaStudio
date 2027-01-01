@@ -172,6 +172,9 @@ static volatile uint32_t job_us;
 
 static void clear_part() {
   const uint32_t c0 = hp_on ? esp_cpu_get_cycle_count() : 0;
+  if (hb.x1 - hb.x0 >= HALO_SET_LONG) {  // (16 bytes a store: a row of 368 pixels 273 → 118 cycles; a short one — memset)
+    for (int r = 0; r < hb.rows; r++) halo_set_span(hb.buf + r * hb.w + (hb.x0 - hb.bx), hb.x1 - hb.x0 + 1, 0, 0);
+  } else
   for (int r = 0; r < hb.rows; r++) memset(hb.buf + r * hb.w + (hb.x0 - hb.bx), 0, (hb.x1 - hb.x0 + 1) * 2);
   if (hp_on) hp_cyc[xPortGetCoreID()][HP_CLEAR] += esp_cpu_get_cycle_count() - c0;
 }
