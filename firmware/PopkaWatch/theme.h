@@ -68,31 +68,40 @@ static void theme_set(bool on, bool keep = true) {
   LOG("theme: %s\n", on ? "on" : "off");
 }
 
-// One pixel (not black): the table's colour at its brightest channel
-static inline __attribute__((always_inline)) void th_px(uint16_t *p) {
-  const uint32_t v = HALO_PX(*p);
+// One pixel: the table's colour at its brightest channel (black stays black: th_lut[0])
+static inline __attribute__((always_inline)) uint16_t th_px(uint32_t c) {
+  const uint32_t v = HALO_PX((uint16_t)c);
   uint32_t r = v >> 11, g = (v >> 5) & 63, b = v & 31;
   r = r << 1 | r >> 4, b = b << 1 | b >> 4;
   const uint32_t m = r > g ? (r > b ? r : b) : (g > b ? g : b);
-  *p = th_lut[m];
+  return th_lut[m];
+}
+static inline __attribute__((always_inline)) uint32_t th_two(uint32_t w) {
+  return th_px(w & 0xFFFF) | (uint32_t)th_px(w >> 16) << 16;
 }
 typedef uint32_t __attribute__((may_alias)) th_u32;
-// draw()'s last step, on each core for its own part of the band
+// draw()'s last step, on each core for its own part of the band. Two pixels a look: most of a watch's screen is black,
+// and most of the rest is fills — a colour's pattern comes back every 4 pixels (halo_draw.cpp), so what the last two
+// words became is remembered, one for the even words and one for the odd (1 Jan 2027: a fill 20.8 → 5.7 cycles a pixel on
+// the S3, a picture 24.7 → 22.3, black as it was)
 static void theme_paint() {
   if (!th_on) return;
   const int n = hb.x1 - hb.x0 + 1;
+  uint32_t in0 = 0, in1 = 0, out0 = 0, out1 = 0;
   for (int r = 0; r < hb.rows; r++) {
     uint16_t *p = hb.buf + r * hb.w + (hb.x0 - hb.bx), *const e = p + n;
-    if (((uintptr_t)p & 2) && p < e) {
-      if (*p) th_px(p);
-      p++;
+    if (((uintptr_t)p & 2) && p < e) *p = th_px(*p), p++;
+    th_u32 *w = (th_u32 *)p;
+    for (; (uint16_t *)(w + 2) <= e; w += 2) {
+      const uint32_t a = w[0], b = w[1];
+      if (!(a | b)) continue;
+      // (asm: a branch must stay a branch — the compiler made both colours every time and picked after: slower than before)
+      if (a != in0) { asm volatile(""); in0 = a, out0 = th_two(a); }
+      if (b != in1) { asm volatile(""); in1 = b, out1 = th_two(b); }
+      w[0] = out0, w[1] = out1;
     }
-    for (; p + 1 < e; p += 2) {  // (two pixels a look: most of a watch's screen is black)
-      if (!*(const th_u32 *)p) continue;
-      if (p[0]) th_px(p);
-      if (p[1]) th_px(p + 1);
-    }
-    if (p < e && *p) th_px(p);
+    p = (uint16_t *)w;
+    for (; p < e; p++) *p = th_px(*p);
   }
 }
 
