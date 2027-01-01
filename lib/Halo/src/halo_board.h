@@ -7,6 +7,8 @@
 
 #if defined(HALO_BOARD_WT32SC01P)  // WT32-SC01 Plus: an ESP32-S3 too, so the chip alone does not tell
 #include "ports/s3_wt32sc01p/board.h"
+#elif defined(HALO_BOARD_C6AMOLED206)  // Waveshare ESP32-C6-Touch-AMOLED-2.06: one core, no PSRAM
+#include "ports/c6_amoled206/board.h"
 #elif defined(HALO_BOARD_C6LCD147)  // Waveshare ESP32-C6-LCD-1.47: 172 × 320 ST7789 on SPI, one core, no PSRAM
 #include "ports/c6_lcd147/board.h"
 #elif defined(HALO_BOARD_S3GEEK)  // Waveshare ESP32-S3-GEEK: 240 × 135 ST7789 on SPI, 2 MB PSRAM, no touch

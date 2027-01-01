@@ -9,6 +9,7 @@ You pick the board when you create a project, and each project is for one board.
 | [AMOLED 1.75C](#waveshare-amoled-175c) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [AMOLED 1.75, ‑B, ‑G](#waveshare-amoled-175-175-b-and-175-g) | ✓ | ✓ | ✓ | | ✓ | ✓ |
 | [AMOLED 2.06](#waveshare-amoled-206) | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| [C6 AMOLED 2.06](#waveshare-c6-amoled-206) | ✓ | ✓ | ✓ | | | |
 | [AMOLED 1.8 V2](#waveshare-amoled-18-v2) | ✓ | ✓ | ✓ | | | |
 | [AMOLED 1.43C](#waveshare-amoled-143c) | ✓ | ✓ | | | | |
 | [LCD 1.83](#waveshare-lcd-183) | ✓ | ✓ | ✓ | | | |
@@ -50,6 +51,15 @@ A rectangular 2.06″ AMOLED watch with a strap, 410 × 502, with a speaker, mic
 - Works upright and on its side, turned left or right. Every screen has its own layout for each way.
 - Load and Live also work over Wi-Fi. PopkaWatch keeps Wi-Fi off to save the battery and updates from **Settings → Update** on the watch.
 - Not finished: Steps can stay at 0 ([#28](https://github.com/PopaSpinka/PopkaStudio/issues/28)).
+
+## Waveshare C6 AMOLED 2.06
+
+Community port (`c6amoled206`) for the 2.06″ AMOLED, 410 × 502, on ESP32-C6. This is a separate board profile from the ESP32-S3 AMOLED 2.06; tested on a real board. [Waveshare's page](https://www.waveshare.com/esp32-c6-touch-amoled-2.06.htm)
+
+- Portrait, landscape, and both rotated orientations.
+- Pomodoro with a sound alert in portrait. Microphones and audio input are available through the API; there is no recorder.
+- Motion sensor (IMU) and step counter.
+- Load over USB. Deep power saving is not implemented.
 
 ## Waveshare AMOLED 1.8 V2
 

@@ -69,6 +69,7 @@ powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Pop
 | --- | --- | --- |
 | Waveshare [AMOLED 1.75C](https://www.waveshare.com/esp32-s3-touch-amoled-1.75c.htm) и [1.75](https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm) (-B, -G) | 1,75″, круглый, 466 × 466 | ESP32-S3 |
 | Waveshare [AMOLED 2.06](https://www.waveshare.com/esp32-s3-touch-amoled-2.06.htm) | 2,06″, 410 × 502 | ESP32-S3 |
+| Waveshare [C6 AMOLED 2.06](https://www.waveshare.com/esp32-c6-touch-amoled-2.06.htm) | 2,06″, 410 × 502 | ESP32-C6 |
 | Waveshare [AMOLED 1.8 V2](https://www.waveshare.com/esp32-s3-touch-amoled-1.8.htm) | 1,8″, 368 × 448 | ESP32-S3 |
 | Waveshare [AMOLED 1.43C](https://www.waveshare.com/esp32-s3-touch-amoled-1.43c.htm) | 1,43″, круглый, 466 × 466 | ESP32-S3 |
 | Waveshare [LCD 1.83](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.83) | 1,83″, 240 × 284 | ESP32-S3 |
