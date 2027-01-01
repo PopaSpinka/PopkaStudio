@@ -143,7 +143,8 @@ static void HALO_HOT mix_long(uint16_t *row, int y, int x, int x1, uint32_t na, 
   if (left >= 6) {  // (the end of the row: aside, a whole block of it, and only its own pixels back)
     alignas(16) uint16_t end[16];
     const uint32_t *from = (const uint32_t *)(row + x);
-    for (int i = 0; i < (left + 1) >> 1; i++) ((uint32_t *)end)[i] = from[i];
+    for (int i = 0; i < left >> 1; i++) ((uint32_t *)end)[i] = from[i];
+    if (left & 1) end[left - 1] = row[x1];
     mix_blocks(end, 1, K);
     for (int i = 0; i < left >> 1; i++) ((uint32_t *)(row + x))[i] = ((uint32_t *)end)[i];
     if (left & 1) row[x1] = end[left - 1];
