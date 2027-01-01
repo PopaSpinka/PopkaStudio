@@ -18,7 +18,7 @@
 
 // The gallery's looks (gallery_wide.h: Bento, the Drum and its kin) — the rectangular watch, held wide or tall (its
 // fonts come with a passport's "gallooks": the 2.06's; the 1.8's passport has none — its gallery is the list)
-#if defined(HALO_WATCH_WIDE) || (defined(HALO_WATCH) && (defined(HALO_BOARD_AMOLED206) || defined(__EMSCRIPTEN__)))
+#if defined(HALO_WATCH_WIDE) || (defined(HALO_WATCH) && (defined(HALO_BOARD_AMOLED206) || defined(HALO_BOARD_C6AMOLED206) || defined(__EMSCRIPTEN__)))
 #define HALO_GAL_LOOKS 1
 #endif
 

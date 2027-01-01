@@ -1,0 +1,184 @@
+{
+  "id": "c6amoled206",
+  "name": "Waveshare ESP32-C6-Touch-AMOLED-2.06",
+  "short": "C6 AMOLED 2.06",
+  "maker": "Waveshare",
+  "title": "ESP32-C6 AMOLED 2.06",
+  "screen": "410 × 502",
+  "spec": "2.06″ · 410 × 502",
+  "about": "Support for a 2.06″ AMOLED board on ESP32-C6 with a battery, a speaker, microphones, a motion sensor and a clock chip. No PSRAM: no long recordings, video, OTA, iPhone connection or vibration. Pomodoro is portrait only.",
+  "has": [
+    "Battery",
+    "Speaker",
+    "Microphones",
+    "Motion sensor",
+    "Clock chip",
+    "Wi-Fi 6"
+  ],
+  "usb": [
+    "303A:1001"
+  ],
+  "chip": "ESP32-C6",
+  "psram": 0,
+  "flash": 16,
+  "w": 410,
+  "h": 502,
+  "shape": "rect",
+  "corner": 114,
+  "drawn": "rect",
+  "art": "img/board-amoled206.webp",
+  "art_size": [
+    410,
+    502
+  ],
+  "compact": true,
+  "watch": true,
+  "engine": "build/amoled206",
+  "engine_defines": [
+    "HALO_BOARD_AMOLED206"
+  ],
+  "defines": [
+    "HALO_BOARD_C6AMOLED206"
+  ],
+  "fqbn": "esp32:esp32:esp32c6:FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,CDCOnBoot=cdc,UploadSpeed=921600",
+  "home": "Home",
+  "faces_name": "Home",
+  "orientation": "portrait",
+  "orientations": {
+    "portrait": {
+      "name": "Tall",
+      "sub": "410 × 502",
+      "gallooks": [
+        "list",
+        "bento",
+        "drum",
+        "letters",
+        "clock"
+      ]
+    },
+    "landscape": {
+      "name": "Wide, turned left",
+      "sub": "502 × 410",
+      "w": 502,
+      "h": 410,
+      "screen": "502 × 410",
+      "watch": "wide",
+      "hide": [
+        "pomodoro"
+      ],
+      "engine": "build/amoled206-land",
+      "engine_defines": [
+        "HALO_BOARD_AMOLED206",
+        "HALO_LANDSCAPE"
+      ],
+      "defines": [
+        "HALO_BOARD_C6AMOLED206",
+        "HALO_LANDSCAPE"
+      ],
+      "looks": {
+        "clock": {
+          "size": 168,
+          "color": "#FFF8EE"
+        }
+      },
+      "places": {
+        "steps": {
+          "dy": 300
+        }
+      },
+      "gallooks": true
+    },
+    "landscape_r": {
+      "name": "Wide, turned right",
+      "sub": "502 × 410",
+      "w": 502,
+      "h": 410,
+      "screen": "502 × 410",
+      "watch": "wide",
+      "hide": [
+        "pomodoro"
+      ],
+      "engine": "build/amoled206-land",
+      "engine_defines": [
+        "HALO_BOARD_AMOLED206",
+        "HALO_LANDSCAPE"
+      ],
+      "defines": [
+        "HALO_BOARD_C6AMOLED206",
+        "HALO_LANDSCAPE",
+        "HALO_FLIP"
+      ],
+      "looks": {
+        "clock": {
+          "size": 168,
+          "color": "#FFF8EE"
+        }
+      },
+      "places": {
+        "steps": {
+          "dy": 300
+        }
+      },
+      "gallooks": true
+    },
+    "portrait_r": {
+      "name": "Tall, turned 180°",
+      "sub": "410 × 502",
+      "defines": [
+        "HALO_BOARD_C6AMOLED206",
+        "HALO_FLIP"
+      ],
+      "gallooks": [
+        "list",
+        "bento",
+        "drum",
+        "letters",
+        "clock"
+      ]
+    }
+  },
+  "layers": [
+    "date",
+    "clock",
+    "charge",
+    "steps",
+    "display",
+    "battery",
+    "pomodoro"
+  ],
+  "screens": [
+    "blankface",
+    "empty"
+  ],
+  "functions": [
+    "aod",
+    "buttons",
+    "wifi"
+  ],
+  "without": [
+    "raise",
+    "pwr",
+    "video"
+  ],
+  "looks": {
+    "date": {
+      "size": 18,
+      "weight": 620,
+      "width": 104,
+      "spacing": 1,
+      "color": "#C9CACF"
+    },
+    "clock": {
+      "size": 132,
+      "color": "#FFF8EE"
+    },
+    "steps": {
+      "scale": 0.72
+    }
+  },
+  "places": {
+    "steps": {
+      "dy": 308
+    }
+  }
+}

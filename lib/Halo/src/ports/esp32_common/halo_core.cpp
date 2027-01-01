@@ -13,6 +13,8 @@
 #if CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32P4 || CONFIG_IDF_TARGET_ESP32C6  // nothing here depends on the board: the ESP32 family shares it
 #if defined(HALO_BOARD_WT32SC01P)
 #include "../s3_wt32sc01p/halo_wt32.h"
+#elif defined(HALO_BOARD_C6AMOLED206)
+#include "../c6_amoled206/halo_c6.h"
 #elif defined(HALO_BOARD_C6LCD147)
 #include "../c6_lcd147/halo_c6.h"
 #elif defined(HALO_BOARD_S3GEEK)

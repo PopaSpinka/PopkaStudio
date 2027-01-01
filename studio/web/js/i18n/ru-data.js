@@ -50,6 +50,8 @@ const dict = {
   'A rectangular AMOLED watch with a strap, a clock chip, a microSD slot and a vibration motor.':
     'Прямоугольные AMOLED-часы с ремешком, часами реального времени, слотом microSD и вибромотором.',
   'A tiny 1.47″ screen on the ESP32-C6: Wi-Fi 6 and Bluetooth 5 at the same time.': 'Крошечный экран 1.47″ на ESP32-C6: Wi-Fi 6 и Bluetooth 5 одновременно.',
+  'Support for a 2.06″ AMOLED board on ESP32-C6 with a battery, a speaker, microphones, a motion sensor and a clock chip. No PSRAM: no long recordings, video, OTA, iPhone connection or vibration. Pomodoro is portrait only.':
+    'Поддержка платы с AMOLED 2,06″ на ESP32-C6: батарея, динамик, микрофоны, датчик движения и часы реального времени. Без PSRAM: нет длинных записей, видео, OTA, связи с iPhone и вибрации. Pomodoro — только в портретной ориентации.',
   'A USB-dongle ESP32-S3 board with a 1.14″ IPS LCD (ST7789), a microSD slot, Wi-Fi and Bluetooth 5, Wide or Tall.':
     'Плата-флешка на ESP32-S3 с IPS-LCD 1,14″ (ST7789), слотом microSD, Wi-Fi и Bluetooth 5 — лёжа или стоя.',
   'A square 4″ panel from GUITION — a wall screen on the ESP32-S3.': 'Квадратная панель 4″ от GUITION — настенный экран на ESP32-S3.',

@@ -9,6 +9,7 @@
 | [AMOLED 1.75C](#waveshare-amoled-175c) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [AMOLED 1.75, ‑B, ‑G](#waveshare-amoled-175-175-b-и-175-g) | ✓ | ✓ | ✓ | | ✓ | ✓ |
 | [AMOLED 2.06](#waveshare-amoled-206) | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| [C6 AMOLED 2.06](#waveshare-c6-amoled-206) | ✓ | ✓ | ✓ | | | |
 | [AMOLED 1.8 V2](#waveshare-amoled-18-v2) | ✓ | ✓ | ✓ | | | |
 | [AMOLED 1.43C](#waveshare-amoled-143c) | ✓ | ✓ | | | | |
 | [LCD 1.83](#waveshare-lcd-183) | ✓ | ✓ | ✓ | | | |
@@ -50,6 +51,15 @@
 - Работает стоя и лёжа, повёрнутой влево или вправо. У каждого экрана своя раскладка.
 - Загрузка и Live работают и по Wi-Fi. PopkaWatch держит Wi-Fi выключенным ради батареи и обновляется с самих часов: **Settings → Update**.
 - Не доделано: шаги могут стоять на нуле ([#28](https://github.com/PopaSpinka/PopkaStudio/issues/28)).
+
+## Waveshare C6 AMOLED 2.06
+
+Порт сообщества (`c6amoled206`) для AMOLED 2,06″, 410 × 502, на ESP32-C6. Это отдельный профиль, не ESP32-S3 AMOLED 2.06; проверен на реальной плате. [Страница Waveshare](https://www.waveshare.com/esp32-c6-touch-amoled-2.06.htm)
+
+- Вертикально, горизонтально и в обоих перевёрнутых положениях.
+- Pomodoro со звуковым сигналом — в портретной ориентации. Микрофоны и ввод звука доступны через API; диктофона нет.
+- Датчик движения (IMU) и шагомер.
+- Загрузка по USB. Глубокого энергосбережения нет.
 
 ## Waveshare AMOLED 1.8 V2
 

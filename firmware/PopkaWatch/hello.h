@@ -22,6 +22,8 @@
 #define POPKA_BOARD "amoled206"
 #elif defined(HALO_BOARD_C6LCD147)
 #define POPKA_BOARD "c6lcd147"
+#elif defined(HALO_BOARD_C6AMOLED206)
+#define POPKA_BOARD "c6amoled206"
 #elif defined(HALO_BOARD_AMOLED18)
 #define POPKA_BOARD "amoled18"
 #elif defined(HALO_BOARD_AMOLED143C)
