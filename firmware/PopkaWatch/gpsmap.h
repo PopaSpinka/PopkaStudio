@@ -1816,20 +1816,33 @@ static inline uint16_t px32(uint32_t c) { return HALO_PX((uint16_t)(c | (c >> 16
 // joint), then the glow and the core are blended once
 #define GM_CVB 32   // a piece of a picture drawn at a time: rows …
 #define GM_CVW 256  // … and at most this many columns
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(__EMSCRIPTEN__)
+#define GM_SMOOTH_S3 1  // (the smoothing of a piece by the vector unit: smooth_piece)
+#else
+#define GM_SMOOTH_S3 0
+#endif
 // The job's own buffers (one piece at a time): internal RAM; with the phone's link (FN_WXBLE) in PSRAM — init (with the
 // shade on the screen too only 8 KB of internal RAM were left during a visit and a request was refused, 15 Dec 2026)
 #if FN_WXBLE
 #define GM_JOBBUF(T, n, own) static T *n = nullptr;
 #else
 static float pc_GA_[GM_CVW + 2], pc_CA_[GM_CVW + 2];
+#if GM_SMOOTH_S3
+alignas(16) static uint32_t sp_hv_[2 * GM_CVW];
+#else
 static uint32_t sp_col_[GM_CVW + 2], sp_sr_[3][GM_CVW + 2];
-static uint16_t sp_tl_[(GM_CVW / 8) * 64];
+#endif
+alignas(16) static uint16_t sp_tl_[(GM_CVW / 8) * 64];
 #define GM_JOBBUF(T, n, own) static T *n = own;
 #endif
 GM_JOBBUF(float, pc_GA, pc_GA_)
 GM_JOBBUF(float, pc_CA, pc_CA_)
+#if GM_SMOOTH_S3
+GM_JOBBUF(uint32_t, sp_hv, sp_hv_)
+#else
 GM_JOBBUF(uint32_t, sp_col, sp_col_)
 GM_JOBBUF(uint32_t, sp_sr, sp_sr_[0])
+#endif
 GM_JOBBUF(uint16_t, sp_tl, sp_tl_)
 // The road's own middle — where the core covers the whole pixel — is known by the row's interval alone: kept as runs and
 // written with one colour after the edges (22 Dec 2026: GTA's streets are 38–87 px wide, and a square root for each of
@@ -2134,9 +2147,91 @@ static int jb_next = -1, jb_u = 0, jb_ra = 0, jb_rb = 0, jb_ua = 0, jb_ub = 0;
 
 // The smoothing, [1 2 1] × [1 2 1] / 16: every edge two pixels soft (a hard one's stairs crawl as the map turns)
 #define GM_SPR(px) ({ const uint32_t c_ = HALO_PX(px); (c_ | (c_ << 16)) & 0x07E0F81F; })
+#if GM_SMOOTH_S3
+// One row of the strip (n8 · 8 pixels from s and two more, in the panel's byte order), eight pixels at a time. A pixel spread
+// to 32 bits keeps each channel's sum of 16 apart (c | c << 16: R at 0, G at 10, B at 21 after >> 3), so the sums are plain
+// additions of four pixels: [1 2 1] across is a pair's sum twice, and down — with the sums of the row before (hv: the last
+// row across, the last pair of rows down; 32 bytes of each a block). o — where the row two up comes out, smoothed: eight
+// pixels, then 128 bytes on, to the next tile. A piece: 56 → 19 cycles a pixel, its tiles' way to PSRAM in both
+static void __attribute__((noinline)) smooth_row(const uint16_t *s, uint32_t *hv, uint16_t *o, int n8) {
+  static const uint32_t M = 0x1F07E0F8u;
+  const int four = 4;
+  asm volatile(
+      "ee.vldbc.32.ip q2, %[m], 0\n"
+      "ee.ld.128.usar.ip q7, %[s], 16\n"
+      "ee.vld.128.ip q0, %[s], 16\n"
+      "ee.src.q q3, q7, q0\n"         // (pixels 0–7)
+      "wur.sar_byte %[four]\n"
+      "ssai 3\n"
+      "mv.qr q4, q3\n"
+      "ee.vzip.16 q3, q4\n"
+      "ee.andq q3, q3, q2\n"
+      "ee.andq q4, q4, q2\n"
+      "ee.vsr.32 q3, q3\n"
+      "ee.vsr.32 q4, q4\n"            // the last four spread
+      "ee.src.q q5, q3, q4\n"
+      "ee.vadds.s32 q3, q3, q5\n"     // the pairs' sums of the four before them
+      "addi %[s], %[s], -16\n"
+      "loopnez %[n], 1f\n"
+      "ee.ld.128.usar.ip q7, %[s], 16\n"  // (the shift of the row's address again: the sums below need their own)
+      "ee.vld.128.ip q0, %[s], 0\n"
+      "ee.src.q q5, q7, q0\n"
+      "wur.sar_byte %[four]\n"
+      "ssai 3\n"
+      "mv.qr q6, q5\n"
+      "ee.vzip.16 q5, q6\n"
+      "ee.andq q5, q5, q2\n"
+      "ee.andq q6, q6, q2\n"
+      "ee.vsr.32 q5, q5\n"            // the next eight spread: q5, q6 (q4 — the four before them)
+      "ee.vsr.32 q6, q6\n"
+      "ee.src.q q0, q4, q5\n"
+      "ee.vadds.s32 q4, q4, q0\n"     // pairs: q3, q4, q5
+      "ee.src.q q0, q5, q6\n"
+      "ee.vadds.s32 q5, q5, q0\n"
+      "ee.src.q q0, q3, q4\n"
+      "ee.vadds.s32 q3, q3, q0\n"     // [1 2 1] across: q3, q1
+      "ee.src.q q0, q4, q5\n"
+      "ee.vadds.s32 q1, q4, q0\n"
+      "ee.vld.128.ip q0, %[h], 0\n"   // the row before, across
+      "ee.vst.128.ip q3, %[h], 16\n"
+      "ee.vadds.s32 q3, q3, q0\n"     // the pair of rows
+      "ee.vld.128.ip q0, %[h], 0\n"
+      "ee.vst.128.ip q1, %[h], 16\n"
+      "ee.vadds.s32 q1, q1, q0\n"
+      "ee.vld.128.ip q0, %[h], 0\n"   // the pair before it
+      "ee.vst.128.ip q3, %[h], 16\n"
+      "ee.vadds.s32 q3, q3, q0\n"     // all sixteen
+      "ee.vld.128.ip q0, %[h], 0\n"
+      "ee.vst.128.ip q1, %[h], 16\n"
+      "ee.vadds.s32 q1, q1, q0\n"
+      "ssai 1\n"                      // (/ 16, and back to where the channels lie in the panel's order)
+      "ee.vsr.32 q3, q3\n"
+      "ee.vsr.32 q1, q1\n"
+      "ee.andq q3, q3, q2\n"
+      "ee.andq q1, q1, q2\n"
+      "ee.vunzip.16 q3, q1\n"
+      "ee.orq q0, q3, q1\n"
+      "mv.qr q3, q5\n"
+      "ee.vst.128.ip q0, %[o], 128\n"
+      "mv.qr q4, q6\n"
+      "1:\n"
+      : [s] "+r"(s), [h] "+r"(hv), [o] "+r"(o)
+      : [n] "r"(n8), [m] "r"(&M), [four] "r"(four)
+      : "memory");
+}
+#endif
 static void GM_HOT __attribute__((optimize("O2"))) smooth_piece(Pic *P, int c0, int u0, int w, int SW) {
-  uint32_t *col = sp_col, (*sr)[GM_CVW + 2] = (uint32_t (*)[GM_CVW + 2])sp_sr;  // (one piece at a time)
   uint16_t *tl = sp_tl;
+#if GM_SMOOTH_S3
+  static_assert(HALO_PX((uint16_t)0x00FF) == 0xFF00, "smooth_row: the panel's byte order");
+  smooth_row(cv_strip, sp_hv, tl, w >> 3), smooth_row(cv_strip + SW, sp_hv, tl, w >> 3);  // (the two rows before the first: into the sums)
+  for (int r8 = 0; r8 < GM_CVB; r8 += 8) {
+    for (int r = 0; r < 8; r++) smooth_row(cv_strip + (size_t)(r8 + r + 2) * SW, sp_hv, tl + r * 8, w >> 3);
+    uint16_t *d = P->px + P->ro[c0 + r8] + P->co[u0];
+    for (int t = 0; t < (w >> 3); t++) memcpy(d + t * 64, tl + t * 64, 128);
+  }
+#else
+  uint32_t *col = sp_col, (*sr)[GM_CVW + 2] = (uint32_t (*)[GM_CVW + 2])sp_sr;  // (one piece at a time)
   for (int k = 0; k < 2; k++)
     for (int j = 0; j < SW; j++) sr[k][j] = GM_SPR(cv_strip[(size_t)k * SW + j]);
   for (int r8 = 0; r8 < GM_CVB; r8 += 8) {
@@ -2157,6 +2252,7 @@ static void GM_HOT __attribute__((optimize("O2"))) smooth_piece(Pic *P, int c0, 
     uint16_t *d = P->px + P->ro[c0 + r8] + P->co[u0];
     for (int t = 0; t < (w >> 3); t++) memcpy(d + t * 64, tl + t * 64, 128);
   }
+#endif
 }
 // One piece (grid rows gv0 .. gv0+CVB−1, columns gu0 .. gu0+w−1; never across an 896 line of the ring) of picture P:
 // the screen's own code aimed at the piece (C — the job's context)
@@ -2848,8 +2944,13 @@ static inline __attribute__((always_inline)) uint16_t fade_out(uint32_t z) {
 }
 static inline __attribute__((always_inline)) uint16_t fade_px(uint32_t c, uint32_t K, uint32_t t) { return fade_out(fade_in(c) * K + t); }
 #define GM_AT pic[RO[((uint32_t)V >> 16) & MK] + CO[((uint32_t)U >> 16) & MK]]
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+#define GM_FADE_HOT  // (only `gmap simd 0` calls it here: its place in internal memory goes to the others)
+#else
+#define GM_FADE_HOT GM_HOT
+#endif
 template <uint32_t MK>
-static void GM_HOT __attribute__((optimize("O2"), noinline)) run_fade(uint16_t *o, int n, int32_t U, int32_t V, int32_t dU,
+static void GM_FADE_HOT __attribute__((optimize("O2"), noinline)) run_fade(uint16_t *o, int n, int32_t U, int32_t V, int32_t dU,
                                                                       int32_t dV, const uint16_t *pic, const uint32_t *RO,
                                                                       const uint16_t *CO, uint32_t K, const uint32_t *T) {
   for (; n >= 4; n -= 4, o += 4) {
@@ -2863,9 +2964,9 @@ static void GM_HOT __attribute__((optimize("O2"), noinline)) run_fade(uint16_t *
 #undef GM_AT
 // (a row already drawn, faded where it lies)
 static void GM_HOT fade_done_row(uint16_t *row, int xa, int xb, int fk, int y) {
+#ifdef CONFIG_IDF_TARGET_ESP32P4
   uint32_t T[4];
   const uint32_t K = fade_row(fk, y, xa, T);
-#ifdef CONFIG_IDF_TARGET_ESP32P4
   // (two pixels at once: a word holds R and B of the one and G of the other; turned by half — the other way round. The map
   // coming up out of the dark took 32 ms a frame for its turn, pixel by pixel; this way 20: 24 Dec 2026)
   while (xa <= xb && ((uintptr_t)(row + xa) & 2)) row[xa] = fade_px(row[xa], K, T[0]), xa++;
@@ -2881,22 +2982,14 @@ static void GM_HOT fade_done_row(uint16_t *row, int xa, int xb, int fk, int y) {
   }
   if (w < e) *w = two(*w, t0, t1), w++;
   if ((uint16_t *)w <= row + xb) *(uint16_t *)w = fade_px(*(uint16_t *)w, K, t2);
-  return;
+#else
+  halo_mix_span(row, y, xa, xb, (fk + BK[y & 3]) >> 3, 0);  // (fade_row's K and its pattern, by the screen's columns and rows)
 #endif
-  for (int x = xa; x <= xb; x++) {
-    const uint32_t c = HALO_PX(row[x]);
-    const uint32_t t = T[(x - xa) & 3] & 31, d = (((c | c << 16) & 0x07E0F81Fu) * K + t * (1u | 1u << 11 | 1u << 21)) >> 5 & 0x07E0F81Fu;
-    row[x] = HALO_PX((uint16_t)(d | d >> 16));
-  }
 }
 #if GM_SIMD
 #define GM_VRUN_SET VRun VK; const int v_tr = (P->S >> 3) + gm_pad; vrun_set(VK, pic, v_tr, dU, dV);
 #define GM_VRUN_OR if (opt_simd) run_pic(row + xa, n + 1, U, V, dU, dV, pic, v_tr, P->ring, u_0, v_0, VK); else
-#ifdef CONFIG_IDF_TARGET_ESP32P4
 #define GM_VRUN_FADE if (opt_simd) run_pic(row + xa, n + 1, U, V, dU, dV, pic, v_tr, P->ring, u_0, v_0, VK), fade_done_row(row, xa, xb, fk, y); else
-#else
-#define GM_VRUN_FADE
-#endif
 #else
 #define GM_VRUN_SET
 #define GM_VRUN_OR
@@ -3008,7 +3101,8 @@ static void GM_HOT __attribute__((optimize("O2"))) blit_tilt(int ya, int yb) {
       if (n < 0) continue;
       uint16_t *o = row + ca;
       U += (ca - xa) * dU, V += (ca - xa) * dV;
-#ifdef CONFIG_IDF_TARGET_ESP32P4
+#if GM_SIMD  // (a faded row too: written as it is, then faded where it lies — the S3 as well since 1 Jan 2027, it has a
+             // vector loop for that now: 28 cycles a pixel by run_fade, 13 by the two together)
       if (fk >= 256 || opt_simd) {
 #else
       if (fk >= 256) {
@@ -4503,13 +4597,20 @@ static bool init() {
               // 15 Dec 2026; in PSRAM the background drawing is a little slower, the frames are not)
   cv_strip = nullptr;
 #else
-  cv_strip = (uint16_t *)heap_caps_malloc((GM_CVW + 2) * (GM_CVB + 2) * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);  // (17 KB)
+  cv_strip = (uint16_t *)heap_caps_malloc((GM_CVW + 2) * (GM_CVB + 2) * 2 + 32, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);  // (17 KB; 32 — smooth_row looks ahead)
 #endif
-  if (!cv_strip) cv_strip = ps<uint16_t>((GM_CVW + 2) * (GM_CVB + 2));
+  if (!cv_strip) cv_strip = ps<uint16_t>((GM_CVW + 2) * (GM_CVB + 2) + 16);
 #if FN_WXBLE
-  if (!pc_GA) pc_GA = ps<float>(GM_CVW + 2), pc_CA = ps<float>(GM_CVW + 2), sp_col = ps<uint32_t>(GM_CVW + 2);
+  if (!pc_GA) pc_GA = ps<float>(GM_CVW + 2), pc_CA = ps<float>(GM_CVW + 2);
+#if GM_SMOOTH_S3
+  if (!sp_hv) sp_hv = (uint32_t *)heap_caps_aligned_calloc(16, 2 * GM_CVW, 4, MALLOC_CAP_SPIRAM);
+  if (!sp_tl) sp_tl = (uint16_t *)heap_caps_aligned_calloc(16, (GM_CVW / 8) * 64, 2, MALLOC_CAP_SPIRAM);
+  if (!pc_GA || !pc_CA || !sp_hv || !sp_tl) return false;
+#else
+  if (!sp_col) sp_col = ps<uint32_t>(GM_CVW + 2);
   if (!sp_sr) sp_sr = ps<uint32_t>(3 * (GM_CVW + 2)), sp_tl = ps<uint16_t>((GM_CVW / 8) * 64);
   if (!pc_GA || !pc_CA || !sp_col || !sp_sr || !sp_tl) return false;
+#endif
 #endif
   icaps = (Cap *)heap_caps_malloc(GM_ICAP * sizeof(Cap), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   icb = (uint16_t *)heap_caps_malloc(GM_ICB * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
