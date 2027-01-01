@@ -272,6 +272,9 @@ static void clear_part() {  // чёрный фон своей части пач�
   if (hb.x0 == hb.bx && hb.x1 - hb.x0 + 1 == hb.w) memset(hb.buf, 0, hb.rows * hb.w * 2);
   else
 #endif
+  if (hb.x1 - hb.x0 >= HALO_SET_LONG) {  // (16 bytes a store: a row of 368 pixels 273 → 118 cycles; a short one — memset)
+    for (int r = 0; r < hb.rows; r++) halo_set_span(hb.buf + r * hb.w + (hb.x0 - hb.bx), hb.x1 - hb.x0 + 1, 0, 0);
+  } else
   for (int r = 0; r < hb.rows; r++) memset(hb.buf + r * hb.w + (hb.x0 - hb.bx), 0, (hb.x1 - hb.x0 + 1) * 2);
   if (hp_on) hp_cyc[xPortGetCoreID()][HP_CLEAR] += esp_cpu_get_cycle_count() - c0;
 }
@@ -974,8 +977,48 @@ static void bench_cols(int W) {
 }
 #endif
 
+// bench simd — the vector loops (halo_s3_simd.h) against the plain formula: random runs, colours and levels, every pixel
+// compared, those around a run too; then the cycles a pixel of a long row
+static void bench_simd() {
+  const int N = 512;
+  uint16_t *a = (uint16_t *)heap_caps_aligned_alloc(16, N * 4, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), *b = a + N;
+  if (!a) return;
+  static const uint8_t BY[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+  uint32_t s = 12345;
+  const auto rnd = [&](uint32_t n) { return s ^= s << 13, s ^= s >> 17, s ^= s << 5, s % n; };
+  int bad = 0;
+  for (int i = 0; i < 4000; i++) {
+    for (int k = 0; k < N; k++) a[k] = b[k] = (uint16_t)rnd(65536);
+    const int y = rnd(4), x0 = rnd(40), x1 = x0 + rnd(N - 40), na = rnd(33), A = i % 3 ? 32 - na : 0;  // (A 0 — a fade)
+    const uint32_t r = rnd(32) * A, g = rnd(64) * A, l = rnd(32) * A, w0 = rnd(0xFFFFFFFF), w1 = rnd(0xFFFFFFFF);
+    if (i & 1) {
+      halo_mix_span(a, y, x0, x1, na, l | r << 11 | g << 21);
+      for (int x = x0; x <= x1; x++) {
+        const uint32_t c = HALO_PX(b[x]), t = BY[y * 4 + (x & 3)] * 2 + 1;
+        b[x] = HALO_PX((uint16_t)(((c >> 11) * na + r + t) >> 5 << 11 | ((c >> 5 & 63) * na + g + t) >> 5 << 5 | ((c & 31) * na + l + t) >> 5));
+      }
+    } else {
+      halo_set_span(a + x0, x1 - x0 + 1, w0, w1);
+      for (int x = x0; x <= x1; x++) b[x] = (uint16_t)(((x - x0) & 2 ? w1 : w0) >> ((x - x0) & 1 ? 16 : 0));
+    }
+    bad += memcmp(a, b, N * 2) != 0;
+  }
+  uint32_t m = ~0u, f = ~0u;
+  for (int i = 0; i < 20; i++) {  // (the best of 20: nobody in between)
+    const uint32_t c0 = esp_cpu_get_cycle_count();
+    halo_mix_span(a, 1, 0, N - 1, 16, 0x04008010);
+    const uint32_t c1 = esp_cpu_get_cycle_count();
+    halo_set_span(a, N, 0, 0);
+    const uint32_t c2 = esp_cpu_get_cycle_count();
+    m = min(m, c1 - c0), f = min(f, c2 - c1);
+  }
+  LOG("bench simd: 4000 runs, %d differ; a row of %d: translucent %.2f, solid %.2f cycles a pixel\n", bad, N, (float)m / N, (float)f / N);
+  heap_caps_free(a);
+}
+
 static volatile bool bench_req;
 static void cmd_bench(const char *a) {  // весь кадр одним ядром, без вывода — сколько стоит рисование
+  if (!strcmp(a, "simd")) return bench_simd();
   if (!strcmp(a, "ring")) {  // в задаче кадров, между кадрами: её никто не перебивает
     bench_ring_req = true;
     return;

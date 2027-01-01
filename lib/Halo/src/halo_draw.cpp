@@ -65,6 +65,11 @@ static inline void dith_span(uint16_t *row, int y, int x0, int x1, const Paint &
     col[i] = HALO_PX(min(31, (P.r16 + t[i]) >> 4) << 11 | min(63, (P.g16 + t[i]) >> 4) << 5 |
                                min(31, (P.b16 + t[i]) >> 4));
   int x = x0;
+#ifdef HALO_S3_SIMD
+  if (x1 - x0 >= HALO_SET_LONG)
+    return halo_set_span(row + x0, x1 - x0 + 1, col[x & 3] | (uint32_t)col[(x + 1) & 3] << 16,
+                         col[(x + 2) & 3] | (uint32_t)col[(x + 3) & 3] << 16);
+#endif
   if ((uintptr_t)(row + x) & 2) row[x] = col[x & 3], x++;
   const uint32_t w0 = col[x & 3] | (uint32_t)col[(x + 1) & 3] << 16;
   const uint32_t w1 = col[(x + 2) & 3] | (uint32_t)col[(x + 3) & 3] << 16;
@@ -76,45 +81,112 @@ static inline void dith_span(uint16_t *row, int y, int x0, int x1, const Paint &
   if ((x1 + 1 - x) & 1) row[x1] = col[x1 & 3];
 }
 
-// Полупрозрачная заливка: пиксель 565 растянут в 32 бита (G — сверху, R и B — снизу, между ними зазоры), и все три
-// канала смешиваются одним умножением — ~10 тактов на пиксель вместо ~40 (распаковать, три умножения, упаковать).
-// Прозрачность — 32 ступени (у R и B всё равно по 5 бит); вместо округления — порог узора 4×4: без скачков оттенка
+// halo_span for what may be long
+static inline void span(uint16_t *row, int x0, int x1, uint16_t c) {
+#ifdef HALO_S3_SIMD
+  if (x1 - x0 >= HALO_SET_LONG) return halo_set_span(row + x0, x1 - x0 + 1, c | (uint32_t)c << 16, c | (uint32_t)c << 16);
+#endif
+  halo_span(row, x0, x1, c);
+}
+#ifdef HALO_S3_SIMD
+void HALO_HOT halo_set_span(uint16_t *p, int n, uint32_t w0, uint32_t w1) {
+  if (n <= 0) return;
+  if ((uintptr_t)p & 2) {  // (to a whole word: the pattern moves on by a pixel)
+    *p++ = (uint16_t)w0, n--;
+    const uint32_t a = w0 >> 16 | w1 << 16;
+    w1 = w1 >> 16 | w0 << 16, w0 = a;
+  }
+  uint32_t *q = (uint32_t *)p;
+  for (; n >= 2 && ((uintptr_t)q & 15); n -= 2) {
+    *q++ = w0;
+    const uint32_t a = w0;
+    w0 = w1, w1 = a;
+  }
+  if (const int blocks = n >> 3) halo_s3_set((uint16_t *)q, blocks, w0, w1), q += blocks * 4, n &= 7;
+  if (n >= 4) q[0] = w0, q[1] = w1, q += 2, n -= 4;
+  if (n >= 2) *q++ = w0, n -= 2, w0 = w1;
+  if (n > 0) *(uint16_t *)q = (uint16_t)w0;
+}
+#endif
+
+// Полупрозрачная заливка: пиксель 565 растянут в 32 бита (между каналами зазоры), и все три канала смешиваются одним
+// умножением. Прозрачность — 32 ступени (у R и B всё равно по 5 бит); вместо округления — порог узора 4×4: без скачков
+// оттенка. The pixel is taken as it lies in memory: in the panel's byte order c | c << 16 holds R at 3–7, the whole G at
+// 13–18 and B at 24–28, each with room for its product — the two byte swaps were 8 of the 23 instructions a pixel
+// (1 Jan 2027; the map's fade does the same, gpsmap.h). On the S3 a long run goes 16 pixels at once: halo_s3_simd.h
+#define HALO_MIX_LONG 31  // (x1 − x0: from here on the vector loop pays for its setup)
+#define MIX_SWAP (HALO_PX((uint16_t)0x00FF) == 0xFF00)
+static inline __attribute__((always_inline)) uint16_t mix_px(uint32_t c, uint32_t na, uint32_t f) {
+  uint32_t d;
+  if constexpr (MIX_SWAP) d = (((c | c << 16) & 0x1F07E0F8u) >> 3) * na + f, d = d >> 2 & 0x1F07E0F8u;
+  else d = ((c | c << 16) & 0x07E0F81Fu) * na + f, d = d >> 5 & 0x07E0F81Fu;
+  return (uint16_t)(d | d >> 16);
+}
+#define MIX_UNIT (MIX_SWAP ? 1u | 1u << 10 | 1u << 21 : 1u | 1u << 11 | 1u << 21)  // (1/32 of a level in each channel, as mix_px holds them)
+#ifdef HALO_S3_SIMD
+// The thresholds of BAYER (2 · b + 1) in eight lanes: [row & 3][first column & 3]
+#define MIX_8(a, b, c, d) {a * 2 + 1, b * 2 + 1, c * 2 + 1, d * 2 + 1, a * 2 + 1, b * 2 + 1, c * 2 + 1, d * 2 + 1}
+#define MIX_ROW(a, b, c, d) {MIX_8(a, b, c, d), MIX_8(b, c, d, a), MIX_8(c, d, a, b), MIX_8(d, a, b, c)}
+alignas(16) static const uint16_t MIX_T[4][4][8] = {MIX_ROW(0, 8, 2, 10), MIX_ROW(12, 4, 14, 6), MIX_ROW(3, 11, 1, 9), MIX_ROW(15, 7, 13, 5)};
+static void HALO_HOT mix_blocks(uint16_t *p, int blocks, const HaloMixK &K) {
+  halo_s3_mix(p, blocks, &K);
+}
+static void HALO_HOT mix_long(uint16_t *row, int y, int x, int x1, uint32_t na, uint32_t fa, uint32_t base) {
+  const uint8_t *const t = BAYER[y & 3];
+  for (; (uintptr_t)(row + x) & 15; x++) row[x] = mix_px(row[x], na, base + t[x & 3] * (MIX_UNIT * 2));
+  HaloMixK K;
+  halo_s3_mix_set(K, na, fa >> 11 & 0x3FF, fa >> 21, fa & 0x7FF, MIX_T[y & 3][x & 3]);
+  const int blocks = (x1 + 1 - x) >> 4;
+  mix_blocks(row + x, blocks, K);
+  x += blocks * 16;
+  const int left = x1 + 1 - x;
+  if (left >= 6) {  // (the end of the row: aside, a whole block of it, and only its own pixels back)
+    alignas(16) uint16_t end[16];
+    const uint32_t *from = (const uint32_t *)(row + x);
+    for (int i = 0; i < (left + 1) >> 1; i++) ((uint32_t *)end)[i] = from[i];
+    mix_blocks(end, 1, K);
+    for (int i = 0; i < left >> 1; i++) ((uint32_t *)(row + x))[i] = ((uint32_t *)end)[i];
+    if (left & 1) row[x1] = end[left - 1];
+    return;
+  }
+  for (; x <= x1; x++) row[x] = mix_px(row[x], na, base + t[x & 3] * (MIX_UNIT * 2));
+}
+#endif
+void HALO_HOT halo_mix_span(uint16_t *row, int y, int x0, int x1, uint32_t na, uint32_t fa) {
+  const uint32_t base = (MIX_SWAP ? (fa >> 11 & 0x3FF) | fa >> 21 << 10 | fa << 21 : fa) + MIX_UNIT;  // (the lowest threshold in it)
+#ifdef HALO_S3_SIMD
+  if (x1 - x0 >= HALO_MIX_LONG) return mix_long(row, y, x0, x1, na, fa, base);
+#endif
+  const uint8_t *const t = BAYER[y & 3];
+  int x = x0;
+#ifndef HALO_S3_SIMD  // (the S3 comes here with short runs only: four at a time is not worth its memory)
+  if (x1 - x0 >= 7) {
+    const uint32_t f0 = base + t[x & 3] * (MIX_UNIT * 2), f1 = base + t[(x + 1) & 3] * (MIX_UNIT * 2);
+    const uint32_t f2 = base + t[(x + 2) & 3] * (MIX_UNIT * 2), f3 = base + t[(x + 3) & 3] * (MIX_UNIT * 2);
+    uint16_t *p = row + x;
+    for (; x + 3 <= x1; x += 4, p += 4)
+      p[0] = mix_px(p[0], na, f0), p[1] = mix_px(p[1], na, f1), p[2] = mix_px(p[2], na, f2), p[3] = mix_px(p[3], na, f3);
+  }
+#endif
+  for (; x <= x1; x++) row[x] = mix_px(row[x], na, base + t[x & 3] * (MIX_UNIT * 2));
+}
 static inline void fill(uint16_t *row, int y, int x0, int x1, const Paint &P) {
   if (P.A >= 256) {
     if (P.dith) dith_span(row, y, x0, x1, P);
-    else halo_span(row, x0, x1, P.c);
+    else span(row, x0, x1, P.c);
     return;
   }
 #ifdef HALO_FAST_VEIL
   if (x0 <= x1) halo_fast_veil(row + x0, x1 - x0 + 1, P.c, P.A);
   return;
 #endif
-  const uint32_t na = 32 - P.a5;
-  const uint8_t *t = BAYER[y & 3];
-  uint32_t fb[4];
-  for (int i = 0; i < 4; i++) fb[i] = P.fa + (t[i] * 2 + 1) * 0x00200801u;  // порог 1..31 из 32 в каждом канале
-  if (!P.fa) {  // чёрный поверх (затемнение под экраном в переходе): чёрное остаётся чёрным — его не трогаем
-    for (int x = x0; x <= x1; x++) {
-      if (!row[x]) continue;
-      uint32_t d = HALO_PX(row[x]);
-      d = (d | d << 16) & 0x07E0F81F;
-      d = ((d * na + fb[x & 3]) >> 5) & 0x07E0F81F;
-      row[x] = HALO_PX((uint16_t)(d | d >> 16));
-    }
-    return;
-  }
-  for (int x = x0; x <= x1; x++) {
-    uint32_t d = HALO_PX(row[x]);
-    d = (d | d << 16) & 0x07E0F81F;
-    d = ((d * na + fb[x & 3]) >> 5) & 0x07E0F81F;
-    row[x] = HALO_PX((uint16_t)(d | d >> 16));
-  }
+  halo_mix_span(row, y, x0, x1, 32 - P.a5, P.fa);  // (a black one over black: 0 stays 0 — 31 of 32 at most)
 }
 
 void HALO_HOT halo_rect(int x0, int y0, int x1, int y1, uint32_t rgb) {
   x0 = max(x0, hb.x0), x1 = min(x1, hb.x1), y0 = max(y0, hb.y), y1 = min(y1, hb.y + hb.rows - 1);
   const uint16_t c = halo_565(rgb);
-  for (int y = y0; y <= y1; y++) halo_span(halo_row(y), x0, x1, c);
+  for (int y = y0; y <= y1; y++) span(halo_row(y), x0, x1, c);
 }
 
 // ---------- Круг ----------
